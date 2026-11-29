@@ -4,10 +4,10 @@ scripts/kids_video.py
 =====================
 المخرج السينمائي فائق الواقعية (Live-Action Hollywood Fantasy / Avatar Pandora World) لمشروع «مَلَاكُ المَعْرِفَةِ» (720×1280 @ 24fps):
 - الشخصيات: زَيْد + نُور + مَيَّار (اللهجة العراقية الموصلية) + الحكواتي.
-- يحفظ ملامح الشخصيات طبق الأصل عبر الصور المرجعية في assets/characters/ (mayar.jpg, zayd.jpg, nour.jpg):
-  وإذا كانت صورة زيد لشخص كبير بلحية يحوّلها تلقائياً إلى طفل 7 سنوات بدون لحية مع الحفاظ على ملامحه الأصلية.
+- يحفظ ملامح الشخصيات طبق الأصل عبر الصور المرجعية في assets/characters/ (mayar.jpg, zayd.jpg, nour.jpg)
+  عبر Gemini Multimodal و PuLID-FLUX و Qwen-Image-Edit-Fast (بدون عرض الصورة الخام أبداً).
 - يحرّك الشخصيات الناطقة عبر LongCat-Video-Avatar-1.6 / OmniAvatar / MoDA، ومشاهد السرد عبر Wan 2.2 / LTX-2.3.
-- يدعم تدوير 7 توكنات (HF_TOKENS كل توكن بسطر) بسلاسة وبدون رجوع للخلف (Zero Reverse).
+- يدعم تدوير 7 توكنات (HF_TOKENS) + احتياطي AI Horde السريع.
 """
 
 from __future__ import annotations
@@ -76,6 +76,7 @@ _RUNTIME = {
     "gemini_img_disabled": False,
     "hf_inf_disabled": False,
     "zerogpu_exhausted": False,
+    "zerogpu_logged_skip": False,
     "horde_failures": 0,
     "horde_disabled": False,
     "bad_spaces": set(),
@@ -158,7 +159,6 @@ def _find_amiri_font() -> str:
 
 
 def _find_character_ref(who: str, speaker: str) -> tuple[str, Path] | tuple[None, None]:
-    """يبحث عن الصورة المرجعية الحقيقية للشخصية داخل assets/characters/."""
     target = speaker if speaker in ("boy", "girl", "mayar") else who
     names_map = {
         "mayar": ("mayar", "ميار"),
@@ -449,8 +449,9 @@ def _gemini_kids_image(prompt: str, out_jpg: Path, ref_img_path: Path | None = N
     else:
         parts_payload = [{"text": prompt}]
 
+    saw_429 = False
     for model_id in ("gemini-2.5-flash-image", "gemini-3.1-flash-image-preview"):
-        for k in keys[:2]:
+        for k in keys[:8]:
             try:
                 r = requests.post(
                     f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent?key={k}",
@@ -475,20 +476,19 @@ def _gemini_kids_image(prompt: str, out_jpg: Path, ref_img_path: Path | None = N
                                 tag = "مع صورة مرجعية طبق الأصل" if ref_img_path else ""
                                 print(f"   ✨ [Avatar Gemini Image] {model_id} {tag}", flush=True)
                                 return True
-                elif r.status_code in (403, 429):
-                    _RUNTIME["gemini_img_disabled"] = True
-                    return False
+                elif r.status_code == 429:
+                    saw_429 = True
+                    continue
+                elif r.status_code == 403:
+                    continue
             except Exception:
                 continue
-    _RUNTIME["gemini_img_disabled"] = True
+    if not saw_429:
+        _RUNTIME["gemini_img_disabled"] = True
     return False
 
 
 def _prepare_young_boy_reference(raw_zayd_path: Path, work_dir: Path, tok: str | None) -> Path | None:
-    """
-    إذا كانت صورة زيد لشخص بالغ وبلحية، يحوّلها لمرة واحدة في الحلقة إلى:
-    طفل 7 سنوات ببشرة ناعمة بدون أي لحية أو شارب مع حفظ عينيه وحواجبه وملامحه الأصلية!
-    """
     with _STATE_LOCK:
         if _RUNTIME["young_zayd_checked"]:
             return _RUNTIME["young_zayd_ref"]
@@ -503,7 +503,6 @@ def _prepare_young_boy_reference(raw_zayd_path: Path, work_dir: Path, tok: str |
     )
     neg_age = "beard, mustache, stubble, facial hair, goatee, adult man, old man, wrinkles, cartoon, 3D, CGI"
 
-    # 1) Gemini Multimodal Edit (الأدق في إزالة اللحية وحفظ العينين)
     if _gemini_kids_image(age_prompt, out_child, ref_img_path=raw_zayd_path, custom_ref_instruction=age_prompt):
         if _vision_check_kids_image(out_child, "7-year-old clean-shaven boy child portrait", require_clean_child_boy=True):
             print("   👦 [Zayd Age-Regression] تم تحويل صورة زيد إلى طفل 7 سنوات بدون لحية بنجاح!", flush=True)
@@ -512,7 +511,6 @@ def _prepare_young_boy_reference(raw_zayd_path: Path, work_dir: Path, tok: str |
                 _RUNTIME["young_zayd_checked"] = True
             return out_child
 
-    # 2) Qwen-Image-Edit-Fast / FLUX.1-Kontext-Dev على ZeroGPU
     if not _RUNTIME["zerogpu_exhausted"]:
         _, handle_file = _ensure_gradio_client()
         tok_candidates = _get_hf_tokens_pool()
@@ -675,19 +673,31 @@ def _hf_inference_kids_image(prompt: str, neg: str, out_jpg: Path, tok: str | No
 
 
 def _get_kids_horde_models() -> list[str]:
-    preferred = ["Juggernaut XL", "RealVisXL", "AlbedoBase XL (SDXL)", "DreamShaper XL"]
+    preferred = ["Juggernaut XL", "RealVisXL", "AlbedoBase XL (SDXL)", "DreamShaper XL", "ICBINP XL"]
     chosen = []
     try:
         r = requests.get("https://aihorde.net/api/v2/status/models?type=image", timeout=15)
         if r.status_code == 200:
-            active = {m.get("name"): int(m.get("count", 0)) for m in r.json() if isinstance(m, dict)}
+            active = sorted(
+                [m for m in r.json() if isinstance(m, dict) and int(m.get("count", 0)) >= 1],
+                key=lambda x: (-int(x.get("count", 0)), int(x.get("queued", 999))),
+            )
             for p in preferred:
-                for name, cnt in active.items():
-                    if cnt >= 1 and p.lower() in str(name).lower() and name not in chosen:
+                for m in active:
+                    name = str(m.get("name", ""))
+                    if p.lower() in name.lower() and name not in chosen:
                         chosen.append(name)
+            for m in active:
+                name = str(m.get("name", ""))
+                nl = name.lower()
+                if "xl" in nl and not any(b in nl for b in ("anime", "pony", "hentai", "toon", "comic")):
+                    if name not in chosen:
+                        chosen.append(name)
+                    if len(chosen) >= 5:
+                        break
     except Exception:
         pass
-    return chosen or ["Juggernaut XL", "RealVisXL"]
+    return chosen[:5] or ["Juggernaut XL", "RealVisXL", "AlbedoBase XL (SDXL)"]
 
 
 def _generate_kids_scene_image(
@@ -713,7 +723,6 @@ def _generate_kids_scene_image(
     if ref_path is not None:
         active_ref = ref_path
         if ref_role == "boy":
-            # تحويل صورة زيد الكبيرة باللحية إلى طفل 7 سنوات بدون لحية قبل تثبيت الوجه
             active_ref = _prepare_young_boy_reference(ref_path, work_dir or out_jpg.parent, tok)
 
         if active_ref is not None:
@@ -721,15 +730,6 @@ def _generate_kids_scene_image(
                 return True
             if _zerogpu_face_reference_image(active_ref, enhanced_prompt, neg, out_jpg, seed, tok) and _vision_check_kids_image(out_jpg, scene_en, require_clean_child_boy=is_boy_scene):
                 return True
-            if speaker in ("boy", "girl", "mayar") and who == speaker:
-                try:
-                    with Image.open(active_ref) as rim:
-                        im = ImageOps.fit(ImageOps.exif_transpose(rim).convert("RGB"), (VIDEO_W, VIDEO_H), Image.Resampling.LANCZOS)
-                        im.save(out_jpg, "JPEG", quality=94)
-                    print(f"   📸 [Face-Lock Direct] استخدام الصورة النظيفة لـ {speaker} للتحريك المباشر طبق الأصل", flush=True)
-                    return True
-                except Exception:
-                    pass
 
     if _gemini_kids_image(enhanced_prompt, out_jpg) and _vision_check_kids_image(out_jpg, scene_en, require_clean_child_boy=is_boy_scene):
         return True
@@ -799,7 +799,7 @@ def _generate_kids_scene_image(
 
     try:
         models = _get_kids_horde_models()
-        print(f"   🎨 [Avatar AI Horde] {models[:2]}", flush=True)
+        print(f"   🎨 [Avatar AI Horde] {models[:3]}", flush=True)
         headers = {
             "apikey": os.getenv("AI_HORDE_API_KEY", "").strip() or "0000000000",
             "Client-Agent": "MalakAvatar:3.0:cinema",
@@ -807,13 +807,13 @@ def _generate_kids_scene_image(
         }
         payload = {
             "prompt": f"{enhanced_prompt} ### {neg}",
-            "params": {"sampler_name": "k_euler_a", "width": 576, "height": 1024, "steps": 20, "cfg_scale": 6.5, "seed": str(seed), "n": 1},
+            "params": {"sampler_name": "k_euler_a", "width": 512, "height": 896, "steps": 16, "cfg_scale": 6.5, "seed": str(seed), "n": 1},
             "nsfw": False, "censor_nsfw": True, "r2": True, "models": models,
         }
         r = requests.post("https://aihorde.net/api/v2/generate/async", headers=headers, json=payload, timeout=20)
         if r.status_code in (200, 202) and r.json().get("id"):
             job_id = r.json()["id"]
-            deadline = time.time() + 135
+            deadline = time.time() + 180
             while time.time() < deadline:
                 time.sleep(5)
                 chk = requests.get(f"https://aihorde.net/api/v2/generate/check/{job_id}", headers=headers, timeout=15)
@@ -822,7 +822,7 @@ def _generate_kids_scene_image(
                 cd = chk.json()
                 if cd.get("faulted"):
                     break
-                if cd.get("wait_time", 0) > 180 and not cd.get("done"):
+                if cd.get("wait_time", 0) > 300 and not cd.get("done"):
                     break
                 if cd.get("done"):
                     st = requests.get(f"https://aihorde.net/api/v2/generate/status/{job_id}", headers=headers, timeout=20)
@@ -840,12 +840,12 @@ def _generate_kids_scene_image(
                                 print("   ✅ [Avatar AI Horde] تم توليد اللقطة الواقعية!", flush=True)
                                 return True
                     break
-    except Exception:
-        pass
+    except Exception as e:
+        print(f"   ⚠️ [Avatar AI Horde]: {str(e)[:80]}", flush=True)
 
     with _STATE_LOCK:
         _RUNTIME["horde_failures"] += 1
-        if _RUNTIME["horde_failures"] >= 2:
+        if _RUNTIME["horde_failures"] >= 4:
             _RUNTIME["horde_disabled"] = True
     return False
 
@@ -959,7 +959,12 @@ def _try_kids_talking_character(
     work_dir: Path,
     tok: str | None,
 ) -> Path | None:
-    if os.getenv("ENABLE_KIDS_I2V", "1") != "1" or _RUNTIME["zerogpu_exhausted"]:
+    if os.getenv("ENABLE_KIDS_I2V", "1") != "1":
+        return None
+    if _RUNTIME["zerogpu_exhausted"]:
+        if not _RUNTIME["zerogpu_logged_skip"]:
+            print("   ⏭️ تم تخطي التحريك (ZeroGPU) لأن رصيد الـ 7 توكنات استُنفد لتجارب اليوم.", flush=True)
+            _RUNTIME["zerogpu_logged_skip"] = True
         return None
     tok_pool = _get_hf_tokens_pool()
     if tok and tok not in tok_pool and tok not in _RUNTIME["exhausted_tokens"]:
@@ -1033,7 +1038,12 @@ def _try_kids_talking_character(
 
 
 def _try_kids_i2v(img_path: Path, scene_en: str, target_dur: float, idx: int, work_dir: Path, tok: str | None) -> Path | None:
-    if os.getenv("ENABLE_KIDS_I2V", "1") != "1" or _RUNTIME["zerogpu_exhausted"]:
+    if os.getenv("ENABLE_KIDS_I2V", "1") != "1":
+        return None
+    if _RUNTIME["zerogpu_exhausted"]:
+        if not _RUNTIME["zerogpu_logged_skip"]:
+            print("   ⏭️ تم تخطي التحريك (ZeroGPU) لأن رصيد الـ 7 توكنات استُنفد لتجارب اليوم.", flush=True)
+            _RUNTIME["zerogpu_logged_skip"] = True
         return None
     tok_pool = _get_hf_tokens_pool()
     if tok and tok not in tok_pool and tok not in _RUNTIME["exhausted_tokens"]:
