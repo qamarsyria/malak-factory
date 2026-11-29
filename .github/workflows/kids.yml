@@ -41,12 +41,13 @@ jobs:
       - name: "🎬 إخراج الفيديو الكرتوني 3D"
         env:
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          HF_TOKENS: ${{ secrets.HF_TOKENS }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           AI_HORDE_API_KEY: ${{ secrets.AI_HORDE_API_KEY }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           ENABLE_KIDS_I2V: "1"
-          ENABLE_8D_RAYS: "0"
-          ENABLE_8D_PARTICLES: "0"
+          ENABLE_8D_RAYS: "1"
+          ENABLE_8D_PARTICLES: "1"
           KIDS_BOY_NAME: "زَيْد"
           KIDS_GIRL_NAME: "نُور"
           KIDS_MAYAR_NAME: "مَيَّار"
