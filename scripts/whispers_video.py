@@ -3,18 +3,19 @@
 scripts/whispers_video.py
 =========================
 المخرج السينمائي المحسّن لمشروع «همسات ملك» (1080×1920 @ 30fps):
-- يولّد لوحات رومانسية أو روحانية متطابقة مع السرد عبر:
-  (Gemini Native Image -> ZeroGPU Z-Image-Turbo/FLUX عبر _open_gradio_client -> AI Horde النشط -> Pixabay Film)
+- يولّد لوحات رومانسية أو روحانية 3D متطابقة مع السرد عبر:
+  (Gemini Native Image -> ZeroGPU FLUX/Z-Image بتدوير 7 توكنات -> AI Horde النشط -> Pixabay Film)
   مع فحص Gemini Vision وطباعة السجل بوضوح.
-- يضيف أجواءً رومانسية دافئة (غطاء مخملي عنابي-وردي، هالات بوكيه، وذرات نور ذهبية صاعدة).
+- يضيف أجواءً رومانسية دافئة (غطاء مخملي عنابي-وردي، هالات بوكيه، ذرات نور ذهبية صاعدة، ونجوم لامعة).
 - يعرض الخط العربي بوضوح فائق (Amiri Bold + RAQM + MaxFilter Halo) في مساحة آمنة للواتساب،
   وينتقل في ذروة الهمسة بسلاسة (dissolve) إلى الدفتر القطني الصوفي الرومانسي 8K (romantic_cards.py).
-- يضغط الفيديو بذكاء مع الحفاظ على حدة ألياف الصوف والخط العربي.
 """
 
 from __future__ import annotations
 
 import base64
+import hashlib
+import inspect
 import io
 import json
 import os
@@ -24,6 +25,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -58,6 +60,10 @@ XFADE_DUR = 0.72
 PIXABAY_KEY = os.environ.get("PIXABAY_API_KEY", "").strip()
 HAS_RAQM = features.check("raqm")
 
+_HF_LOCK = threading.Lock()
+_EXHAUSTED_HF_TOKENS: set[str] = set()
+_WHISPER_GRADIO_CACHE: dict[str, object] = {}
+
 FINAL_WHISPER_ENCODE = [
     "-c:v", "libx264",
     "-preset", "slow",
@@ -72,6 +78,44 @@ FINAL_WHISPER_ENCODE = [
     "-pix_fmt", "yuv420p",
     "-movflags", "+faststart",
 ]
+
+
+def _get_hf_token_pool() -> list[str | None]:
+    raw = os.environ.get("HF_TOKENS", "") or os.environ.get("HF_TOKEN", "") or os.environ.get("HUGGINGFACE_HUB_TOKEN", "")
+    tokens = [t.strip() for t in re.split(r"[,\s]+", raw) if t.strip()]
+    with _HF_LOCK:
+        avail = [t for t in tokens if t not in _EXHAUSTED_HF_TOKENS]
+    random.shuffle(avail)
+    return avail if avail else [None]
+
+
+def _mark_hf_token_exhausted(tok: str | None):
+    if tok:
+        with _HF_LOCK:
+            _EXHAUSTED_HF_TOKENS.add(tok)
+
+
+def _open_gradio_client_pooled(space_id: str, tok: str | None):
+    tok_id = hashlib.md5(tok.encode()).hexdigest()[:10] if tok else "anon"
+    cache_k = f"{space_id}:{tok_id}"
+    with _HF_LOCK:
+        if cache_k in _WHISPER_GRADIO_CACHE:
+            return _WHISPER_GRADIO_CACHE[cache_k]
+    try:
+        from gradio_client import Client as GradioClient
+    except ImportError:
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "gradio_client"], check=False, timeout=90)
+        from gradio_client import Client as GradioClient
+    sig = inspect.signature(GradioClient.__init__).parameters
+    if tok and "token" in sig:
+        cl = GradioClient(space_id, token=tok)
+    elif tok and "hf_token" in sig:
+        cl = GradioClient(space_id, hf_token=tok)
+    else:
+        cl = GradioClient(space_id)
+    with _HF_LOCK:
+        _WHISPER_GRADIO_CACHE[cache_k] = cl
+    return cl
 
 
 def _prep_txt(text: str) -> str:
@@ -126,7 +170,7 @@ def _composite_halo(canvas: Image.Image, fg_layer: Image.Image, outline_px: int 
 
 def _make_floating_motes_png(out_png: Path, category: str):
     """
-    يصنع ورقة ذرات نور ذهبية-وردية ناعمة مكررة عمودياً (1080×3840)
+    يصنع ورقة ذرات نور ذهبية-وردية ناعمة + شرارات نجمية مكررة عمودياً (1080×3840)
     لتصعد بانسيابية تامة بدون أي انقطاع أو فواصل داخل FFmpeg.
     """
     sheet = Image.new("RGBA", (VIDEO_W, VIDEO_H * 2), (0, 0, 0, 0))
@@ -150,7 +194,17 @@ def _make_floating_motes_png(out_png: Path, category: str):
             d.ellipse([mx - mr * 2, cy - mr * 2, mx + mr * 2, cy + mr * 2], fill=(*col, max(12, alpha // 3)))
             d.ellipse([mx - mr, cy - mr, mx + mr, cy + mr], fill=(*col, alpha))
 
-    sheet = sheet.filter(ImageFilter.GaussianBlur(3.2))
+    for _ in range(14):
+        sx = rng.randint(60, VIDEO_W - 60)
+        sy = rng.randint(40, VIDEO_H - 40)
+        sr = rng.randint(10, 22)
+        for offset_y in (0, VIDEO_H):
+            cy = sy + offset_y
+            d.line([(sx - sr, cy), (sx + sr, cy)], fill=(255, 245, 200, 170), width=2)
+            d.line([(sx, cy - sr), (sx, cy + sr)], fill=(255, 245, 200, 170), width=2)
+            d.ellipse([sx - 4, cy - 4, sx + 4, cy + 4], fill=(255, 252, 230, 220))
+
+    sheet = sheet.filter(ImageFilter.GaussianBlur(2.2))
     sheet.save(out_png)
 
 
@@ -389,9 +443,9 @@ def _gemini_scene_image(full_prompt: str, out_jpg: Path) -> bool:
 def _generate_romantic_scene_image(scene_en: str, category: str, out_jpg: Path, seed: int) -> bool:
     if category == "prayer_niqab":
         style = (
-            "hyper-realistic peaceful twilight cinematic photography, glowing golden mosque lantern, "
-            "crescent moonlight and white jasmine blossoms, volumetric soft light beams, modest Islamic "
-            "dignity, 8k vertical 9:16 portrait, no text, no watermark"
+            "3D stylized fairy-tale Islamic paradise aesthetic, luminous volumetric golden hour and twilight glow, "
+            "glowing ornate brass mosque lanterns, cascading white flowers and crescent moonlight, shimmering stardust particles, "
+            "modest Islamic dignity, 8k Unreal Engine 5 octane render, vertical 9:16 portrait, no text, no watermark"
         )
         neg = (
             "nudity, uncovered woman, kissing, couple, cross, church, statue, cartoon, vector, "
@@ -399,8 +453,8 @@ def _generate_romantic_scene_image(scene_en: str, category: str, out_jpg: Path, 
         )
     else:
         style = (
-            "luminous Makoto Shinkai and photorealistic 8k romantic cinema fusion, dreamy warm rose-gold "
-            "candlelight hour volumetric glow, dreamy glowing bokeh, soft petals or gentle rain, "
+            "3D stylized fairy-tale romance animation, Disney Pixar meets luminous Makoto Shinkai aesthetic, "
+            "ultra vibrant warm rose-gold volumetric lighting, glowing lanterns and blooming roses, shimmering golden stardust particles, "
             "tasteful modest tender atmosphere, vertical 9:16 portrait composition, no text, no watermark"
         )
         neg = (
@@ -414,15 +468,14 @@ def _generate_romantic_scene_image(scene_en: str, category: str, out_jpg: Path, 
     if _gemini_scene_image(full_prompt, out_jpg) and _vision_check_whisper_image(out_jpg, category, scene_en):
         return True
 
-    # 2) Hugging Face ZeroGPU (Z-Image-Turbo ثم FLUX.1-schnell عبر _open_gradio_client)
-    try:
-        tok = _check_valid_hf_token()
-        for space_id in ("Tongyi-MAI/Z-Image-Turbo", "black-forest-labs/FLUX.1-schnell"):
+    # 2) Hugging Face ZeroGPU بتدوير التوكنات السبعة (FLUX.1-schnell أولاً ثم Z-Image-Turbo)
+    for tok in _get_hf_token_pool():
+        for space_id in ("black-forest-labs/FLUX.1-schnell", "Tongyi-MAI/Z-Image-Turbo"):
             try:
-                client = _open_gradio_client(space_id, tok)
+                client = _open_gradio_client_pooled(space_id, tok)
                 api = client.view_api(return_format="dict") or {}
                 named = api.get("named_endpoints", {})
-                ep_name = "/generate" if "/generate" in named else ("/infer" if "/infer" in named else next(iter(named.keys()), None))
+                ep_name = "/infer" if "/infer" in named else ("/generate" if "/generate" in named else next(iter(named.keys()), None))
                 if not ep_name:
                     continue
                 params = named[ep_name].get("parameters", [])
@@ -453,7 +506,7 @@ def _generate_romantic_scene_image(scene_en: str, category: str, out_jpg: Path, 
                         call_kw[p["parameter_name"]] = p.get("parameter_default")
 
                 with ThreadPoolExecutor(max_workers=1) as ex:
-                    res = ex.submit(lambda: client.predict(**call_kw, api_name=ep_name)).result(timeout=85)
+                    res = ex.submit(lambda c=client, kw=call_kw, ep=ep_name: c.predict(**kw, api_name=ep)).result(timeout=85)
 
                 fpath = _extract_gradio_path(res, out_jpg.parent)
                 if fpath and os.path.exists(fpath):
@@ -464,10 +517,12 @@ def _generate_romantic_scene_image(scene_en: str, category: str, out_jpg: Path, 
                         print(f"   ✅ [Scene ZeroGPU] تم الرسم عبر {space_id}", flush=True)
                         return True
             except Exception as e:
+                msg = str(e).lower()
                 print(f"   ⚠️ [Scene ZeroGPU {space_id}]: {str(e)[:95]}", flush=True)
+                if any(q in msg for q in ("quota", "runs limit", "exceeded", "rate limit", "401", "unauthorized")):
+                    _mark_hf_token_exhausted(tok)
+                    break
                 continue
-    except Exception:
-        pass
 
     # 3) AI Horde النشط ديناميكياً
     try:
