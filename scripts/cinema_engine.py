@@ -1,9 +1,9 @@
 """
 cinema_engine.py — محرك الواقعية السينمائية 3D (Story Bible + Environmental POV + fx_8d)
 - يبني هوية بصرية موحدة لكل قصة (Story Visual Bible) حتى تكون اللقطات من وحي القصة وتسلسلها.
+- يدعم تدوير 7 توكنات (HF_TOKENS كل توكن بسطر) في ZeroGPU للصور والتحريك I2V بدون تصادم في الكاش.
 - يسمح بالبشر العاديين بلباس تاريخي محتشم للرجال في قصص العِبر والتاريخ، ويمنع منعاً باتاً:
   الذات الإلهية، والأنبياء والمرسلين، والملائكة، والصحابة والمبشرين بالجنة، والنساء المسلمات.
-- مضبوط بسرعة عالية (15 FPS، توقف ذكي عن طوابير Horde البطيئة، ومشاركة لقطات القرآن بين النسخ).
 """
 
 from __future__ import annotations
@@ -75,14 +75,13 @@ _VISION_LOCK = threading.Lock()
 _LAST_VISION_TS = 0.0
 
 PHOTOREAL_NATURE_STYLE = (
-    "breathtaking hyper-realistic cinematic photography, Unreal Engine 5 photorealistic realism, "
-    "shot on ARRI Alexa 65mm IMAX lens, natural lighting, crystal sharp organic textures, "
-    "deep atmospheric depth, rich filmic color grading, vertical 9:16 portrait framing, 8k ultra realistic, "
-    "no text, no watermark, no border"
+    "breathtaking luminous 3D stylized paradise and hyper-realistic cinema fusion, Unreal Engine 5 octane render, "
+    "vibrant golden hour volumetric sunbeams, shimmering light particles, glowing warm lanterns, lush vivid colors, "
+    "deep atmospheric depth, vertical 9:16 portrait framing, 8k ultra detailed, no text, no watermark, no border"
 )
 
 CINEMATIC_HUMAN_STYLE = (
-    "hyper-realistic historical epic cinema photography, shot on ARRI Alexa 65mm lens, "
+    "hyper-realistic historical epic cinema photography with luminous golden hour volumetric lighting, "
     "ordinary pre-modern Middle Eastern men in modest historical wool and linen robes and turbans, "
     "dramatic natural candlelight or golden sunlight, expressive realistic storytelling, "
     "vertical 9:16 portrait framing, 8k realistic film still, no text, no watermark"
@@ -145,27 +144,27 @@ _STORY_ANIMALS_RE = re.compile(
 
 MOOD_PALETTES = {
     "cosmic_awe": {
-        "desc": "deep obsidian night cosmos and radiant golden volumetric light shafts, vast realistic celestial nebula",
+        "desc": "deep obsidian night cosmos and radiant golden volumetric light shafts, vast luminous celestial nebula",
         "default_particles": "none",
         "default_sfx": "desert_breeze",
     },
     "ancient_civilization": {
-        "desc": "warm sunlit golden desert sandstone canyons, ancient mud-brick or stone streets, warm lantern glow",
+        "desc": "warm sunlit golden desert sandstone canyons, ancient mud-brick or stone streets, warm glowing brass lanterns",
         "default_particles": "none",
         "default_sfx": "wind",
     },
     "storm_trial": {
-        "desc": "dramatic dark thunderclouds over turbulent ocean waves or stormy desert cliffs, realistic lightning glow",
+        "desc": "dramatic dark thunderclouds over turbulent ocean waves or stormy desert cliffs, realistic golden lightning glow",
         "default_particles": "none",
         "default_sfx": "rain_thunder",
     },
     "serenity_quran": {
-        "desc": "tranquil deep emerald mountain lake and soft golden dawn mist, serene sacred stillness",
+        "desc": "tranquil deep emerald mountain lake, cascading turquoise waterfalls and soft golden dawn mist, serene sacred stillness",
         "default_particles": "none",
         "default_sfx": "none",
     },
     "sacred_heritage": {
-        "desc": "peaceful sunlit alpine valley, crystal mountain waterfall, warm dawn sunbeams through lush green foliage",
+        "desc": "peaceful sunlit paradise valley, crystal mountain waterfall, warm dawn sunbeams through lush blooming foliage",
         "default_particles": "none",
         "default_sfx": "stream_water",
     },
@@ -177,7 +176,7 @@ XFADE_TYPES = ("fade", "dissolve", "smoothleft", "smoothright")
 _DEFAULT_IMAGE_SPACES = [
     s.strip() for s in os.getenv(
         "HF_IMAGE_SPACES",
-        "Tongyi-MAI/Z-Image-Turbo,black-forest-labs/FLUX.1-schnell"
+        "black-forest-labs/FLUX.1-schnell,Tongyi-MAI/Z-Image-Turbo"
     ).split(",") if s.strip()
 ]
 
@@ -200,7 +199,30 @@ _RUNTIME_STATE = {
     "bad_spaces": set(),
     "space_clients": {},
     "space_apis": {},
+    "exhausted_tokens": set(),
 }
+
+
+def _get_hf_tokens_pool() -> list[str]:
+    raw = os.getenv("HF_TOKENS", "") or os.getenv("HF_TOKEN", "") or os.getenv("HUGGINGFACE_HUB_TOKEN", "")
+    tokens = [t.strip() for t in re.split(r"[,\s]+", raw) if t.strip()]
+    with _STATE_LOCK:
+        avail = [t for t in tokens if t not in _RUNTIME_STATE["exhausted_tokens"]]
+    random.shuffle(avail)
+    return avail
+
+
+def _mark_hf_token_exhausted(tok: str | None, reason: str = ""):
+    if not tok:
+        return
+    with _STATE_LOCK:
+        if tok not in _RUNTIME_STATE["exhausted_tokens"]:
+            _RUNTIME_STATE["exhausted_tokens"].add(tok)
+            rem = [
+                t for t in re.split(r"[,\s]+", (os.getenv("HF_TOKENS", "") or os.getenv("HF_TOKEN", "")))
+                if t.strip() and t.strip() not in _RUNTIME_STATE["exhausted_tokens"]
+            ]
+            print(f"   🔄 تدوير التوكن ({reason}) — المتبقي في الرصيد: {len(rem)}", flush=True)
 
 
 def _detect_allowed_animals(text: str) -> bool:
@@ -240,18 +262,10 @@ def _check_hf_token_once():
         if _RUNTIME_STATE["hf_checked"]:
             return
         _RUNTIME_STATE["hf_checked"] = True
-    tok = (os.getenv("HF_TOKEN", "") or os.getenv("HUGGINGFACE_HUB_TOKEN", "")).strip()
-    if not tok:
+    pool = _get_hf_tokens_pool()
+    if not pool:
         return
-    try:
-        r = requests.get("https://huggingface.co/api/whoami-v2", headers={"Authorization": f"Bearer {tok}"}, timeout=10)
-        if r.status_code == 200:
-            name = r.json().get("name", "user")
-            print(f"🤗 HF_TOKEN صالح ({name}) — تفعيل ZeroGPU السريع.", flush=True)
-        else:
-            _purge_invalid_hf_token(f"HTTP {r.status_code}")
-    except Exception:
-        pass
+    print(f"🤗 تم تحميل {len(pool)} توكن(ات) HF_TOKENS — تفعيل ZeroGPU السريع بتدوير التوكنات.", flush=True)
 
 
 def _cache_root() -> Path:
@@ -877,10 +891,8 @@ Return ONLY JSON:
 
 
 def _get_hf_token() -> str | None:
-    if _RUNTIME_STATE["hf_token_invalid"]:
-        return None
-    tok = (os.getenv("HF_TOKEN", "") or os.getenv("HUGGINGFACE_HUB_TOKEN", "")).strip()
-    return tok or None
+    pool = _get_hf_tokens_pool()
+    return pool[0] if pool else None
 
 
 def _ensure_gradio_available() -> bool:
@@ -901,53 +913,55 @@ def _ensure_gradio_available() -> bool:
             return False
 
 
-def _get_gradio_client(space_id: str):
+def _get_gradio_client(space_id: str, hf_token: str | None = None):
     if not _ensure_gradio_available():
         return None
+    tok_id = hashlib.md5(hf_token.encode()).hexdigest()[:10] if hf_token else "anon"
+    cache_k = f"{space_id}:{tok_id}"
+
     with _STATE_LOCK:
         if space_id in _RUNTIME_STATE["bad_spaces"]:
             return None
-        if space_id in _RUNTIME_STATE["space_clients"]:
-            return _RUNTIME_STATE["space_clients"][space_id]
+        if cache_k in _RUNTIME_STATE["space_clients"]:
+            return _RUNTIME_STATE["space_clients"][cache_k]
 
     with _CLIENT_INIT_LOCK:
         with _STATE_LOCK:
-            if space_id in _RUNTIME_STATE["space_clients"]:
-                return _RUNTIME_STATE["space_clients"][space_id]
+            if cache_k in _RUNTIME_STATE["space_clients"]:
+                return _RUNTIME_STATE["space_clients"][cache_k]
             if space_id in _RUNTIME_STATE["bad_spaces"]:
                 return None
 
-        for attempt_anon in (False, True):
-            hf_token = None if attempt_anon else _get_hf_token()
-            if attempt_anon and not hf_token and not _RUNTIME_STATE["hf_token_invalid"]:
-                break
-            try:
-                sig = inspect.signature(GradioClient.__init__)
-                kwargs = {}
-                if hf_token:
-                    if "token" in sig.parameters:
-                        kwargs["token"] = hf_token
-                    elif "hf_token" in sig.parameters:
-                        kwargs["hf_token"] = hf_token
-                client = GradioClient(space_id, **kwargs)
+        try:
+            sig = inspect.signature(GradioClient.__init__)
+            kwargs = {}
+            if hf_token:
+                if "token" in sig.parameters:
+                    kwargs["token"] = hf_token
+                elif "hf_token" in sig.parameters:
+                    kwargs["hf_token"] = hf_token
+            client = GradioClient(space_id, **kwargs)
+            with _STATE_LOCK:
+                has_api = space_id in _RUNTIME_STATE["space_apis"]
+            if not has_api:
                 try:
                     api_info = client.view_api(return_format="dict") or {}
                 except Exception:
                     api_info = {}
                 with _STATE_LOCK:
-                    _RUNTIME_STATE["space_clients"][space_id] = client
                     _RUNTIME_STATE["space_apis"][space_id] = api_info
-                return client
-            except Exception as e:
-                msg = str(e)
-                if hf_token and ("401" in msg or "403" in msg or "invalid" in msg.lower() or "unexpected keyword" in msg.lower()):
-                    _purge_invalid_hf_token("Gradio Auth/KW")
-                    continue
-                print(f"   ⚠️ تعذر فتح Space ({space_id}): {msg[:90]}", flush=True)
-                with _STATE_LOCK:
-                    _RUNTIME_STATE["bad_spaces"].add(space_id)
+            with _STATE_LOCK:
+                _RUNTIME_STATE["space_clients"][cache_k] = client
+            return client
+        except Exception as e:
+            msg = str(e)
+            if hf_token and ("401" in msg or "403" in msg or "invalid" in msg.lower()):
+                _mark_hf_token_exhausted(hf_token, "auth")
                 return None
-    return None
+            print(f"   ⚠️ تعذر فتح Space ({space_id}): {msg[:90]}", flush=True)
+            with _STATE_LOCK:
+                _RUNTIME_STATE["bad_spaces"].add(space_id)
+            return None
 
 
 def _extract_media_path(result, out_dir: Path, prefix: str) -> Path | None:
@@ -1099,45 +1113,45 @@ def _call_zerogpu_image(prompt: str, neg_prompt: str, seed: int, out_path: Path)
     if not _ensure_gradio_available() or _RUNTIME_STATE["zerogpu_exhausted"]:
         return False
 
-    for space_id in _DEFAULT_IMAGE_SPACES:
-        if space_id in _RUNTIME_STATE["bad_spaces"]:
-            continue
-        client = _get_gradio_client(space_id)
-        if not client:
-            continue
-
-        ep_name, kwargs = _build_gradio_kwargs(space_id, prompt, neg_prompt, seed, 720, 1280)
-        if not ep_name:
-            continue
-
-        def _invoke():
-            return client.predict(**kwargs, api_name=ep_name)
-
-        ex = ThreadPoolExecutor(max_workers=1)
-        try:
-            res = ex.submit(_invoke).result(timeout=65)
-            media = _extract_media_path(res, out_path.parent, out_path.stem)
-            if media and _normalize_generated_image(media, out_path, 720, 1280):
-                return True
-        except FuturesTimeoutError:
-            print(f"   ⏱️ ZeroGPU timeout ({space_id})", flush=True)
-        except Exception as e:
-            msg = str(e).lower()
-            if "401" in msg or "403" in msg:
-                _purge_invalid_hf_token("ZeroGPU predict 401")
+    tok_candidates = _get_hf_tokens_pool() + [None]
+    for tok in tok_candidates:
+        for space_id in _DEFAULT_IMAGE_SPACES:
+            if space_id in _RUNTIME_STATE["bad_spaces"]:
                 continue
-            if any(k in msg for k in ("zerogpu", "quota", "exceeded", "too many requests", "rate limit")):
-                if _get_hf_token() is not None:
-                    _purge_invalid_hf_token("ZeroGPU quota -> anon retry")
-                    continue
-                with _STATE_LOCK:
-                    if not _RUNTIME_STATE["zerogpu_exhausted"]:
-                        print("   ⏸️ انتهت حصة ZeroGPU المؤقتة — التبديل إلى البدائل.", flush=True)
-                    _RUNTIME_STATE["zerogpu_exhausted"] = True
-                return False
-            print(f"   ⚠️ ZeroGPU ({space_id}): {str(e)[:90]}", flush=True)
-        finally:
-            ex.shutdown(wait=False, cancel_futures=True)
+            client = _get_gradio_client(space_id, tok)
+            if not client:
+                continue
+
+            ep_name, kwargs = _build_gradio_kwargs(space_id, prompt, neg_prompt, seed, 720, 1280)
+            if not ep_name:
+                continue
+
+            def _invoke(cl=client, kw=kwargs, ep=ep_name):
+                return cl.predict(**kw, api_name=ep)
+
+            ex = ThreadPoolExecutor(max_workers=1)
+            try:
+                res = ex.submit(_invoke).result(timeout=65)
+                media = _extract_media_path(res, out_path.parent, out_path.stem)
+                if media and _normalize_generated_image(media, out_path, 720, 1280):
+                    return True
+            except FuturesTimeoutError:
+                print(f"   ⏱️ ZeroGPU timeout ({space_id})", flush=True)
+            except Exception as e:
+                msg = str(e).lower()
+                if any(k in msg for k in ("401", "403", "unauthorized", "zerogpu", "quota", "runs limit", "exceeded", "too many requests", "rate limit")):
+                    if tok is not None:
+                        _mark_hf_token_exhausted(tok, "quota/auth")
+                        break
+                    else:
+                        with _STATE_LOCK:
+                            if not _RUNTIME_STATE["zerogpu_exhausted"]:
+                                print("   ⏸️ انتهت حصة كل التوكنات السبعة مؤقتاً — التبديل إلى البدائل.", flush=True)
+                            _RUNTIME_STATE["zerogpu_exhausted"] = True
+                        return False
+                print(f"   ⚠️ ZeroGPU ({space_id}): {str(e)[:90]}", flush=True)
+            finally:
+                ex.shutdown(wait=False, cancel_futures=True)
     return False
 
 
@@ -1165,7 +1179,7 @@ def _call_hf_inference_image(prompt: str, neg_prompt: str, out_path: Path) -> bo
         msg = str(e).lower()
         if any(k in msg for k in ("401", "402", "403", "credit", "payment", "subscribe", "unauthorized")):
             if "401" in msg or "403" in msg:
-                _purge_invalid_hf_token("HF Inference 401")
+                _mark_hf_token_exhausted(hf_token, "HF Inf 401")
             else:
                 _RUNTIME_STATE["hf_inference_disabled"] = True
     return False
@@ -1531,51 +1545,54 @@ def try_upgrade_hero_i2v(
     if not shot.get("allow_humans"):
         neg = NO_HUMANS_ADDON + neg
 
-    for space_id in _DEFAULT_I2V_SPACES:
-        if space_id in _RUNTIME_STATE["bad_spaces"]:
-            continue
-        client = _get_gradio_client(space_id)
-        if not client:
-            continue
-        ep_name, kwargs = _build_gradio_kwargs(space_id, motion_prompt, neg, 42, W, H, image_file=media_path)
-        if not ep_name:
-            continue
-
-        def _invoke():
-            return client.predict(**kwargs, api_name=ep_name)
-
-        ex = ThreadPoolExecutor(max_workers=1)
-        try:
-            res = ex.submit(_invoke).result(timeout=95)
-            vid = _extract_media_path(res, work_dir, f"raw_i2v_{shot_id}")
-            if vid and vid.exists() and vid.stat().st_size > 25000:
-                vf = (
-                    f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
-                    f"fps={CINEMA_FPS},eq=contrast=1.06:saturation=1.08,vignette=PI/6,format=yuv420p,setsar=1"
-                )
-                subprocess.run(
-                    [
-                        "ffmpeg", "-y", "-stream_loop", "-1", "-i", str(vid),
-                        "-t", f"{target_dur:.3f}", "-vf", vf,
-                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-an", str(out_mp4),
-                    ],
-                    check=True, capture_output=True, timeout=90,
-                )
-                if out_mp4.exists() and out_mp4.stat().st_size > 20000:
-                    print(f"   🎞️ تمت ترقية لقطة الذروة {shot_id} إلى فيديو AI حقيقي عبر {space_id}", flush=True)
-                    return out_mp4
-        except Exception as e:
-            msg = str(e).lower()
-            if "401" in msg or "403" in msg:
-                _purge_invalid_hf_token("I2V 401")
+    tok_candidates = _get_hf_tokens_pool() + [None]
+    for tok in tok_candidates:
+        for space_id in _DEFAULT_I2V_SPACES:
+            if space_id in _RUNTIME_STATE["bad_spaces"]:
                 continue
-            if any(k in msg for k in ("zerogpu", "quota", "exceeded", "too many requests")):
-                _RUNTIME_STATE["zerogpu_exhausted"] = True
-                return None
-            with _STATE_LOCK:
-                _RUNTIME_STATE["bad_spaces"].add(space_id)
-        finally:
-            ex.shutdown(wait=False, cancel_futures=True)
+            client = _get_gradio_client(space_id, tok)
+            if not client:
+                continue
+            ep_name, kwargs = _build_gradio_kwargs(space_id, motion_prompt, neg, 42, W, H, image_file=media_path)
+            if not ep_name:
+                continue
+
+            def _invoke(cl=client, kw=kwargs, ep=ep_name):
+                return cl.predict(**kw, api_name=ep)
+
+            ex = ThreadPoolExecutor(max_workers=1)
+            try:
+                res = ex.submit(_invoke).result(timeout=95)
+                vid = _extract_media_path(res, work_dir, f"raw_i2v_{shot_id}")
+                if vid and vid.exists() and vid.stat().st_size > 25000:
+                    vf = (
+                        f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
+                        f"fps={CINEMA_FPS},eq=contrast=1.06:saturation=1.08,vignette=PI/6,format=yuv420p,setsar=1"
+                    )
+                    subprocess.run(
+                        [
+                            "ffmpeg", "-y", "-stream_loop", "-1", "-i", str(vid),
+                            "-t", f"{target_dur:.3f}", "-vf", vf,
+                            "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-an", str(out_mp4),
+                        ],
+                        check=True, capture_output=True, timeout=90,
+                    )
+                    if out_mp4.exists() and out_mp4.stat().st_size > 20000:
+                        print(f"   🎞️ تمت ترقية لقطة الذروة {shot_id} إلى فيديو AI حقيقي عبر {space_id}", flush=True)
+                        return out_mp4
+            except Exception as e:
+                msg = str(e).lower()
+                if any(k in msg for k in ("401", "403", "unauthorized", "zerogpu", "quota", "runs limit", "exceeded", "too many requests")):
+                    if tok is not None:
+                        _mark_hf_token_exhausted(tok, "I2V quota/auth")
+                        break
+                    else:
+                        _RUNTIME_STATE["zerogpu_exhausted"] = True
+                        return None
+                with _STATE_LOCK:
+                    _RUNTIME_STATE["bad_spaces"].add(space_id)
+            finally:
+                ex.shutdown(wait=False, cancel_futures=True)
     return None
 
 
@@ -1664,7 +1681,6 @@ def prepare_and_render_episode_chunks(
             if not shots:
                 continue
 
-            # مدة 32 ثانية احتياطية لآيات القرآن حتى تتشاركها نسخة الحصري والسوشيال بدون إعادة رندرة
             target_dur = max(c_dur, 32.0) if (is_quran and _share_enabled()) else c_dur
             cache_chunk_mp4 = _cache_root() / f"chunk_bg_{plan_key}_{seg_idx}_{c_idx}_{W}x{H}.mp4"
 
