@@ -2,10 +2,10 @@
 """
 scripts/kids_video.py
 =====================
-المخرج السينمائي فائق الواقعية (مستوى Avatar / Live-Action Fantasy CGI) لمشروع «مَلَاكُ المَعْرِفَةِ» (720×1280 @ 24fps):
+المخرج السينمائي فائق الواقعية (Live-Action Hollywood Fantasy / Avatar Pandora World) لمشروع «مَلَاكُ المَعْرِفَةِ» (720×1280 @ 24fps):
 - الشخصيات: زَيْد + نُور + مَيَّار (اللهجة العراقية الموصلية) + الحكواتي.
-- يولّد لوحات واقعية سينمائية 8K متنوعة الزوايا عبر (Gemini -> Z-Image-Turbo -> FLUX.1-schnell -> AI Horde -> Pixabay).
-- يحرّك الشخصيات الناطقة عبر LongCat-Video-Avatar-1.6 (Whisper-v3 العربي) / OmniAvatar / MoDA،
+- يولّد لقطات سينمائية واقعية 8K ببشر حقيقيين في عالم متوهج سحري عبر (Gemini -> Z-Image-Turbo -> FLUX.1-schnell -> AI Horde -> Pixabay).
+- يحرّك الشخصيات الناطقة عبر LongCat-Video-Avatar-1.6 / OmniAvatar / MoDA مع فلترة نقاط الفيديو الصحيحة فقط،
   ومشاهد السرد والبيئة عبر Wan 2.2 Fast و Lightricks LTX-2.3.
 - يدعم تدوير 7 توكنات (HF_TOKENS كل توكن بسطر) بسلاسة وبدون رجوع للخلف (Zero Reverse).
 """
@@ -98,7 +98,6 @@ FINAL_ENCODE = [
     "-movflags", "+faststart",
 ]
 
-# أحدث محركات الكلام والحركة المتزامنة بالعربية على ZeroGPU
 TALKING_SPACES = (
     "victor/LongCat-Video-Avatar-1.6",
     "akhaliq/LongCat-Avatar-Studio",
@@ -106,7 +105,6 @@ TALKING_SPACES = (
     "multimodalart/MoDA-fast-talking-head",
 )
 
-# أحدث محركات تحريك المشاهد السينمائية
 I2V_SPACES = (
     "zerogpu-aoti/wan2-2-fp8da-aoti-faster",
     "Lightricks/LTX-2-3",
@@ -115,7 +113,7 @@ I2V_SPACES = (
 )
 
 CAMERA_ANGLES = (
-    "dramatic low-angle wide cinematic shot with sweeping depth",
+    "dramatic low-angle wide live-action cinema shot with sweeping depth",
     "intimate eye-level medium shot with soft golden rim lighting",
     "cinematic over-the-shoulder perspective looking into the luminous scenery",
     "sweeping high-angle establishing vista with volumetric mist and sunbeams",
@@ -206,6 +204,21 @@ def _open_gradio_client(space_id: str, tok: str | None):
         return None
 
 
+def _pick_video_endpoint(named: dict) -> str | None:
+    preferred = ("/generate_video", "/generate_motion", "/image_to_video", "/infer", "/generate", "/run", "/predict")
+    for cand in preferred:
+        if cand in named:
+            rets = str(named[cand].get("returns", "")).lower()
+            if "video" in rets or not rets:
+                return cand
+    for ep_name, info in named.items():
+        if any(bad in ep_name.lower() for bad in ("clear", "update", "slider", "check", "preprocess", "upload")):
+            continue
+        if "video" in str(info.get("returns", "")).lower():
+            return ep_name
+    return None
+
+
 def _prep_txt(text: str) -> str:
     if HAS_RAQM or not HAS_RESHAPER:
         return text
@@ -279,25 +292,30 @@ def _extract_gradio_path(obj, work_dir: Path) -> str | None:
 
 
 def _clean_scene_prompt_to_avatar_realism(scene_en: str, speaker: str, idx: int) -> str:
-    """يحوّل أوصاف القصة الكرتونية إلى أسلوب واقعية سينمائية بمستوى Avatar + سحر باندورا."""
+    """يحذف كلمات الكرتون من البرومبت ويضع الواقعية السينمائية الحقيقية في أول الجملة."""
     cleaned = re.sub(
-        r"\b(?:3D\s*Pixar(?:\s*Disney)?|Pixar|Disney|cartoon|storybook\s*illustration|animated\s*movie|chibi|toy)\b",
-        "hyper-realistic live-action cinema",
+        r"\b(?:3D\s*Pixar(?:\s*Disney)?|Pixar|Disney|cartoon|stylized|storybook\s*illustration|animated\s*movie|animated|chibi|toy|cgi|3d)\b",
+        "real-life live-action",
         scene_en or "",
         flags=re.IGNORECASE,
     )
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
 
-    angle = "front-facing medium close-up portrait looking directly at camera, soft key light and shallow bokeh" if speaker in ("boy", "girl", "mayar") else CAMERA_ANGLES[idx % len(CAMERA_ANGLES)]
-
-    avatar_cgi_dna = (
-        "Weta Digital Avatar-level hyper-realistic live-action CGI cinema, Unreal Engine 5.5 path-traced render, "
-        "ultra-detailed natural skin pores, subsurface scattering, realistic wet eye iris reflections, "
-        "individual hair strands, intricate woven embroidered fabrics, lush bioluminescent magical forest and glowing mist, "
-        "volumetric golden god-rays, shot on ARRI Alexa 65mm anamorphic lens, f/1.8 shallow depth of field, 8K IMAX film still, "
-        "no text, no watermark"
+    angle = (
+        "Close-up 35mm cinema portrait of a real human child actor facing the camera, natural human eyes and skin"
+        if speaker in ("boy", "girl", "mayar")
+        else CAMERA_ANGLES[idx % len(CAMERA_ANGLES)]
     )
-    return f"{angle}, {cleaned}, {avatar_cgi_dna}"
+
+    lead = (
+        "RAW 8K live-action Hollywood fantasy film photograph, real-life human actors on a real movie set, "
+        "natural human skin pores, real hair strands, real woven fabrics, shot on ARRI Alexa 65mm anamorphic lens, f/1.8"
+    )
+    tail = (
+        "lush bioluminescent Pandora-style glowing forest and waterfalls in background, volumetric golden sunlight, "
+        "photorealistic cinema film still, no cartoon, no 3D animation, no CGI, no text, no watermark"
+    )
+    return f"{lead}, {angle}, {cleaned}, {tail}"
 
 
 def _vision_check_kids_image(img_path: Path, scene_en: str) -> bool:
@@ -316,8 +334,8 @@ def _vision_check_kids_image(img_path: Path, scene_en: str) -> bool:
         return False
 
     prompt = (
-        f"Inspect this vertical hyper-realistic live-action CGI cinema frame.\nIntended scene: '{scene_en[:160]}'\n"
-        "Rules: Realistic modest Middle Eastern children (boy and/or veiled girls in hijab/modest clothes) and realistic animals are ALLOWED. "
+        f"Inspect this vertical live-action fantasy cinema photograph.\nIntended scene: '{scene_en[:160]}'\n"
+        "Rules: Real-life modest Middle Eastern children (boy and/or veiled girls in hijab/modest clothes) and realistic animals are ALLOWED. "
         "REJECT prophets/religious saints/angels, uncovered adult women, scary horror/violence, DEFORMED faces, distorted eyes, extra limbs/fingers, crosses, statues, cheap 2D cartoon, or gibberish text.\n"
         'Return ONLY JSON: {"safe": true, "high_craft": true}'
     )
@@ -432,9 +450,10 @@ def _get_kids_horde_models() -> list[str]:
 
 def _generate_kids_scene_image(scene_en: str, out_jpg: Path, seed: int, tok: str | None, speaker: str = "narrator", idx: int = 0) -> bool:
     neg = (
-        "Pixar, Disney, plastic skin, smooth airbrushed skin, doll face, toy look, cartoon, anime, 2D illustration, clay, "
-        "nudity, adult woman, uncovered hair woman, scary, horror, blood, weapon, deformed face, distorted eyes, "
-        "cross-eyed, extra fingers, extra limbs, mutated hands, cross, church, statue, text, words, watermark, blurry"
+        "3D render, CGI, Unreal Engine, animation, animated, Pixar, Disney, plastic skin, smooth airbrushed skin, "
+        "doll face, toy look, cartoon, anime, 2D illustration, clay, nudity, adult woman, uncovered hair woman, "
+        "scary, horror, blood, weapon, deformed face, distorted eyes, cross-eyed, extra fingers, extra limbs, "
+        "mutated hands, cross, church, statue, text, words, watermark, blurry"
     )
     enhanced_prompt = _clean_scene_prompt_to_avatar_realism(scene_en, speaker, idx)
 
@@ -711,7 +730,9 @@ def _try_kids_talking_character(
                 named = api.get("named_endpoints", {})
                 if not named:
                     continue
-                ep_name = next((c for c in ("/generate_video", "/generate_motion", "/infer", "/generate", "/predict") if c in named), next(iter(named.keys())))
+                ep_name = _pick_video_endpoint(named)
+                if not ep_name:
+                    continue
                 kwargs = {}
                 for p in named[ep_name].get("parameters", []):
                     pn = (p.get("parameter_name") or "").lower()
@@ -771,7 +792,9 @@ def _try_kids_i2v(img_path: Path, scene_en: str, target_dur: float, idx: int, wo
                 named = api.get("named_endpoints", {})
                 if not named:
                     continue
-                ep_name = next((c for c in ("/generate_video", "/image_to_video", "/generate", "/infer", "/predict") if c in named), next(iter(named.keys())))
+                ep_name = _pick_video_endpoint(named)
+                if not ep_name:
+                    continue
                 kwargs = {}
                 for p in named[ep_name].get("parameters", []):
                     pn = (p.get("parameter_name") or "").lower()
@@ -1001,7 +1024,6 @@ def build_kids_video(ep_json_path: str, out_mp4: str) -> bool:
         scene_media: list[Path | None] = [None] * len(segs)
         generated_imgs: list[tuple[int, str, Path]] = []
 
-        # 1) توليد لقطات Avatar السينمائية
         for idx, s in enumerate(segs):
             if s.get("type") == "moral":
                 continue
@@ -1039,7 +1061,6 @@ def build_kids_video(ep_json_path: str, out_mp4: str) -> bool:
                 _make_kids_storybook_scenery_fallback(fb_jpg, seed=idx + 17)
                 scene_media[idx] = fb_jpg
 
-        # 2) تحريك كل المشاهد عبر LongCat-Video-Avatar-1.6 (للمتكلمين) و Wan2.2/LTX-2.3 (للسرد)
         animated_videos: dict[int, Path] = {}
         t_cursor = 0.0
         for idx, s in enumerate(segs):
@@ -1070,7 +1091,6 @@ def build_kids_video(ep_json_path: str, out_mp4: str) -> bool:
 
             t_cursor += sdur
 
-        # 3) التركيب النهائي والنص العربي
         clip_slots: list[tuple[Path, float]] = []
         moves = ("orbit_in", "orbit_out", "orbit_left", "orbit_right")
 
@@ -1201,7 +1221,7 @@ def build_kids_video(ep_json_path: str, out_mp4: str) -> bool:
             check=True, capture_output=True, timeout=240,
         )
         mb = out_p.stat().st_size / (1024 * 1024)
-        print(f"✅ اكتمل فيديو Avatar السينمائي 3D: {out_p.name} ({mb:.2f} MB)", flush=True)
+        print(f"✅ اكتمل فيديو Avatar السينمائي: {out_p.name} ({mb:.2f} MB)", flush=True)
         return True
     finally:
         shutil.rmtree(work, ignore_errors=True)
