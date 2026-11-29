@@ -117,8 +117,95 @@ def _generate_fallback_bg(out_path):
     return out_path
 
 
+def _try_ai_fairytale_bg(out_path):
+    """يولّد خلفية 3D إسلامية سحرية عبر ZeroGPU (تدوير 7 توكنات) أو AI Horde مجاناً."""
+    import re
+    import time
+    import base64
+    import io
+
+    scenes = [
+        "Lush Islamic paradise courtyard with turquoise waterfalls, glowing ornate brass lanterns, blooming pink roses and blue hydrangeas, golden volumetric sunbeams, shimmering stardust",
+        "Illuminated white grand mosque beside serene water reflection at twilight, golden crescent moon, palm trees, blooming flowers, glowing lanterns, volumetric golden rays",
+        "Enchanted serene garden courtyard with crystal clear stream, arched stone bridge, glowing warm lanterns, lush blossoms, magical golden hour light",
+    ]
+    prompt = (
+        f"{random.choice(scenes)}, 3D stylized fairy-tale animation, ultra vibrant saturated colors, "
+        "Unreal Engine 5 octane render, vertical 9:16 composition, no text, no watermark"
+    )
+
+    raw_toks = os.environ.get("HF_TOKENS", "") or os.environ.get("HF_TOKEN", "")
+    tokens = [t.strip() for t in re.split(r"[,\s]+", raw_toks) if t.strip()]
+    random.shuffle(tokens)
+    if not tokens:
+        tokens = [None]
+
+    try:
+        from gradio_client import Client as GradioClient
+        for tok in tokens[:3]:
+            try:
+                try:
+                    cl = GradioClient("black-forest-labs/FLUX.1-schnell", token=tok)
+                except TypeError:
+                    cl = GradioClient("black-forest-labs/FLUX.1-schnell", hf_token=tok)
+                res = cl.predict(
+                    prompt=prompt,
+                    seed=random.randint(1, 99999),
+                    randomize_seed=False,
+                    width=720,
+                    height=1280,
+                    num_inference_steps=4,
+                    api_name="/infer",
+                )
+                item = res[0] if isinstance(res, (list, tuple)) else res
+                fpath = item.get("path") if isinstance(item, dict) else item
+                if fpath and os.path.exists(fpath):
+                    Image.open(fpath).convert("RGB").resize((VIDEO_W, VIDEO_H), Image.LANCZOS).save(out_path, "JPEG", quality=93)
+                    print("🎨 خلفية سحرية 3D من ZeroGPU")
+                    return out_path
+            except Exception:
+                continue
+    except ImportError:
+        pass
+
+    try:
+        headers = {
+            "apikey": os.environ.get("AI_HORDE_KEY", "").strip() or "0000000000",
+            "Client-Agent": "QA:1.0:sy",
+            "Content-Type": "application/json",
+        }
+        payload = {
+            "prompt": f"{prompt} ### blurry, ugly, text, watermark",
+            "params": {"width": 576, "height": 1024, "steps": 20, "cfg_scale": 6.5, "n": 1},
+            "models": ["AlbedoBase XL (SDXL)", "DreamShaper XL"],
+            "r2": True,
+        }
+        r = requests.post("https://aihorde.net/api/v2/generate/async", json=payload, headers=headers, timeout=20)
+        if r.status_code in (200, 202) and r.json().get("id"):
+            jid = r.json()["id"]
+            for _ in range(30):
+                time.sleep(4)
+                st = requests.get(f"https://aihorde.net/api/v2/generate/status/{jid}", headers=headers, timeout=15).json()
+                if st.get("done") and st.get("generations"):
+                    val = st["generations"][0]["img"]
+                    raw = requests.get(val, timeout=25).content if val.startswith("http") else base64.b64decode(val)
+                    Image.open(io.BytesIO(raw)).convert("RGB").resize((VIDEO_W, VIDEO_H), Image.LANCZOS).save(out_path, "JPEG", quality=93)
+                    print("🎨 خلفية سحرية 3D من AI Horde")
+                    return out_path
+                if not st.get("is_possible", True):
+                    break
+    except Exception:
+        pass
+
+    return None
+
+
 def _fetch_background(out_path="out/bg.jpg"):
     Path(out_path).parent.mkdir(parents=True, exist_ok=True)
+
+    ai_bg = _try_ai_fairytale_bg(out_path)
+    if ai_bg:
+        return ai_bg
 
     if PIXABAY_KEY:
         try:
