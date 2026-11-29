@@ -3,7 +3,7 @@
 scripts/romantic_cards.py
 =========================
 مولد الدفتر الصوفي القطني 8K والوسائد المخيطة لمشروع «همسات ملك» (1080×1920):
-- يصلح تمرير التوكن في gradio_client (token / hf_token / public) لتشغيل Z-Image-Turbo و FLUX.1-schnell.
+- يدعم تدوير 7 توكنات (HF_TOKENS كل توكن بسطر) لتشغيل FLUX.1-schnell و Z-Image-Turbo.
 - يدعم Gemini Native Image + ZeroGPU + AI Horde النشط.
 - يفحص نظافة الوسط عبر Gemini Vision، وإذا احتوى الوسط أثراً خفيفاً ينظفه برفق مع الحفاظ على كامل إبداع 8K حوله.
 """
@@ -11,6 +11,7 @@ scripts/romantic_cards.py
 from __future__ import annotations
 
 import base64
+import hashlib
 import inspect
 import io
 import json
@@ -39,6 +40,8 @@ except Exception:
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 HAS_RAQM = features.check("raqm")
 _TPL_LOCK = threading.Lock()
+_HF_POOL_LOCK = threading.Lock()
+_EXHAUSTED_HF_TOKENS: set[str] = set()
 
 _AR_DAYS = {
     0: "يوم اثنين",
@@ -111,19 +114,24 @@ def _wrap_text(text: str, font, max_w: int, draw: ImageDraw.ImageDraw) -> list[s
     return lines
 
 
+def _get_hf_tokens_pool() -> list[str]:
+    raw = os.getenv("HF_TOKENS", "") or os.getenv("HF_TOKEN", "") or os.getenv("HUGGINGFACE_HUB_TOKEN", "")
+    tokens = [t.strip() for t in re.split(r"[,\s]+", raw) if t.strip()]
+    with _HF_POOL_LOCK:
+        avail = [t for t in tokens if t not in _EXHAUSTED_HF_TOKENS]
+    random.shuffle(avail)
+    return avail
+
+
+def _mark_hf_token_exhausted(tok: str | None):
+    if tok:
+        with _HF_POOL_LOCK:
+            _EXHAUSTED_HF_TOKENS.add(tok)
+
+
 def _check_valid_hf_token() -> str | None:
-    tok = (os.getenv("HF_TOKEN", "") or os.getenv("HUGGINGFACE_HUB_TOKEN", "")).strip()
-    if not tok:
-        return None
-    try:
-        r = requests.get("https://huggingface.co/api/whoami-v2", headers={"Authorization": f"Bearer {tok}"}, timeout=10)
-        if r.status_code == 200:
-            return tok
-    except Exception:
-        return tok
-    os.environ.pop("HF_TOKEN", None)
-    os.environ.pop("HUGGINGFACE_HUB_TOKEN", None)
-    return None
+    pool = _get_hf_tokens_pool()
+    return pool[0] if pool else None
 
 
 def _open_gradio_client(space_id: str, tok: str | None):
@@ -303,61 +311,66 @@ def _ai_generate_blank_romantic_plush(prompt: str, neg: str, out_path: Path, W: 
     if _gemini_generate_image(prompt, out_path, W, H):
         return True
 
-    # 2) Hugging Face ZeroGPU (Z-Image-Turbo ثم FLUX.1-schnell) مع إصلاح token/hf_token
+    # 2) Hugging Face ZeroGPU بتدوير الـ 7 توكنات (FLUX.1-schnell أولاً ثم Z-Image-Turbo)
     try:
-        tok = _check_valid_hf_token()
         tmp_dir = out_path.parent
-        for space_id in ("Tongyi-MAI/Z-Image-Turbo", "black-forest-labs/FLUX.1-schnell"):
-            try:
-                client = _open_gradio_client(space_id, tok)
-                api = client.view_api(return_format="dict") or {}
-                named = api.get("named_endpoints", {})
-                ep_name = "/generate" if "/generate" in named else ("/infer" if "/infer" in named else next(iter(named.keys()), None))
-                if not ep_name:
+        tok_pool = _get_hf_tokens_pool() + [None]
+        for tok in tok_pool:
+            for space_id in ("black-forest-labs/FLUX.1-schnell", "Tongyi-MAI/Z-Image-Turbo"):
+                try:
+                    client = _open_gradio_client(space_id, tok)
+                    api = client.view_api(return_format="dict") or {}
+                    named = api.get("named_endpoints", {})
+                    ep_name = "/infer" if "/infer" in named else ("/generate" if "/generate" in named else next(iter(named.keys()), None))
+                    if not ep_name:
+                        continue
+                    params = named[ep_name].get("parameters", [])
+                    call_kw = {}
+                    for p in params:
+                        pn = (p.get("parameter_name") or "").lower()
+                        if pn in ("prompt", "positive_prompt"):
+                            call_kw[p["parameter_name"]] = prompt
+                        elif pn in ("negative_prompt", "neg_prompt"):
+                            call_kw[p["parameter_name"]] = neg
+                        elif pn == "seed":
+                            call_kw[p["parameter_name"]] = int(seed)
+                        elif pn in ("randomize_seed", "random_seed"):
+                            call_kw[p["parameter_name"]] = False
+                        elif pn == "width":
+                            call_kw[p["parameter_name"]] = 720
+                        elif pn == "height":
+                            call_kw[p["parameter_name"]] = 1280
+                        elif pn in ("num_inference_steps", "steps"):
+                            call_kw[p["parameter_name"]] = 8 if "Z-Image" in space_id else 4
+                        elif pn == "resolution":
+                            enums = (p.get("type") or {}).get("enum") or []
+                            call_kw[p["parameter_name"]] = next(
+                                (e for e in enums if "9:16" in str(e) or "720x1280" in str(e) or "576x1024" in str(e)),
+                                p.get("parameter_default"),
+                            )
+                        elif "parameter_default" in p and p.get("parameter_has_default", True):
+                            call_kw[p["parameter_name"]] = p.get("parameter_default")
+
+                    with ThreadPoolExecutor(max_workers=1) as ex:
+                        res = ex.submit(lambda c=client, kw=call_kw, ep=ep_name: c.predict(**kw, api_name=ep)).result(timeout=90)
+
+                    fpath = _extract_gradio_image_path(res, tmp_dir)
+                    if fpath and os.path.exists(fpath):
+                        with Image.open(fpath) as im:
+                            im = ImageOps.fit(ImageOps.exif_transpose(im).convert("RGB"), (W, H), Image.Resampling.LANCZOS)
+                            im.save(out_path, "JPEG", quality=94)
+                        if out_path.exists() and out_path.stat().st_size > 25000:
+                            print(f"   🧶 [Cards ZeroGPU] تم توليد الدفتر القطني 8K عبر {space_id}", flush=True)
+                            return True
+                    else:
+                        print(f"   ⚠️ [Cards ZeroGPU {space_id}] لم يُرجع مسار صورة: {str(res)[:80]}", flush=True)
+                except Exception as e:
+                    msg = str(e).lower()
+                    print(f"   ⚠️ [Cards ZeroGPU {space_id}]: {str(e)[:100]}", flush=True)
+                    if any(q in msg for q in ("quota", "runs limit", "exceeded", "rate limit", "401", "unauthorized")):
+                        _mark_hf_token_exhausted(tok)
+                        break
                     continue
-                params = named[ep_name].get("parameters", [])
-                call_kw = {}
-                for p in params:
-                    pn = (p.get("parameter_name") or "").lower()
-                    if pn in ("prompt", "positive_prompt"):
-                        call_kw[p["parameter_name"]] = prompt
-                    elif pn in ("negative_prompt", "neg_prompt"):
-                        call_kw[p["parameter_name"]] = neg
-                    elif pn == "seed":
-                        call_kw[p["parameter_name"]] = int(seed)
-                    elif pn in ("randomize_seed", "random_seed"):
-                        call_kw[p["parameter_name"]] = False
-                    elif pn == "width":
-                        call_kw[p["parameter_name"]] = 720
-                    elif pn == "height":
-                        call_kw[p["parameter_name"]] = 1280
-                    elif pn in ("num_inference_steps", "steps"):
-                        call_kw[p["parameter_name"]] = 8 if "Z-Image" in space_id else 4
-                    elif pn == "resolution":
-                        enums = (p.get("type") or {}).get("enum") or []
-                        call_kw[p["parameter_name"]] = next(
-                            (e for e in enums if "9:16" in str(e) or "720x1280" in str(e) or "576x1024" in str(e)),
-                            p.get("parameter_default"),
-                        )
-                    elif "parameter_default" in p and p.get("parameter_has_default", True):
-                        call_kw[p["parameter_name"]] = p.get("parameter_default")
-
-                with ThreadPoolExecutor(max_workers=1) as ex:
-                    res = ex.submit(lambda: client.predict(**call_kw, api_name=ep_name)).result(timeout=90)
-
-                fpath = _extract_gradio_image_path(res, tmp_dir)
-                if fpath and os.path.exists(fpath):
-                    with Image.open(fpath) as im:
-                        im = ImageOps.fit(ImageOps.exif_transpose(im).convert("RGB"), (W, H), Image.Resampling.LANCZOS)
-                        im.save(out_path, "JPEG", quality=94)
-                    if out_path.exists() and out_path.stat().st_size > 25000:
-                        print(f"   🧶 [Cards ZeroGPU] تم توليد الدفتر القطني 8K عبر {space_id}", flush=True)
-                        return True
-                else:
-                    print(f"   ⚠️ [Cards ZeroGPU {space_id}] لم يُرجع مسار صورة: {str(res)[:80]}", flush=True)
-            except Exception as e:
-                print(f"   ⚠️ [Cards ZeroGPU {space_id}]: {str(e)[:100]}", flush=True)
-                continue
     except Exception as e:
         print(f"   ⚠️ [Cards gradio unavailable]: {str(e)[:80]}", flush=True)
 
@@ -427,17 +440,12 @@ def _ai_generate_blank_romantic_plush(prompt: str, neg: str, out_path: Path, W: 
 
 
 def _soft_clean_center_wool(img: Image.Image, norm_box: tuple[int, int, int, int]) -> Image.Image:
-    """
-    إذا رسم الـ AI بعض الخربشة الخفيفة في الوسط مع بقاء الحواف والقلب واليدين 8K مذهلة:
-    ينعم وينظف مربع الكتابة فقط بريشة ناعمة تحافظ على نسيج الصوف المحيط!
-    """
     w, h = img.size
     x0 = max(90, int(norm_box[0] * w / 1000) - 20)
     y0 = max(240, int(norm_box[1] * h / 1000) - 20)
     x1 = min(w - 70, int(norm_box[2] * w / 1000) + 20)
     y1 = min(int(h * 0.72), int(norm_box[3] * h / 1000) + 20)
 
-    # أخذ متوسط لون الصوف الفاتح داخل الإطار
     crop = img.crop((x0, y0, x1, y1)).filter(ImageFilter.GaussianBlur(36))
     wool_noise = Image.effect_noise(crop.size, 11).convert("RGB")
     clean_patch = ImageChops.soft_light(crop, wool_noise)
@@ -580,7 +588,6 @@ def _draw_stitched_pillows_fallback(
     H: int,
     total_dur: float,
 ) -> list[tuple[Path, float]]:
-    """احتياط وسائد قطنية مخيطة 3D (نمط الصورة 1) إذا تعذّر الاتصال بكل محركات الـ AI في وضع الدعاء."""
     fur = Image.new("RGB", (W, H), (236, 202, 210))
     fd = ImageDraw.Draw(fur)
     for y in range(H):
@@ -698,7 +705,6 @@ def render_romantic_notebook_slides(
     if ai_bg is None:
         if is_dua:
             return _draw_stitched_pillows_fallback(seg_texts, valid_segs, title, font_path, base_png_path, W, H, total_dur)
-        # احتياط دافئ مبطن
         ai_bg = Image.new("RGB", (W, H), (246, 236, 228))
         noise = Image.effect_noise((W // 2, H // 2), 14).resize((W, H), Image.Resampling.BILINEAR).convert("RGB")
         ai_bg = ImageChops.soft_light(ai_bg, noise)
