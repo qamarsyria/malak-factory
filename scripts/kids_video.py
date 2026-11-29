@@ -4,9 +4,9 @@ scripts/kids_video.py
 =====================
 مخرج قصص الأطفال الكرتونية 3D لمشروع «مَلَاكُ المَعْرِفَةِ» (720×1280 @ 18fps):
 - الشخصيات: زَيْد + نُور + مَيَّار (اللهجة العراقية الموصلية) + الحكواتي.
-- يعتمد على التوليد التدرجي (Gemini -> HF Inference -> ZeroGPU FLUX/Z-Image -> AI Horde -> Pixabay -> إعادة تأطير ذكية)
+- يعتمد على التوليد التدرجي (Gemini -> HF Inference -> ZeroGPU بتدوير 7 توكنات -> AI Horde -> Pixabay -> إعادة تأطير ذكية)
   بحيث لا يظهر أي مشهد فاضي بدون صور أبداً!
-- يحرّك المشاهد عبر AI Image-to-Video (عند توفر الحصة) + العمق ثلاثي الأبعاد fx_8d.py المجاني.
+- يحرّك المشاهد عبر AI Image-to-Video (بتدوير الـ 7 توكنات) + العمق ثلاثي الأبعاد fx_8d.py المجاني.
 """
 
 from __future__ import annotations
@@ -79,6 +79,7 @@ _RUNTIME = {
     "horde_disabled": False,
     "bad_spaces": set(),
     "space_clients": {},
+    "exhausted_tokens": set(),
 }
 
 FINAL_ENCODE = [
@@ -121,17 +122,24 @@ def _find_amiri_font() -> str:
     raise RuntimeError("❌ لم يُعثر على أي خط عربي في النظام.")
 
 
+def _get_hf_tokens_pool() -> list[str]:
+    raw = os.getenv("HF_TOKENS", "") or os.getenv("HF_TOKEN", "") or os.getenv("HUGGINGFACE_HUB_TOKEN", "")
+    tokens = [t.strip() for t in re.split(r"[,\s]+", raw) if t.strip()]
+    with _STATE_LOCK:
+        avail = [t for t in tokens if t not in _RUNTIME["exhausted_tokens"]]
+    random.shuffle(avail)
+    return avail
+
+
+def _mark_hf_token_exhausted(tok: str | None):
+    if tok:
+        with _STATE_LOCK:
+            _RUNTIME["exhausted_tokens"].add(tok)
+
+
 def _check_valid_hf_token() -> str | None:
-    tok = (os.getenv("HF_TOKEN", "") or os.getenv("HUGGINGFACE_HUB_TOKEN", "")).strip()
-    if not tok:
-        return None
-    try:
-        r = requests.get("https://huggingface.co/api/whoami-v2", headers={"Authorization": f"Bearer {tok}"}, timeout=10)
-        if r.status_code == 200:
-            return tok
-    except Exception:
-        return tok
-    return None
+    pool = _get_hf_tokens_pool()
+    return pool[0] if pool else None
 
 
 def _ensure_gradio_client():
@@ -147,10 +155,11 @@ def _ensure_gradio_client():
 
 
 def _open_gradio_client(space_id: str, tok: str | None):
+    tok_id = hashlib.md5(tok.encode()).hexdigest()[:10] if tok else "anon"
     with _STATE_LOCK:
         if space_id in _RUNTIME["bad_spaces"]:
             return None
-        cache_k = f"{space_id}:{bool(tok)}"
+        cache_k = f"{space_id}:{tok_id}"
         if cache_k in _RUNTIME["space_clients"]:
             return _RUNTIME["space_clients"][cache_k]
 
@@ -387,31 +396,34 @@ def _generate_kids_scene_image(scene_en: str, out_jpg: Path, seed: int, tok: str
     if _hf_inference_kids_image(scene_en, neg, out_jpg, tok) and _vision_check_kids_image(out_jpg, scene_en):
         return True
 
-    # ترتيب FLUX.1-schnell أولاً لأنه يستهلك حصة ZeroGPU أقل بـ 4 مرات من Z-Image-Turbo
+    # ترتيب FLUX.1-schnell أولاً لأنه يستهلك حصة ZeroGPU أقل بـ 4 مرات مع تدوير الـ 7 توكنات
     if not _RUNTIME["zerogpu_exhausted"]:
-        for space_id in ("black-forest-labs/FLUX.1-schnell", "Tongyi-MAI/Z-Image-Turbo"):
-            if _RUNTIME["zerogpu_exhausted"]:
-                break
-            for try_tok in ([tok, None] if tok else [None]):
+        tok_candidates = _get_hf_tokens_pool()
+        if tok and tok not in tok_candidates and tok not in _RUNTIME["exhausted_tokens"]:
+            tok_candidates.insert(0, tok)
+        tok_candidates.append(None)
+
+        for try_tok in tok_candidates:
+            for space_id in ("black-forest-labs/FLUX.1-schnell", "Tongyi-MAI/Z-Image-Turbo"):
                 ex = ThreadPoolExecutor(max_workers=1)
                 try:
                     client = _open_gradio_client(space_id, try_tok)
                     if not client:
-                        break
+                        continue
                     if "Z-Image" in space_id:
-                        fn = lambda: client.predict(
-                            prompt=scene_en,
+                        fn = lambda cl=client, sc=scene_en, sd=int(seed): cl.predict(
+                            prompt=sc,
                             resolution="720x1280 ( 9:16 )",
-                            seed=int(seed),
+                            seed=sd,
                             steps=8,
                             shift=3.0,
                             random_seed=False,
                             api_name="/generate",
                         )
                     else:
-                        fn = lambda: client.predict(
-                            prompt=scene_en,
-                            seed=int(seed),
+                        fn = lambda cl=client, sc=scene_en, sd=int(seed): cl.predict(
+                            prompt=sc,
+                            seed=sd,
                             randomize_seed=False,
                             width=720,
                             height=1280,
@@ -430,15 +442,15 @@ def _generate_kids_scene_image(scene_en: str, out_jpg: Path, seed: int, tok: str
                 except Exception as e:
                     msg = str(e).lower()
                     print(f"   ⚠️ [Kids ZeroGPU {space_id}]: {str(e)[:85]}", flush=True)
-                    if any(q in msg for q in ("quota", "runs limit", "exceeded", "rate limit")):
-                        if try_tok is None:
-                            with _STATE_LOCK:
-                                _RUNTIME["zerogpu_exhausted"] = True
-                            break
-                    elif "401" not in msg:
+                    if any(q in msg for q in ("quota", "runs limit", "exceeded", "rate limit", "401", "unauthorized")):
+                        _mark_hf_token_exhausted(try_tok)
                         break
                 finally:
                     ex.shutdown(wait=False, cancel_futures=True)
+
+        if not _get_hf_tokens_pool():
+            with _STATE_LOCK:
+                _RUNTIME["zerogpu_exhausted"] = True
 
     with _STATE_LOCK:
         skip_horde = _RUNTIME["horde_disabled"]
@@ -563,55 +575,59 @@ def _try_pixabay_kids_media(query: str, out_base: Path, used_urls: set) -> Path 
 
 
 def _try_kids_i2v(img_path: Path, scene_en: str, target_dur: float, work_dir: Path, tok: str | None) -> Path | None:
-    if os.getenv("ENABLE_KIDS_I2V", "1") != "1" or _RUNTIME["zerogpu_exhausted"] or not tok:
+    if os.getenv("ENABLE_KIDS_I2V", "1") != "1" or _RUNTIME["zerogpu_exhausted"]:
         return None
+    tok_pool = _get_hf_tokens_pool()
+    if tok and tok not in tok_pool and tok not in _RUNTIME["exhausted_tokens"]:
+        tok_pool.insert(0, tok)
+    if not tok_pool:
+        return None
+
     _, handle_file = _ensure_gradio_client()
     out_mp4 = work_dir / "kids_hero_i2v.mp4"
-    for space_id in ("Lightricks/LTX-Video", "Wan-AI/Wan2.2-I2V-A14B"):
-        if _RUNTIME["zerogpu_exhausted"]:
-            break
-        ex = ThreadPoolExecutor(max_workers=1)
-        try:
-            client = _open_gradio_client(space_id, tok)
-            if not client:
-                continue
-            api = client.view_api(return_format="dict") or {}
-            named = api.get("named_endpoints", {})
-            if not named:
-                continue
-            ep_name = next((c for c in ("/image_to_video", "/generate", "/infer", "/predict") if c in named), next(iter(named.keys())))
-            kwargs = {}
-            for p in named[ep_name].get("parameters", []):
-                pn = (p.get("parameter_name") or "").lower()
-                if pn in ("image", "input_image", "img", "first_frame"):
-                    kwargs[p["parameter_name"]] = handle_file(str(img_path))
-                elif pn in ("prompt", "positive_prompt"):
-                    kwargs[p["parameter_name"]] = f"gentle 3D Pixar animation, cute characters blinking smiling subtly, {scene_en[:140]}"
-                elif "parameter_default" in p and p.get("parameter_has_default", True):
-                    kwargs[p["parameter_name"]] = p["parameter_default"]
+    for try_tok in tok_pool:
+        for space_id in ("Lightricks/LTX-Video", "Wan-AI/Wan2.2-I2V-A14B"):
+            ex = ThreadPoolExecutor(max_workers=1)
+            try:
+                client = _open_gradio_client(space_id, try_tok)
+                if not client:
+                    continue
+                api = client.view_api(return_format="dict") or {}
+                named = api.get("named_endpoints", {})
+                if not named:
+                    continue
+                ep_name = next((c for c in ("/image_to_video", "/generate", "/infer", "/predict") if c in named), next(iter(named.keys())))
+                kwargs = {}
+                for p in named[ep_name].get("parameters", []):
+                    pn = (p.get("parameter_name") or "").lower()
+                    if pn in ("image", "input_image", "img", "first_frame"):
+                        kwargs[p["parameter_name"]] = handle_file(str(img_path))
+                    elif pn in ("prompt", "positive_prompt"):
+                        kwargs[p["parameter_name"]] = f"gentle 3D Pixar animation, cute characters blinking smiling subtly, {scene_en[:140]}"
+                    elif "parameter_default" in p and p.get("parameter_has_default", True):
+                        kwargs[p["parameter_name"]] = p["parameter_default"]
 
-            res = ex.submit(lambda: client.predict(**kwargs, api_name=ep_name)).result(timeout=110)
-            vid = _extract_gradio_path(res, work_dir)
-            if vid and vid.endswith(".mp4") and Path(vid).stat().st_size > 20000:
-                subprocess.run(
-                    [
-                        "ffmpeg", "-y", "-loglevel", "error",
-                        "-stream_loop", "-1", "-i", vid, "-t", f"{target_dur:.3f}",
-                        "-vf", f"scale={VIDEO_W}:{VIDEO_H}:force_original_aspect_ratio=increase,crop={VIDEO_W}:{VIDEO_H},fps={FPS},format=yuv420p,setsar=1",
-                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-an", str(out_mp4),
-                    ],
-                    check=True, timeout=90,
-                )
-                if out_mp4.exists() and out_mp4.stat().st_size > 20000:
-                    print(f"   🎬 [Kids AI Video] تمت ترقية المشهد إلى فيديو كرتوني متحرك عبر {space_id}", flush=True)
-                    return out_mp4
-        except Exception as e:
-            if "quota" in str(e).lower() or "runs limit" in str(e).lower():
-                with _STATE_LOCK:
-                    _RUNTIME["zerogpu_exhausted"] = True
-                break
-        finally:
-            ex.shutdown(wait=False, cancel_futures=True)
+                res = ex.submit(lambda cl=client, kw=kwargs, ep=ep_name: cl.predict(**kw, api_name=ep)).result(timeout=110)
+                vid = _extract_gradio_path(res, work_dir)
+                if vid and vid.endswith(".mp4") and Path(vid).stat().st_size > 20000:
+                    subprocess.run(
+                        [
+                            "ffmpeg", "-y", "-loglevel", "error",
+                            "-stream_loop", "-1", "-i", vid, "-t", f"{target_dur:.3f}",
+                            "-vf", f"scale={VIDEO_W}:{VIDEO_H}:force_original_aspect_ratio=increase,crop={VIDEO_W}:{VIDEO_H},fps={FPS},format=yuv420p,setsar=1",
+                            "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-an", str(out_mp4),
+                        ],
+                        check=True, timeout=90,
+                    )
+                    if out_mp4.exists() and out_mp4.stat().st_size > 20000:
+                        print(f"   🎬 [Kids AI Video] تمت ترقية المشهد إلى فيديو كرتوني متحرك عبر {space_id}", flush=True)
+                        return out_mp4
+            except Exception as e:
+                if any(q in str(e).lower() for q in ("quota", "runs limit", "exceeded", "rate limit", "401", "unauthorized")):
+                    _mark_hf_token_exhausted(try_tok)
+                    break
+            finally:
+                ex.shutdown(wait=False, cancel_futures=True)
     return None
 
 
@@ -625,7 +641,6 @@ def _make_kids_storybook_scenery_fallback(out_jpg: Path, seed: int = 1):
         g = int(112 + 88 * t)
         b = int(208 - 30 * t)
         d.line([(0, y), (VIDEO_W, y)], fill=(r, g, b))
-    # شمس دافئة ونجوم وسحب وهضاب خضراء
     d.ellipse([510, 120, 640, 250], fill=(255, 224, 118))
     rng = random.Random(seed)
     for _ in range(5):
@@ -809,7 +824,6 @@ def build_kids_video(ep_json_path: str, out_mp4: str) -> bool:
         scene_media: list[Path | None] = [None] * len(segs)
         generated_imgs: list[tuple[int, str, Path]] = []
 
-        # توليد متسلسل ذكي لحماية حصة ZeroGPU ومنع فشل الطوابير المتزامنة
         for idx, s in enumerate(segs):
             if s.get("type") == "moral":
                 continue
@@ -825,7 +839,6 @@ def build_kids_video(ep_json_path: str, out_mp4: str) -> bool:
                 if pb_res:
                     scene_media[idx] = pb_res
 
-        # ضمان عدم بقاء أي مشهد فارغاً: إعادة استخدام أقرب مشهد شخصيات مولّد بتأطير مختلف قبل أي رسم احتياطي
         for idx, s in enumerate(segs):
             if s.get("type") == "moral" or scene_media[idx] is not None:
                 continue
@@ -847,7 +860,6 @@ def build_kids_video(ep_json_path: str, out_mp4: str) -> bool:
                 _make_kids_storybook_scenery_fallback(fb_jpg, seed=idx + 17)
                 scene_media[idx] = fb_jpg
 
-        # محاولة ترقية أول مشهد رئيسي إلى فيديو AI متحرك فعلاً عند توفر الرصيد
         hero_video: Path | None = None
         if len(segs) > 0 and scene_media[0] and scene_media[0].suffix.lower() in (".jpg", ".png"):
             hero_video = _try_kids_i2v(
