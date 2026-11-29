@@ -3,9 +3,9 @@
 scripts/kids_story.py
 =====================
 مولد قصص الأطفال الإسلامية الحوارية + الصوت متعدد الشخصيات:
-- الشخصيات: زَيْد (Puck) + نُور (Leda) + مَيَّار باللهجة العراقية الموصلية (Zephyr / ar-IQ-RanaNeural) + الحكواتي (Charon).
-- يلتزم ببصمة 3D Pixar ثابتة ومميزة لكل شخصية، ويمنع أي تجسيد للأنبياء أو البالغين.
-- يضبط اسم القناة بدون شدة على اللام: مَلَاكُ المَعْرِفَةِ.
+- الشخصيات: زَيْد (طفل ذكر - Puck) + نُور (طفلة أنثى - Leda) + مَيَّار (طفلة أنثى موصلية تحاكي صورتها الحقيقية - Zephyr / ar-IQ-RanaNeural) + الحكواتي (Charon).
+- يحوّل أصوات الأطفال من Gemini إلى نبرة أطفال حقيقية عبر FFmpeg بدون تسريع الكلام.
+- يولّد أوصافاً سينمائية واقعية (Live-Action Hollywood Fantasy / Avatar Pandora) مطابقة لصورة ميار الحقيقية.
 """
 
 from __future__ import annotations
@@ -35,38 +35,41 @@ MAYAR_NAME = os.getenv("KIDS_MAYAR_NAME", "مَيَّار").strip() or "مَيَ
 _DEAD_KEYS: set[str] = set()
 
 BOY_CHARACTER_DNA = (
-    "a cute cheerful 7-year-old Middle Eastern boy with warm light-olive skin, "
-    "thick jet-black hair swept neatly upward in front, defined dark eyebrows, expressive dark brown eyes, "
-    "gentle friendly smile, wearing a clean crisp white collared polo shirt and dark trousers"
+    "a real-life 7-year-old Middle Eastern boy child actor named Zayd with warm light-olive skin, "
+    "thick neat jet-black hair, defined dark eyebrows, expressive dark brown eyes, gentle friendly smile, "
+    "wearing a clean crisp ivory-white embroidered linen tunic shirt and dark modest trousers"
 )
 
 GIRL_CHARACTER_DNA = (
-    "an adorable 6-year-old Middle Eastern girl with fair skin, soft rosy cheeks, round sweet face, "
-    "big innocent dark brown eyes, warm gentle smile, wearing a delicate ivory-white lace-textured modest hijab "
-    "and a cozy cream-white zip hoodie over a soft light blouse"
+    "a real-life 6-year-old Middle Eastern girl child actress named Nour with fair rosy-cheeked skin, "
+    "sweet innocent dark brown eyes, warm gentle smile, wearing a delicate ivory-white modest headscarf "
+    "and a cozy cream-white embroidered modest jacket"
 )
 
+# وصف دقيق يطابق صورة مَيَّار الحقيقية المرفقة (أنثى 6 سنوات، غمازات، شعر بني بغرّة، فستان كريمي)
 MAYAR_CHARACTER_DNA = (
-    "a lively cheerful 6-year-old Iraqi girl from Mosul with warm golden-olive skin, bright sparkling hazel-brown eyes, "
-    "sweet dimpled smile, wearing a soft sky-blue embroidered modest hijab and a neat pastel-teal cardigan over a light dress"
+    "a real-life adorable 6-year-old Middle Eastern girl child actress named Mayar (female) with fair warm ivory skin, "
+    "soft rosy cheeks, sweet dimples on both cheeks when smiling, big sparkling dark brown eyes with long thick eyelashes, "
+    "dark brown hair tied in a loose low ponytail with soft wispy bangs framing her forehead, tiny stud earrings, "
+    "wearing a modest cream-white textured puff-sleeve lace summer dress"
 )
 
 KIDS_STORY_TOPICS = [
-    {"id": "k01_ant", "title": "النملة الذكية وسليمان", "lesson": "حب الخير للناس والتنبيه على الخطر بأسلوب لطيف", "setting": "lush sunlit green valley with tall grass and sparkling flowers", "fb_query": "green meadow flowers"},
-    {"id": "k02_hoopoe", "title": "الهدهد الأمين", "lesson": "الصدق في نقل الخبر والهمة العالية في طاعة الله", "setting": "sunny desert oasis with palm trees and ancient golden stone arches", "fb_query": "desert oasis palm trees"},
-    {"id": "k03_whale", "title": "تسبيح يونس في الأعماق", "lesson": "الاستغفار واللجوء إلى الله وقت الضيق وعدم اليأس أبداً", "setting": "calm moonlit ocean shore with gentle glowing turquoise waves", "fb_query": "moonlit ocean waves"},
-    {"id": "k04_elephant", "title": "أصحاب الفيل وحماية البيت", "lesson": "الله يحمي بيته الحرام ولا يغلب قدرة الله شيء", "setting": "warm golden desert valley beneath sunlit clouds", "fb_query": "golden desert clouds"},
-    {"id": "k05_crow", "title": "الغراب الذي علّم الإنسان", "lesson": "التأمل في مخلوقات الله والرحمة والتعلم", "setting": "peaceful rocky hillside under soft blue morning sky", "fb_query": "morning mountains sky"},
-    {"id": "k06_cave", "title": "فتية الكهف والكلب الوفي", "lesson": "الثبات على الإيمان وحفظ الله لمن يتوكل عليه", "setting": "sunlit rocky cave entrance surrounded by green vines and morning mist", "fb_query": "sunlit forest cave"},
-    {"id": "k07_two_gardens", "title": "صاحب الجنتين والشكر", "lesson": "شكر الله على النعم وعدم الغرور بالمال", "setting": "vibrant paradise-like orchard full of grapevines, date palms, and a flowing brook", "fb_query": "fruit orchard stream"},
-    {"id": "k08_honesty", "title": "أمانة بائع اللبن", "lesson": "مراقبة الله في السر والعلن حتى لو لم يرنا أحد", "setting": "cozy traditional Middle Eastern clay home courtyard lit by a warm lantern", "fb_query": "traditional courtyard lantern"},
-    {"id": "k09_parents", "title": "أجمل هدية لماما وبابا", "lesson": "بر الوالدين والكلمة الحلوة والدعاء لهما", "setting": "warm sunny living room with soft cushions and a glowing garden outside the window", "fb_query": "sunny cozy window garden"},
-    {"id": "k10_sharing", "title": "سر السعادة في العطاء", "lesson": "الصدقة ومشاركة الألعاب والطعام تزيد البركة", "setting": "sunny neighborhood park bench under blooming trees", "fb_query": "sunny park blooming trees"},
-    {"id": "k11_bismillah", "title": "قوة كلمة بسم الله", "lesson": "التسمية قبل الأكل واللعب والخروج تحفظنا بالبركة", "setting": "bright cheerful wooden dining table with fresh fruit and warm sunlight", "fb_query": "fresh fruit sunlit table"},
-    {"id": "k12_kindness_animals", "title": "الرفق بالقطة والعصفور", "lesson": "الرحمة بالحيوان تدخل الجنة", "setting": "cozy sunlit stone alley with a small cute kitten near a water bowl", "fb_query": "cute kitten garden"},
-    {"id": "k13_truth", "title": "الصدق ينجّي دائماً", "lesson": "قول الحقيقة بشجاعة مهما كان الموقف صعباً", "setting": "bright wooden schoolroom desk with storybooks and sunlight", "fb_query": "storybook wooden desk"},
-    {"id": "k14_harm_removal", "title": "الحجر الذي في الطريق", "lesson": "إماطة الأذى عن الطريق صدقة يحبها الله", "setting": "clean cobblestone garden path with blooming flowers", "fb_query": "garden flower path"},
-    {"id": "k15_dua_night", "title": "دعاء قبل النوم والأحلام الجميلة", "lesson": "الأذكار قبل النوم تحمينا وتملأ قلبنا سكينة", "setting": "cozy kids bedroom window overlooking a starry crescent moon night sky", "fb_query": "starry night crescent moon"},
+    {"id": "k01_ant", "title": "النملة الذكية وسليمان", "lesson": "حب الخير للناس والتنبيه على الخطر بأسلوب لطيف", "setting": "lush sunlit green valley with glowing bioluminescent flowers and sparkling morning dew", "fb_query": "green meadow flowers"},
+    {"id": "k02_hoopoe", "title": "الهدهد الأمين", "lesson": "الصدق في نقل الخبر والهمة العالية في طاعة الله", "setting": "sunny desert oasis with palm trees, turquoise spring water and ancient golden stone arches", "fb_query": "desert oasis palm trees"},
+    {"id": "k03_whale", "title": "تسبيح يونس في الأعماق", "lesson": "الاستغفار واللجوء إلى الله وقت الضيق وعدم اليأس أبداً", "setting": "calm moonlit ocean shore with glowing bioluminescent turquoise waves", "fb_query": "moonlit ocean waves"},
+    {"id": "k04_elephant", "title": "أصحاب الفيل وحماية البيت", "lesson": "الله يحمي بيته الحرام ولا يغلب قدرة الله شيء", "setting": "warm golden desert valley beneath dramatic sunlit clouds", "fb_query": "golden desert clouds"},
+    {"id": "k05_crow", "title": "الغراب الذي علّم الإنسان", "lesson": "التأمل في مخلوقات الله والرحمة والتعلم", "setting": "peaceful rocky hillside with cascading waterfall under soft blue morning sky", "fb_query": "morning mountains sky"},
+    {"id": "k06_cave", "title": "فتية الكهف والكلب الوفي", "lesson": "الثبات على الإيمان وحفظ الله لمن يتوكل عليه", "setting": "sunlit rocky cave entrance surrounded by glowing green vines and golden morning mist", "fb_query": "sunlit forest cave"},
+    {"id": "k07_two_gardens", "title": "صاحب الجنتين والشكر", "lesson": "شكر الله على النعم وعدم الغرور بالمال", "setting": "vibrant paradise orchard full of grapevines, date palms, glowing blossoms and a crystal stream", "fb_query": "fruit orchard stream"},
+    {"id": "k08_honesty", "title": "أمانة بائع اللبن", "lesson": "مراقبة الله في السر والعلن حتى لو لم يرنا أحد", "setting": "cozy traditional Middle Eastern stone home courtyard with jasmine flowers lit by warm brass lanterns", "fb_query": "traditional courtyard lantern"},
+    {"id": "k09_parents", "title": "أجمل هدية لماما وبابا", "lesson": "بر الوالدين والكلمة الحلوة والدعاء لهما", "setting": "warm sunlit stone veranda overlooking a glowing blooming paradise garden", "fb_query": "sunny cozy window garden"},
+    {"id": "k10_sharing", "title": "سر السعادة في العطاء", "lesson": "الصدقة ومشاركة الألعاب والطعام تزيد البركة", "setting": "sunny enchanted garden park under blooming pink trees and golden sunbeams", "fb_query": "sunny park blooming trees"},
+    {"id": "k11_bismillah", "title": "قوة كلمة بسم الله", "lesson": "التسمية قبل الأكل واللعب والخروج تحفظنا بالبركة", "setting": "bright sunlit garden wooden table with fresh fruit and glowing golden light", "fb_query": "fresh fruit sunlit table"},
+    {"id": "k12_kindness_animals", "title": "الرفق بالقطة والعصفور", "lesson": "الرحمة بالحيوان تدخل الجنة", "setting": "cozy sunlit stone garden alley with a small fluffy kitten near a stone fountain", "fb_query": "cute kitten garden"},
+    {"id": "k13_truth", "title": "الصدق ينجّي دائماً", "lesson": "قول الحقيقة بشجاعة مهما كان الموقف صعباً", "setting": "bright sunlit library room with wooden bookshelves and warm golden rays", "fb_query": "storybook wooden desk"},
+    {"id": "k14_harm_removal", "title": "الحجر الذي في الطريق", "lesson": "إماطة الأذى عن الطريق صدقة يحبها الله", "setting": "clean cobblestone garden path beside a turquoise stream and blooming flowers", "fb_query": "garden flower path"},
+    {"id": "k15_dua_night", "title": "دعاء قبل النوم والأحلام الجميلة", "lesson": "الأذكار قبل النوم تحمينا وتملأ قلبنا سكينة", "setting": "cozy traditional bedroom balcony overlooking a starry crescent moon night sky", "fb_query": "starry night crescent moon"},
 ]
 
 _FORBIDDEN_ACTION_RE = re.compile(
@@ -204,6 +207,39 @@ def _call_gemini_json(prompt: str) -> dict | None:
     return None
 
 
+def _apply_child_voice_fx(raw_wav: Path, out_wav: Path, speaker: str):
+    """
+    يحوّل صوت الراشد من Gemini إلى صوت طفل حقيقي وطبيعي برفع النبرة الصوتية مع الحفاظ على نفس السرعة.
+    (الحكواتي يبقى بصوته الطبيعي الدافئ).
+    """
+    pitch_map = {
+        "boy": 1.28,       # زيد (ولد 7 سنوات): +4.3 semitones
+        "girl": 1.36,      # نور (بنت 6 سنوات): +5.3 semitones
+        "mayar": 1.40,     # ميار (بنت 6 سنوات حيوية): +5.8 semitones
+        "narrator": 1.0,   # الحكواتي: صوت راشد طبيعي
+    }
+    factor = pitch_map.get(speaker, 1.0)
+    if abs(factor - 1.0) < 0.01:
+        shutil.copy2(raw_wav, out_wav)
+        return
+
+    tempo = 1.0 / factor
+    af = (
+        f"asetrate=24000*{factor:.4f},"
+        f"aresample=24000,"
+        f"atempo={tempo:.4f},"
+        f"highpass=f=110,"
+        f"equalizer=f=3200:t=q:w=1.4:g=2.0"
+    )
+    try:
+        subprocess.run(
+            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_wav), "-af", af, "-ar", "24000", "-ac", "1", str(out_wav)],
+            check=True, timeout=45,
+        )
+    except Exception:
+        shutil.copy2(raw_wav, out_wav)
+
+
 def _edge_tts_fallback(clean: str, voice: str, out_wav: Path) -> bool:
     try:
         import edge_tts
@@ -212,7 +248,7 @@ def _edge_tts_fallback(clean: str, voice: str, out_wav: Path) -> bool:
 
     edge_map = {
         "Leda":   ("ar-SY-AmanyNeural", "+10Hz"),
-        "Zephyr": ("ar-IQ-RanaNeural",  "+12Hz"),  # نبرة عراقية حقيقية لمَيَّار
+        "Zephyr": ("ar-IQ-RanaNeural",  "+12Hz"),  # نبرة أنثى عراقية حقيقية لمَيَّار
         "Puck":   ("ar-SY-LaithNeural", "+12Hz"),
         "Charon": ("ar-SA-HamedNeural", "+0Hz"),
     }
@@ -220,7 +256,7 @@ def _edge_tts_fallback(clean: str, voice: str, out_wav: Path) -> bool:
     tmp_mp3 = out_wav.with_suffix(".edge.mp3")
     try:
         async def _run():
-            comm = edge_tts.Communicate(clean, e_voice, rate="-4%", pitch=pitch)
+            comm = edge_tts.Communicate(clean, e_voice, rate="-2%", pitch=pitch)
             await comm.save(str(tmp_mp3))
         asyncio.run(_run())
         if tmp_mp3.exists() and tmp_mp3.stat().st_size > 1000:
@@ -236,12 +272,17 @@ def _edge_tts_fallback(clean: str, voice: str, out_wav: Path) -> bool:
     return False
 
 
-def _tts_segment(text: str, voice: str, out_wav: Path) -> bool:
+def _tts_segment(text: str, voice: str, out_wav: Path, speaker: str = "narrator") -> bool:
     clean = _clean_tts_text(text)
     if not clean:
         return False
 
-    for model in ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"):
+    dry_wav = out_wav.with_suffix(".dry.wav")
+    generated = False
+
+    for model in ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-2.5-flash-preview-tts"):
+        if generated:
+            break
         for k in list(_get_gemini_keys()):
             if k in _DEAD_KEYS:
                 continue
@@ -271,18 +312,21 @@ def _tts_segment(text: str, voice: str, out_wav: Path) -> bool:
                             try:
                                 if "wav" in mime:
                                     subprocess.run(
-                                        ["ffmpeg", "-y", "-loglevel", "error", "-i", str(tmp), "-ar", "24000", "-ac", "1", str(out_wav)],
+                                        ["ffmpeg", "-y", "-loglevel", "error", "-i", str(tmp), "-ar", "24000", "-ac", "1", str(dry_wav)],
                                         check=True, timeout=45,
                                     )
                                 else:
                                     subprocess.run(
-                                        ["ffmpeg", "-y", "-loglevel", "error", "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", str(tmp), str(out_wav)],
+                                        ["ffmpeg", "-y", "-loglevel", "error", "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", str(tmp), str(dry_wav)],
                                         check=True, timeout=45,
                                     )
                             finally:
                                 tmp.unlink(missing_ok=True)
-                            if out_wav.exists() and out_wav.stat().st_size > 4000:
-                                return True
+                            if dry_wav.exists() and dry_wav.stat().st_size > 4000:
+                                generated = True
+                                break
+                    if generated:
+                        break
                 elif r.status_code == 401 or (r.status_code == 403 and "api key" in r.text.lower()):
                     _DEAD_KEYS.add(k)
                     continue
@@ -294,8 +338,17 @@ def _tts_segment(text: str, voice: str, out_wav: Path) -> bool:
             except Exception:
                 continue
 
-    print(f"   ℹ️ التبديل لصوت Edge TTS الاحتياطي ({voice})...", flush=True)
-    return _edge_tts_fallback(clean, voice, out_wav)
+    if not generated:
+        print(f"   ℹ️ التبديل لصوت Edge TTS الاحتياطي ({voice})...", flush=True)
+        if not _edge_tts_fallback(clean, voice, dry_wav):
+            return False
+
+    try:
+        _apply_child_voice_fx(dry_wav, out_wav, speaker)
+    finally:
+        dry_wav.unlink(missing_ok=True)
+
+    return out_wav.exists() and out_wav.stat().st_size > 4000
 
 
 def main():
@@ -313,23 +366,24 @@ def main():
     state["idx"] += 1
     state["ep_count"] += 1
 
-    prompt = f"""أنت مؤلف قصص أطفال إسلامية محترف تكتب حواراً مرحاً وبسيطاً ومفهوماً للأطفال.
+    prompt = f"""أنت مخرج ومؤلف قصص أطفال إسلامية محترف تكتب حواراً حياً وسريع الإيقاع وممتعاً للأطفال.
 
 القصة المطلوبة: «{topic['title']}»
 الدرس المستفاد: {topic['lesson']}
 البيئة: {topic['setting']}
 
 الشخصيات في الحلقة (يجب أن تشارك الشخصيات الثلاث في الحوار):
-1) الولد «{BOY_NAME}» (`boy`): فضولي وذكي وطيب، يتحدث بعربية مبسطة لطيفة.
-2) البنت «{GIRL_NAME}» (`girl`): لطيفة ومبتسمة وتسأل أسئلة ذكية بعربية مبسطة لطيفة.
-3) الصديقة العراقية «{MAYAR_NAME}» (`mayar`): طفلة مرحة محبوبة من **أهل الموصل في العراق**؛ يجب أن تتحدث حواراتها **بلهجة أهل الموصل العراقية الأصيلة والمهذبة والمفهومة** (باستخدام كلمات مصلاوية مثل: هَسَّعْ، أَشْقَدْ حِلُو، أَشُّون، صِدُقْ، خُوش فِكْرَة، كِلِّشْ، مَا يْخَالِفْ، يَابَه، عِينِي، مع المحافظة على حرف القاف المصلاوي وضبط الكلمات الموصلية بالتشكيل ليقرأها الصوت بوضوح تام!). يجب أن تظهر «{MAYAR_NAME}» مرتين على الأقل في الحلقة.
+1) الطفل الذكر «{BOY_NAME}» (`boy`): ولد عمره 7 سنوات، فضولي وذكي وطيب، يتحدث بعربية مبسطة لطيفة.
+2) الطفلة الأنثى «{GIRL_NAME}» (`girl`): بنت عمرها 6 سنوات، لطيفة ومبتسمة وتسأل أسئلة ذكية بعربية مبسطة لطيفة.
+3) الطفلة الأنثى العراقية «{MAYAR_NAME}» (`mayar`): بنت صغيرة مرحة عمرها 6 سنوات من **أهل الموصل في العراق** (انتبه: ميار **أنثى مؤنثة** في كل الأفعال والضمائر، مثل: قالت ميار، تضحك ميار). تتحدث حواراتها **بلهجة أهل الموصل العراقية الأصيلة المهذبة والمفهومة** (مثل: هَسَّعْ، أَشْقَدْ حِلُو، أَشُّون، صِدُقْ، خُوش فِكْرَة، كِلِّشْ، مَا يْخَالِفْ، يَابَه، عِينِي، مع ضبط الكلمات بالتشكيل ليقرأها الصوت بوضوح تام!). يجب أن تظهر «{MAYAR_NAME}» مرتين على الأقل في الحلقة.
 4) الراوي الحكيم (`narrator`): يمهّد باختصار ويربط القصة بالدرس بلغة عربية سهلة.
 
-ضوابط إلزامية:
-- يُمنع منعاً باتاً تجسيد الأنبياء أو الملائكة أو الصحابة أو البالغين أو الذات الإلهية في أي وصف مشهد (`scene_action_en` يحتوي فقط على زيد ونور وميار أو الطبيعة والحيوانات اللطيفة).
-- قسّم القصة إلى 6 مشاهد حوارية مشوّقة (كل جملة لا تزيد عن 18–24 كلمة حتى لا يمل الطفل).
+ضوابط إلزامية للمشاهد والحركة:
+- يُمنع منعاً باتاً تجسيد الأنبياء أو الملائكة أو الصحابة أو البالغين أو الذات الإلهية في أي وصف مشهد (`scene_action_en` يحتوي فقط على الأطفال زيد ونور وميار أو الطبيعة والحيوانات اللطيفة).
+- قسّم القصة إلى 8 مشاهد قصيرة وسريعة (كل جملة بين 10 إلى 14 كلمة فقط أي ~4 إلى 5 ثوانٍ، حتى تطابق حركة الشفاه والفيديو بدقة ولا يمل المشاهد).
+- مهم جداً لتطابق الشفاه: عندما يكون `speaker` هو `boy` اجعل `who_visible` = `"boy"`، وعندما يكون `girl` اجعل `who_visible` = `"girl"`، وعندما يكون `mayar` اجعل `who_visible` = `"mayar"` (بورتريه قريب للوجه أثناء كلامها)، واجعل `who_visible` = `"all"` أو `"nature_only"` فقط عندما يتحدث `narrator`.
 - لا تضع أقواس () أو رموز أو أرقاماً رقمية أو إيموجي داخل `text`.
-- في كل مشهد اكتب `scene_action_en` بالإنكليزية يصف ما يفعله الأطفال أو البيئة في ذلك المشهد.
+- في كل مشهد اكتب `scene_action_en` بالإنكليزية يصف حركة الشخصيات أو الطبيعة، وتأكد أن تشير لـ Mayar بـ `she / her` وليس `he`.
 
 أعد JSON فقط:
 {{
@@ -339,8 +393,8 @@ def main():
     {{
       "speaker": "narrator|boy|girl|mayar",
       "text": "النص المنطوق هنا...",
-      "who_visible": "all|boy|girl|mayar|girls|boy_girl|boy_mayar|nature_only",
-      "scene_action_en": "short 12-word English action inside {topic['setting']}"
+      "who_visible": "all|boy|girl|mayar|nature_only",
+      "scene_action_en": "short 12-word realistic live-action film action inside {topic['setting']}"
     }}
   ]
 }}"""
@@ -361,13 +415,13 @@ def main():
     title_clean = _clean_tts_text(res.get("title") or topic["title"])
     moral_clean = _clean_tts_text(res.get("moral_card") or topic["lesson"])
 
-    raw_segments = list(res["segments"][:6])
+    raw_segments = list(res["segments"][:8])
     raw_segments.append({
         "type": "moral",
         "speaker": "narrator",
         "text": f"وحكمة قصتنا اليوم يا أصدقاء: {moral_clean}. تابعونا في حكاية جديدة مع {BOY_NAME} و{GIRL_NAME} و{MAYAR_NAME} على قناة مَلَاكُ المَعْرِفَةِ.",
         "who_visible": "all",
-        "scene_action_en": "three cute kids smiling happily together under warm golden sunlight",
+        "scene_action_en": "three happy children smiling together under warm golden sunlight",
     })
 
     wav_files = []
@@ -383,7 +437,7 @@ def main():
                 continue
 
             wav_p = work / f"seg_{idx}.wav"
-            if not _tts_segment(txt, voice, wav_p):
+            if not _tts_segment(txt, voice, wav_p, speaker=sp):
                 raise RuntimeError(f"❌ فشل توليد صوت المقطع {idx}")
 
             dur_s = float(
@@ -395,6 +449,10 @@ def main():
             )
 
             who = seg.get("who_visible", "all")
+            # تأكيد ظهور المتكلم لوحده في مشاهد الحوار لنجاح مزامنة الشفاه
+            if sp in ("boy", "girl", "mayar") and seg.get("type") != "moral":
+                who = sp
+
             act = _FORBIDDEN_ACTION_RE.sub("nature", str(seg.get("scene_action_en", topic["setting"])))
             if who == "boy":
                 char_desc = BOY_CHARACTER_DNA
@@ -411,12 +469,13 @@ def main():
             elif who in ("all", "both"):
                 char_desc = f"{BOY_CHARACTER_DNA}, {GIRL_CHARACTER_DNA}, and {MAYAR_CHARACTER_DNA} standing happily together as friends"
             else:
-                char_desc = "no people, pure storybook scenery"
+                char_desc = "uninhabited luminous nature scenery, no people"
 
             full_scene_en = (
+                "RAW 8K live-action Hollywood fantasy film photograph, real-life cinema film still, "
                 f"{char_desc}, {act}, {topic['setting']}, "
-                "3D Pixar and Disney animated storybook movie still, warm golden lighting, vibrant rich colors, "
-                "vertical 9:16 portrait composition, no text, no watermark"
+                "lush bioluminescent Pandora-style glowing flora and golden sunbeams, natural human skin texture, real hair strands, "
+                "shot on ARRI Alexa 65mm anamorphic lens, vertical 9:16 portrait composition, no cartoon, no 3D animation, no text, no watermark"
             )
 
             built_segs.append({
