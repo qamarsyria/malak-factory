@@ -1,7 +1,7 @@
 {
-  "run_count": 23,
+  "run_count": 24,
   "adhkar_slot_idx": 3,
-  "last_cta_idx": 2,
+  "last_cta_idx": 15,
   "used_ids": {
     "fiqh": [
       "binbaz-17232",
@@ -37,7 +37,8 @@
       "adhkar-sleep-0101"
     ],
     "dua": [
-      "dua-faraj-karb"
+      "dua-faraj-karb",
+      "dua-rizq-barakah"
     ]
   }
 }
