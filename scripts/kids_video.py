@@ -2,11 +2,11 @@
 """
 scripts/kids_video.py
 =====================
-مخرج قصص الأطفال الكرتونية 3D لمشروع «مَلَاكُ المَعْرِفَةِ» (720×1280 @ 18fps):
+مخرج قصص الأطفال الكرتونية 3D المتحركة والناطقة لمشروع «مَلَاكُ المَعْرِفَةِ» (720×1280 @ 24fps):
 - الشخصيات: زَيْد + نُور + مَيَّار (اللهجة العراقية الموصلية) + الحكواتي.
-- يعتمد على التوليد التدرجي (Gemini -> HF Inference -> ZeroGPU بتدوير 7 توكنات -> AI Horde -> Pixabay -> إعادة تأطير ذكية)
-  بحيث لا يظهر أي مشهد فاضي بدون صور أبداً!
-- يحرّك المشاهد عبر AI Image-to-Video (بتدوير الـ 7 توكنات) + العمق ثلاثي الأبعاد fx_8d.py المجاني.
+- يولّد صوراً نقية عالية الجودة عبر (Gemini -> Z-Image-Turbo -> FLUX.1-schnell -> AI Horde -> Pixabay).
+- يحرّك جميع مشاهد القصة فعلياً بالذكاء الاصطناعي (Lip-Sync للمتكلمين عبر MoDA/OmniAvatar + حركة كاملة عبر Wan2.2/LTX).
+- يدعم تدوير 7 توكنات (HF_TOKENS كل توكن بسطر) بسلاسة.
 """
 
 from __future__ import annotations
@@ -59,7 +59,7 @@ except Exception:
 
 VIDEO_W = 720
 VIDEO_H = 1280
-FPS = 18
+FPS = 24
 XFADE_DUR = 0.35
 HAS_RAQM = features.check("raqm")
 
@@ -82,21 +82,35 @@ _RUNTIME = {
     "exhausted_tokens": set(),
 }
 
+# رفع البت-ريت إلى 900k للحفاظ على نقاء الوجوه وحركة الرسوم المتحركة بدون تكسّر
 FINAL_ENCODE = [
     "-c:v", "libx264",
-    "-preset", "slow",
-    "-crf", "27",
-    "-maxrate", "230k",
-    "-bufsize", "460k",
+    "-preset", "medium",
+    "-crf", "22",
+    "-maxrate", "900k",
+    "-bufsize", "1800k",
     "-profile:v", "high",
     "-level:v", "4.0",
-    "-g", str(FPS * 10),
-    "-bf", "4",
-    "-refs", "4",
+    "-g", str(FPS * 4),
+    "-bf", "3",
     "-aq-mode", "3",
     "-pix_fmt", "yuv420p",
     "-movflags", "+faststart",
 ]
+
+# مساحات التحريك والكلام الحيّة على ZeroGPU
+TALKING_SPACES = (
+    "multimodalart/MoDA-fast-talking-head",
+    "alexnasa/OmniAvatar",
+)
+
+I2V_SPACES = (
+    "r3gm/wan2-2-fp8da-aoti-preview2",
+    "zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+    "r3gm/wan2-2-fp8da-aoti-preview",
+    "Lightricks/ltx-video-distilled",
+    "alexnasa/ltx-2-TURBO",
+)
 
 
 def _find_amiri_font() -> str:
@@ -272,10 +286,10 @@ def _vision_check_kids_image(img_path: Path, scene_en: str) -> bool:
     prompt = (
         f"Inspect this vertical 3D Pixar kids storybook illustration.\nIntended scene: '{scene_en[:160]}'\n"
         "Rules: Cute modest 3D animated children (boy and/or veiled girls) and friendly animals are ALLOWED. "
-        "REJECT prophets/religious saints/angels, uncovered adult women, scary horror/violence, deformed faces/extra limbs, crosses, statues, or gibberish text.\n"
+        "REJECT prophets/religious saints/angels, uncovered adult women, scary horror/violence, DEFORMED faces, distorted eyes, extra limbs/fingers, crosses, statues, or gibberish text.\n"
         'Return ONLY JSON: {"safe": true, "good_3d": true}'
     )
-    for model_id in ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"):
+    for model_id in ("gemini-2.5-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash"):
         for k in keys[:3]:
             try:
                 r = requests.post(
@@ -306,7 +320,7 @@ def _gemini_kids_image(prompt: str, out_jpg: Path) -> bool:
     if not keys:
         _RUNTIME["gemini_img_disabled"] = True
         return False
-    for model_id in ("gemini-3.1-flash-image-preview", "gemini-3.1-flash-image"):
+    for model_id in ("gemini-2.5-flash-image", "gemini-3.1-flash-image-preview"):
         for k in keys[:2]:
             try:
                 r = requests.post(
@@ -327,7 +341,7 @@ def _gemini_kids_image(prompt: str, out_jpg: Path) -> bool:
                         if inline and inline.get("data"):
                             with Image.open(io.BytesIO(base64.b64decode(inline["data"]))) as im:
                                 im = ImageOps.fit(ImageOps.exif_transpose(im).convert("RGB"), (VIDEO_W, VIDEO_H), Image.Resampling.LANCZOS)
-                                im.save(out_jpg, "JPEG", quality=93)
+                                im.save(out_jpg, "JPEG", quality=94)
                             if out_jpg.exists() and out_jpg.stat().st_size > 20000:
                                 print(f"   ✨ [Kids Gemini Image] {model_id}", flush=True)
                                 return True
@@ -356,7 +370,7 @@ def _hf_inference_kids_image(prompt: str, neg: str, out_jpg: Path, tok: str | No
             )
             if isinstance(img, Image.Image):
                 img = ImageOps.fit(img.convert("RGB"), (VIDEO_W, VIDEO_H), Image.Resampling.LANCZOS)
-                img.save(out_jpg, "JPEG", quality=93)
+                img.save(out_jpg, "JPEG", quality=94)
                 if out_jpg.exists() and out_jpg.stat().st_size > 20000:
                     print(f"   🎨 [Kids HF Inference] {model}", flush=True)
                     return True
@@ -384,19 +398,27 @@ def _get_kids_horde_models() -> list[str]:
     return chosen or ["DreamShaper XL", "AlbedoBase XL (SDXL)"]
 
 
-def _generate_kids_scene_image(scene_en: str, out_jpg: Path, seed: int, tok: str | None) -> bool:
+def _generate_kids_scene_image(scene_en: str, out_jpg: Path, seed: int, tok: str | None, speaker: str = "narrator") -> bool:
     neg = (
         "nudity, adult woman, uncovered hair woman, scary, horror, blood, weapon, deformed face, "
-        "extra fingers, extra limbs, cross, church, statue, text, words, watermark, 2d flat stick figure, halo, wings"
+        "distorted eyes, cross-eyed, extra fingers, extra limbs, mutated hands, cross, church, statue, "
+        "text, words, watermark, 2d flat stick figure, halo, wings, blurry, low quality"
     )
+    quality_boost = (
+        "masterpiece 3D Pixar Disney animation film still, clean symmetrical expressive face and eyes, "
+        "smooth natural hands, ultra detailed vibrant lush fairytale background, golden volumetric lighting"
+    )
+    if speaker in ("boy", "girl", "mayar"):
+        quality_boost += ", front-facing medium close-up portrait of the speaking child looking forward"
+    enhanced_prompt = f"{scene_en}, {quality_boost}"
 
-    if _gemini_kids_image(scene_en, out_jpg) and _vision_check_kids_image(out_jpg, scene_en):
+    if _gemini_kids_image(enhanced_prompt, out_jpg) and _vision_check_kids_image(out_jpg, scene_en):
         return True
 
-    if _hf_inference_kids_image(scene_en, neg, out_jpg, tok) and _vision_check_kids_image(out_jpg, scene_en):
+    if _hf_inference_kids_image(enhanced_prompt, neg, out_jpg, tok) and _vision_check_kids_image(out_jpg, scene_en):
         return True
 
-    # ترتيب FLUX.1-schnell أولاً لأنه يستهلك حصة ZeroGPU أقل بـ 4 مرات مع تدوير الـ 7 توكنات
+    # الأولوية لـ Z-Image-Turbo لأنه يعطي وجوهاً كرتونية أنظف بكثير، ثم FLUX.1-schnell كاحتياطي
     if not _RUNTIME["zerogpu_exhausted"]:
         tok_candidates = _get_hf_tokens_pool()
         if tok and tok not in tok_candidates and tok not in _RUNTIME["exhausted_tokens"]:
@@ -404,14 +426,14 @@ def _generate_kids_scene_image(scene_en: str, out_jpg: Path, seed: int, tok: str
         tok_candidates.append(None)
 
         for try_tok in tok_candidates:
-            for space_id in ("black-forest-labs/FLUX.1-schnell", "Tongyi-MAI/Z-Image-Turbo"):
+            for space_id in ("Tongyi-MAI/Z-Image-Turbo", "black-forest-labs/FLUX.1-schnell"):
                 ex = ThreadPoolExecutor(max_workers=1)
                 try:
                     client = _open_gradio_client(space_id, try_tok)
                     if not client:
                         continue
                     if "Z-Image" in space_id:
-                        fn = lambda cl=client, sc=scene_en, sd=int(seed): cl.predict(
+                        fn = lambda cl=client, sc=enhanced_prompt, sd=int(seed): cl.predict(
                             prompt=sc,
                             resolution="720x1280 ( 9:16 )",
                             seed=sd,
@@ -421,7 +443,7 @@ def _generate_kids_scene_image(scene_en: str, out_jpg: Path, seed: int, tok: str
                             api_name="/generate",
                         )
                     else:
-                        fn = lambda cl=client, sc=scene_en, sd=int(seed): cl.predict(
+                        fn = lambda cl=client, sc=enhanced_prompt, sd=int(seed): cl.predict(
                             prompt=sc,
                             seed=sd,
                             randomize_seed=False,
@@ -430,12 +452,12 @@ def _generate_kids_scene_image(scene_en: str, out_jpg: Path, seed: int, tok: str
                             num_inference_steps=4,
                             api_name="/infer",
                         )
-                    res = ex.submit(fn).result(timeout=70)
+                    res = ex.submit(fn).result(timeout=75)
                     fpath = _extract_gradio_path(res, out_jpg.parent)
                     if fpath and os.path.exists(fpath):
                         with Image.open(fpath) as im:
                             im = ImageOps.fit(ImageOps.exif_transpose(im).convert("RGB"), (VIDEO_W, VIDEO_H), Image.Resampling.LANCZOS)
-                            im.save(out_jpg, "JPEG", quality=93)
+                            im.save(out_jpg, "JPEG", quality=94)
                         if out_jpg.exists() and out_jpg.stat().st_size > 20000 and _vision_check_kids_image(out_jpg, scene_en):
                             print(f"   🎨 [Kids ZeroGPU] {space_id}", flush=True)
                             return True
@@ -466,8 +488,8 @@ def _generate_kids_scene_image(scene_en: str, out_jpg: Path, seed: int, tok: str
             "Content-Type": "application/json",
         }
         payload = {
-            "prompt": f"{scene_en} ### {neg}",
-            "params": {"sampler_name": "k_euler_a", "width": 576, "height": 1024, "steps": 18, "cfg_scale": 6.5, "seed": str(seed), "n": 1},
+            "prompt": f"{enhanced_prompt} ### {neg}",
+            "params": {"sampler_name": "k_euler_a", "width": 576, "height": 1024, "steps": 20, "cfg_scale": 6.5, "seed": str(seed), "n": 1},
             "nsfw": False, "censor_nsfw": True, "r2": True, "models": models,
         }
         r = requests.post("https://aihorde.net/api/v2/generate/async", headers=headers, json=payload, timeout=20)
@@ -494,7 +516,7 @@ def _generate_kids_scene_image(scene_en: str, out_jpg: Path, seed: int, tok: str
                             tmp.write_bytes(ir.content)
                             with Image.open(tmp) as im:
                                 im = ImageOps.fit(ImageOps.exif_transpose(im).convert("RGB"), (VIDEO_W, VIDEO_H), Image.Resampling.LANCZOS)
-                                im.save(out_jpg, "JPEG", quality=93)
+                                im.save(out_jpg, "JPEG", quality=94)
                             tmp.unlink(missing_ok=True)
                             if out_jpg.exists() and _vision_check_kids_image(out_jpg, scene_en):
                                 print("   ✅ [Kids AI Horde] تم توليد الصورة!", flush=True)
@@ -574,7 +596,50 @@ def _try_pixabay_kids_media(query: str, out_base: Path, used_urls: set) -> Path 
     return None
 
 
-def _try_kids_i2v(img_path: Path, scene_en: str, target_dur: float, work_dir: Path, tok: str | None) -> Path | None:
+def _normalize_ai_clip_to_duration(raw_vid: str, out_mp4: Path, target_dur: float, ping_pong: bool = True) -> bool:
+    """يطابق مدة فيديو الـ AI بدقة مع الجملة الصوتية باستخدام Ping-Pong ناعم بدون تقطيع."""
+    try:
+        vdur = _get_audio_dur(Path(raw_vid), 3.5)
+        if ping_pong and vdur < target_dur - 0.2:
+            fc = (
+                f"[0:v]scale={VIDEO_W}:{VIDEO_H}:force_original_aspect_ratio=increase,crop={VIDEO_W}:{VIDEO_H},"
+                f"fps={FPS},format=yuv420p,setsar=1,split[f][b];"
+                f"[b]reverse[br];[f][br]concat=n=2:v=1:a=0,loop=-1:size=32767:start=0[v]"
+            )
+            cmd = [
+                "ffmpeg", "-y", "-loglevel", "error",
+                "-i", str(raw_vid),
+                "-filter_complex", fc, "-map", "[v]",
+                "-t", f"{target_dur:.3f}",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p", "-an",
+                str(out_mp4),
+            ]
+        else:
+            cmd = [
+                "ffmpeg", "-y", "-loglevel", "error",
+                "-stream_loop", "-1", "-i", str(raw_vid), "-t", f"{target_dur:.3f}",
+                "-vf", f"scale={VIDEO_W}:{VIDEO_H}:force_original_aspect_ratio=increase,crop={VIDEO_W}:{VIDEO_H},fps={FPS},format=yuv420p,setsar=1",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p", "-an",
+                str(out_mp4),
+            ]
+        subprocess.run(cmd, check=True, capture_output=True, timeout=120)
+        return out_mp4.exists() and out_mp4.stat().st_size > 20000
+    except Exception as e:
+        print(f"   ⚠️ خطأ تطبيع مقطع الفيديو: {str(e)[:70]}", flush=True)
+        return False
+
+
+def _try_kids_talking_character(
+    img_path: Path,
+    audio_path: Path,
+    t_start: float,
+    target_dur: float,
+    scene_en: str,
+    idx: int,
+    work_dir: Path,
+    tok: str | None,
+) -> Path | None:
+    """يجعل الشخصية تتكلم فعلياً بتحريك الشفاه والوجه واليدين متزامناً مع صوتها."""
     if os.getenv("ENABLE_KIDS_I2V", "1") != "1" or _RUNTIME["zerogpu_exhausted"]:
         return None
     tok_pool = _get_hf_tokens_pool()
@@ -583,10 +648,24 @@ def _try_kids_i2v(img_path: Path, scene_en: str, target_dur: float, work_dir: Pa
     if not tok_pool:
         return None
 
+    seg_wav = work_dir / f"seg_talk_{idx}.wav"
+    try:
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-loglevel", "error",
+                "-ss", f"{t_start:.3f}", "-t", f"{target_dur:.3f}",
+                "-i", str(audio_path), "-ar", "16000", "-ac", "1", str(seg_wav),
+            ],
+            check=True, capture_output=True, timeout=30,
+        )
+    except Exception:
+        return None
+
     _, handle_file = _ensure_gradio_client()
-    out_mp4 = work_dir / "kids_hero_i2v.mp4"
+    out_mp4 = work_dir / f"kids_talk_{idx}.mp4"
+
     for try_tok in tok_pool:
-        for space_id in ("Lightricks/LTX-Video", "Wan-AI/Wan2.2-I2V-A14B"):
+        for space_id in TALKING_SPACES:
             ex = ThreadPoolExecutor(max_workers=1)
             try:
                 client = _open_gradio_client(space_id, try_tok)
@@ -596,34 +675,91 @@ def _try_kids_i2v(img_path: Path, scene_en: str, target_dur: float, work_dir: Pa
                 named = api.get("named_endpoints", {})
                 if not named:
                     continue
-                ep_name = next((c for c in ("/image_to_video", "/generate", "/infer", "/predict") if c in named), next(iter(named.keys())))
+                ep_name = next((c for c in ("/generate_motion", "/infer", "/generate", "/predict") if c in named), next(iter(named.keys())))
                 kwargs = {}
                 for p in named[ep_name].get("parameters", []):
                     pn = (p.get("parameter_name") or "").lower()
-                    if pn in ("image", "input_image", "img", "first_frame"):
+                    if pn in ("source_image_path", "image_input", "image", "input_image", "img"):
                         kwargs[p["parameter_name"]] = handle_file(str(img_path))
-                    elif pn in ("prompt", "positive_prompt"):
-                        kwargs[p["parameter_name"]] = f"gentle 3D Pixar animation, cute characters blinking smiling subtly, {scene_en[:140]}"
+                    elif pn in ("driving_audio_path", "audio_input", "audio", "input_audio", "wav"):
+                        kwargs[p["parameter_name"]] = handle_file(str(seg_wav))
+                    elif pn in ("text_input", "prompt", "positive_prompt"):
+                        kwargs[p["parameter_name"]] = f"3D Pixar animated child talking expressively with natural head and hand movement, {scene_en[:120]}"
                     elif "parameter_default" in p and p.get("parameter_has_default", True):
                         kwargs[p["parameter_name"]] = p["parameter_default"]
 
-                res = ex.submit(lambda cl=client, kw=kwargs, ep=ep_name: cl.predict(**kw, api_name=ep)).result(timeout=110)
+                res = ex.submit(lambda cl=client, kw=kwargs, ep=ep_name: cl.predict(**kw, api_name=ep)).result(timeout=135)
                 vid = _extract_gradio_path(res, work_dir)
                 if vid and vid.endswith(".mp4") and Path(vid).stat().st_size > 20000:
-                    subprocess.run(
-                        [
-                            "ffmpeg", "-y", "-loglevel", "error",
-                            "-stream_loop", "-1", "-i", vid, "-t", f"{target_dur:.3f}",
-                            "-vf", f"scale={VIDEO_W}:{VIDEO_H}:force_original_aspect_ratio=increase,crop={VIDEO_W}:{VIDEO_H},fps={FPS},format=yuv420p,setsar=1",
-                            "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-an", str(out_mp4),
-                        ],
-                        check=True, timeout=90,
-                    )
-                    if out_mp4.exists() and out_mp4.stat().st_size > 20000:
-                        print(f"   🎬 [Kids AI Video] تمت ترقية المشهد إلى فيديو كرتوني متحرك عبر {space_id}", flush=True)
+                    if _normalize_ai_clip_to_duration(vid, out_mp4, target_dur, ping_pong=False):
+                        print(f"   🗣️ [Kids Talking AI] تحريك شفاه وكلام حقيقي للمشهد {idx} عبر {space_id}", flush=True)
                         return out_mp4
             except Exception as e:
-                if any(q in str(e).lower() for q in ("quota", "runs limit", "exceeded", "rate limit", "401", "unauthorized")):
+                msg = str(e).lower()
+                print(f"   ⚠️ [Talking {space_id}]: {str(e)[:80]}", flush=True)
+                if any(q in msg for q in ("quota", "runs limit", "exceeded", "rate limit", "401", "unauthorized")):
+                    _mark_hf_token_exhausted(try_tok)
+                    break
+            finally:
+                ex.shutdown(wait=False, cancel_futures=True)
+    return None
+
+
+def _try_kids_i2v(img_path: Path, scene_en: str, target_dur: float, idx: int, work_dir: Path, tok: str | None) -> Path | None:
+    """تحريك فعلي للشخصيات والمشهد بالذكاء الاصطناعي (Wan 2.2 / LTX)."""
+    if os.getenv("ENABLE_KIDS_I2V", "1") != "1" or _RUNTIME["zerogpu_exhausted"]:
+        return None
+    tok_pool = _get_hf_tokens_pool()
+    if tok and tok not in tok_pool and tok not in _RUNTIME["exhausted_tokens"]:
+        tok_pool.insert(0, tok)
+    if not tok_pool:
+        return None
+
+    _, handle_file = _ensure_gradio_client()
+    out_mp4 = work_dir / f"kids_i2v_{idx}.mp4"
+    motion_prompt = (
+        f"smooth 3D Pixar Disney movie animation, cute children characters moving naturally, walking, "
+        f"gesturing with hands, blinking, smiling and talking warmly, gentle breeze, {scene_en[:140]}"
+    )
+
+    for try_tok in tok_pool:
+        for space_id in I2V_SPACES:
+            ex = ThreadPoolExecutor(max_workers=1)
+            try:
+                client = _open_gradio_client(space_id, try_tok)
+                if not client:
+                    continue
+                api = client.view_api(return_format="dict") or {}
+                named = api.get("named_endpoints", {})
+                if not named:
+                    continue
+                ep_name = next((c for c in ("/generate_video", "/image_to_video", "/generate", "/infer", "/predict") if c in named), next(iter(named.keys())))
+                kwargs = {}
+                for p in named[ep_name].get("parameters", []):
+                    pn = (p.get("parameter_name") or "").lower()
+                    if pn in ("input_image", "image", "img", "first_frame"):
+                        kwargs[p["parameter_name"]] = handle_file(str(img_path))
+                    elif pn in ("prompt", "positive_prompt"):
+                        kwargs[p["parameter_name"]] = motion_prompt
+                    elif pn in ("negative_prompt", "neg_prompt"):
+                        kwargs[p["parameter_name"]] = "static, frozen, blurry, distorted face, extra limbs, text, watermark"
+                    elif pn in ("duration_seconds", "duration"):
+                        kwargs[p["parameter_name"]] = min(4.5, max(2.5, round(target_dur, 1)))
+                    elif pn == "steps":
+                        kwargs[p["parameter_name"]] = 6
+                    elif "parameter_default" in p and p.get("parameter_has_default", True):
+                        kwargs[p["parameter_name"]] = p["parameter_default"]
+
+                res = ex.submit(lambda cl=client, kw=kwargs, ep=ep_name: cl.predict(**kw, api_name=ep)).result(timeout=135)
+                vid = _extract_gradio_path(res, work_dir)
+                if vid and vid.endswith(".mp4") and Path(vid).stat().st_size > 20000:
+                    if _normalize_ai_clip_to_duration(vid, out_mp4, target_dur, ping_pong=True):
+                        print(f"   🎬 [Kids AI Video] تحريك كرتوني حقيقي للمشهد {idx} عبر {space_id}", flush=True)
+                        return out_mp4
+            except Exception as e:
+                msg = str(e).lower()
+                print(f"   ⚠️ [I2V {space_id}]: {str(e)[:80]}", flush=True)
+                if any(q in msg for q in ("quota", "runs limit", "exceeded", "rate limit", "401", "unauthorized")):
                     _mark_hf_token_exhausted(try_tok)
                     break
             finally:
@@ -632,7 +768,6 @@ def _try_kids_i2v(img_path: Path, scene_en: str, target_dur: float, work_dir: Pa
 
 
 def _make_kids_storybook_scenery_fallback(out_jpg: Path, seed: int = 1):
-    """رسم بيئة قصصية ملونة عند تعذر كل المصادر (لا يُترك المشهد فارغاً أبداً)."""
     img = Image.new("RGB", (VIDEO_W, VIDEO_H))
     d = ImageDraw.Draw(img)
     for y in range(VIDEO_H):
@@ -824,14 +959,16 @@ def build_kids_video(ep_json_path: str, out_mp4: str) -> bool:
         scene_media: list[Path | None] = [None] * len(segs)
         generated_imgs: list[tuple[int, str, Path]] = []
 
+        # 1) توليد صور القصة بجودة عالية
         for idx, s in enumerate(segs):
             if s.get("type") == "moral":
                 continue
             out_img = work / f"ksc_{idx}.jpg"
             seed = 9000 + idx * 107 + random.randint(1, 50)
             who = s.get("who_visible", "all")
+            sp = s.get("speaker", "narrator")
 
-            if _generate_kids_scene_image(s["scene_prompt_en"], out_img, seed, hf_tok):
+            if _generate_kids_scene_image(s["scene_prompt_en"], out_img, seed, hf_tok, speaker=sp):
                 scene_media[idx] = out_img
                 generated_imgs.append((idx, who, out_img))
             else:
@@ -860,16 +997,39 @@ def build_kids_video(ep_json_path: str, out_mp4: str) -> bool:
                 _make_kids_storybook_scenery_fallback(fb_jpg, seed=idx + 17)
                 scene_media[idx] = fb_jpg
 
-        hero_video: Path | None = None
-        if len(segs) > 0 and scene_media[0] and scene_media[0].suffix.lower() in (".jpg", ".png"):
-            hero_video = _try_kids_i2v(
-                scene_media[0],
-                segs[0].get("scene_prompt_en", ""),
-                float(segs[0]["duration"]) + XFADE_DUR,
-                work,
-                hf_tok,
-            )
+        # 2) تحريك كل المشاهد بالذكاء الاصطناعي + مزامنة الكلام للمتكلمين
+        animated_videos: dict[int, Path] = {}
+        t_cursor = 0.0
+        for idx, s in enumerate(segs):
+            sdur = float(s["duration"])
+            is_last = (idx == len(segs) - 1)
+            render_dur = sdur + (0.0 if is_last else XFADE_DUR)
 
+            if s.get("type") != "moral" and scene_media[idx] and scene_media[idx].suffix.lower() in (".jpg", ".png"):
+                sp = s.get("speaker", "narrator")
+                who = s.get("who_visible", "all")
+                vid_res = None
+
+                # إذا كان أحد الأطفال يتكلم، جرّب تحريك الشفاه والوجه متزامناً مع صوته أولاً
+                if sp in ("boy", "girl", "mayar") and who != "all":
+                    vid_res = _try_kids_talking_character(
+                        scene_media[idx], audio_p, t_cursor, render_dur,
+                        s.get("scene_prompt_en", ""), idx, work, hf_tok,
+                    )
+
+                # وإلا (أو لو تعذر Lip-Sync) حرّك الشخصيات والمشهد بالكامل عبر Wan 2.2 / LTX
+                if vid_res is None:
+                    vid_res = _try_kids_i2v(
+                        scene_media[idx], s.get("scene_prompt_en", ""),
+                        render_dur, idx, work, hf_tok,
+                    )
+
+                if vid_res is not None:
+                    animated_videos[idx] = vid_res
+
+            t_cursor += sdur
+
+        # 3) تركيب المقاطع والترجمة العربية
         clip_slots: list[tuple[Path, float]] = []
         moves = ("orbit_in", "orbit_out", "orbit_left", "orbit_right")
 
@@ -890,7 +1050,7 @@ def build_kids_video(ep_json_path: str, out_mp4: str) -> bool:
                         "-loop", "1", "-t", f"{render_dur:.3f}", "-i", str(moral_png),
                         "-vf", f"scale={VIDEO_W}:{VIDEO_H},fps={FPS},format=yuv420p,setsar=1",
                         "-t", f"{render_dur:.3f}",
-                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p", "-an",
+                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p", "-an",
                         str(clip_mp4),
                     ],
                     check=True, capture_output=True, timeout=180,
@@ -909,15 +1069,15 @@ def build_kids_video(ep_json_path: str, out_mp4: str) -> bool:
                 media_p = scene_media[idx]
                 bg_mp4 = work / f"kbg_{idx}.mp4"
 
-                if idx == 0 and hero_video is not None:
-                    bg_mp4 = hero_video
+                if idx in animated_videos:
+                    bg_mp4 = animated_videos[idx]
                 elif media_p and media_p.suffix.lower() == ".mp4":
                     subprocess.run(
                         [
                             "ffmpeg", "-y", "-loglevel", "error",
                             "-stream_loop", "-1", "-i", str(media_p), "-t", f"{render_dur:.3f}",
                             "-vf", f"scale={VIDEO_W}:{VIDEO_H}:force_original_aspect_ratio=increase,crop={VIDEO_W}:{VIDEO_H},fps={FPS},format=yuv420p,setsar=1",
-                            "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-an", str(bg_mp4),
+                            "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-an", str(bg_mp4),
                         ],
                         check=True, capture_output=True, timeout=120,
                     )
@@ -944,7 +1104,7 @@ def build_kids_video(ep_json_path: str, out_mp4: str) -> bool:
                             "-loop", "1", "-t", f"{render_dur:.3f}", "-i", str(media_p),
                             "-vf", f"scale={VIDEO_W*2}:{VIDEO_H*2}:force_original_aspect_ratio=increase,crop={VIDEO_W*2}:{VIDEO_H*2},zoompan=z='{z_expr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={VIDEO_W}x{VIDEO_H}:fps={FPS},format=yuv420p,setsar=1",
                             "-t", f"{render_dur:.3f}",
-                            "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-an", str(bg_mp4),
+                            "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-an", str(bg_mp4),
                         ],
                         check=True, capture_output=True, timeout=150,
                     )
@@ -960,7 +1120,7 @@ def build_kids_video(ep_json_path: str, out_mp4: str) -> bool:
                         "-i", str(bg_mp4),
                         "-loop", "1", "-t", f"{render_dur:.3f}", "-i", str(ov_png),
                         "-filter_complex", fc, "-map", "[v]", "-t", f"{render_dur:.3f}",
-                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p", "-an",
+                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p", "-an",
                         str(clip_mp4),
                     ],
                     check=True, capture_output=True, timeout=180,
@@ -983,7 +1143,7 @@ def build_kids_video(ep_json_path: str, out_mp4: str) -> bool:
                 [
                     "ffmpeg", "-y", "-loglevel", "error",
                     *inputs, "-filter_complex", ";".join(filters), "-map", "[vout]",
-                    "-t", f"{total_dur:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-an",
+                    "-t", f"{total_dur:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-an",
                     str(vid_only),
                 ],
                 check=True, capture_output=True, timeout=240,
@@ -994,13 +1154,13 @@ def build_kids_video(ep_json_path: str, out_mp4: str) -> bool:
                 "ffmpeg", "-y", "-loglevel", "error",
                 "-i", str(vid_only), "-i", str(audio_p),
                 "-map", "0:v", "-map", "1:a", "-t", f"{total_dur:.3f}",
-                *FINAL_ENCODE, "-c:a", "aac", "-ac", "1", "-b:a", "48k", "-ar", "24000", "-shortest",
+                *FINAL_ENCODE, "-c:a", "aac", "-ac", "1", "-b:a", "64k", "-ar", "24000", "-shortest",
                 str(out_p),
             ],
             check=True, capture_output=True, timeout=240,
         )
         mb = out_p.stat().st_size / (1024 * 1024)
-        print(f"✅ اكتمل فيديو قصص الأطفال 3D: {out_p.name} ({mb:.2f} MB)", flush=True)
+        print(f"✅ اكتمل فيديو قصص الأطفال 3D المتحرك: {out_p.name} ({mb:.2f} MB)", flush=True)
         return True
     finally:
         shutil.rmtree(work, ignore_errors=True)
