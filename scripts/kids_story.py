@@ -4,8 +4,8 @@ scripts/kids_story.py
 =====================
 مولد قصص الأطفال الإسلامية الحوارية + الصوت متعدد الشخصيات:
 - الشخصيات: زَيْد (طفل ذكر - Puck) + نُور (طفلة أنثى - Leda) + مَيَّار (طفلة أنثى موصلية تحاكي صورتها الحقيقية - Zephyr / ar-IQ-RanaNeural) + الحكواتي (Charon).
-- يحوّل أصوات الأطفال من Gemini إلى نبرة أطفال حقيقية عبر FFmpeg بدون تسريع الكلام.
-- يولّد أوصافاً سينمائية واقعية (Live-Action Hollywood Fantasy / Avatar Pandora) مطابقة لصورة ميار الحقيقية.
+- يعالج أصوات الأطفال عبر خوارزمية PSOLA (praat-parselmouth) للحصول على نبرة أطفال طبيعية دافئة بدون أي صوت روبوتي.
+- يولّد أوصافاً سينمائية واقعية (Live-Action Hollywood Fantasy / Avatar Pandora) مطابقة لملامح ميار وزيد.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from datetime import datetime
@@ -35,8 +36,8 @@ MAYAR_NAME = os.getenv("KIDS_MAYAR_NAME", "مَيَّار").strip() or "مَيَ
 _DEAD_KEYS: set[str] = set()
 
 BOY_CHARACTER_DNA = (
-    "a real-life 7-year-old Middle Eastern boy child actor named Zayd with warm light-olive skin, "
-    "thick neat jet-black hair, defined dark eyebrows, expressive dark brown eyes, gentle friendly smile, "
+    "a real-life 7-year-old Middle Eastern boy child actor named Zayd with clean-shaven smooth child skin and zero facial hair, "
+    "warm light-olive skin, thick neat jet-black hair, defined dark eyebrows, expressive dark brown eyes, gentle friendly smile, "
     "wearing a clean crisp ivory-white embroidered linen tunic shirt and dark modest trousers"
 )
 
@@ -46,7 +47,6 @@ GIRL_CHARACTER_DNA = (
     "and a cozy cream-white embroidered modest jacket"
 )
 
-# وصف دقيق يطابق صورة مَيَّار الحقيقية المرفقة (أنثى 6 سنوات، غمازات، شعر بني بغرّة، فستان كريمي)
 MAYAR_CHARACTER_DNA = (
     "a real-life adorable 6-year-old Middle Eastern girl child actress named Mayar (female) with fair warm ivory skin, "
     "soft rosy cheeks, sweet dimples on both cheeks when smiling, big sparkling dark brown eyes with long thick eyelashes, "
@@ -88,7 +88,6 @@ def _get_gemini_keys() -> list[str]:
 
 
 def _enforce_malak(text: str) -> str:
-    """يضبط اسم القناة بفتح الميم وبدون شدة على اللام: مَلَاكُ المَعْرِفَةِ."""
     return re.sub(
         r"(?<![\u0621-\u064A])م[\u064B-\u065F]*ل[\u064B-\u065F]*ا[\u064B-\u065F]*ك([\u064B-\u065F]*)"
         r"\s+ال[\u064B-\u065F]*م[\u064B-\u065F]*ع[\u064B-\u065F]*ر[\u064B-\u065F]*ف[\u064B-\u065F]*ة([\u064B-\u065F]*)",
@@ -207,34 +206,73 @@ def _call_gemini_json(prompt: str) -> dict | None:
     return None
 
 
+def _ensure_parselmouth():
+    try:
+        import parselmouth
+        return parselmouth
+    except ImportError:
+        try:
+            subprocess.run([sys.executable, "-m", "pip", "install", "-q", "praat-parselmouth"], check=False, timeout=90)
+            import parselmouth
+            return parselmouth
+        except Exception:
+            return None
+
+
 def _apply_child_voice_fx(raw_wav: Path, out_wav: Path, speaker: str):
     """
-    يحوّل صوت الراشد من Gemini إلى صوت طفل حقيقي وطبيعي برفع النبرة الصوتية مع الحفاظ على نفس السرعة.
-    (الحكواتي يبقى بصوته الطبيعي الدافئ).
+    يحوّل صوت Gemini إلى نبرة طفل حقيقية دافئة بدون أي صوت روبوتي باستخدام PSOLA (Praat Parselmouth):
+    - يحافظ على نغمة الكلام الطبيعية وسرعته الأصلية.
+    - يرفع الحنجرة والـ Formant بحدود آمنة تماماً (1.10 – 1.16) لمنع أي تشويه معدني.
     """
-    pitch_map = {
-        "boy": 1.28,       # زيد (ولد 7 سنوات): +4.3 semitones
-        "girl": 1.36,      # نور (بنت 6 سنوات): +5.3 semitones
-        "mayar": 1.40,     # ميار (بنت 6 سنوات حيوية): +5.8 semitones
-        "narrator": 1.0,   # الحكواتي: صوت راشد طبيعي
-    }
-    factor = pitch_map.get(speaker, 1.0)
-    if abs(factor - 1.0) < 0.01:
+    if speaker == "narrator":
         shutil.copy2(raw_wav, out_wav)
         return
 
-    tempo = 1.0 / factor
-    af = (
-        f"asetrate=24000*{factor:.4f},"
-        f"aresample=24000,"
-        f"atempo={tempo:.4f},"
-        f"highpass=f=110,"
-        f"equalizer=f=3200:t=q:w=1.4:g=2.0"
-    )
+    # (min_pitch, max_pitch, formant_shift_ratio, target_median_hz)
+    cfg = {
+        "boy":   (75.0, 450.0, 1.15, 224.0),   # زيد (7 سنوات): صوت ولد طبيعي
+        "girl":  (100.0, 550.0, 1.10, 256.0),  # نور (6 سنوات): صوت طفلة لطيف
+        "mayar": (100.0, 550.0, 1.12, 266.0),  # ميار (6 سنوات): صوت طفلة مرحة
+    }.get(speaker)
+
+    if not cfg:
+        shutil.copy2(raw_wav, out_wav)
+        return
+
+    pm = _ensure_parselmouth()
+    if pm is not None:
+        try:
+            min_p, max_p, formant_r, target_hz = cfg
+            snd = pm.Sound(str(raw_wav))
+            shifted = pm.praat.call(snd, "Change gender", min_p, max_p, formant_r, target_hz, 1.0, 1.0)
+            tmp_pm = out_wav.with_suffix(".pm.wav")
+            shifted.save(str(tmp_pm), "WAV")
+            # تصفية خفيفة جداً للنقاء مع الإبقاء على الدفء الطبيعي
+            subprocess.run(
+                [
+                    "ffmpeg", "-y", "-loglevel", "error", "-i", str(tmp_pm),
+                    "-af", "highpass=f=90,lowpass=f=9500",
+                    "-ar", "24000", "-ac", "1", str(out_wav),
+                ],
+                check=True, timeout=30,
+            )
+            tmp_pm.unlink(missing_ok=True)
+            if out_wav.exists() and out_wav.stat().st_size > 4000:
+                return
+        except Exception as e:
+            print(f"   ⚠️ Parselmouth فشل ({speaker}): {str(e)[:70]}", flush=True)
+
+    # احتياطي ناعم جداً (بدون تقطيع atempo قوي)
+    gentle = {"boy": 1.14, "girl": 1.10, "mayar": 1.12}.get(speaker, 1.0)
     try:
         subprocess.run(
-            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_wav), "-af", af, "-ar", "24000", "-ac", "1", str(out_wav)],
-            check=True, timeout=45,
+            [
+                "ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_wav),
+                "-af", f"asetrate=24000*{gentle},aresample=24000,atempo={1.0/gentle:.4f}",
+                "-ar", "24000", "-ac", "1", str(out_wav),
+            ],
+            check=True, timeout=30,
         )
     except Exception:
         shutil.copy2(raw_wav, out_wav)
@@ -247,9 +285,9 @@ def _edge_tts_fallback(clean: str, voice: str, out_wav: Path) -> bool:
         return False
 
     edge_map = {
-        "Leda":   ("ar-SY-AmanyNeural", "+10Hz"),
-        "Zephyr": ("ar-IQ-RanaNeural",  "+12Hz"),  # نبرة أنثى عراقية حقيقية لمَيَّار
-        "Puck":   ("ar-SY-LaithNeural", "+12Hz"),
+        "Leda":   ("ar-SY-AmanyNeural", "+4Hz"),
+        "Zephyr": ("ar-IQ-RanaNeural",  "+6Hz"),
+        "Puck":   ("ar-SY-LaithNeural", "+6Hz"),
         "Charon": ("ar-SA-HamedNeural", "+0Hz"),
     }
     e_voice, pitch = edge_map.get(voice, ("ar-SA-HamedNeural", "+0Hz"))
@@ -449,7 +487,6 @@ def main():
             )
 
             who = seg.get("who_visible", "all")
-            # تأكيد ظهور المتكلم لوحده في مشاهد الحوار لنجاح مزامنة الشفاه
             if sp in ("boy", "girl", "mayar") and seg.get("type") != "moral":
                 who = sp
 
