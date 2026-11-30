@@ -8,18 +8,16 @@ on:
         required: true
         default: 'مَيَّار'
         type: string
-      audio_mode:
-        description: 'نوع الصوت (تم تغيير الصوت بالكامل)'
+      tts_voice:
+        description: 'نبرة صوت الدعاء (نفس الأصوات الأصلية الهادئة)'
         required: true
-        default: 'syrian_female_rain'
+        default: 'Charon'
         type: choice
         options:
-          - syrian_female_rain
-          - quran_only_rain
-          - syrian_male_rain
-          - iraqi_male_rain
-          - saudi_male_rain
-          - gemini_female_aoede
+          - Charon
+          - Orus
+          - Algieba
+          - Rasalgethi
       duration_mode:
         description: 'مدة الحالة'
         required: true
@@ -97,7 +95,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           SISTER_NAME: ${{ inputs.sister_name }}
-          AUDIO_MODE: ${{ inputs.audio_mode }}
+          TTS_VOICE: ${{ inputs.tts_voice }}
           DURATION_MODE: ${{ inputs.duration_mode }}
           EFFECT_STYLE: ${{ inputs.effect_style }}
           AYAH_SET: ${{ inputs.ayah_set }}
@@ -145,7 +143,7 @@ jobs:
           HAS_RAQM = features.check("raqm")
 
           SISTER_NAME = os.getenv("SISTER_NAME", "").strip() or "مَيَّار"
-          AUDIO_MODE = os.getenv("AUDIO_MODE", "syrian_female_rain").strip()
+          TTS_VOICE = os.getenv("TTS_VOICE", "Charon").strip()
           DURATION_MODE = os.getenv("DURATION_MODE", "whatsapp_30s").strip()
           EFFECT_STYLE = os.getenv("EFFECT_STYLE", "bw_golden_hope").strip()
           AYAH_SET = os.getenv("AYAH_SET", "shuara_80").strip()
@@ -325,55 +323,20 @@ jobs:
               run_cmd(["ffmpeg", "-y", "-i", str(mp3), "-af", af, "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(out_wav)])
 
           def synth_dua_raw(text: str, out_wav: Path, work_dir: Path, idx: int):
-              import edge_tts
+              # نفس دالة الصوت الأصلية تماماً (Gemini TTS Pool + Edge ar-EG-ShakirNeural احتياطي)
               raw = work_dir / f"dua_raw_{idx}.mp3"
               ok = False
-
-              if AUDIO_MODE == "gemini_female_aoede" and gemini_tts_with_pool is not None:
+              if gemini_tts_with_pool is not None:
                   try:
-                      gemini_tts_with_pool(text, str(raw), voice="Aoede")
+                      gemini_tts_with_pool(text, str(raw), voice=TTS_VOICE)
                       ok = raw.exists() and raw.stat().st_size > 1000
                   except Exception as e:
-                      print(f"   ⚠️ Gemini Aoede تعذر ({e}) — استخدام الصوت الشامي الحنون", flush=True)
-
+                      print(f"⚠️ Gemini فشل ({e}) — Edge احتياطي", flush=True)
               if not ok:
-                  voice_cfg = {
-                      "syrian_female_rain": ("ar-SY-AmanyNeural", "-10%", "-2Hz"),
-                      "syrian_male_rain":   ("ar-SY-LaithNeural", "-9%", "-3Hz"),
-                      "iraqi_male_rain":    ("ar-IQ-BasselNeural", "-9%", "-2Hz"),
-                      "saudi_male_rain":    ("ar-SA-HamedNeural", "-9%", "-2Hz"),
-                      "gemini_female_aoede": ("ar-SY-AmanyNeural", "-10%", "-2Hz"),
-                  }
-                  v_name, v_rate, v_pitch = voice_cfg.get(AUDIO_MODE, ("ar-SY-AmanyNeural", "-10%", "-2Hz"))
-                  asyncio.run(edge_tts.Communicate(text, v_name, rate=v_rate, pitch=v_pitch).save(str(raw)))
-
-              af = (
-                  "silenceremove=start_periods=1:start_duration=0:start_threshold=-48dB,"
-                  "areverse,silenceremove=start_periods=1:start_duration=0:start_threshold=-48dB,areverse,"
-                  "highpass=f=75,lowpass=f=8800,"
-                  "equalizer=f=240:t=q:w=1.2:g=2.5,equalizer=f=4500:t=q:w=1.5:g=-2.0,"
-                  "loudnorm=I=-16:TP=-1.5:LRA=11,alimiter=limit=0.95"
-              )
+                  import edge_tts
+                  asyncio.run(edge_tts.Communicate(text, "ar-EG-ShakirNeural", rate="-6%").save(str(raw)))
+              af = "silenceremove=start_periods=1:start_duration=0:start_threshold=-48dB,areverse,silenceremove=start_periods=1:start_duration=0:start_threshold=-48dB,areverse,highpass=f=80,lowpass=f=9500,equalizer=f=220:t=q:w=1.2:g=2.5,equalizer=f=4800:t=q:w=1.5:g=-1.5,loudnorm=I=-16:TP=-1.5:LRA=11,alimiter=limit=0.95"
               run_cmd(["ffmpeg", "-y", "-i", str(raw), "-af", af, "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(out_wav)])
-
-          def add_gentle_rain_ambience(in_wav: Path, out_wav: Path, dur: float):
-              # طبقة مطر هادئة جداً بالخلفية تضفي دفئاً وواقعية وحزناً خاشعاً
-              try:
-                  rain_wav = in_wav.parent / "rain_bed.wav"
-                  run_cmd([
-                      "ffmpeg", "-y", "-loglevel", "error",
-                      "-f", "lavfi", "-i", f"anoisesrc=d={dur + 1.0:.3f}:c=pink:r=24000:a=0.14",
-                      "-af", "highpass=f=420,lowpass=f=2400,aecho=0.8:0.7:40|85:0.25|0.12,volume=0.13",
-                      "-t", f"{dur:.3f}", "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(rain_wav),
-                  ])
-                  run_cmd([
-                      "ffmpeg", "-y", "-loglevel", "error",
-                      "-i", str(in_wav), "-i", str(rain_wav),
-                      "-filter_complex", f"[0:a][1:a]amix=inputs=2:duration=first:dropout_transition=2,loudnorm=I=-15:TP=-1.5:LRA=10,alimiter=limit=0.95,afade=t=out:st={max(0.0, dur - 0.8):.3f}:d=0.8[a]",
-                      "-map", "[a]", "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(out_wav),
-                  ])
-              except Exception:
-                  shutil.copy2(in_wav, out_wav)
 
           # ---------- أيقونة القلب الأخضر المكسور (مرسومة بدقة عالية) ----------
 
@@ -387,7 +350,6 @@ jobs:
                   hy = -(13.0 * math.cos(t) - 5.0 * math.cos(2.0 * t) - 2.0 * math.cos(3.0 * t) - math.cos(4.0 * t))
                   pts.append((cx + hx * 6.0, cy + hy * 6.0 - 8.0))
 
-              # تدرج أخضر زمردي غني داخل شكل القلب
               mask = Image.new("L", (hi, hi), 0)
               ImageDraw.Draw(mask).polygon(pts, fill=255)
 
@@ -399,7 +361,7 @@ jobs:
                   g = int(218 - 88 * u)
                   b = int(112 - 48 * u)
                   gd.line([(0, y), (hi, y)], fill=(r, g, b, 255))
-              # لمعة خفيفة على الفصين العلويين
+
               hl = Image.new("RGBA", (hi, hi), (0, 0, 0, 0))
               hld = ImageDraw.Draw(hl)
               hld.ellipse([54, 48, 108, 92], fill=(185, 255, 210, 75))
@@ -409,10 +371,8 @@ jobs:
 
               heart = Image.new("RGBA", (hi, hi), (0, 0, 0, 0))
               heart.paste(grad, (0, 0), mask)
-              # حد خفيف داكن لتمييز الحواف والصدع
               ImageDraw.Draw(heart).polygon(pts, outline=(12, 68, 36, 230), width=4)
 
-              # خط الشق المتعرج في المنتصف لتقسيم القلب إلى نصفين منفصلين
               crack = [(128, 0), (118, 72), (140, 118), (116, 166), (135, 214), (128, 256)]
               left_m = Image.new("L", (hi, hi), 0)
               ImageDraw.Draw(left_m).polygon([(0, 0), *crack, (0, 256)], fill=255)
@@ -431,7 +391,6 @@ jobs:
               broken.alpha_composite(left_half, dest=(-8, -2))
               broken.alpha_composite(right_half, dest=(8, 3))
 
-              # توهج أخضر ناعم + ظل خفيف
               z = Image.new("L", (hi, hi), 0)
               sh = broken.getchannel("A").filter(ImageFilter.GaussianBlur(7))
               out = Image.new("RGBA", (hi, hi), (0, 0, 0, 0))
@@ -852,7 +811,6 @@ jobs:
               bfg, mfg = Image.new("RGBA", (W, H), (0, 0, 0, 0)), Image.new("RGBA", (W, H), (0, 0, 0, 0))
               bd, md = ImageDraw.Draw(bfg), ImageDraw.Draw(mfg)
 
-              # شريط اسمها البارز أعلى الشاشة + القلب الأخضر المكسور بجانبه
               title_str = f"اللَّهُمَّ اشْفِ {SISTER_NAME}"
               tf = _font(bold_p, 40)
               tprep = _prep(title_str)
@@ -894,7 +852,6 @@ jobs:
               if is_quran and rec_label:
                   _draw_c(md, H - 150, f"بصوت: الشيخ {rec_label}", _font(bold_p, 22), "#E8D5A0")
 
-              # التوقيع السفلي مع القلب الأخضر المكسور
               wf = _font(bold_p, 24)
               wprep = _prep(WATERMARK_TEXT)
               wbb = md.textbbox((0, 0), wprep, font=wf, direction="rtl") if HAS_RAQM else md.textbbox((0, 0), wprep, font=wf)
@@ -907,7 +864,6 @@ jobs:
               _halo(ov, bfg, 2, 3)
               _halo(ov, mfg, 1, 2)
 
-              # لصق أيقونتي القلب الأخضر المكسور أعلى وأسفل الشاشة
               hy_top = ty + tbb[1] + (th - heart_top.height) // 2
               ov.alpha_composite(heart_top, dest=(top_start_x, max(12, hy_top)))
 
@@ -930,7 +886,7 @@ jobs:
           def main():
               g_keys = _get_gemini_keys()
               hf_pool = _get_hf_tokens_pool()
-              print(f"🔑 الأسرار: {len(g_keys)} Gemini | {len(hf_pool)} HuggingFace | الاسم: {SISTER_NAME} | الصوت: {AUDIO_MODE}", flush=True)
+              print(f"🔑 الأسرار: {len(g_keys)} Gemini | {len(hf_pool)} HuggingFace | الاسم: {SISTER_NAME} | الصوت: {TTS_VOICE}", flush=True)
 
               if DURATION_MODE == "whatsapp_30s":
                   dua_lines = [
@@ -961,116 +917,64 @@ jobs:
                   verses = fetch_uthmani_chapter(surah, pairs)
                   rec_label = RECITER_LABELS.get(RECITER_ID, RECITER_ID)
 
-                  segs = []
-                  dry_full = work / "dry_full.wav"
+                  # 1) بناء الصوت بنفس الطريقة الأصلية تماماً
+                  q_items, q_dur_sum = [], 0.0
+                  for idx, (a_num, _) in enumerate(pairs):
+                      w = work / f"q_{idx}.wav"
+                      download_ayah(surah, a_num, w, work)
+                      gap = 0.45 if idx == len(pairs) - 1 else 0.20
+                      d = get_dur(w)
+                      q_items.append({"type": "quran", "wav": w, "dur": d, "gap": gap, "text": f"﴿ {verses[a_num]} ﴾", "ref": f"[ سورة {sname} : {a_num} ]"})
+                      q_dur_sum += d + gap
 
-                  if AUDIO_MODE == "quran_only_rain":
-                      # وضع التلاوة القرآنية الخاشعة الخالصة 100% (بدون أي TTS) + ظهور نصوص الدعاء باسم ميار
-                      playlist = list(pairs)
-                      extra_pool = [
-                          (26, 80, "وَإِذَا مَرِضْتُ فَهُوَ يَشْفِينِ"),
-                          (21, 83, "وَأَيُّوبَ إِذْ نَادَىٰ رَبَّهُۥٓ أَنِّى مَسَّنِىَ ٱلضُّرُّ وَأَنتَ أَرْحَمُ ٱلرَّٰحِمِينَ"),
-                          (21, 87, "لَّآ إِلَٰهَ إِلَّآ أَنتَ سُبْحَٰنَكَ إِنِّى كُنتُ مِنَ ٱلظَّٰلِمِينَ"),
-                          (21, 88, "فَٱسْتَجَبْنَا لَهُۥ وَنَجَّيْنَٰهُ مِنَ ٱلْغَمِّ ۚ وَكَذَٰلِكَ نُۨجِى ٱلْمُؤْمِنِينَ"),
-                          (94, 5, "فَإِنَّ مَعَ ٱلْعُسْرِ يُسْرًا"),
-                          (94, 6, "إِنَّ مَعَ ٱلْعُسْرِ يُسْرًا"),
-                      ]
-                      q_wavs, q_total = [], 0.0
-                      first_dur = 0.0
-                      for idx, (a_num, _) in enumerate(pairs):
-                          w = work / f"qm_{idx}.wav"
-                          download_ayah(surah, a_num, w, work)
-                          q_wavs.append(w)
-                          d = get_dur(w)
-                          q_total += d
-                          first_dur += d
+                  d_raw_wavs, d_raw_sum = [], 0.0
+                  for idx, ln in enumerate(dua_lines):
+                      w = work / f"draw_{idx}.wav"
+                      synth_dua_raw(ln, w, work, idx)
+                      d_raw_wavs.append(w)
+                      d_raw_sum += get_dur(w)
 
-                      for es, ea, _ in extra_pool:
-                          if q_total >= max_total - 2.5:
-                              break
-                          if es == surah and any(ea == p[0] for p in pairs):
-                              continue
-                          w = work / f"qe_{es}_{ea}.wav"
-                          download_ayah(es, ea, w, work)
-                          d = get_dur(w)
-                          if q_total + d <= max_total + 0.5:
-                              q_wavs.append(w)
-                              q_total += d
+                  dua_gaps_sum = (len(dua_lines) - 1) * 0.35 + 0.85
+                  dua_budget = max(8.0, (max_total - 0.15) - q_dur_sum - dua_gaps_sum)
+                  tempo = max(0.96, min(1.26, d_raw_sum / dua_budget)) if d_raw_sum > dua_budget else 0.98
 
-                      q_list = work / "q_only_list.txt"
-                      q_list.write_text("\n".join(f"file '{p.resolve()}'" for p in q_wavs), encoding="utf-8")
-                      run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(q_list), "-t", f"{max_total:.3f}", "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(dry_full)])
-                      tdur = get_dur(dry_full, max_total)
+                  d_items = []
+                  for idx, (ln, rw) in enumerate(zip(dua_lines, d_raw_wavs)):
+                      w = work / f"d_{idx}.wav"
+                      run_cmd(["ffmpeg", "-y", "-i", str(rw), "-af", f"atempo={tempo:.4f}", "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(w)])
+                      gap = 0.85 if idx == len(dua_lines) - 1 else 0.35
+                      d_items.append({"type": "dua", "wav": w, "dur": get_dur(w), "gap": gap, "text": ln})
 
-                      q_show = min(first_dur + 0.4, tdur * 0.36)
-                      q_text_joined = " ۝ ".join(f"{verses[a_num]}" for a_num, _ in pairs)
-                      q_ref = f"[ سورة {sname} : {pairs[0][0]} ]" if len(pairs) == 1 else f"[ سورة {sname} : {pairs[0][0]}-{pairs[-1][0]} ]"
-                      segs.append({"type": "quran", "text": f"﴿ {q_text_joined} ﴾", "ref": q_ref, "seg_dur": q_show})
+                  all_items = q_items + d_items
+                  q_parts, d_parts, segs, cur = [], [], [], 0.0
+                  for idx, it in enumerate(all_items):
+                      gw = work / f"gap_{idx}.wav"
+                      run_cmd(["ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono", "-t", f"{it['gap']:.3f}", "-c:a", "pcm_s16le", str(gw)])
+                      (q_parts if it["type"] == "quran" else d_parts).extend([it["wav"], gw])
+                      seg_dur = it["dur"] + it["gap"]
+                      segs.append({**it, "t0": cur, "t1": cur + seg_dur, "seg_dur": seg_dur})
+                      cur += seg_dur
 
-                      rem = max(3.0, tdur - q_show)
-                      per_d = rem / len(dua_lines)
-                      for ln in dua_lines:
-                          segs.append({"type": "dua", "text": ln, "seg_dur": per_d})
-                  else:
-                      q_items, q_dur_sum = [], 0.0
-                      for idx, (a_num, _) in enumerate(pairs):
-                          w = work / f"q_{idx}.wav"
-                          download_ayah(surah, a_num, w, work)
-                          gap = 0.45 if idx == len(pairs) - 1 else 0.20
-                          d = get_dur(w)
-                          q_items.append({"type": "quran", "wav": w, "dur": d, "gap": gap, "text": f"﴿ {verses[a_num]} ﴾", "ref": f"[ سورة {sname} : {a_num} ]"})
-                          q_dur_sum += d + gap
+                  qc, dc = work / "qc.txt", work / "dc.txt"
+                  qc.write_text("\n".join(f"file '{p.resolve()}'" for p in q_parts), encoding="utf-8")
+                  dc.write_text("\n".join(f"file '{p.resolve()}'" for p in d_parts), encoding="utf-8")
+                  q_wav, d_dry, d_wav = work / "q.wav", work / "ddry.wav", work / "d.wav"
+                  run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(qc), "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(q_wav)])
+                  run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(dc), "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(d_dry)])
+                  ddur = get_dur(d_dry)
+                  run_cmd([
+                      "ffmpeg", "-y", "-i", str(d_dry),
+                      "-af", f"aecho=0.88:0.86:50|110|175:0.20|0.10|0.04,loudnorm=I=-15:TP=-1.5:LRA=10,alimiter=limit=0.95,afade=t=out:st={max(0.0, ddur - 0.7):.3f}:d=0.7",
+                      "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(d_wav),
+                  ])
 
-                      d_raw_wavs, d_raw_sum = [], 0.0
-                      for idx, ln in enumerate(dua_lines):
-                          w = work / f"draw_{idx}.wav"
-                          synth_dua_raw(ln, w, work, idx)
-                          d_raw_wavs.append(w)
-                          d_raw_sum += get_dur(w)
-
-                      dua_gaps_sum = (len(dua_lines) - 1) * 0.35 + 0.85
-                      dua_budget = max(7.0, (max_total - 0.15) - q_dur_sum - dua_gaps_sum)
-                      tempo = max(0.95, min(1.10, d_raw_sum / dua_budget)) if d_raw_sum > dua_budget else 0.97
-
-                      d_items = []
-                      for idx, (ln, rw) in enumerate(zip(dua_lines, d_raw_wavs)):
-                          w = work / f"d_{idx}.wav"
-                          run_cmd(["ffmpeg", "-y", "-i", str(rw), "-af", f"atempo={tempo:.4f}", "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(w)])
-                          gap = 0.85 if idx == len(dua_lines) - 1 else 0.35
-                          d_items.append({"type": "dua", "wav": w, "dur": get_dur(w), "gap": gap, "text": ln})
-
-                      all_items = q_items + d_items
-                      q_parts, d_parts, cur = [], [], 0.0
-                      for idx, it in enumerate(all_items):
-                          gw = work / f"gap_{idx}.wav"
-                          run_cmd(["ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono", "-t", f"{it['gap']:.3f}", "-c:a", "pcm_s16le", str(gw)])
-                          (q_parts if it["type"] == "quran" else d_parts).extend([it["wav"], gw])
-                          seg_dur = it["dur"] + it["gap"]
-                          segs.append({**it, "t0": cur, "t1": cur + seg_dur, "seg_dur": seg_dur})
-                          cur += seg_dur
-
-                      qc, dc = work / "qc.txt", work / "dc.txt"
-                      qc.write_text("\n".join(f"file '{p.resolve()}'" for p in q_parts), encoding="utf-8")
-                      dc.write_text("\n".join(f"file '{p.resolve()}'" for p in d_parts), encoding="utf-8")
-                      q_wav, d_dry, d_wav = work / "q.wav", work / "ddry.wav", work / "d.wav"
-                      run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(qc), "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(q_wav)])
-                      run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(dc), "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(d_dry)])
-                      ddur = get_dur(d_dry)
-                      run_cmd([
-                          "ffmpeg", "-y", "-i", str(d_dry),
-                          "-af", f"aecho=0.88:0.86:55|125|200:0.22|0.12|0.05,loudnorm=I=-15:TP=-1.5:LRA=10,alimiter=limit=0.95,afade=t=out:st={max(0.0, ddur - 0.75):.3f}:d=0.75",
-                          "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(d_wav),
-                      ])
-
-                      full_c = work / "fc.txt"
-                      full_c.write_text(f"file '{q_wav.resolve()}'\nfile '{d_wav.resolve()}'\n", encoding="utf-8")
-                      run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(full_c), "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(dry_full)])
-
-                  tdur = get_dur(dry_full)
-                  full_wav = work / "full_with_rain.wav"
-                  add_gentle_rain_ambience(dry_full, full_wav, tdur)
+                  full_c, full_wav = work / "fc.txt", work / "full.wav"
+                  full_c.write_text(f"file '{q_wav.resolve()}'\nfile '{d_wav.resolve()}'\n", encoding="utf-8")
+                  run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(full_c), "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(full_wav)])
+                  tdur = get_dur(full_wav)
                   print(f"⏱️ مدة الفيديو النهائية: {tdur:.2f}s | عدد المشاهد: {len(segs)} | الطابع: {EFFECT_STYLE}", flush=True)
 
+                  # 2) توليد مشاهد الزهور الحزينة والقلب الأخضر المكسور
                   clip_slots: list[tuple[Path, float]] = []
                   moves = ("orbit_in", "orbit_out", "orbit_left", "orbit_right")
 
