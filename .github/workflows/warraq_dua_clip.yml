@@ -1,66 +1,77 @@
-name: 🕯️ ريلز حادث الوراق (فيديوك المبطّأ + مؤثرات)
+name: 🤲 حالة دعاء مؤثر لشفاء أختي (توليد AI مستقل)
 
 on:
   workflow_dispatch:
     inputs:
-      video_path:
-        description: 'مسار فيديوك داخل المستودع'
-        required: true
-        default: 'warraq_30s.mp4'
+      sister_name:
+        description: 'اسم أختك (اختياري - اتركه فارغاً للدعاء بلفظ أختي فقط)'
+        required: false
+        default: ''
         type: string
+      duration_mode:
+        description: 'المدة المناسبة للنشر'
+        required: true
+        default: 'whatsapp_30s'
+        type: choice
+        options:
+          - whatsapp_30s
+          - story_48s
       effect_style:
-        description: 'المؤثر السينمائي على الفيديو'
+        description: 'الطابع البصري السينمائي'
         required: true
-        default: 'bw_with_negative'
+        default: 'bw_golden_hope'
         type: choice
         options:
-          - bw_with_negative
-          - selective_fire
+          - bw_golden_hope
+          - warm_hospital_cinema
+          - rainy_blue_tears
           - bw_noir
-          - negative_dark
       ayah_set:
-        description: 'الآيات في بداية الفيديو'
+        description: 'الآية القرآنية في البداية'
         required: true
-        default: 'qaf_19_20'
+        default: 'shuara_80'
         type: choice
         options:
-          - qaf_19_20
-          - alfajr_27_30
-          - taghabun_11
+          - shuara_80
+          - anbiya_83
+          - anbiya_87_88
+          - inshirah_5_6
       reciter:
-        description: 'القارئ للآيات'
+        description: 'القارئ'
         required: true
         default: 'Yasser_Ad-Dussary_128kbps'
         type: choice
         options:
           - Yasser_Ad-Dussary_128kbps
-          - Nasser_Alqatami_128kbps
           - Minshawy_Murattal_128kbps
+          - Nasser_Alqatami_128kbps
           - Alafasy_128kbps
           - Ghamadi_40kbps
       tts_voice:
-        description: 'نبرة صوت الدعاء (هادئة ووقورة بدون مبالغة)'
+        description: 'نبرة صوت الدعاء (هادئة ووقورة)'
         required: true
         default: 'Charon'
         type: choice
-        options: [Charon, Orus, Algieba, Rasalgethi]
-      layout_mode:
-        description: 'تكييف الأبعاد'
+        options:
+          - Charon
+          - Orus
+          - Algieba
+          - Rasalgethi
+      enable_ai_video:
+        description: 'تحريك المشاهد بالذكاء الاصطناعي (Wan 2.2 / LTX عبر HF_TOKENS)'
         required: true
-        default: 'auto_vertical'
-        type: choice
-        options: [auto_vertical, fill_crop]
-      video_size:
-        description: 'جودة وحجم الفيديو'
-        required: true
-        default: 'balanced'
-        type: choice
-        options: [balanced, compact, high]
+        default: true
+        type: boolean
+      watermark_text:
+        description: 'عبارة أسفل الشاشة'
+        required: false
+        default: 'اللَّهُمَّ اشْفِهَا شِفَاءً لَا يُغَادِرُ سَقَمًا'
+        type: string
 
 jobs:
-  build_styled_reel:
+  build_healing_status:
     runs-on: ubuntu-22.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     permissions:
       contents: read
 
@@ -70,31 +81,34 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: Install deps
+      - name: Install system & Python dependencies
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y ffmpeg fonts-hosny-amiri libraqm-dev libfribidi-dev libharfbuzz-dev
-          pip install -q requests==2.32.3 "Pillow>=10.0.0,<11.0.0" arabic-reshaper==3.0.0 python-bidi==0.6.3 edge-tts numpy
+          pip install -q requests==2.32.3 "Pillow>=10.0.0,<11.0.0" arabic-reshaper==3.0.0 python-bidi==0.6.3 edge-tts numpy huggingface_hub gradio_client
 
-      - name: Build Slow-Mo + FX Al-Warraq Reel
+      - name: Build Independent AI Healing Status Video
         env:
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          HF_TOKENS: ${{ secrets.HF_TOKENS }}
+          AI_HORDE_API_KEY: ${{ secrets.AI_HORDE_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          VIDEO_PATH: ${{ inputs.video_path }}
+          SISTER_NAME: ${{ inputs.sister_name }}
+          DURATION_MODE: ${{ inputs.duration_mode }}
           EFFECT_STYLE: ${{ inputs.effect_style }}
           AYAH_SET: ${{ inputs.ayah_set }}
           RECITER_ID: ${{ inputs.reciter }}
           TTS_VOICE: ${{ inputs.tts_voice }}
-          LAYOUT_MODE: ${{ inputs.layout_mode }}
-          VIDEO_SIZE: ${{ inputs.video_size }}
+          ENABLE_AI_VIDEO: ${{ inputs.enable_ai_video }}
+          WATERMARK_TEXT: ${{ inputs.watermark_text }}
         run: |
           python -u - <<'PYEOF'
-          import asyncio, io, json, math, os, shutil, subprocess, sys, tempfile
+          import asyncio, base64, hashlib, inspect, io, json, os, random, re, shutil, subprocess, sys, tempfile, threading, time
+          from concurrent.futures import ThreadPoolExecutor
           from pathlib import Path
-          import numpy as np
           import requests
-          from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
+          from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps, features
           import arabic_reshaper
 
           try:
@@ -102,83 +116,182 @@ jobs:
           except ImportError:
               from bidi import get_display as bidi_display
 
+          try:
+              from huggingface_hub import InferenceClient
+              HAS_HF_HUB = True
+          except Exception:
+              InferenceClient = None
+              HAS_HF_HUB = False
+
           REPO_ROOT = Path.cwd()
           sys.path.insert(0, str(REPO_ROOT / "scripts"))
+
           try:
               from gemini_tts_pool import gemini_tts_with_pool
           except Exception:
               gemini_tts_with_pool = None
 
-          W, H, FPS = 720, 1280, 30
+          try:
+              from fx_8d import render_8d_animation_clip
+              HAS_FX8D = True
+          except Exception:
+              render_8d_animation_clip = None
+              HAS_FX8D = False
+
+          W, H, FPS = 720, 1280, 24
+          XFADE_DUR = 0.40
           HAS_RAQM = features.check("raqm")
-          VIDEO_PATH = os.getenv("VIDEO_PATH", "warraq_30s.mp4").strip()
-          EFFECT_STYLE = os.getenv("EFFECT_STYLE", "bw_with_negative").strip()
-          AYAH_SET = os.getenv("AYAH_SET", "qaf_19_20").strip()
+
+          SISTER_NAME = os.getenv("SISTER_NAME", "").strip()
+          DURATION_MODE = os.getenv("DURATION_MODE", "whatsapp_30s").strip()
+          EFFECT_STYLE = os.getenv("EFFECT_STYLE", "bw_golden_hope").strip()
+          AYAH_SET = os.getenv("AYAH_SET", "shuara_80").strip()
           RECITER_ID = os.getenv("RECITER_ID", "Yasser_Ad-Dussary_128kbps").strip()
           TTS_VOICE = os.getenv("TTS_VOICE", "Charon").strip()
-          LAYOUT_MODE = os.getenv("LAYOUT_MODE", "auto_vertical").strip()
-          VIDEO_SIZE = os.getenv("VIDEO_SIZE", "balanced").strip()
+          ENABLE_AI_VIDEO = os.getenv("ENABLE_AI_VIDEO", "true").strip().lower() in ("1", "true", "yes")
+          WATERMARK_TEXT = os.getenv("WATERMARK_TEXT", "").strip() or "اللَّهُمَّ اشْفِهَا شِفَاءً لَا يُغَادِرُ سَقَمًا"
 
           RECITER_LABELS = {
               "Yasser_Ad-Dussary_128kbps": "ياسر الدوسري",
-              "Nasser_Alqatami_128kbps": "ناصر القطامي",
               "Minshawy_Murattal_128kbps": "محمد صديق المنشاوي",
+              "Nasser_Alqatami_128kbps": "ناصر القطامي",
               "Alafasy_128kbps": "مشاري راشد العفاسي",
               "Ghamadi_40kbps": "سعد الغامدي",
           }
 
           AYAH_PRESETS = {
-              "qaf_19_20": {
-                  "surah": 50, "sname": "ق",
-                  "caption": "﴿ وَجَاءَتْ سَكْرَةُ الْمَوْتِ بِالْحَقِّ ۖ ذَٰلِكَ مَا كُنتَ مِنْهُ تَحِيدُ ۝ وَنُفِخَ فِي الصُّورِ ۚ ذَٰلِكَ يَوْمُ الْوَعِيدِ ﴾",
+              "shuara_80": {
+                  "surah": 26, "sname": "الشعراء",
+                  "caption": "﴿ وَإِذَا مَرِضْتُ فَهُوَ يَشْفِينِ ﴾",
                   "ayahs": [
-                      (19, "وَجَآءَتْ سَكْرَةُ ٱلْمَوْتِ بِٱلْحَقِّ ۖ ذَٰلِكَ مَا كُنتَ مِنْهُ تَحِيدُ"),
-                      (20, "وَنُفِخَ فِى ٱلصُّورِ ۚ ذَٰلِكَ يَوْمُ ٱلْوَعِيدِ"),
+                      (80, "وَإِذَا مَرِضْتُ فَهُوَ يَشْفِينِ"),
                   ],
               },
-              "alfajr_27_30": {
-                  "surah": 89, "sname": "الفجر",
-                  "caption": "﴿ يَا أَيَّتُهَا النَّفْسُ الْمُطْمَئِنَّةُ ۝ ارْجِعِي إِلَىٰ رَبِّكِ رَاضِيَةً مَّرْضِيَّةً ﴾",
+              "anbiya_83": {
+                  "surah": 21, "sname": "الأنبياء",
+                  "caption": "﴿ وَأَيُّوبَ إِذْ نَادَىٰ رَبَّهُ أَنِّي مَسَّنِيَ الضُّرُّ وَأَنتَ أَرْحَمُ الرَّاحِمِينَ ﴾",
                   "ayahs": [
-                      (27, "يَـٰٓأَيَّتُهَا ٱلنَّفْسُ ٱلْمُطْمَئِنَّةُ"),
-                      (28, "ٱرْجِعِىٓ إِلَىٰ رَبِّكِ رَاضِيَةً مَّرْضِيَّةً"),
-                      (29, "فَٱدْخُلِى فِى عِبَـٰدِى"),
-                      (30, "وَٱدْخُلِى جَنَّتِى"),
+                      (83, "وَأَيُّوبَ إِذْ نَادَىٰ رَبَّهُۥٓ أَنِّى مَسَّنِىَ ٱلضُّرُّ وَأَنتَ أَرْحَمُ ٱلرَّٰحِمِينَ"),
                   ],
               },
-              "taghabun_11": {
-                  "surah": 64, "sname": "التغابن",
-                  "caption": "﴿ مَا أَصَابَ مِن مُّصِيبَةٍ إِلَّا بِإِذْنِ اللَّهِ ۗ وَمَن يُؤْمِن بِاللَّهِ يَهْدِ قَلْبَهُ ﴾",
+              "anbiya_87_88": {
+                  "surah": 21, "sname": "الأنبياء",
+                  "caption": "﴿ لَّا إِلَٰهَ إِلَّا أَنتَ سُبْحَانَكَ إِنِّي كُنتُ مِنَ الظَّالِمِينَ ۝ فَاسْتَجَبْنَا لَهُ وَنَجَّيْنَاهُ مِنَ الْغَمِّ ﴾",
                   "ayahs": [
-                      (11, "مَآ أَصَابَ مِن مُّصِيبَةٍ إِلَّا بِإِذْنِ ٱللَّهِ ۗ وَمَن يُؤْمِنۢ بِٱللَّهِ يَهْدِ قَلْبَهُۥ ۚ وَٱللَّهُ بِكُلِّ شَىْءٍ عَلِيمٌ"),
+                      (87, "لَّآ إِلَٰهَ إِلَّآ أَنتَ سُبْحَٰنَكَ إِنِّى كُنتُ مِنَ ٱلظَّٰلِمِينَ"),
+                      (88, "فَٱسْتَجَبْنَا لَهُۥ وَنَجَّيْنَٰهُ مِنَ ٱلْغَمِّ ۚ وَكَذَٰلِكَ نُۨجِى ٱلْمُؤْمِنِينَ"),
+                  ],
+              },
+              "inshirah_5_6": {
+                  "surah": 94, "sname": "الشرح",
+                  "caption": "﴿ فَإِنَّ مَعَ الْعُسْرِ يُسْرًا ۝ إِنَّ مَعَ الْعُسْرِ يُسْرًا ﴾",
+                  "ayahs": [
+                      (5, "فَإِنَّ مَعَ ٱلْعُسْرِ يُسْرًا"),
+                      (6, "إِنَّ مَعَ ٱلْعُسْرِ يُسْرًا"),
                   ],
               },
           }
 
-          ACCOUNT_NAME = "لاحول ولاقوة الا بالله"
-          HEADER_TEXT = "عَزَاءٌ وَدُعَاءٌ مِنْ أَهْلِ الْمَوْصِلِ بِالْعِرَاقِ إِلَى أَهْلِنَا فِي مِصْرَ"
-          DUA_LINES = [
-              "اللَّهُمَّ آنِسْ وَحْشَةَ ضَحَايَا حَرِيقِ الْوَرَّاقِ، وَتَقَبَّلْهُمْ فِي الشُّهَدَاءِ، وَاجْعَلْ مَأْوَاهُمُ الْجَنَّةَ.",
-              "يَا شَافِي، اشْفِ الْمُصَابِينَ، وَأَنْزِلِ الصَّبْرَ وَالسَّكِينَةَ عَلَى قُلُوبِ أَهْلِهِمْ وَذَوِيهِمْ.",
-              "عَزَاؤُنَا مِنْ أَهْلِ الْمَوْصِلِ بِالْعِرَاقِ إِلَى أَهْلِنَا فِي مِصْرَ، حَفِظَ اللَّهُ مِصْرَ وَأَهْلَهَا، آمِينَ.",
+          I2V_SPACES = (
+              "zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+              "Lightricks/LTX-2-3",
+              "Lightricks/ltx-video-distilled",
+              "r3gm/wan2-2-fp8da-aoti-preview",
+          )
+
+          # مشاهد سينمائية مستقلة تماماً (لا تستخدم أي صور أو فيديوهات من المستودع)
+          SCENE_PROMPTS = [
+              # 0: مشهد الآية والخشوع
+              "RAW 8K cinema film still, quiet dimly lit hospital room at early dawn, soft golden morning sunbeams piercing gently through sheer window curtains onto a clean white bedside table with a single white rose and softly glowing warm lamp, volumetric dust motes floating in light beam, shallow depth of field, shot on ARRI Alexa 65mm f/1.4, emotional hopeful spiritual silence",
+              # 1: مشهد اليد الحانية بجانب سرير المشفى
+              "RAW 8K intimate cinema close-up photograph, two gentle caring hands holding each other warmly beside a white hospital bed rail in soft twilight blue and warm amber bedside lighting, subtle blurred medical monitor glow in deep background, deeply tender emotional compassion, realistic film grain, ARRI Alexa 50mm f/1.4",
+              # 2: مشهد المطر الليلي والمناجاة
+              "RAW 8K atmospheric cinema still, raindrops sliding slowly down a dark hospital window at night overlooking soft out-of-focus city bokeh lights, warm dim bedside lamp reflection on the wet glass, deeply emotional solemn midnight prayer mood, realistic 35mm film grain",
+              # 3: مشهد السكينة والعبادة
+              "RAW 8K cinematic still life photograph, traditional dark wooden Islamic prayer beads (Tasbih) resting gently on a clean woven prayer rug beside a window illuminated by soft silver moonlight and gentle dawn glow, peaceful spiritual tranquility, shallow depth of field, floating light particles",
+              # 4: مشهد الأمل والفرج وشروق الشمس
+              "RAW 8K breathtaking cinema photograph, golden sunrise rays breaking powerfully through dark dramatic clouds over a serene hospital courtyard, warm healing light beams shining through soft billowing white curtains at an open window, deeply hopeful emotional relief",
+              # 5: مشهد الخاتمة (زهرة بيضاء في نور الصباح)
+              "RAW 8K macro cinema film still, a delicate pure white flower with fresh morning dew drops bathed in warm golden healing sunlight against a deep dark velvety blurred background, tender peace and renewal, ARRI Alexa 65mm",
           ]
 
-          def run_cmd(cmd):
-              res = subprocess.run(cmd, capture_output=True, text=True)
+          _LOCK = threading.Lock()
+          _GRADIO_LOCK = threading.Lock()
+          _STATE = {
+              "gemini_img_disabled": False,
+              "hf_inf_disabled": False,
+              "zerogpu_exhausted": False,
+              "horde_failures": 0,
+              "horde_disabled": False,
+              "bad_spaces": set(),
+              "space_clients": {},
+              "exhausted_tokens": set(),
+          }
+
+          def _get_gemini_keys() -> list[str]:
+              raw = os.getenv("GEMINI_API_KEYS", "") or os.getenv("GEMINI_API_KEY", "")
+              seen, out = set(), []
+              for k in re.split(r"[\s,;]+", raw.strip()):
+                  k = k.strip()
+                  if len(k) > 20 and k not in seen:
+                      seen.add(k)
+                      out.append(k)
+              return out
+
+          def _get_hf_tokens_pool() -> list[str]:
+              raw = os.getenv("HF_TOKENS", "") or os.getenv("HF_TOKEN", "") or os.getenv("HUGGINGFACE_HUB_TOKEN", "")
+              seen, tokens = set(), []
+              for t in re.split(r"[\s,;]+", raw.strip()):
+                  t = t.strip()
+                  if t and t not in seen:
+                      seen.add(t)
+                      tokens.append(t)
+              with _LOCK:
+                  avail = [t for t in tokens if t not in _STATE["exhausted_tokens"]]
+              random.shuffle(avail)
+              return avail
+
+          def _mark_hf_exhausted(tok: str | None):
+              if tok:
+                  with _LOCK:
+                      _STATE["exhausted_tokens"].add(tok)
+
+          def run_cmd(cmd, timeout=180):
+              res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
               if res.returncode != 0:
                   raise RuntimeError(f"فشل {' '.join(cmd[:4])}:\n{res.stderr[-800:]}")
 
-          def find_bold_font():
-              for p in ("/usr/share/fonts/opentype/fonts-hosny-amiri/Amiri-Bold.ttf", "/usr/share/fonts/truetype/hosny-amiri/Amiri-Bold.ttf", "/usr/share/fonts/truetype/amiri/Amiri-Bold.ttf"):
-                  if os.path.exists(p): return p
+          def get_dur(path: Path, fallback: float = 0.0) -> float:
+              try:
+                  r = subprocess.run(
+                      ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
+                      capture_output=True, text=True, timeout=15,
+                  )
+                  v = float(r.stdout.strip() or 0.0)
+                  return v if v > 0 else fallback
+              except Exception:
+                  return fallback
+
+          def find_bold_font() -> str:
+              for p in (
+                  "/usr/share/fonts/opentype/fonts-hosny-amiri/Amiri-Bold.ttf",
+                  "/usr/share/fonts/truetype/hosny-amiri/Amiri-Bold.ttf",
+                  "/usr/share/fonts/truetype/amiri/Amiri-Bold.ttf",
+              ):
+                  if os.path.exists(p):
+                      return p
               r = subprocess.run(["fc-list", ":lang=ar", "--format=%{file}\n"], capture_output=True, text=True)
               for ln in r.stdout.splitlines():
-                  if os.path.exists(ln.strip()): return ln.strip()
-              raise RuntimeError("لم يُعثر على خط عربي")
+                  if os.path.exists(ln.strip()):
+                      return ln.strip()
+              raise RuntimeError("❌ لم يُعثر على خط عربي")
 
-          def find_quran_font(cache_dir, fb):
+          def find_quran_font(cache_dir: Path, fb: str) -> str:
               dst = cache_dir / "AmiriQuran-Regular.ttf"
-              for url in ("https://cdn.jsdelivr.net/gh/mohammed-2-5/islamic-library-data@master/fonts/AmiriQuran-Regular.ttf", "https://raw.githubusercontent.com/google/fonts/main/ofl/amiriquran/AmiriQuran-Regular.ttf"):
+              for url in (
+                  "https://cdn.jsdelivr.net/gh/mohammed-2-5/islamic-library-data@master/fonts/AmiriQuran-Regular.ttf",
+                  "https://raw.githubusercontent.com/google/fonts/main/ofl/amiriquran/AmiriQuran-Regular.ttf",
+              ):
                   try:
                       r = requests.get(url, timeout=20)
                       if r.status_code == 200 and len(r.content) > 50000:
@@ -186,85 +299,31 @@ jobs:
                           return str(dst)
                   except Exception:
                       pass
-              for p in ("/usr/share/fonts/opentype/fonts-hosny-amiri/AmiriQuran.ttf", "/usr/share/fonts/truetype/hosny-amiri/AmiriQuran.ttf"):
-                  if os.path.exists(p): return p
+              for p in (
+                  "/usr/share/fonts/opentype/fonts-hosny-amiri/AmiriQuran.ttf",
+                  "/usr/share/fonts/truetype/hosny-amiri/AmiriQuran.ttf",
+              ):
+                  if os.path.exists(p):
+                      return p
               return fb
 
-          def fetch_uthmani_chapter(surah, fallback_pairs):
+          def fetch_uthmani_chapter(surah: int, fallback_pairs: list[tuple[int, str]]) -> dict[int, str]:
               v = {}
               try:
                   r = requests.get(f"https://api.quran.com/api/v4/quran/verses/uthmani?chapter_number={surah}", timeout=15)
                   if r.status_code == 200:
                       for it in r.json().get("verses", []):
                           vk = str(it.get("verse_key", ""))
-                          if ":" in vk: v[int(vk.split(":")[1])] = (it.get("text_uthmani") or "").strip()
+                          if ":" in vk:
+                              v[int(vk.split(":")[1])] = (it.get("text_uthmani") or "").strip()
               except Exception:
                   pass
               for a_num, fb_txt in fallback_pairs:
-                  if not v.get(a_num): v[a_num] = fb_txt
+                  if not v.get(a_num):
+                      v[a_num] = fb_txt
               return v
 
-          def load_moon_icon(size=27):
-              for url in ("https://raw.githubusercontent.com/googlefonts/noto-emoji/main/png/128/emoji_u1f316.png", "https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/1f316.png"):
-                  try:
-                      r = requests.get(url, timeout=15)
-                      if r.status_code == 200 and len(r.content) > 500:
-                          return Image.open(io.BytesIO(r.content)).convert("RGBA").resize((size, size), Image.Resampling.LANCZOS)
-                  except Exception:
-                      pass
-              hi, cx, cy, rad = 128, 64.0, 64.0, 56.0
-              im = Image.new("RGBA", (hi, hi), (0, 0, 0, 0))
-              px = im.load()
-              for py in range(hi):
-                  for p_x in range(hi):
-                      dx, dy = p_x - cx, py - cy
-                      d = math.hypot(dx, dy)
-                      if d <= rad + 1.0:
-                          a = 255 if d <= rad - 0.5 else int(max(0, min(255, (rad + 1.0 - d) * 170)))
-                          term = 0.28 * math.sqrt(max(0.0, rad * rad - dy * dy))
-                          px[p_x, py] = (250, 206, 72, a) if dx <= term else (58, 62, 76, a)
-              return im.resize((size, size), Image.Resampling.LANCZOS)
-
-          def probe_video_info(path):
-              r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name,width,height,side_data_list:stream_tags=rotate", "-show_entries", "format=duration", "-of", "json", str(path)], capture_output=True, text=True)
-              if r.returncode != 0:
-                  raise RuntimeError(f"❌ ملف الفيديو غير صالح: {path.name}")
-              info = json.loads(r.stdout)
-              st = info["streams"][0]
-              vw, vh = int(st["width"]), int(st["height"])
-              rot = 0
-              if "rotate" in (st.get("tags") or {}):
-                  try: rot = abs(int(float(st["tags"]["rotate"])))
-                  except Exception: pass
-              for sd in st.get("side_data_list") or []:
-                  if "rotation" in sd:
-                      try: rot = abs(int(float(sd["rotation"])))
-                      except Exception: pass
-              if rot in (90, 270): vw, vh = vh, vw
-              dur = float(info["format"].get("duration") or 0.0)
-              print(f"📹 الفيديو الأصلي: {vw}x{vh} | المدة={dur:.2f}s (سيُزال صوته 100%)", flush=True)
-              return vw, vh, dur
-
-          def get_dur(path):
-              r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(path)], capture_output=True, text=True)
-              return max(0.0, float(r.stdout.strip() or 0.0))
-
-          def synth_dua_raw(text, out_wav, work_dir, idx):
-              raw = work_dir / f"dua_raw_{idx}.mp3"
-              ok = False
-              if gemini_tts_with_pool is not None:
-                  try:
-                      gemini_tts_with_pool(text, str(raw), voice=TTS_VOICE)
-                      ok = raw.exists() and raw.stat().st_size > 1000
-                  except Exception as e:
-                      print(f"⚠️ Gemini فشل ({e}) — Edge احتياطي", flush=True)
-              if not ok:
-                  import edge_tts
-                  asyncio.run(edge_tts.Communicate(text, "ar-EG-ShakirNeural", rate="-6%").save(str(raw)))
-              af = "silenceremove=start_periods=1:start_duration=0:start_threshold=-48dB,areverse,silenceremove=start_periods=1:start_duration=0:start_threshold=-48dB,areverse,highpass=f=80,lowpass=f=9500,equalizer=f=220:t=q:w=1.2:g=2.5,equalizer=f=4800:t=q:w=1.5:g=-1.5,loudnorm=I=-16:TP=-1.5:LRA=11,alimiter=limit=0.95"
-              run_cmd(["ffmpeg", "-y", "-i", str(raw), "-af", af, "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(out_wav)])
-
-          def download_ayah(surah, ayah, out_wav, work_dir):
+          def download_ayah(surah: int, ayah: int, out_wav: Path, work_dir: Path):
               mp3 = work_dir / f"q_{surah}_{ayah}.mp3"
               r = requests.get(f"https://everyayah.com/data/{RECITER_ID}/{surah:03d}{ayah:03d}.mp3", timeout=25)
               if r.status_code != 200 or len(r.content) < 1000:
@@ -274,36 +333,425 @@ jobs:
               af = "silenceremove=start_periods=1:start_duration=0:start_threshold=-48dB,areverse,silenceremove=start_periods=1:start_duration=0:start_threshold=-48dB,areverse,loudnorm=I=-15:TP=-1.5:LRA=10,alimiter=limit=0.95,afade=t=in:st=0:d=0.015"
               run_cmd(["ffmpeg", "-y", "-i", str(mp3), "-af", af, "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(out_wav)])
 
-          def _font(p, sz):
+          def synth_dua_raw(text: str, out_wav: Path, work_dir: Path, idx: int):
+              raw = work_dir / f"dua_raw_{idx}.mp3"
+              ok = False
+              if gemini_tts_with_pool is not None:
+                  try:
+                      gemini_tts_with_pool(text, str(raw), voice=TTS_VOICE)
+                      ok = raw.exists() and raw.stat().st_size > 1000
+                  except Exception as e:
+                      print(f"   ⚠️ Gemini TTS تعذر ({e}) — التحويل لصوت Edge الخاشع", flush=True)
+              if not ok:
+                  import edge_tts
+                  asyncio.run(edge_tts.Communicate(text, "ar-EG-ShakirNeural", rate="-8%").save(str(raw)))
+              af = (
+                  "silenceremove=start_periods=1:start_duration=0:start_threshold=-48dB,"
+                  "areverse,silenceremove=start_periods=1:start_duration=0:start_threshold=-48dB,areverse,"
+                  "highpass=f=80,lowpass=f=9500,"
+                  "equalizer=f=220:t=q:w=1.2:g=2.8,equalizer=f=4800:t=q:w=1.5:g=-1.5,"
+                  "loudnorm=I=-16:TP=-1.5:LRA=11,alimiter=limit=0.95"
+              )
+              run_cmd(["ffmpeg", "-y", "-i", str(raw), "-af", af, "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(out_wav)])
+
+          # ---------- توليد الصور بالذكاء الاصطناعي (مستقل 100%) ----------
+
+          def _vision_check_scene(img_path: Path, desc: str) -> bool:
+              keys = _get_gemini_keys()
+              if not keys:
+                  return True
+              try:
+                  with Image.open(img_path) as im:
+                      im = ImageOps.exif_transpose(im).convert("RGB")
+                      im.thumbnail((512, 512), Image.Resampling.LANCZOS)
+                      buf = io.BytesIO()
+                      im.save(buf, format="JPEG", quality=82)
+                      b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+              except Exception:
+                  return False
+
+              prompt = (
+                  f"Inspect this vertical 9:16 cinema photograph for a solemn Islamic healing prayer video.\n"
+                  f"Scene: '{desc[:140]}'\n"
+                  "REJECT if there are deformed/mutated hands or extra fingers, distorted faces, crosses/religious statues, nudity, scary horror/blood, gibberish text, or cheap cartoon look.\n"
+                  'Return ONLY JSON: {"safe": true, "high_craft": true}'
+              )
+              for model_id in ("gemini-2.5-flash", "gemini-2.0-flash"):
+                  for k in keys[:4]:
+                      try:
+                          r = requests.post(
+                              f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent?key={k}",
+                              json={
+                                  "contents": [{"parts": [{"inline_data": {"mime_type": "image/jpeg", "data": b64}}, {"text": prompt}]}],
+                                  "generationConfig": {"maxOutputTokens": 120, "responseMimeType": "application/json"},
+                              },
+                              timeout=20,
+                          )
+                          if r.status_code == 200:
+                              parts = (r.json().get("candidates") or [{}])[0].get("content", {}).get("parts", [])
+                              txt = "\n".join(p.get("text", "") for p in parts if not p.get("thought") and p.get("text"))
+                              s, e = txt.find("{"), txt.rfind("}")
+                              if s != -1 and e > s:
+                                  res = json.loads(txt[s : e + 1])
+                                  return bool(res.get("safe", True)) and bool(res.get("high_craft", True))
+                      except Exception:
+                          continue
+              return True
+
+          def _gemini_gen_image(prompt: str, out_jpg: Path) -> bool:
+              if _STATE["gemini_img_disabled"]:
+                  return False
+              keys = _get_gemini_keys()
+              if not keys:
+                  _STATE["gemini_img_disabled"] = True
+                  return False
+              saw_429 = False
+              for model_id in ("gemini-2.5-flash-image", "gemini-3.1-flash-image-preview"):
+                  for k in keys:
+                      try:
+                          r = requests.post(
+                              f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent?key={k}",
+                              json={
+                                  "contents": [{"parts": [{"text": prompt}]}],
+                                  "generationConfig": {
+                                      "responseModalities": ["IMAGE", "TEXT"],
+                                      "imageConfig": {"aspectRatio": "9:16"},
+                                  },
+                              },
+                              timeout=55,
+                          )
+                          if r.status_code == 200:
+                              parts = (r.json().get("candidates") or [{}])[0].get("content", {}).get("parts", [])
+                              for p in parts:
+                                  inline = p.get("inlineData") or p.get("inline_data")
+                                  if inline and inline.get("data"):
+                                      with Image.open(io.BytesIO(base64.b64decode(inline["data"]))) as im:
+                                          im = ImageOps.fit(ImageOps.exif_transpose(im).convert("RGB"), (W, H), Image.Resampling.LANCZOS)
+                                          im.save(out_jpg, "JPEG", quality=94)
+                                      if out_jpg.exists() and out_jpg.stat().st_size > 20000:
+                                          print(f"   ✨ [Gemini Image] {model_id}", flush=True)
+                                          return True
+                          elif r.status_code == 429:
+                              saw_429 = True
+                              continue
+                      except Exception:
+                          continue
+              if not saw_429:
+                  _STATE["gemini_img_disabled"] = True
+              return False
+
+          def _open_gradio_client(space_id: str, tok: str | None):
+              tok_id = hashlib.md5(tok.encode()).hexdigest()[:10] if tok else "anon"
+              with _LOCK:
+                  if space_id in _STATE["bad_spaces"]:
+                      return None
+                  ck = f"{space_id}:{tok_id}"
+                  if ck in _STATE["space_clients"]:
+                      return _STATE["space_clients"][ck]
+              with _GRADIO_LOCK:
+                  from gradio_client import Client as GradioClient
+              try:
+                  sig = inspect.signature(GradioClient.__init__).parameters
+                  if tok and "token" in sig:
+                      cl = GradioClient(space_id, token=tok)
+                  elif tok and "hf_token" in sig:
+                      cl = GradioClient(space_id, hf_token=tok)
+                  else:
+                      cl = GradioClient(space_id)
+                  with _LOCK:
+                      _STATE["space_clients"][ck] = cl
+                  return cl
+              except Exception as e:
+                  print(f"   ⚠️ تعذر فتح {space_id}: {str(e)[:80]}", flush=True)
+                  with _LOCK:
+                      _STATE["bad_spaces"].add(space_id)
+                  return None
+
+          def _extract_gradio_path(obj, work_dir: Path) -> str | None:
+              if not obj:
+                  return None
+              if isinstance(obj, str):
+                  if os.path.exists(obj):
+                      return obj
+                  if obj.startswith(("http://", "https://")):
+                      try:
+                          ir = requests.get(obj, timeout=35)
+                          if ir.status_code == 200 and len(ir.content) > 8000:
+                              ext = ".mp4" if ".mp4" in obj.lower() else ".png"
+                              p = work_dir / f"gr_{random.randint(1000,99999)}{ext}"
+                              p.write_bytes(ir.content)
+                              return str(p)
+                      except Exception:
+                          return None
+                  return None
+              if isinstance(obj, dict):
+                  for k in ("path", "video", "image", "url"):
+                      if obj.get(k):
+                          found = _extract_gradio_path(obj[k], work_dir)
+                          if found:
+                              return found
+              if isinstance(obj, (list, tuple)):
+                  for item in obj:
+                      found = _extract_gradio_path(item, work_dir)
+                      if found:
+                          return found
+              return None
+
+          def _hf_gen_image(prompt: str, neg: str, out_jpg: Path, seed: int) -> bool:
+              tok_pool = _get_hf_tokens_pool()
+              if HAS_HF_HUB and tok_pool and not _STATE["hf_inf_disabled"]:
+                  for tok in tok_pool:
+                      for model in ("black-forest-labs/FLUX.1-schnell", "stabilityai/stable-diffusion-xl-base-1.0"):
+                          try:
+                              client = InferenceClient(token=tok, timeout=55)
+                              img = client.text_to_image(
+                                  prompt=prompt, negative_prompt=neg, model=model,
+                                  width=W, height=H, num_inference_steps=4 if "schnell" in model else 20,
+                              )
+                              if isinstance(img, Image.Image):
+                                  img = ImageOps.fit(img.convert("RGB"), (W, H), Image.Resampling.LANCZOS)
+                                  img.save(out_jpg, "JPEG", quality=94)
+                                  if out_jpg.exists() and out_jpg.stat().st_size > 20000:
+                                      print(f"   🎨 [HF Inference] {model}", flush=True)
+                                      return True
+                          except Exception as e:
+                              msg = str(e).lower()
+                              if any(x in msg for x in ("401", "402", "403", "credit", "payment", "rate")):
+                                  _mark_hf_exhausted(tok)
+                                  break
+
+              if not _STATE["zerogpu_exhausted"]:
+                  cands = _get_hf_tokens_pool() + [None]
+                  for try_tok in cands:
+                      for space_id in ("Tongyi-MAI/Z-Image-Turbo", "black-forest-labs/FLUX.1-schnell"):
+                          ex = ThreadPoolExecutor(max_workers=1)
+                          try:
+                              client = _open_gradio_client(space_id, try_tok)
+                              if not client:
+                                  continue
+                              if "Z-Image" in space_id:
+                                  fn = lambda cl=client, sc=prompt, sd=int(seed): cl.predict(
+                                      prompt=sc, resolution="720x1280 ( 9:16 )", seed=sd, steps=8, shift=3.0, random_seed=False, api_name="/generate"
+                                  )
+                              else:
+                                  fn = lambda cl=client, sc=prompt, sd=int(seed): cl.predict(
+                                      prompt=sc, seed=sd, randomize_seed=False, width=720, height=1280, num_inference_steps=4, api_name="/infer"
+                                  )
+                              res = ex.submit(fn).result(timeout=80)
+                              fpath = _extract_gradio_path(res, out_jpg.parent)
+                              if fpath and os.path.exists(fpath):
+                                  with Image.open(fpath) as im:
+                                      im = ImageOps.fit(ImageOps.exif_transpose(im).convert("RGB"), (W, H), Image.Resampling.LANCZOS)
+                                      im.save(out_jpg, "JPEG", quality=94)
+                                  if out_jpg.exists() and out_jpg.stat().st_size > 20000:
+                                      print(f"   🎨 [ZeroGPU Image] {space_id}", flush=True)
+                                      return True
+                          except Exception as e:
+                              if any(q in str(e).lower() for q in ("quota", "runs limit", "exceeded", "rate limit", "401", "unauthorized")):
+                                  _mark_hf_exhausted(try_tok)
+                                  break
+                          finally:
+                              ex.shutdown(wait=False, cancel_futures=True)
+                  if not _get_hf_tokens_pool():
+                      _STATE["zerogpu_exhausted"] = True
+              return False
+
+          def _horde_gen_image(prompt: str, neg: str, out_jpg: Path, seed: int) -> bool:
+              if _STATE["horde_disabled"]:
+                  return False
+              try:
+                  models = ["Juggernaut XL", "RealVisXL", "AlbedoBase XL (SDXL)"]
+                  headers = {
+                      "apikey": os.getenv("AI_HORDE_API_KEY", "").strip() or "0000000000",
+                      "Client-Agent": "HealingStatus:1.0:cinema",
+                      "Content-Type": "application/json",
+                  }
+                  payload = {
+                      "prompt": f"{prompt} ### {neg}",
+                      "params": {"sampler_name": "k_euler_a", "width": 512, "height": 896, "steps": 18, "cfg_scale": 6.5, "seed": str(seed), "n": 1},
+                      "nsfw": False, "censor_nsfw": True, "r2": True, "models": models,
+                  }
+                  r = requests.post("https://aihorde.net/api/v2/generate/async", headers=headers, json=payload, timeout=20)
+                  if r.status_code in (200, 202) and r.json().get("id"):
+                      jid = r.json()["id"]
+                      dl = time.time() + 180
+                      while time.time() < dl:
+                          time.sleep(5)
+                          chk = requests.get(f"https://aihorde.net/api/v2/generate/check/{jid}", headers=headers, timeout=15)
+                          if chk.status_code != 200:
+                              continue
+                          cd = chk.json()
+                          if cd.get("faulted") or (cd.get("wait_time", 0) > 300 and not cd.get("done")):
+                              break
+                          if cd.get("done"):
+                              st = requests.get(f"https://aihorde.net/api/v2/generate/status/{jid}", headers=headers, timeout=20)
+                              gens = st.json().get("generations") or [] if st.status_code == 200 else []
+                              if gens and gens[0].get("img"):
+                                  ir = requests.get(gens[0]["img"], timeout=30)
+                                  if ir.status_code == 200 and len(ir.content) > 8000:
+                                      tmp = out_jpg.with_suffix(".webp")
+                                      tmp.write_bytes(ir.content)
+                                      with Image.open(tmp) as im:
+                                          im = ImageOps.fit(ImageOps.exif_transpose(im).convert("RGB"), (W, H), Image.Resampling.LANCZOS)
+                                          im.save(out_jpg, "JPEG", quality=94)
+                                      tmp.unlink(missing_ok=True)
+                                      if out_jpg.exists():
+                                          print("   ✅ [AI Horde Image] تم التوليد", flush=True)
+                                          return True
+                              break
+              except Exception:
+                  pass
+              _STATE["horde_failures"] += 1
+              if _STATE["horde_failures"] >= 3:
+                  _STATE["horde_disabled"] = True
+              return False
+
+          def _fallback_atmospheric_image(out_jpg: Path, seed: int):
+              img = Image.new("RGB", (W, H))
+              d = ImageDraw.Draw(img)
+              for y in range(H):
+                  t = y / H
+                  d.line([(0, y), (W, y)], fill=(int(18 + 42 * (1 - t)), int(24 + 34 * (1 - t)), int(38 + 26 * (1 - t))))
+              ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+              od = ImageDraw.Draw(ov)
+              rng = random.Random(seed)
+              od.ellipse([180, 140, 540, 500], fill=(255, 214, 130, 42))
+              for _ in range(45):
+                  px, py = rng.randint(40, W - 40), rng.randint(80, H - 200)
+                  pr = rng.randint(2, 7)
+                  od.ellipse([px - pr, py - pr, px + pr, py + pr], fill=(255, 232, 175, rng.randint(35, 110)))
+              ov = ov.filter(ImageFilter.GaussianBlur(10))
+              img = Image.alpha_composite(img.convert("RGBA"), ov).convert("RGB")
+              img.save(out_jpg, "JPEG", quality=92)
+
+          def generate_scene_image(prompt_en: str, out_jpg: Path, seed: int) -> Path:
+              neg = (
+                  "cartoon, anime, 3D render, CGI, deformed hands, extra fingers, mutated fingers, distorted face, "
+                  "cross, church, statues, blood, scary horror, text, words, letters, watermark, blurry, low quality"
+              )
+              full_p = f"{prompt_en}, vertical 9:16 portrait framing, no text, no watermark, photorealistic cinema film still"
+              for fn in (
+                  lambda: _gemini_gen_image(full_p, out_jpg),
+                  lambda: _hf_gen_image(full_p, neg, out_jpg, seed),
+                  lambda: _horde_gen_image(full_p, neg, out_jpg, seed),
+              ):
+                  if fn() and out_jpg.exists() and _vision_check_scene(out_jpg, prompt_en):
+                      return out_jpg
+              _fallback_atmospheric_image(out_jpg, seed)
+              return out_jpg
+
+          def _pick_video_endpoint(named: dict) -> str | None:
+              for cand in ("/generate_video", "/image_to_video", "/generate", "/infer", "/run", "/predict"):
+                  if cand in named and ("video" in str(named[cand].get("returns", "")).lower() or not named[cand].get("returns")):
+                      return cand
+              for ep, info in named.items():
+                  if "video" in str(info.get("returns", "")).lower():
+                      return ep
+              return None
+
+          def try_ai_i2v(img_path: Path, prompt_en: str, target_dur: float, idx: int, work_dir: Path) -> Path | None:
+              if not ENABLE_AI_VIDEO or _STATE["zerogpu_exhausted"]:
+                  return None
+              tok_pool = _get_hf_tokens_pool()
+              if not tok_pool:
+                  return None
+              with _GRADIO_LOCK:
+                  from gradio_client import handle_file
+
+              out_mp4 = work_dir / f"i2v_{idx}.mp4"
+              motion_p = f"subtle slow emotional live-action cinema camera movement, gentle wind in curtains, floating dust motes in soft light, tranquil atmospheric motion, {prompt_en[:120]}"
+
+              for tok in tok_pool:
+                  for space_id in I2V_SPACES:
+                      ex = ThreadPoolExecutor(max_workers=1)
+                      try:
+                          client = _open_gradio_client(space_id, tok)
+                          if not client:
+                              continue
+                          api = client.view_api(return_format="dict") or {}
+                          named = api.get("named_endpoints", {})
+                          ep = _pick_video_endpoint(named) if named else None
+                          if not ep:
+                              continue
+                          kwargs = {}
+                          for p in named[ep].get("parameters", []):
+                              pn = (p.get("parameter_name") or "").lower()
+                              if pn in ("input_image", "image", "img", "first_frame"):
+                                  kwargs[p["parameter_name"]] = handle_file(str(img_path))
+                              elif pn in ("prompt", "positive_prompt"):
+                                  kwargs[p["parameter_name"]] = motion_p
+                              elif pn in ("negative_prompt", "neg_prompt"):
+                                  kwargs[p["parameter_name"]] = "fast shaking, glitch, distorted, deformed hands, cartoon, text, watermark"
+                              elif pn in ("duration_seconds", "duration"):
+                                  kwargs[p["parameter_name"]] = min(5.0, max(3.0, round(target_dur, 1)))
+                              elif pn == "width":
+                                  kwargs[p["parameter_name"]] = 576
+                              elif pn == "height":
+                                  kwargs[p["parameter_name"]] = 1024
+                              elif pn == "steps":
+                                  kwargs[p["parameter_name"]] = 6
+                              elif "parameter_default" in p and p.get("parameter_has_default", True):
+                                  kwargs[p["parameter_name"]] = p["parameter_default"]
+
+                          res = ex.submit(lambda cl=client, kw=kwargs, e=ep: cl.predict(**kw, api_name=e)).result(timeout=150)
+                          vid = _extract_gradio_path(res, work_dir)
+                          if vid and vid.endswith(".mp4") and Path(vid).stat().st_size > 20000:
+                              vdur = max(1.0, get_dur(Path(vid), 4.5))
+                              if vdur < target_dur <= vdur * 1.45:
+                                  vf = f"setpts={target_dur/vdur:.4f}*PTS,scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},framerate=fps={FPS},format=yuv420p,setsar=1"
+                                  in_f = []
+                              else:
+                                  vf = f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},framerate=fps={FPS},format=yuv420p,setsar=1"
+                                  in_f = ["-stream_loop", "-1"]
+                              run_cmd(["ffmpeg", "-y", "-loglevel", "error", *in_f, "-i", str(vid), "-t", f"{target_dur:.3f}", "-vf", vf, "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-an", str(out_mp4)])
+                              if out_mp4.exists() and out_mp4.stat().st_size > 20000:
+                                  print(f"   🎬 [I2V AI Video] تحريك واقعي للمشهد {idx} عبر {space_id}", flush=True)
+                                  return out_mp4
+                      except Exception as e:
+                          if any(q in str(e).lower() for q in ("quota", "runs limit", "exceeded", "rate limit", "401", "unauthorized")):
+                              _mark_hf_exhausted(tok)
+                              break
+                      finally:
+                          ex.shutdown(wait=False, cancel_futures=True)
+              if not _get_hf_tokens_pool():
+                  _STATE["zerogpu_exhausted"] = True
+              return None
+
+          # ---------- النصوص العربية والطبقة الشفافة ----------
+
+          def _font(p: str, sz: int):
               return ImageFont.truetype(p, sz, layout_engine=ImageFont.Layout.RAQM) if HAS_RAQM else ImageFont.truetype(p, sz)
 
-          def _prep(s):
+          def _prep(s: str) -> str:
               return s if HAS_RAQM else bidi_display(arabic_reshaper.reshape(s))
 
-          def _bb(draw, s, f):
+          def _bb(draw: ImageDraw.ImageDraw, s: str, f):
               return draw.textbbox((0, 0), _prep(s), font=f, direction="rtl") if HAS_RAQM else draw.textbbox((0, 0), _prep(s), font=f)
 
-          def _draw_c(draw, y, s, f, fill):
+          def _draw_c(draw: ImageDraw.ImageDraw, y: int, s: str, f, fill):
               txt = _prep(s)
               bb = draw.textbbox((0, 0), txt, font=f, direction="rtl") if HAS_RAQM else draw.textbbox((0, 0), txt, font=f)
               x = (W - (bb[2] - bb[0])) // 2 - bb[0]
               draw.text((x, y), txt, font=f, fill=fill, **({"direction": "rtl"} if HAS_RAQM else {}))
 
-          def _wrap(txt, f, mw, draw):
+          def _wrap(txt: str, f, mw: int, draw: ImageDraw.ImageDraw) -> list[str]:
               lines = []
               for para in txt.splitlines():
                   cur = ""
                   for w in para.split():
                       t = f"{cur} {w}".strip() if cur else w
                       bb = _bb(draw, t, f)
-                      if (bb[2] - bb[0]) <= mw: cur = t
+                      if (bb[2] - bb[0]) <= mw:
+                          cur = t
                       else:
-                          if cur: lines.append(cur)
+                          if cur:
+                              lines.append(cur)
                           cur = w
-                  if cur: lines.append(cur)
+                  if cur:
+                      lines.append(cur)
               return lines
 
-          def _halo(canvas, fg, r=2, blur=3):
+          def _halo(canvas: Image.Image, fg: Image.Image, r=2, blur=3):
               a = fg.getchannel("A")
               z = Image.new("L", canvas.size, 0)
               oa = a.filter(ImageFilter.MaxFilter(r * 2 + 1))
@@ -312,131 +760,102 @@ jobs:
               canvas.alpha_composite(Image.merge("RGBA", (z, z, z, oa)))
               canvas.alpha_composite(fg)
 
-          def make_overlay_arrays(body_text, is_quran, bold_p, quran_p, moon, ref_txt="", rec_label=""):
+          def make_overlay_png(body_text: str, is_quran: bool, header_txt: str, bold_p: str, quran_p: str, out_png: Path, ref_txt: str = "", rec_label: str = ""):
               ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
               sc = ImageDraw.Draw(ov)
-              for y in range(135): sc.line([(0, y), (W, y)], fill=(0, 0, 0, int(155 * (1 - y / 135))))
-              for y in range(H - 480, H): sc.line([(0, y), (W, y)], fill=(0, 0, 0, int(195 * (((y - (H - 480)) / 480) ** 1.25))))
-              if is_quran: sc.rectangle([0, 0, W, H], fill=(0, 0, 0, 48))
+              for y in range(155):
+                  sc.line([(0, y), (W, y)], fill=(0, 0, 0, int(165 * (1 - y / 155))))
+              for y in range(H - 520, H):
+                  sc.line([(0, y), (W, y)], fill=(0, 0, 0, int(208 * (((y - (H - 520)) / 520) ** 1.2))))
+              if is_quran:
+                  sc.rectangle([0, 0, W, H], fill=(0, 0, 0, 52))
 
               bfg, mfg = Image.new("RGBA", (W, H), (0, 0, 0, 0)), Image.new("RGBA", (W, H), (0, 0, 0, 0))
               bd, md = ImageDraw.Draw(bfg), ImageDraw.Draw(mfg)
-              _draw_c(md, 42, HEADER_TEXT, _font(bold_p, 22), "#E6C667")
+
+              _draw_c(md, 44, header_txt, _font(bold_p, 25), "#E6C667")
 
               dummy = ImageDraw.Draw(Image.new("RGB", (10, 10)))
               fpath = quran_p if is_quran else bold_p
-              ssz, msz, mh, mult = (44, 32, 600, 2.35) if is_quran else (38, 28, 360, 1.75)
+              ssz, msz, mh, mult = (44, 30, 560, 2.30) if is_quran else (36, 26, 390, 1.75)
               cf, cl, clh = _font(fpath, msz), [], int(msz * mult)
               for sz in range(ssz, msz - 1, -2):
                   f = _font(fpath, sz)
-                  ls = _wrap(body_text, f, W - 96, dummy)
+                  ls = _wrap(body_text, f, W - 92, dummy)
                   gh = max((_bb(dummy, ln, f)[3] - _bb(dummy, ln, f)[1] for ln in ls), default=0)
                   lh = max(int(sz * mult), gh + 14)
                   if len(ls) * lh <= mh:
                       cf, cl, clh = f, ls, lh
                       break
-              if not cl: cl = _wrap(body_text, cf, W - 96, dummy)
+              if not cl:
+                  cl = _wrap(body_text, cf, W - 92, dummy)
 
               mtop = min((_bb(bd, ln, cf)[1] for ln in cl), default=0)
               lbot = _bb(bd, cl[-1], cf)[3] if cl else clh
-              y = max(175 + max(0, -mtop), (H - len(cl) * clh - 60) // 2) if is_quran else max(220 + max(0, -mtop), H - 185 - len(cl) * clh)
+              y = max(185 + max(0, -mtop), (H - len(cl) * clh - 70) // 2) if is_quran else max(220 + max(0, -mtop), H - 175 - len(cl) * clh)
               for ln in cl:
                   _draw_c(bd, y, ln, cf, "#FFE066" if is_quran else "#FFFFFF")
                   y += clh
 
               if is_quran and ref_txt:
-                  _draw_c(md, max(y + 8, (y - clh) + lbot + 18), ref_txt, _font(bold_p, 26), "#D4AF37")
+                  _draw_c(md, max(y + 10, (y - clh) + lbot + 18), ref_txt, _font(bold_p, 25), "#D4AF37")
               if is_quran and rec_label:
-                  _draw_c(md, H - 150, f"بصوت: الشيخ {rec_label}", _font(bold_p, 23), "#E8D5A0")
+                  _draw_c(md, H - 150, f"بصوت: الشيخ {rec_label}", _font(bold_p, 22), "#E8D5A0")
 
-              wf = _font(bold_p, 25)
-              wtxt = _prep(ACCOUNT_NAME)
-              wbb = md.textbbox((0, 0), wtxt, font=wf, direction="rtl") if HAS_RAQM else md.textbbox((0, 0), wtxt, font=wf)
-              wy, wx_vis = H - 85, W - (wbb[2] - wbb[0]) - 28
-              md.text((wx_vis - wbb[0], wy), wtxt, font=wf, fill="#F5E6B3", **({"direction": "rtl"} if HAS_RAQM else {}))
+              _draw_c(md, H - 82, WATERMARK_TEXT, _font(bold_p, 24), "#F5E6B3")
 
               _halo(ov, bfg, 2, 3)
               _halo(ov, mfg, 1, 2)
+              ov.save(out_png)
 
-              ix, iy = max(12, wx_vis - moon.width - 7), wy + wbb[1] + ((wbb[3] - wbb[1]) - moon.height) // 2
-              z = Image.new("L", moon.size, 0)
-              ov.alpha_composite(Image.merge("RGBA", (z, z, z, moon.getchannel("A").filter(ImageFilter.GaussianBlur(2)))), dest=(ix, iy + 2))
-              ov.alpha_composite(moon, dest=(ix, iy))
-
-              arr = np.array(ov, dtype=np.uint16)
-              a = arr[:, :, 3:4]
-              return (255 - a), (arr[:, :, :3] * a)
-
-          def make_vignette_mask():
-              yy = np.linspace(-1.0, 1.0, H, dtype=np.float32)[:, None]
-              xx = np.linspace(-1.0, 1.0, W, dtype=np.float32)[None, :]
-              r2 = xx * xx + yy * yy
-              mask = np.clip(1.04 - 0.28 * r2, 0.58, 1.0)
-              return mask[:, :, None]
-
-          def apply_cinematic_fx(frame_rgb: np.ndarray, style: str, vig: np.ndarray, seg_idx: int, seg_t: float, seg_dur: float) -> np.ndarray:
-              f = frame_rgb.astype(np.float32)
-              r, g, b = f[:, :, 0], f[:, :, 1], f[:, :, 2]
-              gray = 0.299 * r + 0.587 * g + 0.114 * b
-              gray_c = np.clip((gray - 128.0) * 1.18 + 122.0, 0.0, 255.0)
-
-              if style == "selective_fire":
-                  # أبيض وأسود سينمائي مع إبقاء لون النار والوهج البرتقالي/الأحمر فقط!
-                  fire_m = np.clip((r - np.maximum(g, b) - 18.0) / 40.0, 0.0, 1.0) * np.clip((r - 75.0) / 50.0, 0.0, 1.0)
-                  fire_rgb = np.stack([np.clip(r * 1.12, 0, 255), np.clip(g * 1.02, 0, 255), np.clip(b * 0.85, 0, 255)], axis=-1)
-                  bw_rgb = np.stack([gray_c, gray_c, gray_c], axis=-1)
-                  m = fire_m[:, :, None]
-                  out = (bw_rgb * (1.0 - m) + fire_rgb * m) * vig
-              elif style == "negative_dark":
-                  neg = (255.0 - gray_c) * 0.84
-                  out = np.stack([neg, neg, neg], axis=-1) * vig
-              elif style == "bw_with_negative":
-                  # أبيض وأسود مع تحول نيجاتيف درامي ناعم أثناء الآية الثانية (أو ذروة البداية)
-                  neg_w = 0.0
-                  if seg_idx == 1:
-                      fade_in = min(1.0, seg_t / 0.55)
-                      fade_out = min(1.0, max(0.0, (seg_dur - seg_t) / 0.55))
-                      neg_w = 0.88 * min(fade_in, fade_out)
-                  if neg_w > 0.01:
-                      neg = (255.0 - gray_c) * 0.84
-                      val = gray_c * (1.0 - neg_w) + neg * neg_w
-                  else:
-                      val = gray_c
-                  out = np.stack([val, val, val], axis=-1) * vig
-              else:
-                  # bw_noir
-                  out = np.stack([gray_c, gray_c, gray_c], axis=-1) * vig
-
-              return np.clip(out, 0.0, 255.0).astype(np.uint8)
+          def get_grade_filter(idx: int, total_segs: int) -> str:
+              if EFFECT_STYLE == "bw_noir":
+                  return "hue=s=0,eq=contrast=1.18:brightness=-0.05,vignette=PI/3.8"
+              if EFFECT_STYLE == "rainy_blue_tears":
+                  return "eq=contrast=1.10:brightness=-0.06:saturation=0.58,colorbalance=rs=-0.06:gs=-0.01:bs=0.08,vignette=PI/4.0"
+              if EFFECT_STYLE == "bw_golden_hope":
+                  # الآية وبداية ألم المشفى بالأبيض والأسود، ثم يزهر الدعاء بألوان ذهبية دافئة للأمل والشفاء
+                  if idx < max(2, total_segs // 2):
+                      return "hue=s=0,eq=contrast=1.16:brightness=-0.05,vignette=PI/4.0"
+                  return "eq=contrast=1.08:brightness=-0.02:saturation=0.90,colorbalance=rs=0.09:gs=0.03:bs=-0.06,vignette=PI/4.5"
+              # warm_hospital_cinema
+              return "eq=contrast=1.08:brightness=-0.04:saturation=0.72,colorbalance=rs=0.05:gs=0.01:bs=-0.05,vignette=PI/4.2"
 
           def main():
-              src_clip = REPO_ROOT / VIDEO_PATH
-              if not src_clip.exists():
-                  raise FileNotFoundError(f"❌ لم يُعثر على الفيديو في المسار '{VIDEO_PATH}'.")
+              g_keys = _get_gemini_keys()
+              hf_pool = _get_hf_tokens_pool()
+              print(f"🔑 الأسرار الجاهزة: {len(g_keys)} مفتاح Gemini | {len(hf_pool)} توكن HuggingFace (نشط وديناميكي)", flush=True)
 
-              vw, vh, clip_dur = probe_video_info(src_clip)
-              if clip_dur < 3.0:
-                  raise RuntimeError(f"❌ الفيديو قصير جداً أو معطوب ({clip_dur:.2f}s).")
+              sister_ref = f"أُخْتِي {SISTER_NAME}" if SISTER_NAME else "أُخْتِي"
+              header_txt = f"دُعَاءٌ لِشِفَاءِ أُخْتِي {SISTER_NAME}" if SISTER_NAME else "دُعَاءٌ مِنْ أَعْمَاقِ الْقَلْبِ لِشِفَاءِ أُخْتِي"
 
-              # فحص اختياري لمجلد صور محلية إن رفعها المستخدم في warraq_photos/ (بدون أي بحث في الإنترنت)
-              photos_dir = REPO_ROOT / "warraq_photos"
-              local_photos = []
-              if photos_dir.exists():
-                  local_photos = sorted(p for p in photos_dir.iterdir() if p.is_file() and p.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp"))
-                  if local_photos:
-                      print(f"🖼️ عُثر على {len(local_photos)} صورة محلية في warraq_photos/ — ستُدمج بعد الفيديو.", flush=True)
+              if DURATION_MODE == "whatsapp_30s":
+                  dua_lines = [
+                      f"اللَّهُمَّ إِنَّ {sister_ref} قِطْعَةٌ مِنْ قَلْبِي وَهِيَ الْآنَ فِي الْمَشْفَى تَحْتَ رَحْمَتِكَ، فَلَا تَكِلْهَا إِلَى أَحَدٍ سِوَاكَ.",
+                      "اللَّهُمَّ امْسَحْ عَلَى جَسَدِهَا بِيَمِينِكَ الشَّافِيَةِ، وَاسْحَبْ كُلَّ وَجَعٍ وَتَعَبٍ مِنْ عُرُوقِهَا يَا أَرْحَمَ الرَّاحِمِينَ.",
+                      "اللَّهُمَّ أَلْبِسْهَا ثَوْبَ الْعَافِيَةِ، وَقُرَّ أَعْيُنَنَا بِرُؤْيَتِهَا تَقُومُ سَالِمَةً مُعَافَاةً، يَا حَيُّ يَا قَيُّومُ آمِينَ.",
+                  ]
+                  max_total = 29.4
+              else:
+                  dua_lines = [
+                      f"اللَّهُمَّ يَا جَابِرَ الْقُلُوبِ الْمُنْكَسِرَةِ، إِنَّ {sister_ref} قِطْعَةٌ مِنْ رُوحِي تَرْقُدُ الْآنَ عَلَى سَرِيرِ الشِّفَاءِ، وَلَا مَلْجَأَ لَنَا إِلَّا إِلَيْكَ.",
+                      "يَا شَافِي يَا مُعَافِي، إِنْ كَانَ فِي جَسَدِهَا أَلَمٌ فَأَنْتَ أَعْلَمُ بِهِ، فَاشْفِهَا شِفَاءً عَاجِلاً لَا يُغَادِرُ سَقَمًا وَلَا يَتْرُكُ أَثَرًا.",
+                      "اللَّهُمَّ أَنْزِلْ عَلَى قَلْبِهَا سَكِينَةً تُذْهِبُ خَوْفَهَا، وَاجْعَلْ كُلَّ لَحْظَةِ وَجَعٍ كَفَّارَةً وَرِفْعَةً لَهَا عِنْدَكَ يَا كَرِيمُ.",
+                      "اللَّهُمَّ أَعِدْ إِلَى وَجْهِهَا ابْتِسَامَتَهَا، وَاشْدُدْ أَزْرَهَا، وَلَا تَفْجَعْنَا فِيهَا وَلَا تُرِنَا فِيهَا بَأْسًا يُبْكِينَا.",
+                      "يَا مَنْ تُحْيِي الْعِظَامَ وَهِيَ رَمِيمٌ، أَحْيِ فِيهَا الْعَافِيَةَ وَرُدَّهَا إِلَى بَيْتِهَا سَالِمَةً غَانِمَةً يَا أَرْحَمَ الرَّاحِمِينَ، آمِينَ.",
+                  ]
+                  max_total = 48.0
 
-              work = Path(tempfile.mkdtemp(prefix="warraq_fx_"))
+              work = Path(tempfile.mkdtemp(prefix="heal_status_"))
               try:
                   bold_p = find_bold_font()
                   quran_p = find_quran_font(work, bold_p)
-                  moon = load_moon_icon(27)
-                  preset = AYAH_PRESETS.get(AYAH_SET, AYAH_PRESETS["qaf_19_20"])
+                  preset = AYAH_PRESETS.get(AYAH_SET, AYAH_PRESETS["shuara_80"])
                   surah, sname, pairs = preset["surah"], preset["sname"], preset["ayahs"]
                   verses = fetch_uthmani_chapter(surah, pairs)
                   rec_label = RECITER_LABELS.get(RECITER_ID, RECITER_ID)
 
-                  # 1) بناء الصوت: سورة قاف 19-20 بالدوسري + الدعاء <= 49.5s
+                  # 1) تجهيز الصوت: الآية بصوت خاشع + الدعاء بنبرة هادئة غير مسرّعة
                   q_items, q_dur_sum = [], 0.0
                   for idx, (a_num, _) in enumerate(pairs):
                       w = work / f"q_{idx}.wav"
@@ -447,22 +866,22 @@ jobs:
                       q_dur_sum += d + gap
 
                   d_raw_wavs, d_raw_sum = [], 0.0
-                  for idx, ln in enumerate(DUA_LINES):
+                  for idx, ln in enumerate(dua_lines):
                       w = work / f"draw_{idx}.wav"
                       synth_dua_raw(ln, w, work, idx)
                       d_raw_wavs.append(w)
                       d_raw_sum += get_dur(w)
 
-                  max_total = 49.5
-                  dua_gaps_sum = (len(DUA_LINES) - 1) * 0.35 + 0.85
-                  dua_budget = max(8.0, (max_total - 0.15) - q_dur_sum - dua_gaps_sum)
-                  tempo = max(0.96, min(1.26, d_raw_sum / dua_budget)) if d_raw_sum > dua_budget else 0.98
+                  dua_gaps_sum = (len(dua_lines) - 1) * 0.35 + 0.85
+                  dua_budget = max(7.0, (max_total - 0.15) - q_dur_sum - dua_gaps_sum)
+                  # نحافظ على هدوء الصوت وعدم تسريعه بشكل يفسد الخشوع
+                  tempo = max(0.95, min(1.12, d_raw_sum / dua_budget)) if d_raw_sum > dua_budget else 0.96
 
                   d_items = []
-                  for idx, (ln, rw) in enumerate(zip(DUA_LINES, d_raw_wavs)):
+                  for idx, (ln, rw) in enumerate(zip(dua_lines, d_raw_wavs)):
                       w = work / f"d_{idx}.wav"
                       run_cmd(["ffmpeg", "-y", "-i", str(rw), "-af", f"atempo={tempo:.4f}", "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(w)])
-                      gap = 0.85 if idx == len(DUA_LINES) - 1 else 0.35
+                      gap = 0.85 if idx == len(dua_lines) - 1 else 0.35
                       d_items.append({"type": "dua", "wav": w, "dur": get_dur(w), "gap": gap, "text": ln})
 
                   all_items = q_items + d_items
@@ -482,137 +901,139 @@ jobs:
                   run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(qc), "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(q_wav)])
                   run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(dc), "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(d_dry)])
                   ddur = get_dur(d_dry)
-                  run_cmd(["ffmpeg", "-y", "-i", str(d_dry), "-af", f"aecho=0.88:0.86:50|110|175:0.20|0.10|0.04,loudnorm=I=-15:TP=-1.5:LRA=10,alimiter=limit=0.95,afade=t=out:st={max(0.0, ddur - 0.7):.3f}:d=0.7", "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(d_wav)])
+                  run_cmd([
+                      "ffmpeg", "-y", "-i", str(d_dry),
+                      "-af", f"aecho=0.88:0.86:55|120|190:0.22|0.12|0.05,loudnorm=I=-15:TP=-1.5:LRA=10,alimiter=limit=0.95,afade=t=out:st={max(0.0, ddur - 0.75):.3f}:d=0.75",
+                      "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(d_wav),
+                  ])
 
                   full_c, full_wav = work / "fc.txt", work / "full.wav"
                   full_c.write_text(f"file '{q_wav.resolve()}'\nfile '{d_wav.resolve()}'\n", encoding="utf-8")
                   run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(full_c), "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(full_wav)])
-                  tdur = min(49.8, get_dur(full_wav))
-                  total_frames = max(1, int(round(tdur * FPS)))
-                  print(f"⏱️ زمن الصوت والريلز: {tdur:.2f}s ({total_frames} إطار) | المؤثر={EFFECT_STYLE}", flush=True)
+                  tdur = get_dur(full_wav)
+                  print(f"⏱️ المدة الإجمالية للصوت: {tdur:.2f}s | عدد المشاهد: {len(segs)} | الطابع: {EFFECT_STYLE}", flush=True)
 
-                  ov_layers = [
-                      make_overlay_arrays(sg["text"], sg["type"] == "quran", bold_p, quran_p, moon, sg.get("ref", ""), rec_label if sg["type"] == "quran" else "")
-                      for sg in segs
-                  ]
-                  vig = make_vignette_mask()
+                  # 2) توليد مشاهد مستقلة بالذكاء الاصطناعي + تحريكها
+                  clip_slots: list[tuple[Path, float]] = []
+                  moves = ("orbit_in", "orbit_out", "orbit_left", "orbit_right")
 
-                  if VIDEO_SIZE == "compact":
-                      venc = ["-c:v", "libx264", "-preset", "medium", "-crf", "24", "-maxrate", "1100k", "-bufsize", "2200k"]
-                  elif VIDEO_SIZE == "high":
-                      venc = ["-c:v", "libx264", "-preset", "medium", "-crf", "19", "-maxrate", "2500k", "-bufsize", "5000k"]
-                  else:
-                      venc = ["-c:v", "libx264", "-preset", "medium", "-crf", "22", "-maxrate", "1500k", "-bufsize", "3000k"]
+                  for idx, sg in enumerate(segs):
+                      sdur = float(sg["seg_dur"])
+                      is_last = (idx == len(segs) - 1)
+                      render_dur = sdur + (0.0 if is_last else XFADE_DUR)
 
-                  out_mp4 = work / "al_warraq_fx_reel.mp4"
-                  enc_proc = subprocess.Popen(
-                      ["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-vcodec", "rawvideo", "-s", f"{W}x{H}", "-pix_fmt", "rgb24", "-r", str(FPS), "-i", "pipe:0", "-i", str(full_wav),
-                       "-map", "0:v:0", "-map", "1:a:0", "-t", f"{tdur:.3f}", *venc, "-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "1", "-b:a", "96k", "-movflags", "+faststart", "-shortest", str(out_mp4)],
-                      stdin=subprocess.PIPE, stderr=subprocess.PIPE,
-                  )
-
-                  # 2) تبطيء ناعم بمزج الإطارات (framerate) إذا لم توجد صور محلية، أو 30ث فيديو + صورك المحلية
-                  video_target_dur = clip_dur if local_photos else tdur
-                  slow_ratio = max(1.0, video_target_dur / clip_dur)
-                  pts_flt = f",setpts={slow_ratio:.5f}*PTS,framerate=fps={FPS}:interp_start=15:interp_end=240:scene=8.2" if slow_ratio > 1.01 else f",fps={FPS}"
-                  if slow_ratio > 1.01:
-                      print(f"🐢 تبطيء سينمائي ناعم بمعدل {1.0/slow_ratio:.2f}x ليغطي كامل الـ {tdur:.1f}s بسلاسة", flush=True)
-
-                  if vw > vh and LAYOUT_MODE == "auto_vertical":
-                      dec_fc = (
-                          f"[0:v]yadif=0:-1:1,format=yuv420p{pts_flt},split=2[fg][bg];"
-                          f"[bg]scale=180:320:force_original_aspect_ratio=increase,crop=180:320,gblur=sigma=6,scale={W}:{H}:flags=bilinear,eq=brightness=-0.28[b];"
-                          f"[fg]scale={W}:-2:force_original_aspect_ratio=decrease:flags=lanczos[f];"
-                          f"[b][f]overlay=(W-w)/2:(H-h)/2:shortest=1,format=rgb24[v]"
-                      )
-                  else:
-                      dec_fc = f"[0:v]yadif=0:-1:1,format=yuv420p{pts_flt},scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,crop={W}:{H},format=rgb24[v]"
-
-                  dec_proc = subprocess.Popen(
-                      ["ffmpeg", "-v", "error", "-an", "-i", str(src_clip), "-filter_complex", dec_fc, "-map", "[v]", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"],
-                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                  )
-
-                  fbytes = W * H * 3
-                  global_f, seg_idx = 0, 0
-                  last_frame = None
-                  max_vid_frames = int(round(video_target_dur * FPS)) if local_photos else total_frames
-
-                  while global_f < max_vid_frames:
-                      raw = dec_proc.stdout.read(fbytes)
-                      if not raw or len(raw) < fbytes:
-                          if local_photos or last_frame is None:
-                              break
-                          bg_raw = last_frame
+                      if idx == 0 and sg["type"] == "quran":
+                          sc_prompt = SCENE_PROMPTS[0]
+                      elif is_last:
+                          sc_prompt = SCENE_PROMPTS[5]
                       else:
-                          bg_raw = np.frombuffer(raw, dtype=np.uint8).reshape((H, W, 3)).copy()
-                          last_frame = bg_raw
+                          sc_prompt = SCENE_PROMPTS[1 + ((idx - 1) % (len(SCENE_PROMPTS) - 2))]
 
-                      t = global_f / float(FPS)
-                      while seg_idx + 1 < len(segs) and t >= segs[seg_idx]["t1"]:
-                          seg_idx += 1
+                      img_p = work / f"sc_{idx}.jpg"
+                      generate_scene_image(sc_prompt, img_p, seed=4100 + idx * 73 + random.randint(1, 90))
 
-                      styled = apply_cinematic_fx(bg_raw, EFFECT_STYLE, vig, seg_idx, t - segs[seg_idx]["t0"], segs[seg_idx]["seg_dur"])
-                      inv_a, fg_p = ov_layers[seg_idx]
-                      comp = ((styled.astype(np.uint16) * inv_a + fg_p) // 255).astype(np.uint8)
-                      if t < 0.40:
-                          comp = (comp.astype(np.float32) * (t / 0.40)).astype(np.uint8)
-                      elif t > tdur - 0.80:
-                          comp = (comp.astype(np.float32) * max(0.0, (tdur - t) / 0.80)).astype(np.uint8)
-                      enc_proc.stdin.write(comp.tobytes())
-                      global_f += 1
+                      raw_bg = work / f"raw_bg_{idx}.mp4"
+                      ai_vid = try_ai_i2v(img_p, sc_prompt, render_dur, idx, work)
+                      if ai_vid is not None:
+                          raw_bg = ai_vid
+                      elif HAS_FX8D and render_8d_animation_clip is not None:
+                          try:
+                              render_8d_animation_clip(
+                                  img_path=img_p, out_mp4=raw_bg, duration=render_dur,
+                                  W=W, H=H, fps=FPS, mood="warm_romance", particles="none",
+                                  move=moves[idx % len(moves)], is_notebook=False, seed=800 + idx * 17,
+                              )
+                          except Exception:
+                              raw_bg = None
+                      else:
+                          raw_bg = None
 
-                  dec_proc.stdout.close()
-                  dec_proc.terminate()
-                  dec_proc.wait()
+                      if raw_bg is None or not raw_bg.exists():
+                          raw_bg = work / f"zp_bg_{idx}.mp4"
+                          frames = max(24, int(round(render_dur * FPS)) + 8)
+                          z_expr = "min(zoom+0.00055,1.08)" if idx % 2 == 0 else "max(1.08-0.00055*on,1.0)"
+                          run_cmd([
+                              "ffmpeg", "-y", "-loglevel", "error",
+                              "-loop", "1", "-t", f"{render_dur:.3f}", "-i", str(img_p),
+                              "-vf", f"scale={W*2}:{H*2}:force_original_aspect_ratio=increase,crop={W*2}:{H*2},zoompan=z='{z_expr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={W}x{H}:fps={FPS},format=yuv420p,setsar=1",
+                              "-t", f"{render_dur:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-an", str(raw_bg),
+                          ])
 
-                  # إذا رفع المستخدم صوراً حقيقية في warraq_photos/، تُعرض بالمتبقي بعد الفيديو
-                  rem_frames = total_frames - global_f
-                  if rem_frames > 0 and local_photos:
-                      n_ph = len(local_photos)
-                      per_ph = rem_frames // n_ph
-                      rem_m = rem_frames % n_ph
-                      prev_tail = [last_frame] * min(9, per_ph or rem_frames) if last_frame is not None else []
-                      for p_i, p_path in enumerate(local_photos):
-                          cnt = per_ph + (1 if p_i < rem_m else 0)
-                          extra = 9 if p_i < n_ph - 1 else 0
-                          vf_p = f"scale={W*2}:{H*2}:force_original_aspect_ratio=increase,crop={W*2}:{H*2},zoompan=z='min(zoom+0.0010,1.15)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={cnt+extra+10}:s={W}x{H}:fps={FPS},format=rgb24"
-                          p_proc = subprocess.Popen(["ffmpeg", "-v", "error", "-i", str(p_path), "-vf", vf_p, "-frames:v", str(cnt + extra), "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-                          p_frames = []
-                          for _ in range(cnt + extra):
-                              rb = p_proc.stdout.read(fbytes)
-                              p_frames.append(np.frombuffer(rb, dtype=np.uint8).reshape((H, W, 3)).copy() if (rb and len(rb) == fbytes) else (p_frames[-1] if p_frames else np.zeros((H, W, 3), dtype=np.uint8)))
-                          p_proc.stdout.close(); p_proc.terminate(); p_proc.wait()
+                      ov_png = work / f"ov_{idx}.png"
+                      make_overlay_png(
+                          sg["text"], sg["type"] == "quran", header_txt, bold_p, quran_p, ov_png,
+                          sg.get("ref", ""), rec_label if sg["type"] == "quran" else "",
+                      )
 
-                          for j in range(cnt):
-                              bg_raw = p_frames[j]
-                              if j < len(prev_tail):
-                                  w = j / float(len(prev_tail))
-                                  bg_raw = (prev_tail[j].astype(np.float32) * (1.0 - w) + bg_raw.astype(np.float32) * w).astype(np.uint8)
-                              t = global_f / float(FPS)
-                              while seg_idx + 1 < len(segs) and t >= segs[seg_idx]["t1"]:
-                                  seg_idx += 1
-                              styled = apply_cinematic_fx(bg_raw, EFFECT_STYLE, vig, seg_idx, t - segs[seg_idx]["t0"], segs[seg_idx]["seg_dur"])
-                              inv_a, fg_p = ov_layers[seg_idx]
-                              comp = ((styled.astype(np.uint16) * inv_a + fg_p) // 255).astype(np.uint8)
-                              if t > tdur - 0.80:
-                                  comp = (comp.astype(np.float32) * max(0.0, (tdur - t) / 0.80)).astype(np.uint8)
-                              enc_proc.stdin.write(comp.tobytes())
-                              global_f += 1
-                          prev_tail = p_frames[cnt:] if extra > 0 else []
+                      grade_flt = get_grade_filter(idx, len(segs))
+                      fade_flt = ""
+                      if idx == 0:
+                          fade_flt += ",fade=t=in:st=0:d=0.45"
+                      if is_last:
+                          fade_flt += f",fade=t=out:st={max(0.0, render_dur - 0.85):.3f}:d=0.85"
 
-                  enc_proc.stdin.close()
-                  enc_err = enc_proc.stderr.read().decode("utf-8", errors="ignore")
-                  if enc_proc.wait() != 0:
-                      raise RuntimeError(f"خطأ الترميز:\n{enc_err[-800:]}")
+                      clip_mp4 = work / f"clip_{idx}.mp4"
+                      fc = (
+                          f"[0:v]fps={FPS},{grade_flt}{fade_flt}[bg];"
+                          f"[1:v]fps={FPS},format=rgba[ov];"
+                          f"[bg][ov]overlay=0:0:shortest=1,format=yuv420p,setsar=1[v]"
+                      )
+                      run_cmd([
+                          "ffmpeg", "-y", "-loglevel", "error",
+                          "-i", str(raw_bg), "-loop", "1", "-t", f"{render_dur:.3f}", "-i", str(ov_png),
+                          "-filter_complex", fc, "-map", "[v]", "-t", f"{render_dur:.3f}",
+                          "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-an", str(clip_mp4),
+                      ])
+                      clip_slots.append((clip_mp4, sdur))
+
+                  # 3) دمج المشاهد بانتقالات dissolve ناعمة متزامنة مع الصوت
+                  vid_only = work / "vid_only.mp4"
+                  if len(clip_slots) == 1:
+                      shutil.copy2(clip_slots[0][0], vid_only)
+                  else:
+                      inputs, filters, last_tag, offset = [], [], "[0:v]", 0.0
+                      for p, _ in clip_slots:
+                          inputs.extend(["-i", str(p)])
+                      for k in range(len(clip_slots) - 1):
+                          offset += float(clip_slots[k][1])
+                          out_tag = "[vout]" if k == len(clip_slots) - 2 else f"[vx{k}]"
+                          filters.append(f"{last_tag}[{k+1}:v]xfade=transition=dissolve:duration={XFADE_DUR:.3f}:offset={offset:.3f}{out_tag}")
+                          last_tag = out_tag
+                      run_cmd([
+                          "ffmpeg", "-y", "-loglevel", "error",
+                          *inputs, "-filter_complex", ";".join(filters), "-map", "[vout]",
+                          "-t", f"{tdur:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-an", str(vid_only),
+                      ], timeout=240)
+
+                  out_mp4 = work / "healing_sister_status.mp4"
+                  run_cmd([
+                      "ffmpeg", "-y", "-loglevel", "error",
+                      "-i", str(vid_only), "-i", str(full_wav),
+                      "-map", "0:v", "-map", "1:a", "-t", f"{tdur:.3f}",
+                      "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-maxrate", "1600k", "-bufsize", "3200k",
+                      "-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "1", "-b:a", "96k", "-movflags", "+faststart", "-shortest",
+                      str(out_mp4),
+                  ], timeout=240)
 
                   mb, dur = out_mp4.stat().st_size / 1024 / 1024, get_dur(out_mp4)
                   print(f"🎬 جاهز: {mb:.2f} MB | المدة: {dur:.1f}s", flush=True)
-                  cap = f"{preset['caption']}\n\n🤲 اللهم ارحم ضحايا فاجعة الوراق وتقبّلهم في الشهداء، واشفِ المصابين، وأنزل السلوان على ذويهم.\nخالص العزاء والمواساة من أهل الموصل بالعراق إلى أهلنا في مصر الحبيبة 🇮🇶 🇪🇬\nلاحول ولاقوة الا بالله 🌖\n📦 {mb:.1f} MB | {dur:.0f} ثانية"
+
+                  cap = (
+                      f"{preset['caption']}\n\n"
+                      f"🤲 اللَّهُمَّ اشْفِ {sister_ref} شِفَاءً لَا يُغَادِرُ سَقَمًا، وَأَلْبِسْهَا ثَوْبَ الصِّحَّةِ وَالْعَافِيَةِ، "
+                      f"وَاحْفَظْهَا بِعَيْنِكَ الَّتِي لَا تَنَامُ.\n"
+                      f"أسألكم الدعاء لها بظهر الغيب 🤍\n"
+                      f"📦 {mb:.1f} MB | {dur:.0f} ثانية"
+                  )
                   with open(out_mp4, "rb") as vf:
-                      res = requests.post(f"https://api.telegram.org/bot{os.environ['TELEGRAM_BOT_TOKEN']}/sendVideo", data={"chat_id": os.environ["TELEGRAM_CHAT_ID"], "caption": cap, "supports_streaming": "true", "width": str(W), "height": str(H)}, files={"video": (out_mp4.name, vf, "video/mp4")}, timeout=180).json()
+                      res = requests.post(
+                          f"https://api.telegram.org/bot{os.environ['TELEGRAM_BOT_TOKEN']}/sendVideo",
+                          data={"chat_id": os.environ["TELEGRAM_CHAT_ID"], "caption": cap, "supports_streaming": "true", "width": str(W), "height": str(H)},
+                          files={"video": (out_mp4.name, vf, "video/mp4")},
+                          timeout=180,
+                      ).json()
                   assert res.get("ok"), f"Telegram Error: {res}"
-                  print("✅ تم الإرسال إلى تيليغرام!", flush=True)
+                  print("✅ تم إرسال الفيديو إلى تيليغرام بنجاح!", flush=True)
               finally:
                   shutil.rmtree(work, ignore_errors=True)
 
