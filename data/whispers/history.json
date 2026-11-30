@@ -1,5 +1,5 @@
 {
-  "episode_counter": 11,
+  "episode_counter": 12,
   "recent": [
     {
       "id": "whisper_20261125_ep0001",
@@ -66,6 +66,12 @@
       "title": "حنين تحت المطر",
       "theme": "fantasy_fairies",
       "opening": "يا ملك، حين يسقط المطر بهدوء الليل، يتسلل طيفكِ الدافئ ليغمر روحي"
+    },
+    {
+      "id": "whisper_20261130_ep0012",
+      "title": "دفء العهد الباقي",
+      "theme": "trinity_names",
+      "opening": "أنتِ يا ملك قلبي ومريم روحي، وملاك أيامي، أقسم أن أبقى سندكِ في ا"
     }
   ]
 }
