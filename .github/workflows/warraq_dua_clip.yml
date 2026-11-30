@@ -1,50 +1,34 @@
-name: 💚💔 دعاء لشفاء ميار (زهور حزينة + قلب أخضر مكسور)
+name: 💚✨ سلامة ميار (عائلي حنون بنكهة رومانسية)
 
 on:
   workflow_dispatch:
     inputs:
       sister_name:
-        description: 'اسمها الذي سيظهر ويُذكر في الدعاء'
+        description: 'الاسم الذي سيظهر ويُذكر في الفيديو'
         required: true
         default: 'مَيَّار'
         type: string
-      tts_voice:
-        description: 'نبرة صوت الدعاء (نفس الأصوات الأصلية الهادئة)'
+      use_childhood_photo:
+        description: 'استخدام صورتها بعمر 7 سنوات من assets/characters/mayar.* لمشهد الطفولة'
         required: true
-        default: 'Charon'
+        default: true
+        type: boolean
+      opening_mode:
+        description: 'بداية الفيديو'
+        required: true
+        default: 'ayah_plus_poetic'
         type: choice
         options:
-          - Charon
-          - Orus
-          - Algieba
-          - Rasalgethi
-      duration_mode:
-        description: 'مدة الحالة'
+          - ayah_plus_poetic
+          - poetic_only
+      opening_ayah:
+        description: 'آية الفرج والشكر (عند اختيار ayah_plus_poetic)'
         required: true
-        default: 'whatsapp_30s'
+        default: 'anbiya_88'
         type: choice
         options:
-          - whatsapp_30s
-          - story_48s
-      effect_style:
-        description: 'الطابع البصري'
-        required: true
-        default: 'bw_golden_hope'
-        type: choice
-        options:
-          - bw_golden_hope
-          - rainy_blue_tears
-          - warm_hospital_cinema
-          - bw_noir
-      ayah_set:
-        description: 'الآية القرآنية في البداية'
-        required: true
-        default: 'shuara_80'
-        type: choice
-        options:
-          - shuara_80
-          - anbiya_83
-          - anbiya_87_88
+          - anbiya_88
+          - duha_5
           - inshirah_5_6
       reciter:
         description: 'القارئ'
@@ -57,19 +41,46 @@ on:
           - Nasser_Alqatami_128kbps
           - Alafasy_128kbps
           - Ghamadi_40kbps
+      tts_voice:
+        description: 'نبرة الصوت الأصلية'
+        required: true
+        default: 'Charon'
+        type: choice
+        options:
+          - Charon
+          - Orus
+          - Algieba
+          - Rasalgethi
+      bg_audio:
+        description: 'الخلفية الصوتية العاطفية'
+        required: true
+        default: 'soft_piano_chimes'
+        type: choice
+        options:
+          - soft_piano_chimes
+          - spring_breeze
+          - voice_only
+      duration_mode:
+        description: 'المدة المناسبة للحالة'
+        required: true
+        default: 'story_48s'
+        type: choice
+        options:
+          - story_48s
+          - whatsapp_30s
       enable_ai_video:
-        description: 'تحريك الزهور والمشاهد بالذكاء الاصطناعي (Wan 2.2 / LTX)'
+        description: 'تحريك المشاهد بالذكاء الاصطناعي (Wan 2.2 / LTX)'
         required: true
         default: true
         type: boolean
       watermark_text:
         description: 'العبارة أسفل الشاشة'
         required: false
-        default: 'اللَّهُمَّ اشْفِ مَيَّارَ شِفَاءً لَا يُغَادِرُ سَقَمًا'
+        default: 'الْحَمْدُ لِلَّهِ عَلَى سَلَامَتِكِ يَا مَيَّار'
         type: string
 
 jobs:
-  build_mayar_status:
+  build_mayar_recovery:
     runs-on: ubuntu-22.04
     timeout-minutes: 25
     permissions:
@@ -87,7 +98,7 @@ jobs:
           sudo apt-get install -y ffmpeg fonts-hosny-amiri libraqm-dev libfribidi-dev libharfbuzz-dev
           pip install -q requests==2.32.3 "Pillow>=10.0.0,<11.0.0" arabic-reshaper==3.0.0 python-bidi==0.6.3 edge-tts numpy huggingface_hub gradio_client
 
-      - name: Build Mayar Healing Status Video
+      - name: Build Mayar Emotional Recovery Video
         env:
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           HF_TOKENS: ${{ secrets.HF_TOKENS }}
@@ -95,18 +106,21 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           SISTER_NAME: ${{ inputs.sister_name }}
-          TTS_VOICE: ${{ inputs.tts_voice }}
-          DURATION_MODE: ${{ inputs.duration_mode }}
-          EFFECT_STYLE: ${{ inputs.effect_style }}
-          AYAH_SET: ${{ inputs.ayah_set }}
+          USE_CHILDHOOD_PHOTO: ${{ inputs.use_childhood_photo }}
+          OPENING_MODE: ${{ inputs.opening_mode }}
+          OPENING_AYAH: ${{ inputs.opening_ayah }}
           RECITER_ID: ${{ inputs.reciter }}
+          TTS_VOICE: ${{ inputs.tts_voice }}
+          BG_AUDIO: ${{ inputs.bg_audio }}
+          DURATION_MODE: ${{ inputs.duration_mode }}
           ENABLE_AI_VIDEO: ${{ inputs.enable_ai_video }}
           WATERMARK_TEXT: ${{ inputs.watermark_text }}
         run: |
           python -u - <<'PYEOF'
-          import asyncio, base64, hashlib, inspect, io, json, math, os, random, re, shutil, subprocess, sys, tempfile, threading, time
+          import asyncio, base64, hashlib, inspect, io, json, math, os, random, re, shutil, subprocess, sys, tempfile, threading, time, wave
           from concurrent.futures import ThreadPoolExecutor
           from pathlib import Path
+          import numpy as np
           import requests
           from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps, features
           import arabic_reshaper
@@ -139,17 +153,19 @@ jobs:
               HAS_FX8D = False
 
           W, H, FPS = 720, 1280, 24
-          XFADE_DUR = 0.40
+          XFADE_DUR = 0.45
           HAS_RAQM = features.check("raqm")
 
           SISTER_NAME = os.getenv("SISTER_NAME", "").strip() or "مَيَّار"
-          TTS_VOICE = os.getenv("TTS_VOICE", "Charon").strip()
-          DURATION_MODE = os.getenv("DURATION_MODE", "whatsapp_30s").strip()
-          EFFECT_STYLE = os.getenv("EFFECT_STYLE", "bw_golden_hope").strip()
-          AYAH_SET = os.getenv("AYAH_SET", "shuara_80").strip()
+          USE_CHILDHOOD_PHOTO = os.getenv("USE_CHILDHOOD_PHOTO", "true").strip().lower() in ("1", "true", "yes")
+          OPENING_MODE = os.getenv("OPENING_MODE", "ayah_plus_poetic").strip()
+          OPENING_AYAH = os.getenv("OPENING_AYAH", "anbiya_88").strip()
           RECITER_ID = os.getenv("RECITER_ID", "Yasser_Ad-Dussary_128kbps").strip()
+          TTS_VOICE = os.getenv("TTS_VOICE", "Charon").strip()
+          BG_AUDIO = os.getenv("BG_AUDIO", "soft_piano_chimes").strip()
+          DURATION_MODE = os.getenv("DURATION_MODE", "story_48s").strip()
           ENABLE_AI_VIDEO = os.getenv("ENABLE_AI_VIDEO", "true").strip().lower() in ("1", "true", "yes")
-          WATERMARK_TEXT = os.getenv("WATERMARK_TEXT", "").strip() or f"اللَّهُمَّ اشْفِ {SISTER_NAME} شِفَاءً لَا يُغَادِرُ سَقَمًا"
+          WATERMARK_TEXT = os.getenv("WATERMARK_TEXT", "").strip() or f"الْحَمْدُ لِلَّهِ عَلَى سَلَامَتِكِ يَا {SISTER_NAME}"
 
           RECITER_LABELS = {
               "Yasser_Ad-Dussary_128kbps": "ياسر الدوسري",
@@ -160,23 +176,15 @@ jobs:
           }
 
           AYAH_PRESETS = {
-              "shuara_80": {
-                  "surah": 26, "sname": "الشعراء",
-                  "caption": "﴿ وَإِذَا مَرِضْتُ فَهُوَ يَشْفِينِ ﴾",
-                  "ayahs": [(80, "وَإِذَا مَرِضْتُ فَهُوَ يَشْفِينِ")],
-              },
-              "anbiya_83": {
+              "anbiya_88": {
                   "surah": 21, "sname": "الأنبياء",
-                  "caption": "﴿ وَأَيُّوبَ إِذْ نَادَىٰ رَبَّهُ أَنِّي مَسَّنِيَ الضُّرُّ وَأَنتَ أَرْحَمُ الرَّاحِمِينَ ﴾",
-                  "ayahs": [(83, "وَأَيُّوبَ إِذْ نَادَىٰ رَبَّهُۥٓ أَنِّى مَسَّنِىَ ٱلضُّرُّ وَأَنتَ أَرْحَمُ ٱلرَّٰحِمِينَ")],
+                  "caption": "﴿ فَاسْتَجَبْنَا لَهُ وَنَجَّيْنَاهُ مِنَ الْغَمِّ ۚ وَكَذَٰلِكَ نُنجِي الْمُؤْمِنِينَ ﴾",
+                  "ayahs": [(88, "فَٱسْتَجَبْنَا لَهُۥ وَنَجَّيْنَٰهُ مِنَ ٱلْغَمِّ ۚ وَكَذَٰلِكَ نُۨجِى ٱلْمُؤْمِنِينَ")],
               },
-              "anbiya_87_88": {
-                  "surah": 21, "sname": "الأنبياء",
-                  "caption": "﴿ لَّا إِلَٰهَ إِلَّا أَنتَ سُبْحَانَكَ إِنِّي كُنتُ مِنَ الظَّالِمِينَ ۝ فَاسْتَجَبْنَا لَهُ وَنَجَّيْنَاهُ مِنَ الْغَمِّ ﴾",
-                  "ayahs": [
-                      (87, "لَّآ إِلَٰهَ إِلَّآ أَنتَ سُبْحَٰنَكَ إِنِّى كُنتُ مِنَ ٱلظَّٰلِمِينَ"),
-                      (88, "فَٱسْتَجَبْنَا لَهُۥ وَنَجَّيْنَٰهُ مِنَ ٱلْغَمِّ ۚ وَكَذَٰلِكَ نُۨجِى ٱلْمُؤْمِنِينَ"),
-                  ],
+              "duha_5": {
+                  "surah": 93, "sname": "الضحى",
+                  "caption": "﴿ وَلَسَوْفَ يُعْطِيكَ رَبُّكَ فَتَرْضَىٰ ﴾",
+                  "ayahs": [(5, "وَلَسَوْفَ يُعْطِيكَ رَبُّكَ فَتَرْضَىٰ")],
               },
               "inshirah_5_6": {
                   "surah": 94, "sname": "الشرح",
@@ -188,21 +196,18 @@ jobs:
               },
           }
 
+          FACE_REF_SPACES = (
+              "yanze/PuLID-FLUX",
+              "multimodalart/Qwen-Image-Edit-Fast",
+              "black-forest-labs/FLUX.1-Kontext-Dev",
+          )
+
           I2V_SPACES = (
               "zerogpu-aoti/wan2-2-fp8da-aoti-faster",
               "Lightricks/LTX-2-3",
               "Lightricks/ltx-video-distilled",
               "r3gm/wan2-2-fp8da-aoti-preview",
           )
-
-          # مشاهد سينمائية مستقلة: زهور حزينة ذابلة + قلب أخضر مكسور + أجواء مشفى وخشوع
-          SCENE_PROMPTS = [
-              "RAW 8K cinema film still, sad drooping wilting white and pale green roses in a clear glass vase beside a dimly lit rainy hospital window at twilight, fallen petals resting on the sill, raindrops sliding down glass, soft glowing bedside lamp, melancholic emotional mood, ARRI Alexa 65mm f/1.4",
-              "RAW 8K intimate cinema macro still, a fragile cracked broken emerald green crystal glass heart lying gently beside sad drooping wilting white roses and fallen petals on dark wet wood, soft candlelight reflection, raindrops, deeply tear-jerking sorrowful atmosphere, realistic 35mm film grain",
-              "RAW 8K atmospheric cinema photograph, sad wilting bouquet of pale flowers with tear-like water drops on drooping petals beside an out-of-focus hospital bed rail in soft twilight blue and dim emerald light, deep sorrow and tender prayer mood, shallow depth of field",
-              "RAW 8K spiritual night cinema still, sad drooping flowers resting gently beside dark wooden Islamic prayer beads (Tasbih) on a clean prayer rug illuminated by pale moonlight through a rainy hospital window, solemn emotional tranquility",
-              "RAW 8K emotional cinema photograph, rain-soaked sad wilting garden roses under misty dawn light as a soft warm golden sunbeam breaks gently through dark clouds onto a single white petal, tender healing hope, ARRI Alexa 65mm",
-          ]
 
           _LOCK = threading.Lock()
           _GRADIO_LOCK = threading.Lock()
@@ -244,6 +249,19 @@ jobs:
               if tok:
                   with _LOCK:
                       _STATE["exhausted_tokens"].add(tok)
+
+          def _find_mayar_childhood_ref() -> Path | None:
+              if not USE_CHILDHOOD_PHOTO:
+                  return None
+              for base_dir in (REPO_ROOT / "assets" / "characters", REPO_ROOT / "assets"):
+                  if not base_dir.exists():
+                      continue
+                  for cname in ("mayar", "ميار"):
+                      for ext in (".jpg", ".jpeg", ".png", ".webp", ".JPG", ".PNG"):
+                          p = base_dir / f"{cname}{ext}"
+                          if p.exists() and p.stat().st_size > 2000:
+                              return p
+              return None
 
           def run_cmd(cmd, timeout=180):
               res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
@@ -323,7 +341,7 @@ jobs:
               run_cmd(["ffmpeg", "-y", "-i", str(mp3), "-af", af, "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(out_wav)])
 
           def synth_dua_raw(text: str, out_wav: Path, work_dir: Path, idx: int):
-              # نفس دالة الصوت الأصلية تماماً (Gemini TTS Pool + Edge ar-EG-ShakirNeural احتياطي)
+              # نفس محرك الصوت الأصلي الصافي تماماً
               raw = work_dir / f"dua_raw_{idx}.mp3"
               ok = False
               if gemini_tts_with_pool is not None:
@@ -338,67 +356,149 @@ jobs:
               af = "silenceremove=start_periods=1:start_duration=0:start_threshold=-48dB,areverse,silenceremove=start_periods=1:start_duration=0:start_threshold=-48dB,areverse,highpass=f=80,lowpass=f=9500,equalizer=f=220:t=q:w=1.2:g=2.5,equalizer=f=4800:t=q:w=1.5:g=-1.5,loudnorm=I=-16:TP=-1.5:LRA=11,alimiter=limit=0.95"
               run_cmd(["ffmpeg", "-y", "-i", str(raw), "-af", af, "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(out_wav)])
 
-          # ---------- أيقونة القلب الأخضر المكسور (مرسومة بدقة عالية) ----------
+          def build_dreamy_piano_pad(dur: float, out_wav: Path):
+              # توليد نغمات بيانو حالمة ناعمة ودافئة جداً بدون أي ضجيج أو تشويش على الصوت
+              sr = 24000
+              n = max(1, int(round((dur + 1.0) * sr)))
+              t = np.arange(n, dtype=np.float32) / float(sr)
+              chords = [
+                  (220.00, 261.63, 329.63),  # Am
+                  (174.61, 220.00, 261.63),  # F
+                  (130.81, 196.00, 329.63),  # C
+                  (196.00, 246.94, 293.66),  # G
+              ]
+              bar = 4.0
+              sig = np.zeros(n, dtype=np.float32)
+              num_bars = int(math.ceil((dur + 1.0) / bar))
+              for b in range(num_bars):
+                  t0 = b * bar
+                  i0 = int(t0 * sr)
+                  i1 = min(n, int((t0 + bar + 0.6) * sr))
+                  if i0 >= n:
+                      break
+                  lt = t[i0:i1] - t0
+                  env = (1.0 - np.exp(-lt / 0.08)) * np.exp(-lt / 2.6)
+                  f1, f2, f3 = chords[b % len(chords)]
+                  chord_sig = (
+                      0.42 * np.sin(2.0 * np.pi * f1 * lt)
+                      + 0.34 * np.sin(2.0 * np.pi * f2 * lt)
+                      + 0.28 * np.sin(2.0 * np.pi * f3 * lt)
+                      + 0.14 * np.sin(2.0 * np.pi * (f1 * 0.5) * lt)
+                      + 0.08 * np.sin(2.0 * np.pi * (f3 * 2.0) * lt)
+                  ) * env
+                  sig[i0:i1] += chord_sig
 
-          def make_broken_green_heart_icon(size: int = 44) -> Image.Image:
-              hi = 256
-              cx, cy = 128.0, 128.0
+              mx = float(np.max(np.abs(sig))) or 1.0
+              pcm = np.clip((sig / mx) * 0.45 * 32767.0, -32767.0, 32767.0).astype(np.int16)
+              raw_pad = out_wav.with_suffix(".raw.wav")
+              with wave.open(str(raw_pad), "wb") as wf:
+                  wf.setnchannels(1)
+                  wf.setsampwidth(2)
+                  wf.setframerate(sr)
+                  wf.writeframes(pcm.tobytes())
+              run_cmd([
+                  "ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_pad),
+                  "-af", f"lowpass=f=1100,aecho=0.8:0.88:95|190:0.35|0.20,volume=0.14,afade=t=in:st=0:d=1.0,afade=t=out:st={max(0.0, dur - 1.4):.3f}:d=1.4",
+                  "-t", f"{dur:.3f}", "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(out_wav),
+              ])
+              raw_pad.unlink(missing_ok=True)
+
+          def mix_emotional_bg(voice_wav: Path, out_wav: Path, dur: float):
+              if BG_AUDIO == "voice_only":
+                  shutil.copy2(voice_wav, out_wav)
+                  return
+              try:
+                  bg_wav = voice_wav.parent / "bg_amb.wav"
+                  if BG_AUDIO == "soft_piano_chimes":
+                      build_dreamy_piano_pad(dur, bg_wav)
+                  else:
+                      run_cmd([
+                          "ffmpeg", "-y", "-loglevel", "error",
+                          "-f", "lavfi", "-i", f"anoisesrc=d={dur + 1.0:.3f}:c=pink:r=24000:a=0.08",
+                          "-af", "bandpass=f=750:width_type=h:w=500,aecho=0.8:0.8:60|120:0.25|0.12,volume=0.05",
+                          "-t", f"{dur:.3f}", "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(bg_wav),
+                      ])
+                  run_cmd([
+                      "ffmpeg", "-y", "-loglevel", "error",
+                      "-i", str(voice_wav), "-i", str(bg_wav),
+                      "-filter_complex", f"[0:a][1:a]amix=inputs=2:duration=first:dropout_transition=2,loudnorm=I=-15:TP=-1.5:LRA=10,alimiter=limit=0.95,afade=t=out:st={max(0.0, dur - 0.8):.3f}:d=0.8[a]",
+                      "-map", "[a]", "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(out_wav),
+                  ])
+              except Exception as e:
+                  print(f"⚠️ تعذر دمج الخلفية ({e}) — الإبقاء على الصوت الصافي", flush=True)
+                  shutil.copy2(voice_wav, out_wav)
+
+          # ---------- أيقونتا القلب الأخضر المكسور (للبداية) والقلب الأخضر الملتئم المتوهج (للشفاء) ----------
+
+          def _heart_polygon(cx=128.0, cy=128.0, scale=6.0):
               pts = []
               for i in range(420):
                   t = 2.0 * math.pi * (i / 420.0)
                   hx = 16.0 * (math.sin(t) ** 3)
                   hy = -(13.0 * math.cos(t) - 5.0 * math.cos(2.0 * t) - 2.0 * math.cos(3.0 * t) - math.cos(4.0 * t))
-                  pts.append((cx + hx * 6.0, cy + hy * 6.0 - 8.0))
+                  pts.append((cx + hx * scale, cy + hy * scale - 8.0))
+              return pts
 
+          def _base_emerald_heart(hi=256) -> tuple[Image.Image, list[tuple[float, float]]]:
+              pts = _heart_polygon(128.0, 128.0, 6.0)
               mask = Image.new("L", (hi, hi), 0)
               ImageDraw.Draw(mask).polygon(pts, fill=255)
-
               grad = Image.new("RGBA", (hi, hi), (0, 0, 0, 0))
               gd = ImageDraw.Draw(grad)
               for y in range(hi):
                   u = y / float(hi)
-                  r = int(42 - 22 * u)
-                  g = int(218 - 88 * u)
-                  b = int(112 - 48 * u)
-                  gd.line([(0, y), (hi, y)], fill=(r, g, b, 255))
-
+                  gd.line([(0, y), (hi, y)], fill=(int(48 - 24 * u), int(224 - 84 * u), int(124 - 48 * u), 255))
               hl = Image.new("RGBA", (hi, hi), (0, 0, 0, 0))
               hld = ImageDraw.Draw(hl)
-              hld.ellipse([54, 48, 108, 92], fill=(185, 255, 210, 75))
-              hld.ellipse([148, 48, 202, 92], fill=(185, 255, 210, 55))
-              hl = hl.filter(ImageFilter.GaussianBlur(8))
-              grad = Image.alpha_composite(grad, hl)
-
+              hld.ellipse([54, 48, 108, 92], fill=(200, 255, 220, 85))
+              hld.ellipse([148, 48, 202, 92], fill=(200, 255, 220, 60))
+              grad = Image.alpha_composite(grad, hl.filter(ImageFilter.GaussianBlur(8)))
               heart = Image.new("RGBA", (hi, hi), (0, 0, 0, 0))
               heart.paste(grad, (0, 0), mask)
-              ImageDraw.Draw(heart).polygon(pts, outline=(12, 68, 36, 230), width=4)
+              ImageDraw.Draw(heart).polygon(pts, outline=(14, 78, 42, 235), width=4)
+              return heart, pts
 
+          def make_broken_green_heart_icon(size: int = 44) -> Image.Image:
+              hi = 256
+              heart, _ = _base_emerald_heart(hi)
               crack = [(128, 0), (118, 72), (140, 118), (116, 166), (135, 214), (128, 256)]
-              left_m = Image.new("L", (hi, hi), 0)
-              ImageDraw.Draw(left_m).polygon([(0, 0), *crack, (0, 256)], fill=255)
-              right_m = Image.new("L", (hi, hi), 0)
-              ImageDraw.Draw(right_m).polygon([(256, 0), *crack, (256, 256)], fill=255)
-
-              left_half = Image.new("RGBA", (hi, hi), (0, 0, 0, 0))
-              left_half.paste(heart, (0, 0), left_m)
-              left_half = left_half.rotate(4.5, resample=Image.Resampling.BICUBIC, center=(128, 170))
-
-              right_half = Image.new("RGBA", (hi, hi), (0, 0, 0, 0))
-              right_half.paste(heart, (0, 0), right_m)
-              right_half = right_half.rotate(-4.5, resample=Image.Resampling.BICUBIC, center=(128, 170))
-
+              lm = Image.new("L", (hi, hi), 0)
+              ImageDraw.Draw(lm).polygon([(0, 0), *crack, (0, 256)], fill=255)
+              rm = Image.new("L", (hi, hi), 0)
+              ImageDraw.Draw(rm).polygon([(256, 0), *crack, (256, 256)], fill=255)
+              lh = Image.new("RGBA", (hi, hi), (0, 0, 0, 0))
+              lh.paste(heart, (0, 0), lm)
+              lh = lh.rotate(4.5, resample=Image.Resampling.BICUBIC, center=(128, 170))
+              rh = Image.new("RGBA", (hi, hi), (0, 0, 0, 0))
+              rh.paste(heart, (0, 0), rm)
+              rh = rh.rotate(-4.5, resample=Image.Resampling.BICUBIC, center=(128, 170))
               broken = Image.new("RGBA", (hi, hi), (0, 0, 0, 0))
-              broken.alpha_composite(left_half, dest=(-8, -2))
-              broken.alpha_composite(right_half, dest=(8, 3))
-
+              broken.alpha_composite(lh, dest=(-8, -2))
+              broken.alpha_composite(rh, dest=(8, 3))
               z = Image.new("L", (hi, hi), 0)
-              sh = broken.getchannel("A").filter(ImageFilter.GaussianBlur(7))
               out = Image.new("RGBA", (hi, hi), (0, 0, 0, 0))
-              out.alpha_composite(Image.merge("RGBA", (z, z, z, sh)), dest=(0, 5))
+              out.alpha_composite(Image.merge("RGBA", (z, z, z, broken.getchannel("A").filter(ImageFilter.GaussianBlur(7)))), dest=(0, 5))
               out.alpha_composite(broken)
               return out.resize((size, size), Image.Resampling.LANCZOS)
 
-          # ---------- توليد الصور بالذكاء الاصطناعي (مستقل 100%) ----------
+          def make_healed_green_heart_icon(size: int = 44) -> Image.Image:
+              hi = 256
+              heart, _ = _base_emerald_heart(hi)
+              # هالة نور ذهبية-خضراء ناعمة + نجمتي لمعان (قلب سليم ملتئم)
+              glow = Image.new("RGBA", (hi, hi), (0, 0, 0, 0))
+              ga = heart.getchannel("A").filter(ImageFilter.GaussianBlur(14))
+              glow.paste((134, 239, 172, 160), (0, 0), ga)
+              out = Image.new("RGBA", (hi, hi), (0, 0, 0, 0))
+              out.alpha_composite(glow)
+              out.alpha_composite(heart)
+              sd = ImageDraw.Draw(out)
+              for sx, sy, sr in ((206, 52, 22), (46, 178, 15)):
+                  sd.polygon([(sx, sy - sr), (sx + sr // 4, sy - sr // 4), (sx + sr, sy), (sx + sr // 4, sy + sr // 4),
+                              (sx, sy + sr), (sx - sr // 4, sy + sr // 4), (sx - sr, sy), (sx - sr // 4, sy - sr // 4)],
+                             fill=(254, 240, 138, 245))
+              return out.resize((size, size), Image.Resampling.LANCZOS)
+
+          # ---------- توليد الصور بالذكاء الاصطناعي + دعم صورة الطفولة (7 سنوات) ----------
 
           def _vision_check_scene(img_path: Path, desc: str) -> bool:
               keys = _get_gemini_keys()
@@ -415,9 +515,10 @@ jobs:
                   return False
 
               prompt = (
-                  f"Inspect this vertical 9:16 cinema photograph for a solemn Islamic healing prayer video.\n"
+                  f"Inspect this vertical 9:16 cinema photograph for a warm, respectful family recovery celebration.\n"
                   f"Scene: '{desc[:140]}'\n"
-                  "REJECT if there are deformed hands/faces, crosses/statues, nudity, blood/gore, gibberish text, or cheap cartoon look.\n"
+                  "A 7-year-old young girl child OR a modest silhouette from behind at sunset is ALLOWED.\n"
+                  "REJECT uncovered adult women faces, deformed hands/faces, crosses/statues, scary horror/blood, gibberish text, or cheap cartoon look.\n"
                   'Return ONLY JSON: {"safe": true, "high_craft": true}'
               )
               for model_id in ("gemini-2.5-flash", "gemini-2.0-flash"):
@@ -442,13 +543,35 @@ jobs:
                           continue
               return True
 
-          def _gemini_gen_image(prompt: str, out_jpg: Path) -> bool:
+          def _gemini_gen_image(prompt: str, out_jpg: Path, ref_img_path: Path | None = None) -> bool:
               if _STATE["gemini_img_disabled"]:
                   return False
               keys = _get_gemini_keys()
               if not keys:
                   _STATE["gemini_img_disabled"] = True
                   return False
+
+              parts_payload: list[dict] = []
+              if ref_img_path and ref_img_path.exists():
+                  try:
+                      with Image.open(ref_img_path) as rim:
+                          rim = ImageOps.exif_transpose(rim).convert("RGB")
+                          rim.thumbnail((768, 768), Image.Resampling.LANCZOS)
+                          rbuf = io.BytesIO()
+                          rim.save(rbuf, format="JPEG", quality=88)
+                          rb64 = base64.b64encode(rbuf.getvalue()).decode("ascii")
+                      parts_payload.append({"inline_data": {"mime_type": "image/jpeg", "data": rb64}})
+                      parts_payload.append({
+                          "text": (
+                              "CRITICAL: Keep the EXACT facial identity, eyes, eyebrows, nose, warm gentle smile, and hair of the 7-year-old girl "
+                              f"in the reference photo (100% identical child). Place this exact child naturally inside this golden-hour scene: {prompt}"
+                          )
+                      })
+                  except Exception:
+                      parts_payload = [{"text": prompt}]
+              else:
+                  parts_payload = [{"text": prompt}]
+
               saw_429 = False
               for model_id in ("gemini-2.5-flash-image", "gemini-3.1-flash-image-preview"):
                   for k in keys:
@@ -456,7 +579,7 @@ jobs:
                           r = requests.post(
                               f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent?key={k}",
                               json={
-                                  "contents": [{"parts": [{"text": prompt}]}],
+                                  "contents": [{"parts": parts_payload}],
                                   "generationConfig": {"responseModalities": ["IMAGE", "TEXT"], "imageConfig": {"aspectRatio": "9:16"}},
                               },
                               timeout=55,
@@ -470,7 +593,8 @@ jobs:
                                           im = ImageOps.fit(ImageOps.exif_transpose(im).convert("RGB"), (W, H), Image.Resampling.LANCZOS)
                                           im.save(out_jpg, "JPEG", quality=94)
                                       if out_jpg.exists() and out_jpg.stat().st_size > 20000:
-                                          print(f"   ✨ [Gemini Image] {model_id}", flush=True)
+                                          tag = "مع صورة الطفولة طبق الأصل" if ref_img_path else ""
+                                          print(f"   ✨ [Gemini Image] {model_id} {tag}", flush=True)
                                           return True
                           elif r.status_code == 429:
                               saw_429 = True
@@ -538,6 +662,78 @@ jobs:
                           return found
               return None
 
+          def _pick_image_endpoint(named: dict) -> str | None:
+              for cand in ("/generate_image", "/generate", "/infer", "/edit", "/run", "/predict"):
+                  if cand in named and ("image" in str(named[cand].get("returns", "")).lower() or not named[cand].get("returns")):
+                      return cand
+              for ep, info in named.items():
+                  if "image" in str(info.get("returns", "")).lower():
+                      return ep
+              return None
+
+          def _zerogpu_face_ref_image(ref_path: Path, prompt: str, neg: str, out_jpg: Path, seed: int) -> bool:
+              if _STATE["zerogpu_exhausted"] or not ref_path.exists():
+                  return False
+              with _GRADIO_LOCK:
+                  from gradio_client import handle_file
+              cands = _get_hf_tokens_pool() + [None]
+              for try_tok in cands:
+                  for space_id in FACE_REF_SPACES:
+                      ex = ThreadPoolExecutor(max_workers=1)
+                      try:
+                          client = _open_gradio_client(space_id, try_tok)
+                          if not client:
+                              continue
+                          api = client.view_api(return_format="dict") or {}
+                          named = api.get("named_endpoints", {})
+                          ep = _pick_image_endpoint(named) if named else None
+                          if not ep:
+                              continue
+                          kwargs = {}
+                          for p in named[ep].get("parameters", []):
+                              pn = (p.get("parameter_name") or "").lower()
+                              if pn in ("id_image", "face_image", "reference_image", "ref_image", "image", "input_image", "img"):
+                                  kwargs[p["parameter_name"]] = handle_file(str(ref_path))
+                              elif pn in ("prompt", "positive_prompt", "instruction"):
+                                  kwargs[p["parameter_name"]] = (
+                                      f"Keep the exact face and smile of the 7-year-old girl unchanged, place her inside: {prompt[:300]}"
+                                      if ("qwen" in space_id.lower() or "kontext" in space_id.lower())
+                                      else prompt
+                                  )
+                              elif pn in ("negative_prompt", "neg_prompt"):
+                                  kwargs[p["parameter_name"]] = neg
+                              elif pn == "seed":
+                                  kwargs[p["parameter_name"]] = int(seed)
+                              elif pn in ("randomize_seed", "random_seed"):
+                                  kwargs[p["parameter_name"]] = False
+                              elif pn == "width":
+                                  kwargs[p["parameter_name"]] = 768
+                              elif pn == "height":
+                                  kwargs[p["parameter_name"]] = 1280
+                              elif pn == "aspect_ratio":
+                                  kwargs[p["parameter_name"]] = "9:16"
+                              elif pn in ("id_weight", "fidelity"):
+                                  kwargs[p["parameter_name"]] = 1.0
+                              elif "parameter_default" in p and p.get("parameter_has_default", True):
+                                  kwargs[p["parameter_name"]] = p["parameter_default"]
+
+                          res = ex.submit(lambda cl=client, kw=kwargs, e=ep: cl.predict(**kw, api_name=e)).result(timeout=95)
+                          fpath = _extract_gradio_path(res, out_jpg.parent)
+                          if fpath and os.path.exists(fpath):
+                              with Image.open(fpath) as im:
+                                  im = ImageOps.fit(ImageOps.exif_transpose(im).convert("RGB"), (W, H), Image.Resampling.LANCZOS)
+                                  im.save(out_jpg, "JPEG", quality=94)
+                              if out_jpg.exists() and out_jpg.stat().st_size > 20000:
+                                  print(f"   🪪 [Face-Lock Childhood] مطابقة ملامح الطفولة عبر {space_id}", flush=True)
+                                  return True
+                      except Exception as e:
+                          if any(q in str(e).lower() for q in ("quota", "runs limit", "exceeded", "rate limit", "401", "unauthorized")):
+                              _mark_hf_exhausted(try_tok)
+                              break
+                      finally:
+                          ex.shutdown(wait=False, cancel_futures=True)
+              return False
+
           def _hf_gen_image(prompt: str, neg: str, out_jpg: Path, seed: int) -> bool:
               tok_pool = _get_hf_tokens_pool()
               if HAS_HF_HUB and tok_pool and not _STATE["hf_inf_disabled"]:
@@ -602,7 +798,7 @@ jobs:
               try:
                   headers = {
                       "apikey": os.getenv("AI_HORDE_API_KEY", "").strip() or "0000000000",
-                      "Client-Agent": "MayarHealing:1.0:cinema",
+                      "Client-Agent": "MayarRecovery:1.0:cinema",
                       "Content-Type": "application/json",
                   }
                   payload = {
@@ -645,29 +841,39 @@ jobs:
                   _STATE["horde_disabled"] = True
               return False
 
-          def _fallback_atmospheric_image(out_jpg: Path, seed: int):
+          def _fallback_atmospheric_image(out_jpg: Path, seed: int, is_flashback: bool):
               img = Image.new("RGB", (W, H))
               d = ImageDraw.Draw(img)
               for y in range(H):
                   t = y / H
-                  d.line([(0, y), (W, y)], fill=(int(14 + 26 * (1 - t)), int(28 + 38 * (1 - t)), int(30 + 28 * (1 - t))))
+                  if is_flashback:
+                      d.line([(0, y), (W, y)], fill=(int(18 + 20 * (1 - t)), int(24 + 28 * (1 - t)), int(36 + 24 * (1 - t))))
+                  else:
+                      d.line([(0, y), (W, y)], fill=(int(65 + 110 * (1 - t)), int(38 + 68 * (1 - t)), int(32 + 52 * (1 - t))))
               ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
               od = ImageDraw.Draw(ov)
               rng = random.Random(seed)
-              od.ellipse([180, 140, 540, 500], fill=(110, 210, 155, 36))
-              for _ in range(45):
+              glow_c = (110, 200, 150, 42) if is_flashback else (255, 195, 130, 62)
+              od.ellipse([160, 140, 560, 540], fill=glow_c)
+              for _ in range(50):
                   px, py = rng.randint(40, W - 40), rng.randint(80, H - 200)
-                  pr = rng.randint(2, 7)
-                  od.ellipse([px - pr, py - pr, px + pr, py + pr], fill=(210, 255, 225, rng.randint(35, 110)))
+                  pr = rng.randint(3, 9)
+                  od.ellipse([px - pr, py - pr, px + pr, py + pr], fill=(255, 232, 195, rng.randint(40, 120)))
               ov = ov.filter(ImageFilter.GaussianBlur(10))
               Image.alpha_composite(img.convert("RGBA"), ov).convert("RGB").save(out_jpg, "JPEG", quality=92)
 
-          def generate_scene_image(prompt_en: str, out_jpg: Path, seed: int) -> Path:
+          def generate_scene_image(prompt_en: str, out_jpg: Path, seed: int, ref_child_path: Path | None = None, is_flashback: bool = False) -> Path:
               neg = (
-                  "cartoon, anime, 3D render, CGI, happy bright party flowers, smiling faces, deformed hands, "
+                  "cartoon, anime, 3D render, CGI, uncovered adult woman face, deformed hands, extra fingers, "
                   "cross, church, statues, blood, scary horror, text, words, letters, watermark, blurry, low quality"
               )
               full_p = f"{prompt_en}, vertical 9:16 portrait framing, no text, no watermark, photorealistic cinema film still"
+              if ref_child_path is not None:
+                  if _gemini_gen_image(full_p, out_jpg, ref_img_path=ref_child_path) and _vision_check_scene(out_jpg, prompt_en):
+                      return out_jpg
+                  if _zerogpu_face_ref_image(ref_child_path, full_p, neg, out_jpg, seed) and _vision_check_scene(out_jpg, prompt_en):
+                      return out_jpg
+
               for fn in (
                   lambda: _gemini_gen_image(full_p, out_jpg),
                   lambda: _hf_gen_image(full_p, neg, out_jpg, seed),
@@ -675,7 +881,7 @@ jobs:
               ):
                   if fn() and out_jpg.exists() and _vision_check_scene(out_jpg, prompt_en):
                       return out_jpg
-              _fallback_atmospheric_image(out_jpg, seed)
+              _fallback_atmospheric_image(out_jpg, seed, is_flashback)
               return out_jpg
 
           def _pick_video_endpoint(named: dict) -> str | None:
@@ -697,7 +903,7 @@ jobs:
                   from gradio_client import handle_file
 
               out_mp4 = work_dir / f"i2v_{idx}.mp4"
-              motion_p = f"subtle slow melancholic cinema camera motion, raindrops sliding, gentle breeze swaying sad wilting flowers, soft light dust motes, {prompt_en[:120]}"
+              motion_p = f"dreamy slow live-action cinema camera movement, soft wind swaying blooming flowers and petals, warm golden sunset sparkles, gentle natural motion, {prompt_en[:120]}"
 
               for tok in tok_pool:
                   for space_id in I2V_SPACES:
@@ -719,7 +925,7 @@ jobs:
                               elif pn in ("prompt", "positive_prompt"):
                                   kwargs[p["parameter_name"]] = motion_p
                               elif pn in ("negative_prompt", "neg_prompt"):
-                                  kwargs[p["parameter_name"]] = "fast shaking, glitch, distorted, cartoon, text, watermark"
+                                  kwargs[p["parameter_name"]] = "fast shaking, glitch, distorted face, cartoon, text, watermark"
                               elif pn in ("duration_seconds", "duration"):
                                   kwargs[p["parameter_name"]] = min(5.0, max(3.0, round(target_dur, 1)))
                               elif pn == "width":
@@ -743,7 +949,7 @@ jobs:
                                   in_f = ["-stream_loop", "-1"]
                               run_cmd(["ffmpeg", "-y", "-loglevel", "error", *in_f, "-i", str(vid), "-t", f"{target_dur:.3f}", "-vf", vf, "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-an", str(out_mp4)])
                               if out_mp4.exists() and out_mp4.stat().st_size > 20000:
-                                  print(f"   🎬 [I2V AI Video] تحريك الزهور والمشهد {idx} عبر {space_id}", flush=True)
+                                  print(f"   🎬 [I2V AI Video] تحريك حالم للمشهد {idx} عبر {space_id}", flush=True)
                                   return out_mp4
                       except Exception as e:
                           if any(q in str(e).lower() for q in ("quota", "runs limit", "exceeded", "rate limit", "401", "unauthorized")):
@@ -755,7 +961,7 @@ jobs:
                   _STATE["zerogpu_exhausted"] = True
               return None
 
-          # ---------- النصوص العربية والاسم والقلب الأخضر المكسور ----------
+          # ---------- النصوص العربية والقلوب الخضراء ----------
 
           def _font(p: str, sz: int):
               return ImageFont.truetype(p, sz, layout_engine=ImageFont.Layout.RAQM) if HAS_RAQM else ImageFont.truetype(p, sz)
@@ -798,21 +1004,22 @@ jobs:
               canvas.alpha_composite(Image.merge("RGBA", (z, z, z, oa)))
               canvas.alpha_composite(fg)
 
-          def make_overlay_png(body_text: str, is_quran: bool, bold_p: str, quran_p: str, heart_top: Image.Image, heart_bot: Image.Image, out_png: Path, ref_txt: str = "", rec_label: str = ""):
+          def make_overlay_png(body_text: str, is_quran: bool, is_flashback: bool, bold_p: str, quran_p: str, heart_top: Image.Image, heart_bot: Image.Image, out_png: Path, ref_txt: str = "", rec_label: str = ""):
               ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
               sc = ImageDraw.Draw(ov)
-              for y in range(210):
-                  sc.line([(0, y), (W, y)], fill=(0, 0, 0, int(175 * (1 - y / 210))))
+              for y in range(215):
+                  sc.line([(0, y), (W, y)], fill=(0, 0, 0, int(165 * (1 - y / 215))))
               for y in range(H - 530, H):
-                  sc.line([(0, y), (W, y)], fill=(0, 0, 0, int(212 * (((y - (H - 530)) / 530) ** 1.2))))
+                  sc.line([(0, y), (W, y)], fill=(0, 0, 0, int(205 * (((y - (H - 530)) / 530) ** 1.2))))
               if is_quran:
-                  sc.rectangle([0, 0, W, H], fill=(0, 0, 0, 50))
+                  sc.rectangle([0, 0, W, H], fill=(0, 0, 0, 46))
 
               bfg, mfg = Image.new("RGBA", (W, H), (0, 0, 0, 0)), Image.new("RGBA", (W, H), (0, 0, 0, 0))
               bd, md = ImageDraw.Draw(bfg), ImageDraw.Draw(mfg)
 
-              title_str = f"اللَّهُمَّ اشْفِ {SISTER_NAME}"
-              tf = _font(bold_p, 40)
+              title_str = f"خَوْفُنَا بِالْأَمْسِ عَلَى {SISTER_NAME}" if is_flashback else f"نُورُ الْبَيْتِ.. {SISTER_NAME}"
+              title_color = "#BBF7D0" if is_flashback else "#FDE68A"
+              tf = _font(bold_p, 38)
               tprep = _prep(title_str)
               tbb = md.textbbox((0, 0), tprep, font=tf, direction="rtl") if HAS_RAQM else md.textbbox((0, 0), tprep, font=tf)
               tw, th = tbb[2] - tbb[0], tbb[3] - tbb[1]
@@ -820,14 +1027,14 @@ jobs:
               total_top_w = tw + gap_h + heart_top.width
               top_start_x = (W - total_top_w) // 2
               ty = 46
-              md.text((top_start_x + heart_top.width + gap_h - tbb[0], ty), tprep, font=tf, fill="#86EFAC", **({"direction": "rtl"} if HAS_RAQM else {}))
+              md.text((top_start_x + heart_top.width + gap_h - tbb[0], ty), tprep, font=tf, fill=title_color, **({"direction": "rtl"} if HAS_RAQM else {}))
 
-              sub_hdr = "دُعَاءٌ مِنْ أَعْمَاقِ الْقَلْبِ"
-              _draw_c(md, ty + th + tbb[1] + 14, sub_hdr, _font(bold_p, 22), "#E6C667")
+              sub_hdr = "حِينَ غَابَتِ الْبَسْمَةُ.." if is_flashback else "عَادَتْ بِالسَّلَامَةِ فَأَزْهَرَتِ الدُّنْيَا"
+              _draw_c(md, ty + th + tbb[1] + 14, sub_hdr, _font(bold_p, 22), "#86EFAC" if not is_flashback else "#CBD5E1")
 
               dummy = ImageDraw.Draw(Image.new("RGB", (10, 10)))
               fpath = quran_p if is_quran else bold_p
-              ssz, msz, mh, mult = (42, 29, 530, 2.30) if is_quran else (36, 26, 390, 1.75)
+              ssz, msz, mh, mult = (42, 29, 520, 2.30) if is_quran else (35, 25, 400, 1.74)
               cf, cl, clh = _font(fpath, msz), [], int(msz * mult)
               for sz in range(ssz, msz - 1, -2):
                   f = _font(fpath, sz)
@@ -844,7 +1051,7 @@ jobs:
               lbot = _bb(bd, cl[-1], cf)[3] if cl else clh
               y = max(210 + max(0, -mtop), (H - len(cl) * clh - 60) // 2) if is_quran else max(230 + max(0, -mtop), H - 175 - len(cl) * clh)
               for ln in cl:
-                  _draw_c(bd, y, ln, cf, "#FFE066" if is_quran else "#FFFFFF")
+                  _draw_c(bd, y, ln, cf, "#FFE066" if is_quran else "#FFFDF7")
                   y += clh
 
               if is_quran and ref_txt:
@@ -872,78 +1079,108 @@ jobs:
 
               ov.save(out_png)
 
-          def get_grade_filter(idx: int, total_segs: int) -> str:
-              if EFFECT_STYLE == "bw_noir":
-                  return "hue=s=0,eq=contrast=1.18:brightness=-0.05,vignette=PI/3.8"
-              if EFFECT_STYLE == "rainy_blue_tears":
-                  return "eq=contrast=1.10:brightness=-0.06:saturation=0.58,colorbalance=rs=-0.06:gs=0.01:bs=0.08,vignette=PI/4.0"
-              if EFFECT_STYLE == "bw_golden_hope":
-                  if idx < max(2, total_segs // 2):
-                      return "hue=s=0,eq=contrast=1.16:brightness=-0.05,vignette=PI/4.0"
-                  return "eq=contrast=1.08:brightness=-0.02:saturation=0.90,colorbalance=rs=0.08:gs=0.04:bs=-0.05,vignette=PI/4.5"
-              return "eq=contrast=1.08:brightness=-0.04:saturation=0.72,colorbalance=rs=0.04:gs=0.02:bs=-0.04,vignette=PI/4.2"
-
           def main():
               g_keys = _get_gemini_keys()
               hf_pool = _get_hf_tokens_pool()
-              print(f"🔑 الأسرار: {len(g_keys)} Gemini | {len(hf_pool)} HuggingFace | الاسم: {SISTER_NAME} | الصوت: {TTS_VOICE}", flush=True)
+              child_ref = _find_mayar_childhood_ref()
+              print(f"🔑 الأسرار: {len(g_keys)} Gemini | {len(hf_pool)} HF | الاسم: {SISTER_NAME} | صورة الطفولة: {child_ref.name if child_ref else 'توليد مباشر'}", flush=True)
 
+              # بناء المشاهد والنصوص (عائلي حنون بنكهة رومانسية)
               if DURATION_MODE == "whatsapp_30s":
-                  dua_lines = [
-                      f"اللَّهُمَّ إِنَّ أُخْتِي {SISTER_NAME} قِطْعَةٌ مِنْ قَلْبِي وَهِيَ الْآنَ فِي الْمَشْفَى، فَلَا تَكِلْهَا إِلَى أَحَدٍ سِوَاكَ.",
-                      f"اللَّهُمَّ امْسَحْ عَلَى جَسَدِ {SISTER_NAME} بِيَمِينِكَ الشَّافِيَةِ، وَاسْحَبْ كُلَّ وَجَعٍ وَتَعَبٍ مِنْ عُرُوقِهَا يَا أَرْحَمَ الرَّاحِمِينَ.",
-                      f"اللَّهُمَّ رُدَّ لِأُخْتِي {SISTER_NAME} عَافِيَتَهَا، وَقُرَّ أَعْيُنَنَا بِشِفَائِهَا سَالِمَةً مُعَافَاةً، يَا حَيُّ يَا قَيُّومُ آمِينَ.",
+                  poetic_segs = [
+                      {
+                          "text": f"بِالْأَمْسِ انْكَسَرَتْ قُلُوبُنَا خَوْفاً عَلَيْكِ يَا {SISTER_NAME}، وَذَبُلَ الْوَرْدُ فِي غِيَابِكِ.",
+                          "flashback": True, "childhood": False,
+                          "prompt": "RAW 8K cinema film still, cracked broken emerald green crystal glass heart beside sad drooping wilting white roses in soft dim twilight rain, melancholic tender memory mood, ARRI Alexa 65mm",
+                      },
+                      {
+                          "text": f"وَالْيَوْمَ قُمْتِ بِالسَّلَامَةِ.. فَمِنْ ضَحْكَةِ السَّبْعِ سِنِينَ إِلَى بَهَاءِ الاثْنَيْنِ وَعِشْرِينَ، بَقِيتِ نَبْضَ قُلُوبِنَا يَا {SISTER_NAME}.",
+                          "flashback": False, "childhood": True,
+                          "prompt": "RAW 8K golden hour live-action cinema portrait of a joyful 7-year-old Middle Eastern little girl smiling warmly amidst blooming pink and white garden roses at sunset, floating glowing rose petals, warm romantic sunlight rim light, ARRI Alexa 65mm f/1.4",
+                      },
+                      {
+                          "text": f"الْحَمْدُ لِلَّهِ الَّذِي رَدَّكِ لَنَا سَالِمَةً.. دُمْتِ لَنَا فَرَحاً وَحُبّاً وَرَبِيعاً لَا يَذْبُلُ يَا أَغْلَى {SISTER_NAME}.",
+                          "flashback": False, "childhood": False,
+                          "prompt": "RAW 8K romantic warm golden hour cinema film still, graceful modest silhouette from behind of a young woman in a flowing pastel emerald dress and white headscarf walking peacefully through a glowing meadow of blooming white and blush roses toward warm sunset light, floating golden bokeh particles",
+                      },
                   ]
                   max_total = 29.4
               else:
-                  dua_lines = [
-                      f"اللَّهُمَّ يَا جَابِرَ الْقُلُوبِ الْمُنْكَسِرَةِ، إِنَّ أُخْتِي {SISTER_NAME} قِطْعَةٌ مِنْ رُوحِي تَرْقُدُ فِي الْمَشْفَى، وَلَا مَلْجَأَ لَنَا إِلَّا إِلَيْكَ.",
-                      f"يَا شَافِي يَا مُعَافِي، اشْفِ {SISTER_NAME} شِفَاءً عَاجِلاً لَا يُغَادِرُ سَقَمًا، وَأَبْدِلْ وَجَعَهَا رَاحَةً وَعَافِيَةً.",
-                      f"اللَّهُمَّ أَنْزِلْ عَلَى قَلْبِ {SISTER_NAME} سَكِينَةً تُذْهِبُ خَوْفَهَا، وَاجْعَلْ أَلَمَهَا رِفْعَةً لَهَا عِنْدَكَ يَا كَرِيمُ.",
-                      f"اللَّهُمَّ أَعِدْ لِوَجْهِ {SISTER_NAME} ابْتِسَامَتَهَا، وَلَا تَفْجَعْنَا فِيهَا وَلَا تُرِنَا فِيهَا بَأْسًا يُبْكِينَا.",
-                      f"يَا مَنْ تُحْيِي الْعِظَامَ وَهِيَ رَمِيمٌ، أَحْيِ فِيهَا الْعَافِيَةَ وَرُدَّهَا إِلَى بَيْتِهَا سَالِمَةً يَا أَرْحَمَ الرَّاحِمِينَ، آمِينَ.",
+                  poetic_segs = [
+                      {
+                          "text": f"بِالْأَمْسِ انْكَسَرَتْ قُلُوبُنَا خَوْفاً عَلَيْكِ يَا {SISTER_NAME}، وَذَبُلَ الْوَرْدُ فِي انْتِظَارِ طَلَّتِكِ.",
+                          "flashback": True, "childhood": False,
+                          "prompt": "RAW 8K cinema film still, cracked broken emerald green crystal glass heart resting beside sad drooping wilting white roses and fallen petals in soft twilight rain, tender emotional memory, ARRI Alexa 65mm",
+                      },
+                      {
+                          "text": f"وَالْيَوْمَ.. قُمْتِ بِالسَّلَامَةِ يَا نُورَ الْعَيْنِ، فَعَادَتِ الرُّوحُ لِلْبَيْتِ، وَالْتَأَمَ الْقَلْبُ الْأَخْضَرُ مِنْ جَدِيدٍ.",
+                          "flashback": False, "childhood": False,
+                          "prompt": "RAW 8K breathtaking golden hour cinema macro still, a radiant intact glowing emerald green crystal heart resting amidst freshly blooming dew-kissed pink and white roses bathed in warm golden sunset light beams, floating sparkles",
+                      },
+                      {
+                          "text": f"مِنْ بَرَاءَةِ السَّبْعِ سِنِينَ فِي صُوَرِ الطُّفُولَةِ، إِلَى جَمَالِ الاثْنَيْنِ وَعِشْرِينَ رَبِيعاً، كَبُرْتِ يَا {SISTER_NAME} وَبَقِيتِ زَهْرَةَ عُمْرِنَا.",
+                          "flashback": False, "childhood": True,
+                          "prompt": "RAW 8K golden hour live-action cinema portrait of a joyful 7-year-old Middle Eastern little girl smiling warmly amidst blooming pink and white garden roses at sunset, floating glowing rose petals, warm romantic sunlight, ARRI Alexa 65mm f/1.4",
+                      },
+                      {
+                          "text": f"أَنْتِ لَسْتِ مُجَرَّدَ أُخْتٍ.. أَنْتِ رَفِيقَةُ الرُّوحِ، وَبَسْمَةُ الصَّبَاحِ، وَالْحُبُّ الَّذِي نَخَافُ عَلَيْهِ مِنَ النَّسْمَةِ.",
+                          "flashback": False, "childhood": False,
+                          "prompt": "RAW 8K romantic warm golden hour cinema film still, graceful modest silhouette from behind of a young woman in a flowing pastel emerald dress and soft white headscarf holding a bouquet of white and blush pink roses in a sunlit rose garden at golden sunset, warm bokeh glow",
+                      },
+                      {
+                          "text": f"الْحَمْدُ لِلَّهِ حَتَّى يَبْلُغَ الْحَمْدُ مُنْتَهَاهُ.. حَفِظَكِ اللَّهُ لَنَا قَلْباً أَخْضَرَ يَنْبِضُ بِالْحَيَاةِ يَا أَجْمَلَ {SISTER_NAME}.",
+                          "flashback": False, "childhood": False,
+                          "prompt": "RAW 8K dreamy cinema still, lush bouquet of twenty-two blooming white, blush pink, and emerald leaves bathed in warm romantic sunset golden light and soft glowing candles by an open window with floating petals",
+                      },
                   ]
                   max_total = 48.0
 
-              work = Path(tempfile.mkdtemp(prefix="mayar_heal_"))
+              work = Path(tempfile.mkdtemp(prefix="mayar_rec_"))
               try:
                   bold_p = find_bold_font()
                   quran_p = find_quran_font(work, bold_p)
-                  heart_top = make_broken_green_heart_icon(48)
-                  heart_bot = make_broken_green_heart_icon(30)
+                  heart_broken_top = make_broken_green_heart_icon(48)
+                  heart_healed_top = make_healed_green_heart_icon(48)
+                  heart_healed_bot = make_healed_green_heart_icon(30)
 
-                  preset = AYAH_PRESETS.get(AYAH_SET, AYAH_PRESETS["shuara_80"])
-                  surah, sname, pairs = preset["surah"], preset["sname"], preset["ayahs"]
-                  verses = fetch_uthmani_chapter(surah, pairs)
-                  rec_label = RECITER_LABELS.get(RECITER_ID, RECITER_ID)
-
-                  # 1) بناء الصوت بنفس الطريقة الأصلية تماماً
                   q_items, q_dur_sum = [], 0.0
-                  for idx, (a_num, _) in enumerate(pairs):
-                      w = work / f"q_{idx}.wav"
-                      download_ayah(surah, a_num, w, work)
-                      gap = 0.45 if idx == len(pairs) - 1 else 0.20
-                      d = get_dur(w)
-                      q_items.append({"type": "quran", "wav": w, "dur": d, "gap": gap, "text": f"﴿ {verses[a_num]} ﴾", "ref": f"[ سورة {sname} : {a_num} ]"})
-                      q_dur_sum += d + gap
+                  preset = AYAH_PRESETS.get(OPENING_AYAH, AYAH_PRESETS["anbiya_88"])
+                  if OPENING_MODE == "ayah_plus_poetic":
+                      surah, sname, pairs = preset["surah"], preset["sname"], preset["ayahs"]
+                      verses = fetch_uthmani_chapter(surah, pairs)
+                      rec_label = RECITER_LABELS.get(RECITER_ID, RECITER_ID)
+                      for idx, (a_num, _) in enumerate(pairs):
+                          w = work / f"q_{idx}.wav"
+                          download_ayah(surah, a_num, w, work)
+                          gap = 0.40 if idx == len(pairs) - 1 else 0.20
+                          d = get_dur(w)
+                          q_items.append({
+                              "type": "quran", "wav": w, "dur": d, "gap": gap,
+                              "text": f"﴿ {verses[a_num]} ﴾", "ref": f"[ سورة {sname} : {a_num} ]",
+                              "flashback": False, "childhood": False,
+                              "prompt": "RAW 8K warm sunrise cinema still, soft golden morning sunbeams illuminating white blooming roses on a wooden windowsill with warm glowing bokeh lights, serene gratitude atmosphere",
+                          })
+                          q_dur_sum += d + gap
+                  else:
+                      rec_label = ""
 
                   d_raw_wavs, d_raw_sum = [], 0.0
-                  for idx, ln in enumerate(dua_lines):
+                  for idx, ps in enumerate(poetic_segs):
                       w = work / f"draw_{idx}.wav"
-                      synth_dua_raw(ln, w, work, idx)
+                      synth_dua_raw(ps["text"], w, work, idx)
                       d_raw_wavs.append(w)
                       d_raw_sum += get_dur(w)
 
-                  dua_gaps_sum = (len(dua_lines) - 1) * 0.35 + 0.85
+                  dua_gaps_sum = (len(poetic_segs) - 1) * 0.35 + 0.90
                   dua_budget = max(8.0, (max_total - 0.15) - q_dur_sum - dua_gaps_sum)
-                  tempo = max(0.96, min(1.26, d_raw_sum / dua_budget)) if d_raw_sum > dua_budget else 0.98
+                  tempo = max(0.96, min(1.24, d_raw_sum / dua_budget)) if d_raw_sum > dua_budget else 0.98
 
                   d_items = []
-                  for idx, (ln, rw) in enumerate(zip(dua_lines, d_raw_wavs)):
+                  for idx, (ps, rw) in enumerate(zip(poetic_segs, d_raw_wavs)):
                       w = work / f"d_{idx}.wav"
                       run_cmd(["ffmpeg", "-y", "-i", str(rw), "-af", f"atempo={tempo:.4f}", "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(w)])
-                      gap = 0.85 if idx == len(dua_lines) - 1 else 0.35
-                      d_items.append({"type": "dua", "wav": w, "dur": get_dur(w), "gap": gap, "text": ln})
+                      gap = 0.90 if idx == len(poetic_segs) - 1 else 0.35
+                      d_items.append({"type": "poetic", "wav": w, "dur": get_dur(w), "gap": gap, **ps})
 
                   all_items = q_items + d_items
                   q_parts, d_parts, segs, cur = [], [], [], 0.0
@@ -955,11 +1192,9 @@ jobs:
                       segs.append({**it, "t0": cur, "t1": cur + seg_dur, "seg_dur": seg_dur})
                       cur += seg_dur
 
-                  qc, dc = work / "qc.txt", work / "dc.txt"
-                  qc.write_text("\n".join(f"file '{p.resolve()}'" for p in q_parts), encoding="utf-8")
+                  dc = work / "dc.txt"
                   dc.write_text("\n".join(f"file '{p.resolve()}'" for p in d_parts), encoding="utf-8")
-                  q_wav, d_dry, d_wav = work / "q.wav", work / "ddry.wav", work / "d.wav"
-                  run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(qc), "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(q_wav)])
+                  d_dry, d_wav = work / "ddry.wav", work / "d.wav"
                   run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(dc), "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(d_dry)])
                   ddur = get_dur(d_dry)
                   run_cmd([
@@ -968,13 +1203,23 @@ jobs:
                       "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(d_wav),
                   ])
 
-                  full_c, full_wav = work / "fc.txt", work / "full.wav"
-                  full_c.write_text(f"file '{q_wav.resolve()}'\nfile '{d_wav.resolve()}'\n", encoding="utf-8")
-                  run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(full_c), "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(full_wav)])
-                  tdur = get_dur(full_wav)
-                  print(f"⏱️ مدة الفيديو النهائية: {tdur:.2f}s | عدد المشاهد: {len(segs)} | الطابع: {EFFECT_STYLE}", flush=True)
+                  dry_full = work / "dry_full.wav"
+                  if q_parts:
+                      qc = work / "qc.txt"
+                      qc.write_text("\n".join(f"file '{p.resolve()}'" for p in q_parts), encoding="utf-8")
+                      q_wav = work / "q.wav"
+                      run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(qc), "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(q_wav)])
+                      fc = work / "fc.txt"
+                      fc.write_text(f"file '{q_wav.resolve()}'\nfile '{d_wav.resolve()}'\n", encoding="utf-8")
+                      run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(fc), "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(dry_full)])
+                  else:
+                      shutil.copy2(d_wav, dry_full)
 
-                  # 2) توليد مشاهد الزهور الحزينة والقلب الأخضر المكسور
+                  tdur = get_dur(dry_full)
+                  full_wav = work / "full_final.wav"
+                  mix_emotional_bg(dry_full, full_wav, tdur)
+                  print(f"⏱️ مدة الفيديو النهائية: {tdur:.2f}s | عدد المشاهد: {len(segs)} | الخلفية: {BG_AUDIO}", flush=True)
+
                   clip_slots: list[tuple[Path, float]] = []
                   moves = ("orbit_in", "orbit_out", "orbit_left", "orbit_right")
 
@@ -982,19 +1227,14 @@ jobs:
                       sdur = float(sg["seg_dur"])
                       is_last = (idx == len(segs) - 1)
                       render_dur = sdur + (0.0 if is_last else XFADE_DUR)
-
-                      if idx == 0:
-                          sc_prompt = SCENE_PROMPTS[0]
-                      elif is_last:
-                          sc_prompt = SCENE_PROMPTS[4]
-                      else:
-                          sc_prompt = SCENE_PROMPTS[1 + ((idx - 1) % 3)]
+                      is_fb = bool(sg.get("flashback", False))
+                      use_ref = child_ref if sg.get("childhood", False) else None
 
                       img_p = work / f"sc_{idx}.jpg"
-                      generate_scene_image(sc_prompt, img_p, seed=6200 + idx * 79 + random.randint(1, 90))
+                      generate_scene_image(sg["prompt"], img_p, seed=7400 + idx * 83 + random.randint(1, 90), ref_child_path=use_ref, is_flashback=is_fb)
 
                       raw_bg = work / f"raw_bg_{idx}.mp4"
-                      ai_vid = try_ai_i2v(img_p, sc_prompt, render_dur, idx, work)
+                      ai_vid = try_ai_i2v(img_p, sg["prompt"], render_dur, idx, work)
                       if ai_vid is not None:
                           raw_bg = ai_vid
                       elif HAS_FX8D and render_8d_animation_clip is not None:
@@ -1002,7 +1242,7 @@ jobs:
                               render_8d_animation_clip(
                                   img_path=img_p, out_mp4=raw_bg, duration=render_dur,
                                   W=W, H=H, fps=FPS, mood="warm_romance", particles="none",
-                                  move=moves[idx % len(moves)], is_notebook=False, seed=800 + idx * 17,
+                                  move=moves[idx % len(moves)], is_notebook=False, seed=900 + idx * 17,
                               )
                           except Exception:
                               raw_bg = None
@@ -1022,11 +1262,17 @@ jobs:
 
                       ov_png = work / f"ov_{idx}.png"
                       make_overlay_png(
-                          sg["text"], sg["type"] == "quran", bold_p, quran_p, heart_top, heart_bot, ov_png,
+                          sg["text"], sg["type"] == "quran", is_fb, bold_p, quran_p,
+                          heart_broken_top if is_fb else heart_healed_top,
+                          heart_healed_bot, ov_png,
                           sg.get("ref", ""), rec_label if sg["type"] == "quran" else "",
                       )
 
-                      grade_flt = get_grade_filter(idx, len(segs))
+                      if is_fb:
+                          grade_flt = "eq=contrast=1.12:brightness=-0.05:saturation=0.35,colorbalance=rs=-0.04:gs=0.01:bs=0.05,vignette=PI/4.0"
+                      else:
+                          grade_flt = "eq=contrast=1.06:brightness=0.01:saturation=1.12,colorbalance=rs=0.08:gs=0.03:bs=-0.05,vignette=PI/4.8"
+
                       fade_flt = ""
                       if idx == 0:
                           fade_flt += ",fade=t=in:st=0:d=0.45"
@@ -1065,7 +1311,7 @@ jobs:
                           "-t", f"{tdur:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-an", str(vid_only),
                       ], timeout=240)
 
-                  out_mp4 = work / "mayar_healing_status.mp4"
+                  out_mp4 = work / "mayar_recovery_romance.mp4"
                   run_cmd([
                       "ffmpeg", "-y", "-loglevel", "error",
                       "-i", str(vid_only), "-i", str(full_wav),
@@ -1078,11 +1324,11 @@ jobs:
                   mb, dur = out_mp4.stat().st_size / 1024 / 1024, get_dur(out_mp4)
                   print(f"🎬 جاهز: {mb:.2f} MB | المدة: {dur:.1f}s", flush=True)
 
+                  ayah_line = f"{preset['caption']}\n\n" if OPENING_MODE == "ayah_plus_poetic" else ""
                   cap = (
-                      f"{preset['caption']}\n\n"
-                      f"💚💔 اللَّهُمَّ اشْفِ أُخْتِي «{SISTER_NAME}» شِفَاءً لَا يُغَادِرُ سَقَمًا، وَامْسَحْ عَلَى جَسَدِهَا بِيَمِينِكَ الشَّافِيَةِ، "
-                      f"وَقُرَّ أَعْيُنَنَا بِقِيَامِهَا سَالِمَةً مُعَافَاةً 🤲\n"
-                      f"أسألكم الدعاء لأختي {SISTER_NAME} بظهر الغيب 🥀\n"
+                      f"{ayah_line}"
+                      f"💚✨ ألف الحمد لله على سلامتك يا «{SISTER_NAME}».. قمتِ بالسلامة فعادت الروح للبيت وأزهر الورد من جديد 🌹\n"
+                      f"من ضحكة السبع سنين إلى بهاء الاثنين وعشرين، حفظكِ الله لنا قلباً أخضر ينبض بالحياة 🤍\n"
                       f"📦 {mb:.1f} MB | {dur:.0f} ثانية"
                   )
                   with open(out_mp4, "rb") as vf:
