@@ -2,11 +2,12 @@
 """
 scripts/kids_story.py
 =====================
-مولد قصص الأطفال الإسلامية الحوارية + الصوت متعدد الشخصيات (النسخة الموسعة):
-- الشخصيات: زَيْد (طفل ذكر - Puck) + نُور (طفلة أنثى - Leda) + مَيَّار (طفلة أنثى موصلية تحاكي صورتها الحقيقية - Zephyr / ar-IQ-RanaNeural) + الحكواتي (Charon).
-- يعالج أصوات الأطفال عبر خوارزمية PSOLA (praat-parselmouth) للحصول على نبرة أطفال طبيعية دافئة بدون أي صوت روبوتي.
-- يولّد أوصافاً سينمائية واقعية (Live-Action Hollywood Fantasy / Avatar Pandora) مطابقة لملامح ميار وزيد ونور.
-- يدعم 65 حلقة موثوقة (من القرآن والصحيحين والسيرة) مع دعم السلاسل متعددة الأجزاء ومدة الدقيقتين.
+مولد قصص الأطفال الإسلامية الحوارية + الصوت متعدد الشخصيات (النسخة المحدثة - 3 دقائق):
+- الشخصيات: طفل (Puck) + طفلة محجبة (Leda) + طفلة عراقية محجبة بلهجة خفيفة جداً (Zephyr / ar-IQ-RanaNeural) + الحكواتي (Charon).
+- لغة حوار بسيطة وعفوية خالية من التكلف البلاغي ومن ذكر أسماء الشخصيات في البداية أو النهاية.
+- خيال بصري عالي المستوى (Stylized 3D Enchanted Fantasy / Pandora Worlds) متوافق تماماً مع الآداب الإسلامية.
+- يعالج أصوات الأطفال عبر خوارزمية PSOLA (praat-parselmouth) لنبرة أطفال طبيعية دافئة.
+- يدعم 65 حلقة موثوقة (من القرآن والصحيحين والسيرة) بطول ~3 دقائق (20 مشهداً).
 """
 
 from __future__ import annotations
@@ -34,31 +35,30 @@ BOY_NAME = os.getenv("KIDS_BOY_NAME", "زَيْد").strip() or "زَيْد"
 GIRL_NAME = os.getenv("KIDS_GIRL_NAME", "نُور").strip() or "نُور"
 MAYAR_NAME = os.getenv("KIDS_MAYAR_NAME", "مَيَّار").strip() or "مَيَّار"
 
-# عدد المشاهد الافتراضي: 14 مشهداً (~90-120 ثانية). ضع 8 في متغير البيئة للعودة للنسخة السريعة (45 ثانية).
-NUM_SEGMENTS = max(4, min(22, int(os.getenv("KIDS_NUM_SEGMENTS", "14"))))
-# وقفة تنفس طبيعية (بالثواني) تُدمج داخل المقطع قبل ffprobe للحفاظ على التزامن التام مع حركة الشفاه
+# 20 مشهداً (~14-20 كلمة لكل مشهد ≈ 8-9 ثوانٍ) + البطاقة الختامية = ~175-185 ثانية (حوالي 3 دقائق)
+NUM_SEGMENTS = max(4, min(28, int(os.getenv("KIDS_NUM_SEGMENTS", "20"))))
 INTER_PAUSE_SEC = max(0.0, min(0.6, float(os.getenv("KIDS_PAUSE_SEC", "0.18"))))
 FORCED_TOPIC_ID = os.getenv("KIDS_TOPIC_ID", "").strip()
 
 _DEAD_KEYS: set[str] = set()
 
 BOY_CHARACTER_DNA = (
-    "a real-life 7-year-old Middle Eastern boy child actor named Zayd with clean-shaven smooth child skin and zero facial hair, "
-    "warm light-olive skin, thick neat jet-black hair, defined dark eyebrows, expressive dark brown eyes, gentle friendly smile, "
-    "wearing a clean crisp ivory-white embroidered linen tunic shirt and dark modest trousers"
+    "a charming stylized 3D animated 7-year-old Middle Eastern boy character with smooth soft youthful skin and zero facial hair, "
+    "warm light-olive skin, neat stylized thick dark hair, expressive big dark brown eyes, gentle friendly smile, "
+    "wearing a clean modest long-sleeved ivory-white embroidered tunic shirt and full-length dark trousers"
 )
 
 GIRL_CHARACTER_DNA = (
-    "a real-life 6-year-old Middle Eastern girl child actress named Nour with fair rosy-cheeked skin, "
-    "sweet innocent dark brown eyes, warm gentle smile, wearing a delicate ivory-white modest headscarf "
-    "and a cozy cream-white embroidered modest jacket"
+    "a charming stylized 3D animated 6-year-old Middle Eastern girl character with soft rosy-cheeked stylized skin, "
+    "big expressive innocent dark brown eyes, warm gentle smile, wearing a neat modest ivory-white hijab headscarf "
+    "completely covering all her hair and neck, and a cozy modest long-sleeved cream-white embroidered dress"
 )
 
 MAYAR_CHARACTER_DNA = (
-    "a real-life adorable 6-year-old Middle Eastern girl child actress named Mayar (female) with fair warm ivory skin, "
-    "soft rosy cheeks, sweet dimples on both cheeks when smiling, big sparkling dark brown eyes with long thick eyelashes, "
-    "dark brown hair tied in a loose low ponytail with soft wispy bangs framing her forehead, tiny stud earrings, "
-    "wearing a modest cream-white textured puff-sleeve lace summer dress"
+    "an adorable stylized 3D animated 6-year-old Middle Eastern girl character (female) with soft warm ivory stylized skin, "
+    "gentle rosy cheeks, sweet dimples on both cheeks when smiling, big sparkling dark brown eyes with long eyelashes, "
+    "wearing a neat modest pastel teal-and-ivory hijab headscarf completely covering all her hair and neck, "
+    "and a modest long-sleeved cream-white embroidered tunic dress"
 )
 
 # ملاحظة: أبقينا الحلقات الـ 15 الأولى بنفس المعرفات والترتيب لضمان استمرارية state/kids_state.json
@@ -68,91 +68,91 @@ KIDS_STORY_TOPICS = [
         "id": "k01_ant", "series": "حيوانات القرآن", "title": "النملة الذكية وسليمان",
         "lesson": "حب الخير للناس والتنبيه على الخطر بأسلوب لطيف",
         "plot_hint": "نملة صغيرة تحذر أخواتها النملات من جيش سليمان وتقول ادخلوا مساكنكم، فيسمعها نبي الله سليمان ويتبسم ويشكر الله على نعمه.",
-        "setting": "lush sunlit green valley with glowing bioluminescent flowers and sparkling morning dew", "fb_query": "green meadow flowers",
+        "setting": "enchanted sunlit green valley with glowing bioluminescent flowers, floating golden pollen and sparkling morning dew", "fb_query": "green meadow flowers",
     },
     {
         "id": "k02_hoopoe", "series": "حيوانات القرآن", "title": "الهدهد الأمين",
         "lesson": "الصدق في نقل الخبر والهمة العالية في طاعة الله",
         "plot_hint": "تأخر الهدهد ثم جاء بخبر صادق لنبي الله سليمان عن أهل سبأ الذين كانوا يعبدون الشمس، وحمل رسالة الهداية بذكاء وأمانة.",
-        "setting": "sunny desert oasis with palm trees, turquoise spring water and ancient golden stone arches", "fb_query": "desert oasis palm trees",
+        "setting": "magical sunny desert oasis with glowing palm trees, crystal turquoise spring waterfalls and ancient golden arches", "fb_query": "desert oasis palm trees",
     },
     {
         "id": "k03_whale", "series": "قصص الأنبياء", "title": "تسبيح يونس في الأعماق",
         "lesson": "الاستغفار واللجوء إلى الله وقت الضيق وعدم اليأس أبداً",
         "plot_hint": "ابتلع الحوت العظيم نبي الله يونس في ظلمات البحر، فنادى يونس ربه بالتسبيح لا إله إلا أنت سبحانك إني كنت من الظالمين فنجّاه الله.",
-        "setting": "calm moonlit ocean shore with glowing bioluminescent turquoise waves", "fb_query": "moonlit ocean waves",
+        "setting": "dreamy moonlit ocean shore with glowing bioluminescent turquoise waves and starry aurora sky", "fb_query": "moonlit ocean waves",
     },
     {
         "id": "k04_elephant", "series": "قصص القرآن", "title": "أصحاب الفيل وحماية البيت",
         "lesson": "الله يحمي بيته الحرام ولا يغلب قدرة الله شيء",
         "plot_hint": "جاء أبرهة بفيل ضخم لهدم الكعبة فبرك الفيل ورفض التقدم، وأرسل الله طيراً أبابيل حمت بيت الله الحرام.",
-        "setting": "warm golden desert valley beneath dramatic sunlit clouds", "fb_query": "golden desert clouds",
+        "setting": "warm golden desert valley beneath dramatic luminous sunlit clouds and floating light particles", "fb_query": "golden desert clouds",
     },
     {
         "id": "k05_crow", "series": "قصص القرآن", "title": "الغراب الذي علّم الإنسان",
         "lesson": "التأمل في مخلوقات الله والرحمة والتعلم",
         "plot_hint": "أرسل الله غراباً يبحث في الأرض ليعلم الإنسان كيف يدفن أخاه احتراماً وتقديراً، مع التحذير من الغضب والندم.",
-        "setting": "peaceful rocky hillside with cascading waterfall under soft blue morning sky", "fb_query": "morning mountains sky",
+        "setting": "peaceful emerald rocky hillside with cascading luminous waterfall under soft blue morning sky", "fb_query": "morning mountains sky",
     },
     {
         "id": "k06_cave", "series": "قصص القرآن", "part": 1, "total_parts": 2, "title": "فتية الكهف والكلب الوفي",
         "lesson": "الثبات على الإيمان وحفظ الله لمن يتوكل عليه",
         "plot_hint": "الجزء الأول: فتية مؤمنون تركوا مدينتهم هرباً بدينهم ومعهم كلبهم الوفي، فلجأوا إلى كهف وناموا بحفظ الله مئات السنين.",
-        "setting": "sunlit rocky cave entrance surrounded by glowing green vines and golden morning mist", "fb_query": "sunlit forest cave",
+        "setting": "sunlit rocky crystal cave entrance surrounded by glowing emerald vines and golden morning mist", "fb_query": "sunlit forest cave",
     },
     {
         "id": "k07_two_gardens", "series": "قصص القرآن", "title": "صاحب الجنتين والشكر",
         "lesson": "شكر الله على النعم وعدم الغرور بالمال",
         "plot_hint": "رجل رزقه الله بستانين جميلين من العنب والنخيل فافتخر وتكبر ولم يقل ما شاء الله، فخسر بستانه ليعتبر أن النعم بيد الله.",
-        "setting": "vibrant paradise orchard full of grapevines, date palms, glowing blossoms and a crystal stream", "fb_query": "fruit orchard stream",
+        "setting": "vibrant enchanted paradise orchard full of grapevines, date palms, glowing blossoms and a crystal stream", "fb_query": "fruit orchard stream",
     },
     {
         "id": "k08_honesty", "series": "روائع السيرة والتابعين", "title": "أمانة بائع اللبن",
         "lesson": "مراقبة الله في السر والعلن حتى لو لم يرنا أحد",
         "plot_hint": "في عهد عمر بن الخطاب، طلبت أم من ابنتها خلط اللبن بالماء ليلاً فرفضت الابنة وقالت إن كان عمر لا يرانا فإن رب عمر يرانا.",
-        "setting": "cozy traditional Middle Eastern stone home courtyard with jasmine flowers lit by warm brass lanterns", "fb_query": "traditional courtyard lantern",
+        "setting": "cozy traditional Middle Eastern stone courtyard with glowing jasmine flowers and warm golden floating lanterns", "fb_query": "traditional courtyard lantern",
     },
     {
         "id": "k09_parents", "series": "آداب وأخلاق", "title": "أجمل هدية لماما وبابا",
         "lesson": "بر الوالدين والكلمة الحلوة والدعاء لهما",
         "plot_hint": "الأطفال يتنافسون على إسعاد والديهم بمساعدة بسيطة وكلمة طيبة والدعاء لهما رب ارحمهما كما ربياني صغيرا.",
-        "setting": "warm sunlit stone veranda overlooking a glowing blooming paradise garden", "fb_query": "sunny cozy window garden",
+        "setting": "warm sunlit stone veranda overlooking a glowing blooming paradise fantasy garden with butterflies", "fb_query": "sunny cozy window garden",
     },
     {
         "id": "k10_sharing", "series": "آداب وأخلاق", "title": "سر السعادة في العطاء",
         "lesson": "الصدقة ومشاركة الألعاب والطعام تزيد البركة",
         "plot_hint": "الأطفال يشاركون طعامهم وألعابهم مع صديق محتاج ويكتشفون حديث ما نقص مال من صدقة.",
-        "setting": "sunny enchanted garden park under blooming pink trees and golden sunbeams", "fb_query": "sunny park blooming trees",
+        "setting": "sunny enchanted fantasy garden park under blooming pink crystal trees and golden sunbeams", "fb_query": "sunny park blooming trees",
     },
     {
         "id": "k11_bismillah", "series": "آداب وأخلاق", "title": "قوة كلمة بسم الله",
         "lesson": "التسمية قبل الأكل واللعب والخروج تحفظنا بالبركة",
         "plot_hint": "يتعلم الأطفال كيف تحفظنا كلمة بسم الله وتبارك في طعامنا ويومنا وكيف نذكر الله عند الدخول والخروج.",
-        "setting": "bright sunlit garden wooden table with fresh fruit and glowing golden light", "fb_query": "fresh fruit sunlit table",
+        "setting": "bright sunlit enchanted garden wooden table with fresh glowing fruit and warm golden sunrays", "fb_query": "fresh fruit sunlit table",
     },
     {
         "id": "k12_kindness_animals", "series": "قصص الصحيحين", "title": "الرفق بالقطة والعصفور",
         "lesson": "الرحمة بالحيوان تدخل الجنة",
         "plot_hint": "حكاية من السنة عن أهمية إطعام الحيوانات وسقيها وعدم حبسها أو إيذائها أبداً لأن في كل كبد رطبة أجراً.",
-        "setting": "cozy sunlit stone garden alley with a small fluffy kitten near a stone fountain", "fb_query": "cute kitten garden",
+        "setting": "cozy sunlit stone garden alley with a cute fluffy kitten near a glowing crystal water fountain", "fb_query": "cute kitten garden",
     },
     {
         "id": "k13_truth", "series": "آداب وأخلاق", "title": "الصدق ينجّي دائماً",
         "lesson": "قول الحقيقة بشجاعة مهما كان الموقف صعباً",
         "plot_hint": "موقف كُسر فيه إناء بالخطأ فيختار الطفل قول الصدق امتثالاً لحديث إن الصدق يهدي إلى البر.",
-        "setting": "bright sunlit library room with wooden bookshelves and warm golden rays", "fb_query": "storybook wooden desk",
+        "setting": "bright sunlit fairytale wooden library room overlooking glowing flowers and warm golden light", "fb_query": "storybook wooden desk",
     },
     {
         "id": "k14_harm_removal", "series": "قصص الصحيحين", "title": "الحجر الذي في الطريق",
         "lesson": "إماطة الأذى عن الطريق صدقة يحبها الله",
         "plot_hint": "قصة الرجل الذي رأى غصن شوك في طريق الناس فأزاحه كي لا يؤذي المارة فشكر الله له وغفر له.",
-        "setting": "clean cobblestone garden path beside a turquoise stream and blooming flowers", "fb_query": "garden flower path",
+        "setting": "clean cobblestone enchanted garden path beside a glowing turquoise stream and blooming flowers", "fb_query": "garden flower path",
     },
     {
         "id": "k15_dua_night", "series": "آداب وأخلاق", "title": "دعاء قبل النوم والأحلام الجميلة",
         "lesson": "الأذكار قبل النوم تحمينا وتملأ قلبنا سكينة",
         "plot_hint": "يتعلم الأطفال قراءة آية الكرسي والمعوذات ودعاء باسمك ربي وضعت جنبي قبل النوم.",
-        "setting": "cozy traditional bedroom balcony overlooking a starry crescent moon night sky", "fb_query": "starry night crescent moon",
+        "setting": "cozy traditional balcony overlooking a dreamy starry sky, glowing crescent moon and fireflies", "fb_query": "starry night crescent moon",
     },
 
     # --- التوسعة الضخمة (k16 - k65): روائع الصحيحين + قصص الأنبياء بأجزاء + أشبال الصحابة + العقيدة ---
@@ -160,301 +160,301 @@ KIDS_STORY_TOPICS = [
         "id": "k16_gold_jar", "series": "قصص الصحيحين", "title": "جرة الذهب والأمانة العجيبة",
         "lesson": "الورع والأمانة وألا نأخذ ما ليس لنا",
         "plot_hint": "من صحيح البخاري: رجل اشترى أرضاً فوجد فيها جرة ذهب فأصر على إرجاعها للبائع، والبائع رفض أخذها، فحكم بينهما مصلح حكيم بالمشاركة والخير.",
-        "setting": "sunlit ancient farmland with golden wheat and green olive trees", "fb_query": "golden wheat field",
+        "setting": "sunlit ancient fantasy farmland with shimmering golden wheat and lush green olive trees", "fb_query": "golden wheat field",
     },
     {
         "id": "k17_cave_p2", "series": "قصص القرآن", "part": 2, "total_parts": 2, "title": "استيقاظ فتية الكهف بعد ثلاثمئة عام",
         "lesson": "قدرة الله على حفظ المؤمنين وتدبير أمورهم",
         "plot_hint": "الجزء الثاني: استيقظ فتية الكهف فظنوا أنهم ناموا يوماً أو بعض يوم، ولما ذهب أحدهم بنقودهم القديمة إلى المدينة عرف الناس معجزة الله فيهم.",
-        "setting": "golden sunlit hillside village gate with warm morning light and lush trees", "fb_query": "ancient sunlit village",
+        "setting": "golden sunlit hillside village gate with warm morning light, blooming arches and lush trees", "fb_query": "ancient sunlit village",
     },
     {
         "id": "k18_anas_secret", "series": "أشبال حول الرسول", "title": "أنس بن مالك وكتم السر",
         "lesson": "حفظ الأسرار أمانة عظيمة حتى مع أقرب الناس",
         "plot_hint": "أرسل النبي صلى الله عليه وسلم أنساً وهو صغير في حاجة، فتأخر عن أمه، وعندما سألته عن السبب قال إنه سر لرسول الله، فشجعته أمه على حفظ السر.",
-        "setting": "peaceful sunlit palm courtyard with gentle breeze and warm sand pathway", "fb_query": "sunny palm courtyard",
+        "setting": "peaceful sunlit palm courtyard with gentle golden breeze, glowing blossoms and warm sand pathway", "fb_query": "sunny palm courtyard",
     },
     {
         "id": "k19_yusuf_p1", "series": "قصة نبي الله يوسف", "part": 1, "total_parts": 4, "title": "حلم يوسف والكواكب الأحد عشر",
         "lesson": "الاعتماد على الله والحذر من الغيرة والحسد بين الإخوة",
         "plot_hint": "الجزء الأول: رأى يوسف الصغير في منامه أحد عشر كوكباً والشمس والقمر ساجدة له، فنصحه أبوه يعقوب ألا يقص الرؤيا على إخوته خشية الحسد.",
-        "setting": "starry night sky above a peaceful shepherd hill with glowing silver moonlight", "fb_query": "starry sky hills",
+        "setting": "dreamy starry night sky above a peaceful shepherd hill with glowing silver moonlight and auroras", "fb_query": "starry sky hills",
     },
     {
         "id": "k20_yusuf_p2", "series": "قصة نبي الله يوسف", "part": 2, "total_parts": 4, "title": "يوسف في البئر وصبره الجميل",
         "lesson": "الله يحفظنا في أصعب اللحظات ولا يضيع الصابرين",
         "plot_hint": "الجزء الثاني: ألقى الإخوة يوسف في بئر عميقة، لكن الله طمأن قلبه وحفظه، ثم مرت قافلة مسافرة فأنقذته من البئر.",
-        "setting": "sunlit desert oasis well surrounded by glowing wildflowers and warm golden rocks", "fb_query": "desert stone well",
+        "setting": "sunlit desert oasis well surrounded by glowing wildflowers, warm golden rocks and shimmering light", "fb_query": "desert stone well",
     },
     {
         "id": "k21_yusuf_p3", "series": "قصة نبي الله يوسف", "part": 3, "total_parts": 4, "title": "حلم السبع بقرات والسنابل الخضراء",
         "lesson": "العلم والحكمة والتخطيط للأزمات تنقذ الناس",
         "plot_hint": "الجزء الثالث: فسّر يوسف رؤية الملك عن سبع بقرات سمان وسبع عجاف، ووضع خطة ذكية لتخزين القمح لسبع سنوات فأنقذ الناس من الجوع.",
-        "setting": "golden sunlit wheat fields beside a majestic calm river and green palm trees", "fb_query": "wheat fields river",
+        "setting": "golden sunlit wheat fields beside a majestic calm shimmering river and emerald palm trees", "fb_query": "wheat fields river",
     },
     {
         "id": "k22_yusuf_p4", "series": "قصة نبي الله يوسف", "part": 4, "total_parts": 4, "title": "لقاء يوسف بإخوته وعفوه الكريم",
         "lesson": "العفو عند المقدرة وجمع شمل العائلة بالمحبة",
         "plot_hint": "الجزء الرابع: جاء إخوة يوسف يطلبون الطعام، فعرفهم يوسف وأكرمهم وعفا عنهم قائلاً لا تثريب عليكم اليوم، وعاد أبوه يعقوب سعيداً مبصراً.",
-        "setting": "radiant sunlit palace garden courtyard with fountains and blooming white jasmine", "fb_query": "palace garden fountain",
+        "setting": "radiant sunlit palace garden courtyard with crystal fountains and blooming white jasmine", "fb_query": "palace garden fountain",
     },
     {
         "id": "k23_three_cave_p1", "series": "قصص الصحيحين", "part": 1, "total_parts": 2, "title": "الصخرة التي أغلقت باب الغار",
         "lesson": "الدعاء بالأعمال الصالحة وقت الشدائد وبر الوالدين",
         "plot_hint": "الجزء الأول من الصحيحين: ثلاثة رجال دخلوا غاراً من المطر فسقطت صخرة أغلقت الباب، فدعا الأول ببره بوالديه وانتظاره لهما بالحليب حتى الصباح فتحركت الصخرة قليلاً.",
-        "setting": "rainy mountain forest clearing with glowing raindrops and misty green rocks", "fb_query": "rainy misty mountain",
+        "setting": "luminous rainy mountain forest clearing with glowing raindrops and misty emerald rocks", "fb_query": "rainy misty mountain",
     },
     {
         "id": "k24_three_cave_p2", "series": "قصص الصحيحين", "part": 2, "total_parts": 2, "title": "أمانة الأجير وانفراج الصخرة",
         "lesson": "إعطاء كل ذي حق حقه والأمانة تفرج الكروب",
         "plot_hint": "الجزء الثاني من الصحيحين: دعا الثاني بعفته وخوفه من الله، ودعا الثالث بتثمير أجر أجير غائب حتى صار وادياً من الإبل والبقر وأعطاه إياه كاملاً، فانفرجت الصخرة وخرجوا.",
-        "setting": "sunlight breaking through clouds over a lush green valley after rain", "fb_query": "sunlight after rain valley",
+        "setting": "golden sunlight breaking through luminous clouds over a lush green fantasy valley after rain", "fb_query": "sunlight after rain valley",
     },
     {
         "id": "k25_nugair", "series": "أشبال حول الرسول", "title": "أبو عمير والعصفور الصغير",
         "lesson": "جبر الخواطر ومواساة الأصدقاء الحزانى بكلمة لطيفة",
         "plot_hint": "كان لطفل صغير اسمه أبو عمير عصفور اسمه النغير فمات وحزن الطفل، فكان النبي صلى الله عليه وسلم يمازحه بلطف ويواسيه قائلاً يا أبا عمير ما فعل النغير.",
-        "setting": "bright sunlit flower garden with colorful fluttering songbirds and soft breeze", "fb_query": "little songbird garden",
+        "setting": "bright sunlit enchanted flower garden with colorful fluttering songbirds and soft golden breeze", "fb_query": "little songbird garden",
     },
     {
         "id": "k26_cloud_garden", "series": "قصص الصحيحين", "title": "السحابة التي سقت بستان الصدقة",
         "lesson": "الإنفاق على الفقراء والعائلة يجلب البركة والرزق",
         "plot_hint": "من صحيح مسلم: سمع رجل صوتاً في سحابة يأمرها اسقِ حديقة فلان، فتبعها ووجد مزارعاً يقسم محصوله ثلاثة أثلاث للفقراء ولعياله ولزراعة البستان.",
-        "setting": "lush green fruit orchard under dramatic luminous rain clouds and soft rainbow", "fb_query": "rainbow green orchard",
+        "setting": "lush green fruit orchard under dramatic luminous rain clouds and a glowing pastel rainbow", "fb_query": "rainbow green orchard",
     },
     {
         "id": "k27_ibrahim_p1", "series": "قصة نبي الله إبراهيم", "part": 1, "total_parts": 3, "title": "إبراهيم وتأمل النجوم والقمر",
         "lesson": "استخدام العقل والتفكر في الكون لنعرف عظمة الله",
         "plot_hint": "الجزء الأول: تأمل إبراهيم النجم ثم القمر ثم الشمس فلما غابت كلها عرف أن الخالق الدائم الذي لا يغيب هو الله وحده.",
-        "setting": "clear twilight sky with bright crescent moon, twinkling stars and glowing horizon", "fb_query": "twilight starry sky",
+        "setting": "clear twilight sky with bright glowing crescent moon, twinkling stars and aurora horizon", "fb_query": "twilight starry sky",
     },
     {
         "id": "k28_ibrahim_p2", "series": "قصة نبي الله إبراهيم", "part": 2, "total_parts": 3, "title": "النار تصبح برداً وسلاماً",
         "lesson": "قول الحق بشجاعة واليقين بأن الله يحفظ أولياءه",
         "plot_hint": "الجزء الثاني: أُشعلت نار عظيمة لإيذاء إبراهيم لأنه دعا لعبادة الله وحده، فدعا حسبنا الله ونعم الوكيل، فأمر الله النار كوني برداً وسلاماً على إبراهيم.",
-        "setting": "lush glowing rose garden sparkling with warm golden fireflies at sunset", "fb_query": "glowing rose garden",
+        "setting": "lush glowing enchanted rose garden sparkling with warm golden fireflies at sunset", "fb_query": "glowing rose garden",
     },
     {
         "id": "k29_ibrahim_p3", "series": "قصة نبي الله إبراهيم", "part": 3, "total_parts": 3, "title": "زمزم وبناء الكعبة المشرفة",
         "lesson": "التوكل على الله في السعي والتعاون في طاعة الله",
         "plot_hint": "الجزء الثالث: سعت السيدة هاجر بين الصفا والمروة ففجّر الله ماء زمزم لولدها إسماعيل، ثم كبر إسماعيل وتعاون مع أبيه إبراهيم في بناء الكعبة.",
-        "setting": "golden desert valley with crystal sparkling spring water and sunny sky", "fb_query": "desert spring water",
+        "setting": "golden sunlit valley with crystal sparkling spring water and luminous sky", "fb_query": "desert spring water",
     },
     {
         "id": "k30_wood_sea", "series": "قصص الصحيحين", "title": "أمانة الخشبة في عرض البحر",
         "lesson": "التوكل على الله مع الحرص الشديد على رد الأمانات",
         "plot_hint": "من صحيح البخاري: رجل استدان ألف دينار وتوكل على الله كفيلاً، وعند السداد لم يجد سفينة فوضع المال في خشبة مجوفة وألقاها في البحر داعياً الله، فوصلت لأهلها تماماً.",
-        "setting": "sparkling turquoise seashore with gentle waves and golden morning light", "fb_query": "sunny seashore waves",
+        "setting": "sparkling turquoise seashore with glowing gentle waves and golden morning light", "fb_query": "sunny seashore waves",
     },
     {
         "id": "k31_eating_adab", "series": "أشبال حول الرسول", "title": "الدرس الذهبي على مائدة الطعام",
         "lesson": "التسمية والأكل باليمين ومن أمامنا دون إزعاج",
         "plot_hint": "كانت يد الغلام عمر بن أبي سلمة تطيش في الصحفة، فعلمه النبي صلى الله عليه وسلم بلطف: يا غلام سم الله وكل بيمينك وكل مما يليك.",
-        "setting": "warm cozy family garden picnic mat with dates, figs and fresh fruit under olive trees", "fb_query": "garden fruit picnic",
+        "setting": "warm cozy enchanted garden picnic mat with dates, figs and glowing fresh fruit under olive trees", "fb_query": "garden fruit picnic",
     },
     {
         "id": "k32_musa_p1", "series": "قصة نبي الله موسى", "part": 1, "total_parts": 4, "title": "صندوق موسى في نهر النيل",
         "lesson": "حفظ الله وعنايته لا يعجزهما شيء مهما بدا الخطر كبيراً",
         "plot_hint": "الجزء الأول: وضعت أم موسى رضيعها في صندوق في النهر بأمر الله، فحمله الماء بأمان إلى قصر فرعون وعاد موسى إلى حضن أمه ليرضع.",
-        "setting": "calm shimmering blue river lined with lush green reeds and golden lotus flowers", "fb_query": "calm blue river reeds",
+        "setting": "calm shimmering blue fantasy river lined with lush emerald reeds and glowing golden lotus flowers", "fb_query": "calm blue river reeds",
     },
     {
         "id": "k33_musa_p2", "series": "قصة نبي الله موسى", "part": 2, "total_parts": 4, "title": "موسى ومساعدة الفتاتين عند البئر",
         "lesson": "المروءة ومساعدة الضعفاء دون انتظار مقابل",
         "plot_hint": "الجزء الثاني: وصل موسى إلى ماء مدين ورأى فتاتين تنتظران لسقي أغنامهما فسقى لهما بشهامة وأدب ثم دعا ربي إني لما أنزلت إلي من خير فقير.",
-        "setting": "peaceful pasture near a stone water trough with fluffy white sheep and green trees", "fb_query": "meadow sheep water",
+        "setting": "peaceful emerald pasture near a crystal stone water fountain with fluffy white sheep and blooming trees", "fb_query": "meadow sheep water",
     },
     {
         "id": "k34_musa_p3", "series": "قصة نبي الله موسى", "part": 3, "total_parts": 4, "title": "العصا والبحر المنشق باليقين",
         "lesson": "الثقة التامة بنصر الله حتى لو أُغلقت كل الأبواب",
         "plot_hint": "الجزء الثالث: وقف قوم موسى أمام البحر وخلفهم جيش فرعون، فقال موسى بيقين كلا إن معي ربي سيهدين، فضرب البحر بعصاه فانشق طريقاً يبساً.",
-        "setting": "dramatic sunlit ocean shoreline with glowing turquoise water parting softly", "fb_query": "ocean shoreline sunlight",
+        "setting": "dramatic sunlit ocean shoreline with luminous glowing turquoise waves and golden mist", "fb_query": "ocean shoreline sunlight",
     },
     {
         "id": "k35_musa_p4", "series": "قصة نبي الله موسى", "part": 4, "total_parts": 4, "title": "موسى والخضر وتواضع المتعلم",
         "lesson": "طلب العلم والتواضع والصبر على فهم حكمة الله",
         "plot_hint": "الجزء الرابع: سافر نبي الله موسى ليتعلم من الخضر، ورأى كيف يخرق السفينة ويبني الجدار ليتيمين ليعلم أن أقدار الله كلها رحمة وحكمة خفية.",
-        "setting": "serene coastal harbor with wooden fishing boats under golden morning sky", "fb_query": "wooden boats calm sea",
+        "setting": "serene coastal harbor with wooden boats floating on shimmering turquoise sea under golden sky", "fb_query": "wooden boats calm sea",
     },
     {
         "id": "k36_three_tested", "series": "قصص الصحيحين", "title": "شكر النعمة في قصة الثلاثة",
         "lesson": "الاعتراف بفضل الله ومساعدة المحتاجين بعد الغنى",
         "plot_hint": "من الصحيحين: ثلاثة ابتلاهم الله فشفاهم وأغناهم بالإبل والبقر والغنم، ثم امتحنهم مَلَك بزي سائل فقير، فبخل الأولان وشكر الثالث وتصدق فأبقى الله نعمته.",
-        "setting": "rolling green pastures with flocks of gentle sheep under bright blue sky", "fb_query": "green pasture sheep",
+        "setting": "rolling emerald pastures with flocks of gentle fluffy sheep under bright luminous sky", "fb_query": "green pasture sheep",
     },
     {
         "id": "k37_ibn_abbas", "series": "أشبال حول الرسول", "title": "احفظ الله يحفظك",
         "lesson": "التوكل على الله والاستعانة به في كل أمورنا",
         "plot_hint": "وصية النبي صلى الله عليه وسلم لعبد الله بن عباس وهو صغير: يا غلام احفظ الله يحفظك، احفظ الله تجده تجاهك، إذا سألت فاسأل الله.",
-        "setting": "serene sunlit desert trail with tall date palms and glowing horizon", "fb_query": "sunny palm trail",
+        "setting": "serene sunlit oasis trail with tall palm trees, glowing flowers and golden horizon", "fb_query": "sunny palm trail",
     },
     {
         "id": "k38_burnt_garden", "series": "قصص القرآن", "title": "أصحاب البستان وحق المسكين",
         "lesson": "البركة في مشاركة الفقراء وليس في البخل والمنع",
         "plot_hint": "أصحاب بستان قرروا قطف الثمار سراً في الصباح كي لا يعطوا الفقراء شيئاً، ففقدوا الثمار ليتوبوا ويستغفروا ويعلموا أن العطاء يزيد الرزق.",
-        "setting": "morning misty fruit garden with golden sunbeams filtering through trees", "fb_query": "misty morning garden",
+        "setting": "morning misty enchanted fruit garden with golden sunbeams filtering through glowing leaves", "fb_query": "misty morning garden",
     },
     {
         "id": "k39_luqman_p1", "series": "وصايا لقمان الحكيم", "part": 1, "total_parts": 3, "title": "الله يرى حبة الخردل في الصخرة",
         "lesson": "مراقبة الله في السر والعلن لأن علمه محيط بكل شيء",
         "plot_hint": "وصية لقمان لابنه: أن حبة صغيرة لو كانت داخل صخرة أو في السماوات أو الأرض يأت بها الله، لذا نحسن أفعالنا دائماً.",
-        "setting": "glowing microscopic meadow blossoms with tiny golden mustard seeds sparkling in sunlight", "fb_query": "sparkling meadow seeds",
+        "setting": "luminous enchanted meadow blossoms with tiny golden dewdrops sparkling in warm sunlight", "fb_query": "sparkling meadow seeds",
     },
     {
         "id": "k40_luqman_p2", "series": "وصايا لقمان الحكيم", "part": 2, "total_parts": 3, "title": "الصلاة والصبر والأمر بالمعروف",
         "lesson": "المحافظة على الصلاة والصبر على ما يصيبنا",
         "plot_hint": "وصية لقمان لابنه: أقم الصلاة وأمر بالمعروف وانه عن المنكر واصبر على ما أصابك إن ذلك من عزم الأمور.",
-        "setting": "bright sunlit garden courtyard with peaceful prayer mat and blooming flowers", "fb_query": "peaceful sunny courtyard",
+        "setting": "bright sunlit enchanted garden courtyard with clean stone archways and glowing blooming flowers", "fb_query": "peaceful sunny courtyard",
     },
     {
         "id": "k41_luqman_p3", "series": "وصايا لقمان الحكيم", "part": 3, "total_parts": 3, "title": "اقصد في مشيك واغضض من صوتك",
         "lesson": "التواضع وخفض الصوت والابتسامة اللطيفة للناس",
         "plot_hint": "وصية لقمان لابنه في الأدب الاجتماعي: لا تصعر خدك للناس ولا تمش متكبراً واخفض صوتك عند الكلام لأن التواضع يجمّل الأخلاق.",
-        "setting": "clean cobblestone park walkway lined with flowering trees and singing birds", "fb_query": "flowering park path",
+        "setting": "clean cobblestone fantasy park walkway lined with glowing flowering trees and colorful birds", "fb_query": "flowering park path",
     },
     {
         "id": "k42_nuh_p1", "series": "قصص الأنبياء", "part": 1, "total_parts": 2, "title": "صبر نوح وبناء السفينة",
         "lesson": "الصبر على السخرية والعمل الجاد بأمر الله",
         "plot_hint": "الجزء الأول: دعا نوح قومه مئات السنين بصبر، ولما أمره الله ببناء سفينة كبيرة على اليابسة عمل بإتقان ولم يلتفت لاستهزاء القوم.",
-        "setting": "sunlit forest valley with fresh timber logs and golden sky", "fb_query": "forest valley sunlight",
+        "setting": "sunlit emerald forest valley with lush trees, glowing mist and golden sky", "fb_query": "forest valley sunlight",
     },
     {
         "id": "k43_nuh_p2", "series": "قصص الأنبياء", "part": 2, "total_parts": 2, "title": "الحيوانات في سفينة النجاة",
         "lesson": "حفظ الله للمؤمنين والرحمة بجميع المخلوقات",
         "plot_hint": "الجزء الثاني: ركب المؤمنون وزوجان من كل الحيوانات والطيور في السفينة التي جرت بهم في موج كالجبال حتى هدأت المياه واستقرت بسلام.",
-        "setting": "calm glowing ocean beneath a bright rainbow and clear blue sky after storm", "fb_query": "ocean rainbow clear sky",
+        "setting": "calm glowing ocean beneath a bright pastel rainbow and clear blue sky after rain", "fb_query": "ocean rainbow clear sky",
     },
     {
         "id": "k44_dog_water", "series": "قصص الصحيحين", "title": "الرجل الذي سقى الكلب العطشان",
         "lesson": "الرحمة بالحيوان سبب لمغفرة الذنوب ودخول الجنة",
         "plot_hint": "من الصحيحين: رجل اشتد به العطش فنزل بئراً وشرب، ثم رأى كلباً يلهث يأكل الثرى من العطش فنزل ثانية وملأ خفه بالماء وسقى الكلب فشكر الله له.",
-        "setting": "warm desert oasis beside an old stone well with cool sparkling water", "fb_query": "oasis stone well",
+        "setting": "warm desert oasis beside an enchanted stone well with cool sparkling turquoise water", "fb_query": "oasis stone well",
     },
     {
         "id": "k45_hasan_dates", "series": "أشبال حول الرسول", "title": "الحسن الصغير وتمرة الصدقة",
         "lesson": "الالتزام بالحلال والأمانة منذ الصغر",
         "plot_hint": "أخذ الحسن بن علي وهو طفل صغير تمرة من تمر الصدقة فوضعها في فمه، فقال له النبي صلى الله عليه وسلم بلطف كخ كخ ارم بها إنا لا نأكل الصدقة.",
-        "setting": "sunny date palm grove with baskets of golden ripe dates under warm sunlight", "fb_query": "date palm grove",
+        "setting": "sunny enchanted date palm grove with baskets of golden ripe dates under warm sunbeams", "fb_query": "date palm grove",
     },
     {
         "id": "k46_sulaiman_hoopoe", "series": "قصص الأنبياء", "title": "سليمان والطيور والريح المسخرة",
         "lesson": "شكر الله على النعم والعلم النافع",
         "plot_hint": "علّم الله نبي الله سليمان منطق الطير وسخر له الريح، ومع كل هذا الملك العظيم كان متواضعاً يشكر الله قائلاً هذا من فضل ربي.",
-        "setting": "breezy emerald mountain meadow with colorful exotic birds soaring in golden sky", "fb_query": "birds soaring green mountains",
+        "setting": "breezy emerald mountain meadow with colorful exotic birds soaring in golden luminous sky", "fb_query": "birds soaring green mountains",
     },
     {
         "id": "k47_dhulqarnain_p1", "series": "قصص القرآن", "part": 1, "total_parts": 2, "title": "رحلات ذي القرنين العادل",
         "lesson": "استخدام القوة في العدل ونصرة المظلومين",
         "plot_hint": "الجزء الأول: ملك صالح آتاه الله أسباب القوة فطاف الأرض شرقاً وغرباً يحكم بالعدل ويكرم الصالحين ولا يظلم أحداً.",
-        "setting": "dramatic sunlit mountain pass overlooking shimmering lakes at sunset", "fb_query": "sunset mountain pass",
+        "setting": "dramatic sunlit mountain pass overlooking shimmering crystal lakes at golden sunset", "fb_query": "sunset mountain pass",
     },
     {
         "id": "k48_dhulqarnain_p2", "series": "قصص القرآن", "part": 2, "total_parts": 2, "title": "التعاون في بناء السد العظيم",
         "lesson": "العمل الجماعي والإتقان وإرجاع الفضل لله",
         "plot_hint": "الجزء الثاني: طلب قوم مظلومون من ذي القرنين الحماية فرفض أخذ مالهم وقال أعينوني بقوة وبنوا معاً سداً متيناً، ثم قال هذا رحمة من ربي.",
-        "setting": "majestic twin mountain cliffs bathed in warm golden light and clear sky", "fb_query": "majestic mountain cliffs",
+        "setting": "majestic twin mountain cliffs bathed in warm golden light, floating mist and clear sky", "fb_query": "majestic mountain cliffs",
     },
     {
         "id": "k49_salih_camel", "series": "قصص الأنبياء", "title": "ناقة صالح وتقاسم الماء بعدل",
         "lesson": "احترام آيات الله والعدل والوفاء بالوعد",
         "plot_hint": "أخرج الله لقوم ثمود ناقة معجزة تشرب يوماً ويشربون يوماً، ونهاهم نبيهم صالح عن إيذائها ليعتبروا بقدرة الله.",
-        "setting": "warm sandstone desert canyon with glowing desert flowers and clear blue sky", "fb_query": "sandstone canyon desert",
+        "setting": "warm sandstone canyon with glowing desert wildflowers and clear luminous blue sky", "fb_query": "sandstone canyon desert",
     },
     {
         "id": "k50_dawud", "series": "قصص الأنبياء", "title": "الفتى الشجاع داود وجالوت",
         "lesson": "الشجاعة بالإيمان لا بحجم الجسم ولا كثرة العدد",
         "plot_hint": "وقف الفتى المؤمن داود أمام جالوت المتكبر بقوة الإيمان بالله لا بالكثرة، فنصره الله وآتاه الملك والحكمة، وكانت الجبال تسبح معه.",
-        "setting": "echoing green valley surrounded by glowing sunlit mountain peaks", "fb_query": "green valley mountains",
+        "setting": "echoing emerald fantasy valley surrounded by glowing sunlit mountain peaks", "fb_query": "green valley mountains",
     },
     {
         "id": "k51_mosque_woman", "series": "قصص الصحيحين", "title": "شرف تنظيف المسجد والاهتمام بالآخرين",
         "lesson": "نظافة المساجد وتفقّد أصدقائنا إذا غابوا",
         "plot_hint": "من الصحيحين: كانت امرأة تنظف المسجد النبوي ليحبها الناس وتخدم بيت الله، فلما غابت سأل عنها النبي صلى الله عليه وسلم وفاءً وتقديراً لعملها.",
-        "setting": "serene sunlit stone courtyard archways with clean marble floors and soft breeze", "fb_query": "sunlit courtyard arches",
+        "setting": "serene sunlit stone courtyard archways with glowing marble floors and soft morning breeze", "fb_query": "sunlit courtyard arches",
     },
     {
         "id": "k52_amru_imam", "series": "أشبال حول الرسول", "title": "عمرو بن سلمة الإمام الصغير",
         "lesson": "حفظ القرآن يرفع صاحبه ولو كان صغيراً في السن",
         "plot_hint": "في صحيح البخاري: حفظ عمرو بن سلمة وهو طفل صغير سوراً كثيرة من القرآن لأنه كان يتعلم من المسافرين، فاختاره قومه إماماً لهم.",
-        "setting": "peaceful starry desert oasis tent lit by warm golden lanterns", "fb_query": "lanterns starry oasis",
+        "setting": "peaceful starry desert oasis garden lit by warm golden floating lanterns", "fb_query": "lanterns starry oasis",
     },
     {
         "id": "k53_abu_talha", "series": "أشبال حول الرسول", "title": "إيثار الضيف في ليلة المطر",
         "lesson": "إكرام الضيف وإيثار الآخرين على أنفسنا",
         "plot_hint": "من الصحيحين: استضاف أبو طلحة وأم سليم ضيفاً ولم يكن عندهما إلا طعام الصغار، فنوّما الأولاد وأطفآ السراج ليأكل الضيف ويشبع، فأكرمهما الله وعجب لفعلهما.",
-        "setting": "cozy traditional home veranda with warm lantern glow and blooming jasmine", "fb_query": "warm lantern home",
+        "setting": "cozy traditional courtyard veranda with warm lantern glow and blooming white jasmine", "fb_query": "warm lantern home",
     },
     {
         "id": "k54_tolerant_merchant", "series": "قصص الصحيحين", "title": "التاجر السهل المتسامح",
         "lesson": "السماحة في البيع والشراء ومساعدة المتعثرين",
         "plot_hint": "من الصحيحين: كان تاجر أمين يقول لعماله تجاوزوا عن المعسر لعل الله أن يتجاوز عنا، فغفر الله له برحمته بالناس.",
-        "setting": "bright cheerful traditional market garden with baskets of fresh fruit and warm sunlight", "fb_query": "fruit baskets market",
+        "setting": "bright cheerful enchanted garden market with baskets of fresh fruit and warm golden sunlight", "fb_query": "fruit baskets market",
     },
     {
         "id": "k55_palm_trunk", "series": "قصص الصحيحين", "title": "بكاء جذع النخلة شوقاً للنبي",
         "lesson": "محبة النبي صلى الله عليه وسلم تملأ القلوب بالخير",
         "plot_hint": "من صحيح البخاري: كان للنبي صلى الله عليه وسلم جذع نخلة يخطب عنده، فلما صُنع منبر جديد حنّ الجذع وبكى كالطفل، فنزل النبي واحتضنه حتى هدأ.",
-        "setting": "warm golden palm grove filled with glowing sunbeams and peaceful stillness", "fb_query": "golden palm grove",
+        "setting": "warm golden palm grove filled with glowing sunbeams, fireflies and peaceful stillness", "fb_query": "golden palm grove",
     },
     {
         "id": "k56_boy_ditch", "series": "قصص الصحيحين", "title": "شجاعة الغلام المؤمن",
         "lesson": "الثبات على التوحيد واليقين بأن الله يحمي الحق",
         "plot_hint": "من صحيح مسلم: غلام ذكي تعلّم التوحيد ودعا الله فشفى الناس بإذن الله وعلّم أهل مدينته الإيمان بالله وحده بشجاعة عجيبة.",
-        "setting": "sunlit mountain cliff overlooking calm turquoise sea and bright clouds", "fb_query": "cliff overlooking sea",
+        "setting": "sunlit emerald mountain cliff overlooking calm turquoise sea and bright glowing clouds", "fb_query": "cliff overlooking sea",
     },
     {
         "id": "k57_cow_israel", "series": "قصص القرآن", "title": "البقرة والبر بالوالدين",
         "lesson": "طاعة أوامر الله بسرعة وفضل البر بالأم",
         "plot_hint": "أمر الله القوم بذبح بقرة فكثر سؤالهم وتعجيزهم، ووجدوا البقرة المطلوبة عند شاب بار بأمه فأكرمه الله برزق وفير لبره بأمه.",
-        "setting": "lush sunlit green pasture with golden wildflowers and gentle morning mist", "fb_query": "green pasture flowers",
+        "setting": "lush sunlit green pasture with glowing golden wildflowers and gentle morning mist", "fb_query": "green pasture flowers",
     },
     {
         "id": "k58_qarun", "series": "قصص القرآن", "title": "قارون وكنوز الأرض",
         "lesson": "المال أمانة من الله فلا نتكبر به على أصدقائنا",
         "plot_hint": "رزق الله قارون كنوزاً كثيرة فنصحه الصالحون ألا يفرح متكبراً وأن يحسن للناس كما أحسن الله إليه، فلما تكبر زالت نعمته ليتعلم الناس التواضع.",
-        "setting": "peaceful sunlit hillside garden overlooking sparkling clear springs", "fb_query": "hillside garden spring",
+        "setting": "peaceful sunlit hillside garden overlooking sparkling crystal clear springs", "fb_query": "hillside garden spring",
     },
     {
         "id": "k59_uzair", "series": "قصص القرآن", "title": "القرية التي عادت للحياة",
         "lesson": "تأمل قدرة الله في إحياء الأرض والنبات والطعام",
         "plot_hint": "مر رجل صالح بقرية خاوية وتعجب كيف يحييها الله، فأماته الله مئة عام ثم بعثه فرأى طعامه لم يتغير ونظر كيف تحيا العظام والأرض بقدرة الله.",
-        "setting": "blooming ancient stone garden ruins overgrown with glowing emerald vines", "fb_query": "vine covered garden ruins",
+        "setting": "blooming ancient stone garden ruins overgrown with glowing emerald bioluminescent vines", "fb_query": "vine covered garden ruins",
     },
     {
         "id": "k60_ayyub", "series": "قصص الأنبياء", "title": "صبر أيوب وعين الشفاء",
         "lesson": "الصبر الجميل وقت المرض والدعاء بالشفاء",
         "plot_hint": "صبر نبي الله أيوب على المرض سنوات طويلة ولسانه يذكر الله ويشكره، ثم دعا ربي إني مسني الضر وأنت أرحم الراحمين فأخرج الله له عين ماء باردة شفته.",
-        "setting": "crystal clear mountain spring bubbling beside lush green ferns in warm sunlight", "fb_query": "mountain spring ferns",
+        "setting": "crystal clear glowing mountain spring bubbling beside lush green ferns in warm sunlight", "fb_query": "mountain spring ferns",
     },
     {
         "id": "k61_abubakr_umar", "series": "أشبال حول الرسول", "title": "سباق أبي بكر وعمر في الخير",
         "lesson": "التنافس الجميل في مساعدة الناس والصدقة",
         "plot_hint": "تنافس الصحابة الكرام في إطعام الفقراء وزيارة المرضى والإنفاق في الخير، نتعلم منه كيف نتسابق في الأعمال الصالحة بحب بدون غيرة.",
-        "setting": "bright sunlit garden pavilion with baskets of dates, figs and flowers", "fb_query": "garden pavilion dates",
+        "setting": "bright sunlit enchanted garden pavilion with baskets of dates, figs and glowing flowers", "fb_query": "garden pavilion dates",
     },
     {
         "id": "k62_wudu_light", "series": "العبادات والعقيدة", "title": "نور الوضوء والنظافة",
         "lesson": "الوضوء ينظف جسمنا وينير وجهنا يوم القيامة",
         "plot_hint": "يتعلم الأطفال سنن الوضوء بترتيب ممتع واقتصاد في الماء، وكيف يُعرف المسلمون بنور الوضوء والنظافة الدائمة.",
-        "setting": "crystal clear garden fountain sparkling with pure morning water droplets", "fb_query": "crystal water fountain",
+        "setting": "crystal clear enchanted garden fountain sparkling with pure glowing morning water droplets", "fb_query": "crystal water fountain",
     },
     {
         "id": "k63_where_allah", "series": "العبادات والعقيدة", "title": "الله يرانا ويسمعنا في كل مكان",
         "lesson": "معرفة الله وأسمائه الحسنى السميع البصير اللطيف",
         "plot_hint": "حوار لطيف بين الأطفال وهم يتأملون السماء والطيور عن عظمة الله سبحانه الذي خلقنا ويرانا ويسمع دعاءنا في أي وقت.",
-        "setting": "magical twilight garden hill beneath glowing stars and colorful aurora mist", "fb_query": "twilight hill stars",
+        "setting": "magical twilight garden hill beneath glowing stars and colorful pastel aurora mist", "fb_query": "twilight hill stars",
     },
     {
         "id": "k64_good_word", "series": "آداب وأخلاق", "title": "الكلمة الطيبة مثل الشجرة المثمرة",
         "lesson": "الابتسامة والكلمة الحلوة صدقة تزرع المحبة",
         "plot_hint": "تطبيق عملي لآية الكلمة الطيبة كشجرة طيبة وحديث الكلمة الطيبة صدقة، وكيف نبتعد عن السخرية والألقاب السيئة.",
-        "setting": "majestic blooming fruit tree bathed in warm golden sunbeams and butterflies", "fb_query": "blooming tree butterflies",
+        "setting": "majestic blooming enchanted fruit tree bathed in warm golden sunbeams and glowing butterflies", "fb_query": "blooming tree butterflies",
     },
     {
         "id": "k65_permission", "series": "آداب وأخلاق", "title": "أدب الاستئذان واحترام الخصوصية",
         "lesson": "طرق الباب بلطف ثلاثاً قبل دخول أي غرفة",
         "plot_hint": "يتعلم الأطفال أدب الاستئذان في القرآن والسنة وطرق الباب بلطف وعدم أخذ أغراض الآخرين إلا بإذنهم.",
-        "setting": "cozy sunlit wooden garden house porch with hanging flower baskets", "fb_query": "wooden porch flowers",
+        "setting": "cozy sunlit wooden fairytale garden house porch with hanging glowing flower baskets", "fb_query": "wooden porch flowers",
     },
 ]
 
@@ -464,7 +464,11 @@ _FORBIDDEN_ACTION_RE = re.compile(
     r"pharaoh|goliath|jalut|abraha|qarun|angel|angels|gabriel|companion|companions|sahabi|"
     r"abu bakr|umar|omar|uthman|ali|anas|ibn abbas|hasan|husayn|asma|khadija|aisha|fatima|"
     r"woman|women|lady|mother|father|parent|parents|king|queen|man|men|adult|adults|"
-    r"elder|elderly|sheikh|warrior|soldier|soldiers|army|merchant|crowd|crowds)\b",
+    r"elder|elderly|sheikh|warrior|soldier|soldiers|army|merchant|crowd|crowds|"
+    r"magic|magical\s*spell|spell|witch|witchcraft|wizard|sorcery|sorcerer|idol|statue|"
+    r"cross|crucifix|church|temple|pagan|alcohol|wine|beer|bar|dancing|dance|music|"
+    r"musical\s*instrument|immodest|bikini|swimsuit|sleeveless|short\s*skirt|shorts|"
+    r"crop\s*top|kiss|romance|dating|devil|demon|horror|blood|weapon|sword|pig|pork)\b",
     re.IGNORECASE,
 )
 
@@ -494,6 +498,15 @@ def _clean_tts_text(text: str) -> str:
     return _enforce_malak(t)
 
 
+def _strip_character_names(text: str) -> str:
+    """يزيل أسماء الشخصيات إذا تسربت إلى النص المنطوق في البداية أو النهاية."""
+    out = text or ""
+    for nm in (BOY_NAME, GIRL_NAME, MAYAR_NAME, "زيد", "نور", "ميار"):
+        if nm:
+            out = re.sub(rf"(?:يا\s+)?{re.escape(nm)}[،,!؟.\s]*", " ", out)
+    return re.sub(r"\s+", " ", out).strip()
+
+
 def _extract_json_object(txt: str) -> dict | None:
     cleaned = (txt or "").strip()
     cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned, flags=re.IGNORECASE)
@@ -505,7 +518,6 @@ def _extract_json_object(txt: str) -> dict | None:
     try:
         return json.loads(snippet)
     except json.JSONDecodeError:
-        # إزالة الفواصل الزائدة قبل الأقواس المغلقة إن وُجدت
         snippet_fixed = re.sub(r",\s*([}\]])", r"\1", snippet)
         try:
             return json.loads(snippet_fixed)
@@ -661,11 +673,10 @@ def _apply_child_voice_fx(raw_wav: Path, out_wav: Path, speaker: str):
         _pad_silence_tail(out_wav, INTER_PAUSE_SEC)
         return
 
-    # (min_pitch, max_pitch, formant_shift_ratio, target_median_hz)
     cfg = {
-        "boy":   (75.0, 450.0, 1.15, 224.0),   # زيد (7 سنوات): صوت ولد طبيعي
-        "girl":  (100.0, 550.0, 1.10, 256.0),  # نور (6 سنوات): صوت طفلة لطيف
-        "mayar": (100.0, 550.0, 1.12, 266.0),  # ميار (6 سنوات): صوت طفلة مرحة
+        "boy":   (75.0, 450.0, 1.15, 224.0),
+        "girl":  (100.0, 550.0, 1.10, 256.0),
+        "mayar": (100.0, 550.0, 1.12, 266.0),
     }.get(speaker)
 
     if not cfg:
@@ -681,7 +692,6 @@ def _apply_child_voice_fx(raw_wav: Path, out_wav: Path, speaker: str):
             shifted = pm.praat.call(snd, "Change gender", min_p, max_p, formant_r, target_hz, 1.0, 1.0)
             tmp_pm = out_wav.with_suffix(".pm.wav")
             shifted.save(str(tmp_pm), "WAV")
-            # تصفية خفيفة جداً للنقاء مع الإبقاء على الدفء الطبيعي
             subprocess.run(
                 [
                     "ffmpeg", "-y", "-loglevel", "error", "-i", str(tmp_pm),
@@ -697,7 +707,6 @@ def _apply_child_voice_fx(raw_wav: Path, out_wav: Path, speaker: str):
         except Exception as e:
             print(f"   ⚠️ Parselmouth فشل ({speaker}): {str(e)[:70]}", flush=True)
 
-    # احتياطي ناعم جداً (بدون تقطيع atempo قوي)
     gentle = {"boy": 1.14, "girl": 1.10, "mayar": 1.12}.get(speaker, 1.0)
     try:
         subprocess.run(
@@ -856,37 +865,42 @@ def main():
     if topic.get("part") and topic.get("total_parts"):
         part_note = f"\n- تنبيه السلسلة: هذه الحلقة هي الجزء {topic['part']} من {topic['total_parts']}؛ أشر لذلك بلطف في البداية، وإذا لم يكن الجزء الأخير اختم الحوار بسؤال تشويقي للحلقة القادمة."
 
-    prompt = f"""أنت مخرج ومؤلف قصص أطفال إسلامية محترف تكتب حواراً حياً وسريع الإيقاع وممتعاً وموثوقاً شرعياً للأطفال.
+    prompt = f"""أنت مخرج ومؤلف قصص أطفال إسلامية تكتب حواراً دافئاً وبسيطاً جداً وسلساً وموثوقاً شرعياً للأطفال.
 
 السلسلة: «{topic.get('series', 'حكايات هادفة')}»
 القصة المطلوبة: «{topic['title']}»
 ملخص الأحداث الصحيحة الملتزم بها (لا تضف روايات ضعيفة أو خرافات): {topic.get('plot_hint', topic['lesson'])}
 الدرس المستفاد: {topic['lesson']}
-البيئة: {topic['setting']}{part_note}
+البيئة الخيالية: {topic['setting']}{part_note}
 
-الشخصيات في الحلقة (يجب أن تشارك الشخصيات الثلاث في الحوار بتوازن):
-1) الطفل الذكر «{BOY_NAME}» (`boy`): ولد عمره 7 سنوات، فضولي وذكي وطيب، يتحدث بعربية مبسطة لطيفة.
-2) الطفلة الأنثى «{GIRL_NAME}» (`girl`): بنت عمرها 6 سنوات، لطيفة ومبتسمة وتسأل أسئلة ذكية بعربية مبسطة لطيفة.
-3) الطفلة الأنثى العراقية «{MAYAR_NAME}» (`mayar`): بنت صغيرة مرحة عمرها 6 سنوات من **أهل الموصل في العراق** (انتبه: ميار **أنثى مؤنثة** في كل الأفعال والضمائر، مثل: قالت ميار، تضحك ميار). تتحدث حواراتها **بلهجة أهل الموصل العراقية الأصيلة المهذبة والمفهومة** (مثل: هَسَّعْ، أَشْقَدْ حِلُو، أَشُّون، صِدُقْ، خُوش فِكْرَة، كِلِّشْ، مَا يْخَالِفْ، يَابَه، عِينِي، مع ضبط الكلمات بالتشكيل ليقرأها الصوت بوضوح تام!). يجب أن تظهر «{MAYAR_NAME}» مرتين إلى أربع مرات على الأقل في الحلقة.
-4) الراوي الحكيم (`narrator`): يمهّد باختصار ويربط القصة بالدرس ويسرد الأحداث التشويقية بلغة عربية سهلة.
+الشخصيات المشاركة في الحوار (دون ذكر أسمائها في الكلام إطلاقاً):
+1) الطفل الذكر (`boy`): ولد عمره 7 سنوات، فضولي وطيب، يتكلم بعربية بسيطة وطبيعية جداً.
+2) الطفلة المحجبة الأولى (`girl`): بنت عمرها 6 سنوات ترتدي الحجاب، لطيفة وتطرح أسئلة ذكية بعربية بسيطة وعفوية.
+3) الطفلة المحجبة الثانية (`mayar`): بنت صغيرة مرحة عمرها 6 سنوات ترتدي الحجاب (تذكّر: هي أنثى مؤنثة في كل الأفعال). تتحدث بعربية بسيطة جداً مع **لمسة عراقية خفيفة ولطيفة فقط** (كلمة خفيفة من حين لآخر مثل: صدق، كلش حلو، يا سلام، خوش) — **ممنوع المبالغة باللهجة أو استخدام كلمات موصلية صعبة أو ثقيلة!** يجب أن تظهر من 3 إلى 5 مرات في الحلقة.
+4) الراوي (`narrator`): يسرد الأحداث بأسلوب حكواتي حنون وبسيط ومفهوم للطفل الصغير.
 
-ضوابط إلزامية للمشاهد والحركة:
-- يُمنع منعاً باتاً تجسيد الأنبياء أو الملائكة أو الصحابة أو البالغين أو الذات الإلهية في أي وصف مشهد (`scene_action_en` يحتوي فقط على الأطفال زيد ونور وميار أو الطبيعة والحيوانات اللطيفة).
-- قسّم القصة إلى {NUM_SEGMENTS} مشهداً قصيراً ومترابطاً (كل جملة بين 11 إلى 16 كلمة فقط أي ~5 إلى 7 ثوانٍ للمشهد، ليكون مجموع الحلقة قريباً من دقيقتين ولا يمل الطفل).
-- مهم جداً لتطابق الشفاه: عندما يكون `speaker` هو `boy` اجعل `who_visible` = `"boy"`، وعندما يكون `girl` اجعل `who_visible` = `"girl"`، وعندما يكون `mayar` اجعل `who_visible` = `"mayar"` (بورتريه قريب للوجه أثناء كلامها)، واجعل `who_visible` = `"all"` أو `"girls"` أو `"boy_girl"` أو `"nature_only"` فقط عندما يتحدث `narrator`.
-- لا تضع أقواس () أو رموز أو أرقاماً رقمية (اكتب الأعداد بالحروف مثل: ثلاثة، سبعة) أو إيموجي داخل `text`.
-- في كل مشهد اكتب `scene_action_en` بالإنكليزية يصف حركة الشخصيات أو الطبيعة، وتأكد أن تشير لـ Mayar بـ `she / her` وليس `he`.
+ضوابط إلزامية للأسلوب واللغة (مهم جداً):
+- **البساطة والعفوية**: اكتب كل الحوارات والسرد بأسلوب سهل ومباشر وقريب من حديث الأطفال اليومي المهذب. **تجنب تماماً الفصحى البلاغية الثقيلة أو التراكيب المعقدة!**
+- **تخفيف التشكيل**: لا تضع تشكيلاً كاملاً على كل الحروف (لأن التشكيل الكامل يجعل الصوت متكلفاً ورسمياً جداً!)، ضع فقط حركة خفيفة إذا كانت ضرورية لمنع التباس المعنى.
+- **منع ذكر الأسماء**: يُمنع منعاً باتاً ذكر أي اسم للشخصيات الثلاث (زيد، نور، ميار) داخل `text` لا في بداية الحلقة ولا في وسطها ولا في نهايتها!
+
+ضوابط إلزامية للآداب الإسلامية والمشاهد البصرية:
+- **الآداب الإسلامية**: التزم تماماً بالأدب الإسلامي؛ الفتاتان ترتديان حجاباً محتشماً ولباساً طويلاً محتشماً، والطفل بلباس محتشم. يُمنع منعاً باتاً تجسيد الأنبياء أو الملائكة أو الصحابة أو البالغين، ويُمنع أي ذكر للسحر أو الشعوذة أو التماثيل أو الصلبان أو المعازف أو الرقص أو أي مشهد مخل بالآداب الإسلامية.
+- **الطول (~3 دقائق)**: قسّم القصة إلى {NUM_SEGMENTS} مشهداً مترابطاً، بحيث تكون كل جملة بين 14 إلى 20 كلمة (~8 إلى 9 ثوانٍ للمشهد) ليصل مجموع الحلقة لحوالي 3 دقائق ممتعة.
+- لتطابق الشفاه: عندما يكون `speaker` هو `boy` اجعل `who_visible` = `"boy"`، وعندما يكون `girl` اجعل `who_visible` = `"girl"`، وعندما يكون `mayar` اجعل `who_visible` = `"mayar"`، واجعل `who_visible` = `"all"` أو `"girls"` أو `"boy_girl"` أو `"nature_only"` فقط عندما يتحدث `narrator`.
+- لا تضع أقواس () أو رموز أو أرقاماً رقمية (اكتب الأعداد بالحروف) أو إيموجي داخل `text`.
+- في كل مشهد اكتب `scene_action_en` بالإنكليزية يصف حركة الشخصيات أو الطبيعة الخيالية الساحرة بوضوح (وتأكد أن تشير للمتكلمة بـ `she / her` مع ذكر حجابها ولباسها المحتشم).
 
 أعد JSON فقط:
 {{
   "title": "عنوان جذاب ومختصر للأطفال (3-5 كلمات)",
-  "moral_card": "درس القصة في جملة واحدة قصيرة ومبهجة للأطفال",
+  "moral_card": "درس القصة في جملة واحدة بسيطة ومبهجة للأطفال",
   "segments": [
     {{
       "speaker": "narrator|boy|girl|mayar",
-      "text": "النص المنطوق هنا...",
+      "text": "النص المنطوق البسيط هنا بدون أسماء شخصيات...",
       "who_visible": "all|boy|girl|mayar|girls|boy_girl|boy_mayar|nature_only",
-      "scene_action_en": "short 12-word realistic live-action film action inside {topic['setting']}"
+      "scene_action_en": "short 14-word stylized 3D enchanted fantasy film action inside {topic['setting']}"
     }}
   ]
 }}"""
@@ -905,18 +919,18 @@ def main():
     work = Path(tempfile.mkdtemp(prefix="kids_tts_"))
 
     title_clean = _clean_tts_text(res.get("title") or topic["title"])
-    moral_clean = _clean_tts_text(res.get("moral_card") or topic["lesson"])
+    moral_clean = _strip_character_names(_clean_tts_text(res.get("moral_card") or topic["lesson"]))
 
     raw_segments = list(res["segments"][:NUM_SEGMENTS])
     if not any(s.get("speaker") == "mayar" for s in raw_segments):
-        print("   ⚠️ تنبيه: لم تظهر ميار في الحوار المولّد، ستظهر في البطاقة الختامية.", flush=True)
+        print("   ⚠️ تنبيه: لم تظهر ميار في الحوار المولّد.", flush=True)
 
     raw_segments.append({
         "type": "moral",
         "speaker": "narrator",
-        "text": f"وحكمة قصتنا اليوم يا أصدقاء: {moral_clean}. تابعونا في حكاية جديدة مع {BOY_NAME} و{GIRL_NAME} و{MAYAR_NAME} على قناة مَلَاكُ المَعْرِفَةِ.",
+        "text": f"وحكمة قصتنا اليوم يا أصدقاء: {moral_clean}. نلقاكم قريبا في حكاية جديدة ومفيدة بإذن الله.",
         "who_visible": "all",
-        "scene_action_en": "three happy children smiling together under warm golden sunlight",
+        "scene_action_en": "enchanted glowing fantasy garden bathed in warm golden sunbeams and floating fireflies",
     })
 
     wav_files = []
@@ -929,7 +943,7 @@ def main():
             if sp not in voice_map:
                 sp = "narrator"
             voice = voice_map[sp]
-            txt = _clean_tts_text(seg.get("text") or "")
+            txt = _strip_character_names(_clean_tts_text(seg.get("text") or ""))
             if not txt:
                 continue
 
@@ -942,7 +956,7 @@ def main():
                     ["ffprobe", "-v", "error", "-show_entries", "format=duration",
                      "-of", "default=noprint_wrappers=1:nokey=1", str(wav_p)],
                     capture_output=True, text=True,
-                ).stdout.strip() or 4.5
+                ).stdout.strip() or 6.0
             )
 
             who = seg.get("who_visible", "all")
@@ -963,15 +977,16 @@ def main():
             elif who == "boy_mayar":
                 char_desc = f"{BOY_CHARACTER_DNA}, standing happily next to {MAYAR_CHARACTER_DNA}"
             elif who in ("all", "both"):
-                char_desc = f"{BOY_CHARACTER_DNA}, {GIRL_CHARACTER_DNA}, and {MAYAR_CHARACTER_DNA} standing happily together as friends"
+                char_desc = f"{BOY_CHARACTER_DNA}, {GIRL_CHARACTER_DNA}, and {MAYAR_CHARACTER_DNA} standing happily together as friends in modest attire"
             else:
-                char_desc = "uninhabited luminous nature scenery, no people"
+                char_desc = "uninhabited luminous enchanted fantasy nature scenery, no people"
 
             full_scene_en = (
-                "RAW 8K live-action Hollywood fantasy film photograph, real-life cinema film still, "
+                "High-end stylized 3D animated fantasy film still, dreamy Pixar-meets-Avatar enchanted CGI aesthetic, "
                 f"{char_desc}, {act}, {topic['setting']}, "
-                "lush bioluminescent Pandora-style glowing flora and golden sunbeams, natural human skin texture, real hair strands, "
-                "shot on ARRI Alexa 65mm anamorphic lens, vertical 9:16 portrait composition, no cartoon, no 3D animation, no text, no watermark"
+                "lush bioluminescent Pandora-style glowing flora, floating golden fireflies, sparkling crystal mist, "
+                "soft painterly cinematic lighting, smooth stylized 3D features, modest Islamic attire, "
+                "vertical 9:16 portrait composition, no photographic pores, no harsh live-action realism, no flat 2D cartoon, no text, no watermark"
             )
 
             built_segs.append({
