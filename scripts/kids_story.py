@@ -4,10 +4,10 @@ scripts/kids_story.py
 =====================
 مولد قصص الأطفال الإسلامية الحوارية + الصوت متعدد الشخصيات (النسخة المحدثة - 3 دقائق):
 - الشخصيات: طفل (Puck) + طفلة محجبة (Leda) + طفلة عراقية محجبة بلهجة خفيفة جداً (Zephyr / ar-IQ-RanaNeural) + الحكواتي (Charon).
+- الأسلوب البصري: 80% طبيعي سينمائي واقعي + 20% لمسة فنية مستوحاة من عالم أفاتار الخيالي (بدون كرتون بيكسار وبدون مسام جلد قاسية).
 - لغة حوار بسيطة وعفوية خالية من التكلف البلاغي ومن ذكر أسماء الشخصيات في البداية أو النهاية.
-- خيال بصري عالي المستوى (Stylized 3D Enchanted Fantasy / Pandora Worlds) متوافق تماماً مع الآداب الإسلامية.
 - يعالج أصوات الأطفال عبر خوارزمية PSOLA (praat-parselmouth) لنبرة أطفال طبيعية دافئة.
-- يدعم 65 حلقة موثوقة (من القرآن والصحيحين والسيرة) بطول ~3 دقائق (20 مشهداً).
+- يدعم 65 حلقة موثوقة (من القرآن والصحيحين والسيرة) بطول ~3 دقائق (22 مشهداً متوازناً).
 """
 
 from __future__ import annotations
@@ -35,30 +35,32 @@ BOY_NAME = os.getenv("KIDS_BOY_NAME", "زَيْد").strip() or "زَيْد"
 GIRL_NAME = os.getenv("KIDS_GIRL_NAME", "نُور").strip() or "نُور"
 MAYAR_NAME = os.getenv("KIDS_MAYAR_NAME", "مَيَّار").strip() or "مَيَّار"
 
-# 20 مشهداً (~14-20 كلمة لكل مشهد ≈ 8-9 ثوانٍ) + البطاقة الختامية = ~175-185 ثانية (حوالي 3 دقائق)
-NUM_SEGMENTS = max(4, min(28, int(os.getenv("KIDS_NUM_SEGMENTS", "20"))))
+# 22 مشهداً (~12-16 كلمة لكل مشهد ≈ 6.5-7.5 ثوانٍ) + البطاقة الختامية = ~165-185 ثانية (~3 دقائق)
+NUM_SEGMENTS = max(4, min(28, int(os.getenv("KIDS_NUM_SEGMENTS", "22"))))
 INTER_PAUSE_SEC = max(0.0, min(0.6, float(os.getenv("KIDS_PAUSE_SEC", "0.18"))))
 FORCED_TOPIC_ID = os.getenv("KIDS_TOPIC_ID", "").strip()
 
 _DEAD_KEYS: set[str] = set()
 
 BOY_CHARACTER_DNA = (
-    "a charming stylized 3D animated 7-year-old Middle Eastern boy character with smooth soft youthful skin and zero facial hair, "
-    "warm light-olive skin, neat stylized thick dark hair, expressive big dark brown eyes, gentle friendly smile, "
-    "wearing a clean modest long-sleeved ivory-white embroidered tunic shirt and full-length dark trousers"
+    "a natural 7-year-old Middle Eastern boy (80% realistic live-action human child look with 20% smooth painterly Avatar fantasy art polish), "
+    "clean-shaven smooth youthful child face with zero facial hair, warm light-olive skin with soft cinematic glow, "
+    "neat thick dark hair, expressive dark brown eyes, gentle friendly smile, "
+    "wearing a clean modest long-sleeved ivory-white embroidered linen tunic shirt and full-length dark trousers"
 )
 
 GIRL_CHARACTER_DNA = (
-    "a charming stylized 3D animated 6-year-old Middle Eastern girl character with soft rosy-cheeked stylized skin, "
-    "big expressive innocent dark brown eyes, warm gentle smile, wearing a neat modest ivory-white hijab headscarf "
-    "completely covering all her hair and neck, and a cozy modest long-sleeved cream-white embroidered dress"
+    "a natural 6-year-old Middle Eastern girl (80% realistic live-action human child look with 20% smooth painterly Avatar fantasy art polish), "
+    "soft rosy-cheeked luminous skin, sweet innocent dark brown eyes, warm gentle smile, "
+    "wearing a neat modest ivory-white hijab headscarf completely covering all her hair and neck, "
+    "and a cozy modest long-sleeved cream-white embroidered dress"
 )
 
 MAYAR_CHARACTER_DNA = (
-    "an adorable stylized 3D animated 6-year-old Middle Eastern girl character (female) with soft warm ivory stylized skin, "
-    "gentle rosy cheeks, sweet dimples on both cheeks when smiling, big sparkling dark brown eyes with long eyelashes, "
-    "wearing a neat modest pastel teal-and-ivory hijab headscarf completely covering all her hair and neck, "
-    "and a modest long-sleeved cream-white embroidered tunic dress"
+    "an adorable natural 6-year-old Middle Eastern girl (female, 80% realistic live-action human child look with 20% smooth painterly Avatar fantasy art polish), "
+    "soft warm ivory luminous skin, gentle rosy cheeks, sweet dimples on both cheeks when smiling, "
+    "big sparkling dark brown eyes with long eyelashes, wearing a neat modest pastel teal-and-ivory hijab headscarf "
+    "completely covering all her hair and neck, and a modest long-sleeved cream-white embroidered tunic dress"
 )
 
 # ملاحظة: أبقينا الحلقات الـ 15 الأولى بنفس المعرفات والترتيب لضمان استمرارية state/kids_state.json
@@ -876,17 +878,17 @@ def main():
 الشخصيات المشاركة في الحوار (دون ذكر أسمائها في الكلام إطلاقاً):
 1) الطفل الذكر (`boy`): ولد عمره 7 سنوات، فضولي وطيب، يتكلم بعربية بسيطة وطبيعية جداً.
 2) الطفلة المحجبة الأولى (`girl`): بنت عمرها 6 سنوات ترتدي الحجاب، لطيفة وتطرح أسئلة ذكية بعربية بسيطة وعفوية.
-3) الطفلة المحجبة الثانية (`mayar`): بنت صغيرة مرحة عمرها 6 سنوات ترتدي الحجاب (تذكّر: هي أنثى مؤنثة في كل الأفعال). تتحدث بعربية بسيطة جداً مع **لمسة عراقية خفيفة ولطيفة فقط** (كلمة خفيفة من حين لآخر مثل: صدق، كلش حلو، يا سلام، خوش) — **ممنوع المبالغة باللهجة أو استخدام كلمات موصلية صعبة أو ثقيلة!** يجب أن تظهر من 3 إلى 5 مرات في الحلقة.
+3) الطفلة المحجبة الثانية (`mayar`): بنت صغيرة مرحة عمرها 6 سنوات ترتدي الحجاب (تذكّر: هي أنثى مؤنثة في كل الأفعال). تتحدث بعربية بسيطة جداً مع **لمسة عراقية خفيفة ولطيفة فقط** (كلمة خفيفة من حين لآخر مثل: صدق، كلش حلو، يا سلام، خوش) — **ممنوع المبالغة باللهجة أو استخدام كلمات موصلية صعبة أو ثقيلة!** يجب أن تظهر من 4 إلى 6 مرات موزعة على بداية ووسط ونهاية الحلقة.
 4) الراوي (`narrator`): يسرد الأحداث بأسلوب حكواتي حنون وبسيط ومفهوم للطفل الصغير.
 
 ضوابط إلزامية للأسلوب واللغة (مهم جداً):
 - **البساطة والعفوية**: اكتب كل الحوارات والسرد بأسلوب سهل ومباشر وقريب من حديث الأطفال اليومي المهذب. **تجنب تماماً الفصحى البلاغية الثقيلة أو التراكيب المعقدة!**
-- **تخفيف التشكيل**: لا تضع تشكيلاً كاملاً على كل الحروف (لأن التشكيل الكامل يجعل الصوت متكلفاً ورسمياً جداً!)، ضع فقط حركة خفيفة إذا كانت ضرورية لمنع التباس المعنى.
+- **تخفيف التشكيل**: لا تضع تشكيلاً كاملاً على كل الحروف، ضع فقط حركة خفيفة عند الضرورة لمنع التباس المعنى.
 - **منع ذكر الأسماء**: يُمنع منعاً باتاً ذكر أي اسم للشخصيات الثلاث (زيد، نور، ميار) داخل `text` لا في بداية الحلقة ولا في وسطها ولا في نهايتها!
 
 ضوابط إلزامية للآداب الإسلامية والمشاهد البصرية:
 - **الآداب الإسلامية**: التزم تماماً بالأدب الإسلامي؛ الفتاتان ترتديان حجاباً محتشماً ولباساً طويلاً محتشماً، والطفل بلباس محتشم. يُمنع منعاً باتاً تجسيد الأنبياء أو الملائكة أو الصحابة أو البالغين، ويُمنع أي ذكر للسحر أو الشعوذة أو التماثيل أو الصلبان أو المعازف أو الرقص أو أي مشهد مخل بالآداب الإسلامية.
-- **الطول (~3 دقائق)**: قسّم القصة إلى {NUM_SEGMENTS} مشهداً مترابطاً، بحيث تكون كل جملة بين 14 إلى 20 كلمة (~8 إلى 9 ثوانٍ للمشهد) ليصل مجموع الحلقة لحوالي 3 دقائق ممتعة.
+- **الطول (~3 دقائق)**: قسّم القصة إلى {NUM_SEGMENTS} مشهداً مترابطاً، كل جملة بين 12 إلى 16 كلمة (~6.5 إلى 7.5 ثوانٍ للمشهد) ليصل مجموع الحلقة لحوالي 3 دقائق مع تطابق كامل لحركة الشفاه دون تجميد.
 - لتطابق الشفاه: عندما يكون `speaker` هو `boy` اجعل `who_visible` = `"boy"`، وعندما يكون `girl` اجعل `who_visible` = `"girl"`، وعندما يكون `mayar` اجعل `who_visible` = `"mayar"`، واجعل `who_visible` = `"all"` أو `"girls"` أو `"boy_girl"` أو `"nature_only"` فقط عندما يتحدث `narrator`.
 - لا تضع أقواس () أو رموز أو أرقاماً رقمية (اكتب الأعداد بالحروف) أو إيموجي داخل `text`.
 - في كل مشهد اكتب `scene_action_en` بالإنكليزية يصف حركة الشخصيات أو الطبيعة الخيالية الساحرة بوضوح (وتأكد أن تشير للمتكلمة بـ `she / her` مع ذكر حجابها ولباسها المحتشم).
@@ -900,7 +902,7 @@ def main():
       "speaker": "narrator|boy|girl|mayar",
       "text": "النص المنطوق البسيط هنا بدون أسماء شخصيات...",
       "who_visible": "all|boy|girl|mayar|girls|boy_girl|boy_mayar|nature_only",
-      "scene_action_en": "short 14-word stylized 3D enchanted fantasy film action inside {topic['setting']}"
+      "scene_action_en": "short 14-word semi-realistic Avatar-style live-action fantasy film action inside {topic['setting']}"
     }}
   ]
 }}"""
@@ -982,11 +984,11 @@ def main():
                 char_desc = "uninhabited luminous enchanted fantasy nature scenery, no people"
 
             full_scene_en = (
-                "High-end stylized 3D animated fantasy film still, dreamy Pixar-meets-Avatar enchanted CGI aesthetic, "
+                "Cinematic live-action fantasy film still with 80% natural human realism and 20% painterly Avatar Pandora digital art polish, "
                 f"{char_desc}, {act}, {topic['setting']}, "
                 "lush bioluminescent Pandora-style glowing flora, floating golden fireflies, sparkling crystal mist, "
-                "soft painterly cinematic lighting, smooth stylized 3D features, modest Islamic attire, "
-                "vertical 9:16 portrait composition, no photographic pores, no harsh live-action realism, no flat 2D cartoon, no text, no watermark"
+                "soft luminous cinematic skin glow (no harsh pores or blemishes), modest Islamic attire, "
+                "vertical 9:16 portrait composition, no Pixar cartoon, no 3D plastic toy look, no flat 2D animation, no text, no watermark"
             )
 
             built_segs.append({
