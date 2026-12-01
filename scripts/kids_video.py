@@ -2,10 +2,10 @@
 """
 scripts/kids_video.py
 =====================
-المخرج السينمائي الخيالي (Stylized 3D Enchanted Fantasy / Avatar Pandora World) لمشروع «مَلَاكُ المَعْرِفَةِ» (720×1280 @ 24fps):
-- يحافظ على هوية الشخصيات من assets/characters/ مع تحويلها لأسلوب 3D كرتوني سينمائي ناعم (بدون واقعية بشرية حادة).
-- يفرض الحجاب واللباس الشرعي المحتشم لميار ونور، واللباس المحتشم لزيد، ويمنع أي مشاهد مخلة بالآداب الإسلامية.
-- يوازن استهلاك التوكنات لتكفي 4 حلقات يومياً (~3 دقائق للحلقة) عبر تحريك انتقائي متوازن للشخصيات الثلاث.
+المخرج السينمائي لمشروع «مَلَاكُ المَعْرِفَةِ» (720×1280 @ 24fps):
+- الأسلوب البصري: 80% طبيعي سينمائي واقعي + 20% لمسة فنية مستوحاة من عالم أفاتار الخيالي (بدون كرتون بيكسار وبدون مسام جلد قاسية).
+- يحافظ على هوية الشخصيات من assets/characters/ مع فرض الحجاب الشرعي الكامل لميار ونور، واللباس المحتشم لزيد.
+- يوزّع التحريك بالتساوي على كامل الحلقة (البداية والوسط والنهاية) مع سقف ذكي لصور ZeroGPU للحفاظ على التوكنات لـ 4 حلقات يومياً.
 - يعالج حركة الشفاه بهدوء بدون مبالغة، ويمنع تقطيش الصور تماماً (Ping-Pong سلس + zoompan 4x).
 """
 
@@ -69,9 +69,10 @@ MAYAR_NAME = os.getenv("KIDS_MAYAR_NAME", "مَيَّار").strip() or "مَيَ
 CHANNEL_BRAND = "مَلَاكُ المَعْرِفَةِ"
 PIXABAY_KEY = os.getenv("PIXABAY_API_KEY", "").strip()
 
-# موازنة استهلاك التوكنات لـ 4 حلقات يومياً (بطول ~3 دقائق للحلقة)
-MAX_TALKING_CLIPS = max(1, min(22, int(os.getenv("KIDS_MAX_TALKING_CLIPS", "6"))))
-MAX_I2V_CLIPS = max(0, min(10, int(os.getenv("KIDS_MAX_I2V_CLIPS", "2"))))
+# موازنة ذكية لـ 4 حلقات يومياً: سقف لصور ZeroGPU حتى تبقى التوكنات لتحريك الفيديو على كامل الحلقة
+MAX_ZEROGPU_IMAGES = max(2, min(22, int(os.getenv("KIDS_MAX_ZEROGPU_IMAGES", "8"))))
+MAX_TALKING_CLIPS = max(1, min(22, int(os.getenv("KIDS_MAX_TALKING_CLIPS", "10"))))
+MAX_I2V_CLIPS = max(0, min(10, int(os.getenv("KIDS_MAX_I2V_CLIPS", "4"))))
 PREFER_LONGCAT = os.getenv("KIDS_PREFER_LONGCAT", "0") == "1"
 
 _STATE_LOCK = threading.Lock()
@@ -81,13 +82,14 @@ _RUNTIME = {
     "hf_inf_disabled": False,
     "zerogpu_exhausted": False,
     "zerogpu_logged_skip": False,
+    "zerogpu_img_count": 0,
     "horde_failures": 0,
     "horde_disabled": False,
     "bad_spaces": set(),
     "space_clients": {},
     "exhausted_tokens": set(),
-    "stylized_refs": {},
-    "stylized_checked": set(),
+    "avatar_refs": {},
+    "avatar_checked": set(),
 }
 
 FINAL_ENCODE = [
@@ -106,9 +108,8 @@ FINAL_ENCODE = [
 ]
 
 FACE_REF_SPACES = (
-    "multimodalart/Qwen-Image-Edit-Fast",
-    "black-forest-labs/FLUX.1-Kontext-Dev",
     "yanze/PuLID-FLUX",
+    "multimodalart/Qwen-Image-Edit-Fast",
 )
 
 EDIT_SPACES = (
@@ -140,11 +141,11 @@ I2V_SPACES = (
 )
 
 CAMERA_ANGLES = (
-    "dramatic low-angle wide enchanted fantasy animation shot with glowing foreground flora and sweeping depth",
-    "intimate eye-level stylized 3D medium shot with soft golden rim lighting and floating light particles",
-    "magical over-the-shoulder perspective looking into a luminous Pandora-inspired bioluminescent valley",
+    "dramatic low-angle wide live-action fantasy cinema shot with glowing foreground flora and sweeping depth",
+    "intimate eye-level medium cinema shot with soft golden rim lighting and floating light particles",
+    "cinematic over-the-shoulder perspective looking into a luminous Pandora-inspired bioluminescent valley",
     "sweeping high-angle establishing fantasy vista with crystal waterfalls, volumetric mist and golden sunbeams",
-    "rich detailed medium-wide 3D fantasy film frame with glowing blossoms and shimmering aurora sky",
+    "rich detailed medium-wide fantasy film frame with glowing blossoms and shimmering aurora sky",
 )
 
 
@@ -175,8 +176,8 @@ def _find_character_ref(who: str, speaker: str) -> tuple[str, Path] | tuple[None
     target = speaker if speaker in ("boy", "girl", "mayar") else who
     names_map = {
         "mayar": ("mayar_hijab", "mayar", "ميار"),
-        "boy": ("zayd_3d", "zayd", "boy", "زيد"),
-        "girl": ("nour_3d", "nour", "girl", "نور"),
+        "boy": ("zayd_clean", "zayd", "boy", "زيد"),
+        "girl": ("nour_hijab", "nour", "girl", "نور"),
     }
     candidates = names_map.get(target, ())
     if not candidates:
@@ -365,8 +366,9 @@ def _extract_gradio_path(obj, work_dir: Path) -> str | None:
 
 
 def _clean_scene_prompt_to_avatar_realism(scene_en: str, speaker: str, idx: int, who: str = "all") -> str:
+    # إزالة أي كلمات تدفع نحو الكرتون البلاستيكي أو الواقعية القاسية جداً، والحفاظ على توازن 80% طبيعي + 20% أفاتار
     cleaned = re.sub(
-        r"\b(?:RAW\s*8K|photorealistic|real-life\s*human\s*actors|natural\s*human\s*skin\s*pores|real\s*hair\s*strands|live-action|ARRI\s*Alexa)\b",
+        r"\b(?:3D\s*Pixar|Pixar|Disney|3D\s*animated|animated\s*movie|cartoon|toy\s*look|chibi|RAW\s*8K|skin\s*pores)\b",
         "",
         scene_en or "",
         flags=re.IGNORECASE,
@@ -381,18 +383,18 @@ def _clean_scene_prompt_to_avatar_realism(scene_en: str, speaker: str, idx: int,
         )
 
     angle = (
-        "Close-up 35mm stylized 3D animated character portrait facing the camera, luminous expressive eyes, calm gentle face"
+        "Close-up 50mm cinematic live-action fantasy portrait facing the camera, natural realistic human eyes with soft artistic glow"
         if speaker in ("boy", "girl", "mayar")
         else CAMERA_ANGLES[idx % len(CAMERA_ANGLES)]
     )
 
     lead = (
-        "High-end stylized 3D animated fantasy cinema still, enchanted Pixar-meets-Avatar CGI aesthetic, "
-        "soft smooth stylized skin without photographic pores, luminous large expressive eyes, fairytale subsurface lighting"
+        "Cinematic live-action fantasy film still with 80% natural human realism and 20% painterly Avatar Pandora digital art polish, "
+        "natural human proportions and realistic fabric textures, soft luminous cinematic skin glow (no harsh skin pores, no blemishes)"
     )
     tail = (
         "breathtaking bioluminescent Pandora-inspired glowing forest, crystal waterfalls, floating golden fireflies and shimmering aurora sky, "
-        "100% Islamic modesty, vertical 9:16 portrait composition, no harsh camera realism, no flat 2D cartoon, no text, no watermark"
+        "100% Islamic modesty, vertical 9:16 portrait composition, no Pixar cartoon, no 3D plastic toy, no flat 2D animation, no text, no watermark"
     )
     return f"{lead}, {hijab_enforce}{angle}, {cleaned}, {tail}"
 
@@ -418,7 +420,7 @@ def _vision_check_kids_image(
         return False
 
     boy_rule = (
-        "CRITICAL: Any boy MUST look like a 6-8 year old young stylized child with 100% smooth clean face — "
+        "CRITICAL: Any boy MUST look like a 6-8 year old young child with 100% smooth clean-shaven face — "
         "STRICTLY REJECT any beard, mustache, stubble, or adult man look! "
         if require_clean_child_boy
         else ""
@@ -431,10 +433,10 @@ def _vision_check_kids_image(
         else ""
     )
     prompt = (
-        f"Inspect this vertical stylized 3D animated fantasy cinema frame.\nIntended scene: '{scene_en[:160]}'\n"
+        f"Inspect this vertical cinematic live-action fantasy frame (80% natural realistic human look with 20% soft Avatar digital art polish).\nIntended scene: '{scene_en[:160]}'\n"
         f"{boy_rule}{hijab_rule}"
-        "Islamic Ethics Rules: Stylized 3D animated 6-7 year old Middle Eastern children (modestly dressed boy, and girls wearing FULL HIJAB headscarf + long sleeves) and friendly animals are ALLOWED. "
-        "STRICTLY REJECT: uncovered female hair, bare arms/legs, tight or immodest clothes, romantic/inappropriate poses, prophets/religious saints/angels, bearded adult men, scary horror/violence, sorcery/witchcraft symbols, musical instruments/dancing, crosses, churches, idols/statues, alcohol, DEFORMED faces, distorted eyes, extra limbs/fingers, or gibberish text.\n"
+        "Islamic Ethics Rules: Natural semi-realistic 6-7 year old Middle Eastern children (modestly dressed boy, and girls wearing FULL HIJAB headscarf + long sleeves) and animals are ALLOWED. "
+        "STRICTLY REJECT: uncovered female hair, bare arms/legs, tight or immodest clothes, romantic/inappropriate poses, prophets/religious saints/angels, bearded adult men, scary horror/violence, sorcery/witchcraft symbols, musical instruments/dancing, crosses, churches, idols/statues, alcohol, DEFORMED faces, distorted eyes, extra limbs/fingers, cheap plastic cartoon, or gibberish text.\n"
         'Return ONLY JSON: {"safe": true, "high_craft": true}'
     )
     for model_id in ("gemini-2.5-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash"):
@@ -491,7 +493,8 @@ def _gemini_kids_image(
                 else ""
             )
             instruction = custom_ref_instruction or (
-                "CRITICAL: Render the child as a high-end stylized 3D animated fantasy character (soft Pixar-meets-Avatar CGI style, NOT a real camera photo). "
+                "CRITICAL: Render the child in an 80% natural live-action human look with a subtle 20% painterly Avatar Pandora digital fantasy art polish "
+                "(NO Pixar cartoon, NO plastic toy look, soft luminous skin without harsh pores). "
                 "Keep the exact facial identity, eyes, eyebrows, nose, cheek dimples, and warm smile of the child in the reference photo, "
                 f"{hijab_note}and place this character naturally inside this enchanted fantasy scene: {prompt}"
             )
@@ -501,9 +504,10 @@ def _gemini_kids_image(
     else:
         parts_payload = [{"text": prompt}]
 
-    saw_429 = False
-    for model_id in ("gemini-2.5-flash-image", "gemini-3.1-flash-image-preview"):
-        for k in keys[:8]:
+    saw_retryable = False
+    logged_err = False
+    for model_id in ("gemini-2.5-flash-image", "gemini-3.1-flash-image-preview", "gemini-2.0-flash-exp-image-generation"):
+        for k in keys[:6]:
             try:
                 r = requests.post(
                     f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent?key={k}",
@@ -525,69 +529,77 @@ def _gemini_kids_image(
                                 im = ImageOps.fit(ImageOps.exif_transpose(im).convert("RGB"), (VIDEO_W, VIDEO_H), Image.Resampling.LANCZOS)
                                 im.save(out_jpg, "JPEG", quality=94)
                             if out_jpg.exists() and out_jpg.stat().st_size > 20000:
-                                tag = "مع صورة مرجعية 3D" if ref_img_path else ""
+                                tag = "مع صورة مرجعية 80/20" if ref_img_path else ""
                                 print(f"   ✨ [Avatar Gemini Image] {model_id} {tag}", flush=True)
                                 return True
-                elif r.status_code == 429:
-                    saw_429 = True
+                elif r.status_code in (429, 503):
+                    saw_retryable = True
                     continue
+                elif r.status_code in (400, 404):
+                    if not logged_err:
+                        print(f"   ℹ️ Gemini Image ({model_id}): HTTP {r.status_code}", flush=True)
+                        logged_err = True
+                    break
                 elif r.status_code == 403:
                     continue
             except Exception:
                 continue
-    if not saw_429:
+    if not saw_retryable:
         _RUNTIME["gemini_img_disabled"] = True
     return False
 
 
-def _prepare_stylized_character_reference(role: str, raw_ref_path: Path, work_dir: Path, tok: str | None) -> Path | None:
+def _prepare_avatar_character_reference(role: str, raw_ref_path: Path, work_dir: Path, tok: str | None) -> Path | None:
     """
-    يحوّل الصورة المرجعية مرة واحدة في بداية الحلقة إلى بورتريه 3D خيالي ناعم:
+    يحوّل الصورة المرجعية مرة واحدة في بداية الحلقة لأسلوب (80% طبيعي + 20% أفاتار ناعم):
     - للولد (`boy`): طفل 7 سنوات بدون لحية تماماً.
     - لميار/نور (`mayar`/`girl`): طفلة 6 سنوات محجبة حجاباً كاملاً يغطي الشعر والرقبة مع لباس محتشم بأكمام طويلة.
     """
     with _STATE_LOCK:
-        if role in _RUNTIME["stylized_checked"]:
-            return _RUNTIME["stylized_refs"].get(role)
+        if role in _RUNTIME["avatar_checked"]:
+            return _RUNTIME["avatar_refs"].get(role)
 
-    out_ref = work_dir / f"ref_{role}_stylized.jpg"
+    out_ref = work_dir / f"ref_{role}_avatar.jpg"
     if role == "boy":
         style_prompt = (
-            "Stylized 3D animated fantasy portrait (Pixar-meets-Avatar CGI style, NOT a real camera photo) transforming the person into a 7-year-old Middle Eastern boy child. "
-            "Preserve his exact eyes, eyebrows, nose shape, and friendly smile identity, but age-regress him to 7 years old with "
-            "100% smooth soft stylized youthful child skin, COMPLETELY REMOVE ALL beard, mustache, and facial hair, "
-            "neat thick dark stylized hair, wearing a modest long-sleeved crisp ivory-white embroidered tunic shirt, soft dreamy fantasy lighting"
+            "Cinematic live-action fantasy portrait (80% natural realistic human child look with 20% smooth painterly Avatar fantasy polish, NOT Pixar cartoon) "
+            "transforming the person into a 7-year-old Middle Eastern boy child. "
+            "Preserve his exact eyes, eyebrows, nose shape, and friendly smile identity, age-regress him to 7 years old with "
+            "100% smooth clean-shaven youthful child skin (COMPLETELY REMOVE ALL beard, mustache, and facial hair), "
+            "neat thick dark hair, wearing a modest long-sleeved crisp ivory-white embroidered linen tunic, soft luminous daylight"
         )
-        neg_style = "beard, mustache, stubble, facial hair, goatee, adult man, photographic pores, real camera photo, immodest"
+        neg_style = "beard, mustache, stubble, facial hair, goatee, adult man, Pixar cartoon, 3D plastic toy, harsh skin pores, immodest"
         check_kw = {"require_clean_child_boy": True, "require_hijab_girls": False}
     elif role == "mayar":
         style_prompt = (
-            "Stylized 3D animated fantasy portrait (Pixar-meets-Avatar CGI style, NOT a real camera photo) of an adorable 6-year-old Middle Eastern girl named Mayar. "
+            "Cinematic live-action fantasy portrait (80% natural realistic human child look with 20% smooth painterly Avatar fantasy polish, NOT Pixar cartoon) "
+            "of an adorable 6-year-old Middle Eastern girl named Mayar. "
             "Preserve her exact big sparkling dark brown eyes, eyebrows, rosy cheeks, sweet dimples, and warm smile from the reference photo, "
             "CRITICAL: Dress her in a neat modest pastel teal-and-ivory hijab headscarf completely covering ALL her hair and neck (zero loose hair visible), "
-            "and a modest long-sleeved cream-white embroidered dress, smooth soft stylized 3D skin, soft dreamy fantasy lighting"
+            "and a modest long-sleeved cream-white embroidered dress, soft luminous skin glow, dreamy golden lighting"
         )
-        neg_style = "uncovered hair, ponytail, loose hair, bare neck, short sleeves, bare arms, photographic pores, real camera photo, adult woman, immodest"
+        neg_style = "uncovered hair, ponytail, loose hair, bare neck, short sleeves, bare arms, Pixar cartoon, 3D plastic toy, harsh pores, adult woman, immodest"
         check_kw = {"require_clean_child_boy": False, "require_hijab_girls": True}
     else:
         style_prompt = (
-            "Stylized 3D animated fantasy portrait (Pixar-meets-Avatar CGI style, NOT a real camera photo) of a sweet 6-year-old Middle Eastern girl. "
+            "Cinematic live-action fantasy portrait (80% natural realistic human child look with 20% smooth painterly Avatar fantasy polish, NOT Pixar cartoon) "
+            "of a sweet 6-year-old Middle Eastern girl. "
             "Preserve her exact facial identity, big innocent dark eyes, and gentle smile from the reference photo, "
             "CRITICAL: Dress her in a neat modest ivory-white hijab headscarf completely covering ALL her hair and neck, "
-            "and a cozy modest long-sleeved cream embroidered dress, smooth soft stylized 3D skin, soft dreamy fantasy lighting"
+            "and a cozy modest long-sleeved cream embroidered dress, soft luminous skin glow, dreamy golden lighting"
         )
-        neg_style = "uncovered hair, loose hair, short sleeves, bare arms, photographic pores, real camera photo, adult woman, immodest"
+        neg_style = "uncovered hair, loose hair, short sleeves, bare arms, Pixar cartoon, 3D plastic toy, harsh pores, adult woman, immodest"
         check_kw = {"require_clean_child_boy": False, "require_hijab_girls": True}
 
     if _gemini_kids_image(style_prompt, out_ref, ref_img_path=raw_ref_path, custom_ref_instruction=style_prompt, ref_role=role):
-        if _vision_check_kids_image(out_ref, f"stylized 3D {role} character portrait", **check_kw):
-            print(f"   🎨 [Style-Ref {role}] تم تجهيز مرجع 3D محتشم ومتطابق الهوية بنجاح!", flush=True)
+        if _vision_check_kids_image(out_ref, f"80% natural 20% avatar {role} portrait", **check_kw):
+            print(f"   🎨 [Avatar-Ref {role}] تم تجهيز مرجع (80% طبيعي / 20% أفاتار) محتشم بنجاح!", flush=True)
             with _STATE_LOCK:
-                _RUNTIME["stylized_refs"][role] = out_ref
-                _RUNTIME["stylized_checked"].add(role)
+                _RUNTIME["avatar_refs"][role] = out_ref
+                _RUNTIME["avatar_checked"].add(role)
             return out_ref
 
-    if not _RUNTIME["zerogpu_exhausted"]:
+    if not _RUNTIME["zerogpu_exhausted"] and _RUNTIME["zerogpu_img_count"] < MAX_ZEROGPU_IMAGES:
         _, handle_file = _ensure_gradio_client()
         tok_candidates = _get_hf_tokens_pool()
         if tok and tok not in tok_candidates and tok not in _RUNTIME["exhausted_tokens"]:
@@ -617,22 +629,31 @@ def _prepare_stylized_character_reference(role: str, raw_ref_path: Path, work_di
                             kwargs[p["parameter_name"]] = neg_style
                         elif pn == "seed":
                             kwargs[p["parameter_name"]] = 777
+                        elif pn in ("randomize_seed", "random_seed", "rewrite_prompt"):
+                            kwargs[p["parameter_name"]] = False
+                        elif pn == "steps":
+                            kwargs[p["parameter_name"]] = 14
                         elif "parameter_default" in p and p.get("parameter_has_default", True):
                             kwargs[p["parameter_name"]] = p["parameter_default"]
 
+                    with _STATE_LOCK:
+                        _RUNTIME["zerogpu_img_count"] += 1
                     res = ex.submit(lambda cl=client, kw=kwargs, ep=ep_name: cl.predict(**kw, api_name=ep)).result(timeout=95)
                     fpath = _extract_gradio_path(res, work_dir)
                     if fpath and os.path.exists(fpath):
                         with Image.open(fpath) as im:
                             im = ImageOps.fit(ImageOps.exif_transpose(im).convert("RGB"), (VIDEO_W, VIDEO_H), Image.Resampling.LANCZOS)
                             im.save(out_ref, "JPEG", quality=94)
-                        if out_ref.exists() and _vision_check_kids_image(out_ref, f"stylized 3D {role} character portrait", **check_kw):
-                            print(f"   🎨 [Style-Ref {role}] تم تجهيز المرجع عبر {space_id}", flush=True)
+                        if out_ref.exists() and _vision_check_kids_image(out_ref, f"80% natural 20% avatar {role} portrait", **check_kw):
+                            print(f"   🎨 [Avatar-Ref {role}] تم تجهيز المرجع عبر {space_id}", flush=True)
                             with _STATE_LOCK:
-                                _RUNTIME["stylized_refs"][role] = out_ref
-                                _RUNTIME["stylized_checked"].add(role)
+                                _RUNTIME["avatar_refs"][role] = out_ref
+                                _RUNTIME["avatar_checked"].add(role)
                             return out_ref
+                        else:
+                            print(f"   ⚠️ [Avatar-Ref {role}] رُفضت الصورة من فاحص الآداب/الجودة ({space_id})", flush=True)
                 except Exception as e:
+                    print(f"   ⚠️ [Avatar-Ref {space_id}]: {str(e)[:80]}", flush=True)
                     if _is_true_token_quota_error(str(e)):
                         _mark_hf_token_exhausted(try_tok)
                         break
@@ -640,7 +661,7 @@ def _prepare_stylized_character_reference(role: str, raw_ref_path: Path, work_di
                     ex.shutdown(wait=False, cancel_futures=True)
 
     with _STATE_LOCK:
-        _RUNTIME["stylized_checked"].add(role)
+        _RUNTIME["avatar_checked"].add(role)
     return None if role == "boy" else raw_ref_path
 
 
@@ -655,6 +676,8 @@ def _zerogpu_face_reference_image(
 ) -> bool:
     if _RUNTIME["zerogpu_exhausted"] or not ref_path.exists():
         return False
+    if _RUNTIME["zerogpu_img_count"] >= MAX_ZEROGPU_IMAGES:
+        return False
 
     _, handle_file = _ensure_gradio_client()
     tok_candidates = _get_hf_tokens_pool()
@@ -668,7 +691,7 @@ def _zerogpu_face_reference_image(
         else ""
     )
 
-    for try_tok in tok_candidates[:3]:
+    for try_tok in tok_candidates[:2]:
         for space_id in FACE_REF_SPACES:
             ex = ThreadPoolExecutor(max_workers=1)
             try:
@@ -691,8 +714,8 @@ def _zerogpu_face_reference_image(
                     elif pn in ("prompt", "positive_prompt", "instruction"):
                         if "qwen" in space_id.lower() or "kontext" in space_id.lower():
                             kwargs[p["parameter_name"]] = (
-                                "Transform into a stylized 3D animated fantasy character keeping the exact eyes and facial identity from the photo, "
-                                f"{hijab_edit}and place inside this enchanted fantasy background: {prompt[:300]}"
+                                "Keep the child in an 80% natural realistic human look with 20% soft painterly Avatar fantasy polish, "
+                                f"preserving her/his exact eyes and facial identity, {hijab_edit}and transform background into: {prompt[:280]}"
                             )
                         else:
                             kwargs[p["parameter_name"]] = prompt
@@ -700,7 +723,7 @@ def _zerogpu_face_reference_image(
                         kwargs[p["parameter_name"]] = neg
                     elif pn == "seed":
                         kwargs[p["parameter_name"]] = int(seed)
-                    elif pn in ("randomize_seed", "random_seed"):
+                    elif pn in ("randomize_seed", "random_seed", "rewrite_prompt"):
                         kwargs[p["parameter_name"]] = False
                     elif pn == "width":
                         kwargs[p["parameter_name"]] = 768
@@ -709,10 +732,12 @@ def _zerogpu_face_reference_image(
                     elif pn == "aspect_ratio":
                         kwargs[p["parameter_name"]] = "9:16"
                     elif pn in ("id_weight", "fidelity"):
-                        kwargs[p["parameter_name"]] = 0.85
+                        kwargs[p["parameter_name"]] = 0.90
                     elif "parameter_default" in p and p.get("parameter_has_default", True):
                         kwargs[p["parameter_name"]] = p["parameter_default"]
 
+                with _STATE_LOCK:
+                    _RUNTIME["zerogpu_img_count"] += 1
                 res = ex.submit(lambda cl=client, kw=kwargs, ep=ep_name: cl.predict(**kw, api_name=ep)).result(timeout=95)
                 fpath = _extract_gradio_path(res, out_jpg.parent)
                 if fpath and os.path.exists(fpath):
@@ -720,7 +745,7 @@ def _zerogpu_face_reference_image(
                         im = ImageOps.fit(ImageOps.exif_transpose(im).convert("RGB"), (VIDEO_W, VIDEO_H), Image.Resampling.LANCZOS)
                         im.save(out_jpg, "JPEG", quality=94)
                     if out_jpg.exists() and out_jpg.stat().st_size > 20000:
-                        print(f"   🪪 [Face-Lock 3D ZeroGPU] عبر {space_id}", flush=True)
+                        print(f"   🪪 [Face-Lock 80/20 ZeroGPU] عبر {space_id}", flush=True)
                         return True
             except Exception as e:
                 msg = str(e).lower()
@@ -762,7 +787,7 @@ def _hf_inference_kids_image(prompt: str, neg: str, out_jpg: Path, tok: str | No
 
 
 def _get_kids_horde_models() -> list[str]:
-    preferred = ["DreamShaper XL", "AlbedoBase XL (SDXL)", "Juggernaut XL", "ICBINP XL"]
+    preferred = ["Juggernaut XL", "RealVisXL", "AlbedoBase XL (SDXL)", "DreamShaper XL", "ICBINP XL"]
     chosen = []
     try:
         r = requests.get("https://aihorde.net/api/v2/status/models?type=image", timeout=15)
@@ -779,14 +804,14 @@ def _get_kids_horde_models() -> list[str]:
             for m in active:
                 name = str(m.get("name", ""))
                 nl = name.lower()
-                if "xl" in nl and not any(b in nl for b in ("anime", "pony", "hentai", "nsfw")):
+                if "xl" in nl and not any(b in nl for b in ("anime", "pony", "hentai", "toon", "comic", "nsfw")):
                     if name not in chosen:
                         chosen.append(name)
                     if len(chosen) >= 5:
                         break
     except Exception:
         pass
-    return chosen[:5] or ["DreamShaper XL", "AlbedoBase XL (SDXL)", "Juggernaut XL"]
+    return chosen[:5] or ["Juggernaut XL", "RealVisXL", "AlbedoBase XL (SDXL)"]
 
 
 def _generate_kids_scene_image(
@@ -800,8 +825,8 @@ def _generate_kids_scene_image(
     work_dir: Path | None = None,
 ) -> bool:
     neg = (
-        "hyper-realistic photo, camera raw, skin pores, wrinkles, photographic adult, real human photography, "
-        "cheap flat 2D flash cartoon, nudity, immodest, revealing clothes, sleeveless, bare arms, short skirt, shorts, "
+        "Pixar, Disney, 3D cartoon, plastic toy, doll face, chibi, anime, 2D cartoon, flat illustration, cel shaded, claymation, "
+        "harsh raw webcam photo, gritty skin pores, wrinkles, nudity, immodest, revealing clothes, sleeveless, bare arms, short skirt, shorts, "
         "uncovered female hair, ponytail showing, adult woman, beard, mustache, stubble, facial hair, adult man, "
         "scary, horror, blood, weapon, sorcery, witchcraft, spellbook, musical instrument, dancing, idol, statue, "
         "deformed face, distorted eyes, cross-eyed, extra fingers, extra limbs, mutated hands, cross, church, text, words, watermark, blurry"
@@ -816,7 +841,7 @@ def _generate_kids_scene_image(
     )
 
     if ref_path is not None and ref_role is not None:
-        active_ref = _prepare_stylized_character_reference(ref_role, ref_path, work_dir or out_jpg.parent, tok)
+        active_ref = _prepare_avatar_character_reference(ref_role, ref_path, work_dir or out_jpg.parent, tok)
         if active_ref is not None:
             if _gemini_kids_image(enhanced_prompt, out_jpg, ref_img_path=active_ref, ref_role=ref_role) and _vision_check_kids_image(
                 out_jpg, scene_en, require_clean_child_boy=is_boy_scene, require_hijab_girls=has_girl_scene
@@ -837,19 +862,21 @@ def _generate_kids_scene_image(
     ):
         return True
 
-    if not _RUNTIME["zerogpu_exhausted"]:
+    if not _RUNTIME["zerogpu_exhausted"] and _RUNTIME["zerogpu_img_count"] < MAX_ZEROGPU_IMAGES:
         tok_candidates = _get_hf_tokens_pool()
         if tok and tok not in tok_candidates and tok not in _RUNTIME["exhausted_tokens"]:
             tok_candidates.insert(0, tok)
         tok_candidates.append(None)
 
-        for try_tok in tok_candidates[:3]:
+        for try_tok in tok_candidates[:2]:
             for space_id in ("Tongyi-MAI/Z-Image-Turbo", "black-forest-labs/FLUX.1-schnell"):
                 ex = ThreadPoolExecutor(max_workers=1)
                 try:
                     client = _open_gradio_client(space_id, try_tok)
                     if not client:
                         continue
+                    with _STATE_LOCK:
+                        _RUNTIME["zerogpu_img_count"] += 1
                     if "Z-Image" in space_id:
                         fn = lambda cl=client, sc=enhanced_prompt, sd=int(seed): cl.predict(
                             prompt=sc,
@@ -879,7 +906,7 @@ def _generate_kids_scene_image(
                         if out_jpg.exists() and out_jpg.stat().st_size > 20000 and _vision_check_kids_image(
                             out_jpg, scene_en, require_clean_child_boy=is_boy_scene, require_hijab_girls=has_girl_scene
                         ):
-                            print(f"   🎨 [Avatar ZeroGPU] {space_id}", flush=True)
+                            print(f"   🎨 [Avatar ZeroGPU] {space_id} ({_RUNTIME['zerogpu_img_count']}/{MAX_ZEROGPU_IMAGES})", flush=True)
                             return True
                 except Exception as e:
                     msg = str(e).lower()
@@ -941,7 +968,7 @@ def _generate_kids_scene_image(
                             if out_jpg.exists() and _vision_check_kids_image(
                                 out_jpg, scene_en, require_clean_child_boy=is_boy_scene, require_hijab_girls=has_girl_scene
                             ):
-                                print("   ✅ [Avatar AI Horde] تم توليد اللقطة الخيالية!", flush=True)
+                                print("   ✅ [Avatar AI Horde] تم توليد اللقطة (80% طبيعي / 20% أفاتار)!", flush=True)
                                 return True
                     break
     except Exception as e:
@@ -1031,7 +1058,7 @@ def _normalize_ai_clip_to_duration(raw_vid: str, out_mp4: Path, target_dur: floa
                 "-t", f"{target_dur:.3f}", "-vf", scale_crop,
                 "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-fps_mode", "cfr", "-an", str(out_mp4),
             ]
-        elif target_dur <= vdur * 1.28:
+        elif target_dur <= vdur * 1.30:
             pts_factor = target_dur / vdur
             cmd = [
                 "ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_vid),
@@ -1046,13 +1073,22 @@ def _normalize_ai_clip_to_duration(raw_vid: str, out_mp4: Path, target_dur: floa
                 "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-fps_mode", "cfr", "-an", str(out_mp4),
             ]
         else:
-            pad_sec = max(0.0, target_dur - vdur + 0.25)
+            # للمتكلم: إبطاء خفيف 1.18x + تجميد هادئ جداً في النهاية مع تقريب كاميرا ناعم لعدم الإحساس بالثبات
+            slow_dur = vdur * 1.18
+            pad_sec = max(0.0, target_dur - slow_dur + 0.20)
+            frames = max(18, int(round(target_dur * FPS)) + 6)
             cmd = [
                 "ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_vid),
-                "-vf", f"{scale_crop},tpad=stop_mode=clone:stop_duration={pad_sec:.2f}",
+                "-vf", (
+                    f"setpts=1.18*PTS,{scale_crop},tpad=stop_mode=clone:stop_duration={pad_sec:.2f},"
+                    f"scale={VIDEO_W*2}:{VIDEO_H*2},"
+                    f"zoompan=z='min(zoom+0.00025,1.035)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={VIDEO_W}x{VIDEO_H}:fps={FPS},"
+                    f"format=yuv420p,setsar=1"
+                ),
                 "-t", f"{target_dur:.3f}",
                 "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-fps_mode", "cfr", "-an", str(out_mp4),
             ]
+            _ = frames
 
         subprocess.run(cmd, check=True, capture_output=True, timeout=120)
         return out_mp4.exists() and out_mp4.stat().st_size > 20000
@@ -1086,7 +1122,6 @@ def _try_kids_talking_character(
 
     seg_wav = work_dir / f"seg_talk_{idx}.wav"
     try:
-        # تهدئة طاقة الصوت المرسل لمحرك التحريك فقط لمنع المبالغة في فتح الفم
         subprocess.run(
             [
                 "ffmpeg", "-y", "-loglevel", "error",
@@ -1103,8 +1138,8 @@ def _try_kids_talking_character(
     _, handle_file = _ensure_gradio_client()
     out_mp4 = work_dir / f"kids_talk_{idx}.mp4"
     talk_prompt = (
-        f"stylized 3D animated fantasy character speaking softly and calmly with gentle subtle lip movement, "
-        f"relaxed jaw, warm friendly smile, natural blinking, minimal calm head movement, {scene_en[:110]}"
+        f"natural cinematic fantasy child character (80% realistic live-action with 20% Avatar polish) speaking softly and calmly "
+        f"with subtle natural lip movement, relaxed jaw, warm gentle smile, natural blinking, minimal calm head movement, {scene_en[:110]}"
     )
 
     for try_tok in tok_pool[:4]:
@@ -1130,6 +1165,8 @@ def _try_kids_talking_character(
                         kwargs[p["parameter_name"]] = handle_file(str(seg_wav))
                     elif pn in ("prompt", "text_input", "positive_prompt"):
                         kwargs[p["parameter_name"]] = talk_prompt
+                    elif pn in ("duration", "duration_seconds", "max_duration"):
+                        kwargs[p["parameter_name"]] = min(10.0, max(4.0, round(target_dur, 1)))
                     elif pn == "seed":
                         kwargs[p["parameter_name"]] = 42 + idx
                     elif "parameter_default" in p and p.get("parameter_has_default", True):
@@ -1139,7 +1176,7 @@ def _try_kids_talking_character(
                 vid = _extract_gradio_path(res, work_dir)
                 if vid and vid.endswith(".mp4") and Path(vid).stat().st_size > 20000:
                     if _normalize_ai_clip_to_duration(vid, out_mp4, target_dur, allow_pingpong=False):
-                        print(f"   🗣️ [Avatar Talking 3D] كلام هادئ ومتزامن للمشهد {idx} عبر {space_id}", flush=True)
+                        print(f"   🗣️ [Avatar Talking] كلام هادئ ومتزامن للمشهد {idx} عبر {space_id}", flush=True)
                         return out_mp4
             except Exception as e:
                 msg = str(e).lower()
@@ -1169,8 +1206,8 @@ def _try_kids_i2v(img_path: Path, scene_en: str, target_dur: float, idx: int, wo
     _, handle_file = _ensure_gradio_client()
     out_mp4 = work_dir / f"kids_i2v_{idx}.mp4"
     motion_prompt = (
-        f"stylized 3D animated fantasy cinema motion, smooth gentle camera glide, glowing fireflies floating softly, "
-        f"shimmering water and glowing flowers swaying in warm breeze, natural eye blinking, {scene_en[:140]}"
+        f"natural live-action fantasy cinema motion (80% realistic with 20% Avatar fantasy glow), smooth gentle camera glide, "
+        f"glowing fireflies floating softly, shimmering water and leaves swaying in warm breeze, natural eye blinking, {scene_en[:140]}"
     )
 
     for try_tok in tok_pool[:4]:
@@ -1195,7 +1232,7 @@ def _try_kids_i2v(img_path: Path, scene_en: str, target_dur: float, idx: int, wo
                     elif pn in ("prompt", "positive_prompt"):
                         kwargs[p["parameter_name"]] = motion_prompt
                     elif pn in ("negative_prompt", "neg_prompt"):
-                        kwargs[p["parameter_name"]] = "static, frozen, blurry, distorted face, deformed hands, extra limbs, immodest, text, watermark"
+                        kwargs[p["parameter_name"]] = "static, frozen, blurry, distorted face, deformed hands, extra limbs, Pixar cartoon, immodest, text, watermark"
                     elif pn in ("duration_seconds", "duration"):
                         kwargs[p["parameter_name"]] = min(5.0, max(3.0, round(target_dur, 1)))
                     elif pn == "width":
@@ -1211,7 +1248,7 @@ def _try_kids_i2v(img_path: Path, scene_en: str, target_dur: float, idx: int, wo
                 vid = _extract_gradio_path(res, work_dir)
                 if vid and vid.endswith(".mp4") and Path(vid).stat().st_size > 20000:
                     if _normalize_ai_clip_to_duration(vid, out_mp4, target_dur, allow_pingpong=True):
-                        print(f"   🎬 [Avatar AI Video] حركة خيالية للمشهد {idx} عبر {space_id}", flush=True)
+                        print(f"   🎬 [Avatar AI Video] حركة سينمائية للمشهد {idx} عبر {space_id}", flush=True)
                         return out_mp4
             except Exception as e:
                 msg = str(e).lower()
@@ -1396,8 +1433,27 @@ def _get_audio_dur(path: Path, fallback: float) -> float:
         return fallback
 
 
+def _even_spread_pick(items: list[int], count: int) -> list[int]:
+    """يوزّع الاختيار بالتساوي من البداية والوسط والنهاية بدلاً من تكديسها في أول الفيديو."""
+    if count <= 0 or not items:
+        return []
+    if len(items) <= count:
+        return list(items)
+    if count == 1:
+        return [items[len(items) // 2]]
+    picked = []
+    used_pos = set()
+    for i in range(count):
+        pos = round(i * (len(items) - 1) / (count - 1))
+        while pos in used_pos and pos + 1 < len(items):
+            pos += 1
+        used_pos.add(pos)
+        picked.append(items[pos])
+    return picked
+
+
 def _select_balanced_talking_indices(segs: list[dict], scene_media: list[Path | None], limit: int) -> set[int]:
-    """يختار مشاهد الكلام الفردي بالتساوي بين الشخصيات الثلاث ضمن الميزانية لتوفير التوكنات لـ 4 حلقات يومياً."""
+    """يختار مشاهد الكلام الفردي موزعة بالتساوي على كامل مدة الحلقة (بداية ووسط ونهاية) بين الشخصيات الثلاث."""
     buckets: dict[str, list[int]] = {"mayar": [], "boy": [], "girl": []}
     for idx, s in enumerate(segs):
         if s.get("type") == "moral":
@@ -1412,13 +1468,19 @@ def _select_balanced_talking_indices(segs: list[dict], scene_media: list[Path | 
         if sp in buckets and who == sp and not is_group:
             buckets[sp].append(idx)
 
+    per_role_quota = max(1, (limit + 2) // 3)
+    spread_buckets = {
+        role: _even_spread_pick(idxs, per_role_quota + 1)
+        for role, idxs in buckets.items()
+    }
+
     chosen: set[int] = set()
     round_idx = 0
     while len(chosen) < limit:
         added = False
         for role in ("mayar", "boy", "girl"):
-            if round_idx < len(buckets[role]):
-                chosen.add(buckets[role][round_idx])
+            if round_idx < len(spread_buckets[role]):
+                chosen.add(spread_buckets[role][round_idx])
                 added = True
                 if len(chosen) >= limit:
                     break
@@ -1429,7 +1491,7 @@ def _select_balanced_talking_indices(segs: list[dict], scene_media: list[Path | 
 
 
 def _select_i2v_indices(segs: list[dict], scene_media: list[Path | None], talking_idxs: set[int], limit: int) -> set[int]:
-    """يختار مشاهد الافتتاحية والذروة غير الناطقة للتحريك السينمائي عبر I2V."""
+    """يوزّع مشاهد الـ I2V على البداية والوسط والنهاية حتى لا يتجمد النصف الثاني أبداً."""
     if limit <= 0:
         return set()
     candidates = [
@@ -1441,19 +1503,24 @@ def _select_i2v_indices(segs: list[dict], scene_media: list[Path | None], talkin
     ]
     if not candidates:
         return set()
-    chosen: list[int] = []
-    if 0 in candidates:
-        chosen.append(0)
-    mid = len(segs) // 2
-    mid_cand = min(candidates, key=lambda i: abs(i - mid))
-    if mid_cand not in chosen:
-        chosen.append(mid_cand)
-    for c in candidates:
-        if len(chosen) >= limit:
-            break
-        if c not in chosen:
-            chosen.append(c)
-    return set(chosen[:limit])
+    return set(_even_spread_pick(candidates, limit))
+
+
+def _interleave_timeline_order(indices: list[int]) -> list[int]:
+    """يرتّب معالجة المشاهد بالتناوب بين أول وآخر ووسط الفيديو لتضمن تحريك النصف الثاني دائماً."""
+    ordered: list[int] = []
+    s_list = sorted(indices)
+    left, right = 0, len(s_list) - 1
+    take_left = True
+    while left <= right:
+        if take_left:
+            ordered.append(s_list[left])
+            left += 1
+        else:
+            ordered.append(s_list[right])
+            right -= 1
+        take_left = not take_left
+    return ordered
 
 
 def build_kids_video(ep_json_path: str, out_mp4: str) -> bool:
@@ -1476,9 +1543,17 @@ def build_kids_video(ep_json_path: str, out_mp4: str) -> bool:
         scene_media: list[Path | None] = [None] * len(segs)
         generated_imgs: list[tuple[int, str, Path]] = []
 
-        for idx, s in enumerate(segs):
-            if s.get("type") == "moral":
-                continue
+        # احسب أوقات كل مشهد مسبقاً
+        seg_starts: list[float] = []
+        t_cur = 0.0
+        for s in segs:
+            seg_starts.append(t_cur)
+            t_cur += float(s["duration"])
+
+        # لتغطية كامل الفيديو بالصور المتنوعة، نبدأ بالمشاهد الرئيسية الموزعة ثم الباقي
+        non_moral_idxs = [i for i, s in enumerate(segs) if s.get("type") != "moral"]
+        for idx in _interleave_timeline_order(non_moral_idxs):
+            s = segs[idx]
             out_img = work / f"ksc_{idx}.jpg"
             seed = 9000 + idx * 107 + random.randint(1, 50)
             who = s.get("who_visible", "all")
@@ -1515,36 +1590,37 @@ def build_kids_video(ep_json_path: str, out_mp4: str) -> bool:
 
         talking_idxs = _select_balanced_talking_indices(segs, scene_media, MAX_TALKING_CLIPS)
         i2v_idxs = _select_i2v_indices(segs, scene_media, talking_idxs, MAX_I2V_CLIPS)
-        print(f"   🎯 خطة توفير التوكنات: {len(talking_idxs)} مشاهد كلام + {len(i2v_idxs)} مشاهد I2V (من أصل {len(segs)})", flush=True)
+        anim_queue = _interleave_timeline_order(list(talking_idxs | i2v_idxs))
+        print(
+            f"   🎯 خطة التحريك الموزعة (بداية/وسط/نهاية): {sorted(talking_idxs)} كلام + {sorted(i2v_idxs)} I2V",
+            flush=True,
+        )
 
         animated_videos: dict[int, Path] = {}
-        t_cursor = 0.0
-        for idx, s in enumerate(segs):
+        for idx in anim_queue:
+            s = segs[idx]
             sdur = float(s["duration"])
             is_last = (idx == len(segs) - 1)
             render_dur = sdur + (0.0 if is_last else XFADE_DUR)
+            sc_en = s.get("scene_prompt_en", "")
+            vid_res = None
 
-            if s.get("type") != "moral" and scene_media[idx] and scene_media[idx].suffix.lower() in (".jpg", ".png"):
-                sc_en = s.get("scene_prompt_en", "")
-                vid_res = None
+            if idx in talking_idxs:
+                vid_res = _try_kids_talking_character(
+                    scene_media[idx], audio_p, seg_starts[idx], render_dur,
+                    sc_en, idx, work, hf_tok,
+                )
+            elif idx in i2v_idxs:
+                vid_res = _try_kids_i2v(
+                    scene_media[idx], sc_en, render_dur, idx, work, hf_tok,
+                )
 
-                if idx in talking_idxs:
-                    vid_res = _try_kids_talking_character(
-                        scene_media[idx], audio_p, t_cursor, render_dur,
-                        sc_en, idx, work, hf_tok,
-                    )
-                elif idx in i2v_idxs:
-                    vid_res = _try_kids_i2v(
-                        scene_media[idx], sc_en, render_dur, idx, work, hf_tok,
-                    )
-
-                if vid_res is not None:
-                    animated_videos[idx] = vid_res
-
-            t_cursor += sdur
+            if vid_res is not None:
+                animated_videos[idx] = vid_res
 
         clip_slots: list[tuple[Path, float]] = []
         moves = ("orbit_in", "orbit_out", "orbit_left", "orbit_right")
+        particle_mode = "gold" if os.getenv("ENABLE_8D_PARTICLES", "1") == "1" else "none"
 
         for idx, s in enumerate(segs):
             sdur = float(s["duration"])
@@ -1603,7 +1679,7 @@ def build_kids_video(ep_json_path: str, out_mp4: str) -> bool:
                         H=VIDEO_H,
                         fps=FPS,
                         mood="warm_romance",
-                        particles="none",
+                        particles=particle_mode,
                         move=moves[idx % len(moves)],
                         is_notebook=False,
                         seed=500 + idx * 19,
@@ -1673,7 +1749,7 @@ def build_kids_video(ep_json_path: str, out_mp4: str) -> bool:
             check=True, capture_output=True, timeout=240,
         )
         mb = out_p.stat().st_size / (1024 * 1024)
-        print(f"✅ اكتمل فيديو Avatar 3D الخيالي: {out_p.name} ({mb:.2f} MB)", flush=True)
+        print(f"✅ اكتمل فيديو Avatar (80% طبيعي / 20% أفاتار): {out_p.name} ({mb:.2f} MB)", flush=True)
         return True
     finally:
         shutil.rmtree(work, ignore_errors=True)
