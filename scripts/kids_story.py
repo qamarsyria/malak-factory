@@ -2,12 +2,12 @@
 """
 scripts/kids_story.py
 =====================
-مولد قصص الأطفال الإسلامية الحوارية + الصوت متعدد الشخصيات (النسخة المحدثة - 3 دقائق):
+مولد قصص الأطفال الإسلامية الحوارية + الصوت متعدد الشخصيات (النسخة المحدثة - حلقة كل 48 ساعة):
 - الشخصيات: طفل (Puck) + طفلة محجبة (Leda) + طفلة عراقية محجبة بلهجة خفيفة جداً (Zephyr / ar-IQ-RanaNeural) + الحكواتي (Charon).
 - الأسلوب البصري: 80% طبيعي سينمائي واقعي + 20% لمسة فنية مستوحاة من عالم أفاتار الخيالي (بدون كرتون بيكسار وبدون مسام جلد قاسية).
+- يربط كل مشهد بأحداث القصة الحقيقية مباشرة مع التركيز على لقطات فردية للشخصيات لثبات ملامحها من assets/characters/.
 - لغة حوار بسيطة وعفوية خالية من التكلف البلاغي ومن ذكر أسماء الشخصيات في البداية أو النهاية.
-- يعالج أصوات الأطفال عبر خوارزمية PSOLA (praat-parselmouth) لنبرة أطفال طبيعية دافئة.
-- يدعم 65 حلقة موثوقة (من القرآن والصحيحين والسيرة) بطول ~3 دقائق (22 مشهداً متوازناً).
+- يدعم 65 حلقة موثوقة (من القرآن والصحيحين والسيرة) بطول ~3 دقائق (20 مشهداً).
 """
 
 from __future__ import annotations
@@ -35,8 +35,8 @@ BOY_NAME = os.getenv("KIDS_BOY_NAME", "زَيْد").strip() or "زَيْد"
 GIRL_NAME = os.getenv("KIDS_GIRL_NAME", "نُور").strip() or "نُور"
 MAYAR_NAME = os.getenv("KIDS_MAYAR_NAME", "مَيَّار").strip() or "مَيَّار"
 
-# 22 مشهداً (~12-16 كلمة لكل مشهد ≈ 6.5-7.5 ثوانٍ) + البطاقة الختامية = ~165-185 ثانية (~3 دقائق)
-NUM_SEGMENTS = max(4, min(28, int(os.getenv("KIDS_NUM_SEGMENTS", "22"))))
+# 20 مشهداً (~13-17 كلمة لكل مشهد ≈ 7-8.5 ثوانٍ) + البطاقة الختامية = ~160-180 ثانية (~3 دقائق)
+NUM_SEGMENTS = max(4, min(28, int(os.getenv("KIDS_NUM_SEGMENTS", "20"))))
 INTER_PAUSE_SEC = max(0.0, min(0.6, float(os.getenv("KIDS_PAUSE_SEC", "0.18"))))
 FORCED_TOPIC_ID = os.getenv("KIDS_TOPIC_ID", "").strip()
 
@@ -665,11 +665,6 @@ def _pad_silence_tail(wav_path: Path, pause_sec: float):
 
 
 def _apply_child_voice_fx(raw_wav: Path, out_wav: Path, speaker: str):
-    """
-    يحوّل صوت Gemini إلى نبرة طفل حقيقية دافئة بدون أي صوت روبوتي باستخدام PSOLA (Praat Parselmouth):
-    - يحافظ على نغمة الكلام الطبيعية وسرعته الأصلية.
-    - يرفع الحنجرة والـ Formant بحدود آمنة تماماً (1.10 – 1.15) لمنع أي تشويه معدني.
-    """
     if speaker == "narrator":
         shutil.copy2(raw_wav, out_wav)
         _pad_silence_tail(out_wav, INTER_PAUSE_SEC)
@@ -886,12 +881,13 @@ def main():
 - **تخفيف التشكيل**: لا تضع تشكيلاً كاملاً على كل الحروف، ضع فقط حركة خفيفة عند الضرورة لمنع التباس المعنى.
 - **منع ذكر الأسماء**: يُمنع منعاً باتاً ذكر أي اسم للشخصيات الثلاث (زيد، نور، ميار) داخل `text` لا في بداية الحلقة ولا في وسطها ولا في نهايتها!
 
-ضوابط إلزامية للآداب الإسلامية والمشاهد البصرية:
-- **الآداب الإسلامية**: التزم تماماً بالأدب الإسلامي؛ الفتاتان ترتديان حجاباً محتشماً ولباساً طويلاً محتشماً، والطفل بلباس محتشم. يُمنع منعاً باتاً تجسيد الأنبياء أو الملائكة أو الصحابة أو البالغين، ويُمنع أي ذكر للسحر أو الشعوذة أو التماثيل أو الصلبان أو المعازف أو الرقص أو أي مشهد مخل بالآداب الإسلامية.
-- **الطول (~3 دقائق)**: قسّم القصة إلى {NUM_SEGMENTS} مشهداً مترابطاً، كل جملة بين 12 إلى 16 كلمة (~6.5 إلى 7.5 ثوانٍ للمشهد) ليصل مجموع الحلقة لحوالي 3 دقائق مع تطابق كامل لحركة الشفاه دون تجميد.
-- لتطابق الشفاه: عندما يكون `speaker` هو `boy` اجعل `who_visible` = `"boy"`، وعندما يكون `girl` اجعل `who_visible` = `"girl"`، وعندما يكون `mayar` اجعل `who_visible` = `"mayar"`، واجعل `who_visible` = `"all"` أو `"girls"` أو `"boy_girl"` أو `"nature_only"` فقط عندما يتحدث `narrator`.
+ضوابط إلزامية للآداب الإسلامية وترابط الصور مع القصة (مهم جداً!):
+- **ترابط كل مشهد مع القصة**: في مشاهد الراوي (`narrator`) اجعل `who_visible` = `"nature_only"` غالباً ليرسم المشهد **أحداث القصة الحقيقية نفسها** (مثل: نملة صغيرة فوق ورقة شجر، هدهد يطير نحو واحة، حوت في بحر مضيء، قافلة في الصحراء، صخرة عند باب غار، قطة عند نبع ماء...) أو اجعل `who_visible` = `"boy"` أو `"girl"` أو `"mayar"` (شخصية واحدة فقط) لكي تطابق صور الشخصيات الأصلية! **تجنب استخدام `"all"` في كل مشاهد الراوي لأنها ترسم وجوهاً عشوائية!**
+- **الآداب الإسلامية**: الفتاتان ترتديان حجاباً محتشماً ولباساً طويلاً محتشماً، والطفل بلباس محتشم. يُمنع منعاً باتاً تجسيد الأنبياء أو الملائكة أو الصحابة أو البالغين، ويُمنع أي ذكر للسحر أو الشعوذة أو التماثيل أو الصلبان أو المعازف أو الرقص أو أي مشهد مخل بالآداب الإسلامية.
+- **الطول (~3 دقائق)**: قسّم القصة إلى {NUM_SEGMENTS} مشهداً مترابطاً، كل جملة بين 13 إلى 17 كلمة (~7 إلى 8 ثوانٍ للمشهد) ليصل مجموع الحلقة لحوالي 3 دقائق.
+- لتطابق الشفاه: عندما يكون `speaker` هو `boy` اجعل `who_visible` = `"boy"`، وعندما يكون `girl` اجعل `who_visible` = `"girl"`، وعندما يكون `mayar` اجعل `who_visible` = `"mayar"`.
 - لا تضع أقواس () أو رموز أو أرقاماً رقمية (اكتب الأعداد بالحروف) أو إيموجي داخل `text`.
-- في كل مشهد اكتب `scene_action_en` بالإنكليزية يصف حركة الشخصيات أو الطبيعة الخيالية الساحرة بوضوح (وتأكد أن تشير للمتكلمة بـ `she / her` مع ذكر حجابها ولباسها المحتشم).
+- في كل مشهد اكتب `scene_action_en` بالإنكليزية يصف بدقة **الحدث الفعلي للجملة** أو ردة فعل الشخصية داخل القصة (وتأكد أن تشير للمتكلمة بـ `she / her` مع ذكر حجابها ولباسها المحتشم).
 
 أعد JSON فقط:
 {{
@@ -901,8 +897,8 @@ def main():
     {{
       "speaker": "narrator|boy|girl|mayar",
       "text": "النص المنطوق البسيط هنا بدون أسماء شخصيات...",
-      "who_visible": "all|boy|girl|mayar|girls|boy_girl|boy_mayar|nature_only",
-      "scene_action_en": "short 14-word semi-realistic Avatar-style live-action fantasy film action inside {topic['setting']}"
+      "who_visible": "boy|girl|mayar|nature_only|girls|boy_girl|boy_mayar|all",
+      "scene_action_en": "specific 14-word scene action directly illustrating this exact story event inside {topic['setting']}"
     }}
   ]
 }}"""
@@ -931,7 +927,7 @@ def main():
         "type": "moral",
         "speaker": "narrator",
         "text": f"وحكمة قصتنا اليوم يا أصدقاء: {moral_clean}. نلقاكم قريبا في حكاية جديدة ومفيدة بإذن الله.",
-        "who_visible": "all",
+        "who_visible": "nature_only",
         "scene_action_en": "enchanted glowing fantasy garden bathed in warm golden sunbeams and floating fireflies",
     })
 
@@ -958,10 +954,10 @@ def main():
                     ["ffprobe", "-v", "error", "-show_entries", "format=duration",
                      "-of", "default=noprint_wrappers=1:nokey=1", str(wav_p)],
                     capture_output=True, text=True,
-                ).stdout.strip() or 6.0
+                ).stdout.strip() or 6.5
             )
 
-            who = seg.get("who_visible", "all")
+            who = seg.get("who_visible", "nature_only")
             if sp in ("boy", "girl", "mayar") and seg.get("type") != "moral":
                 who = sp
 
@@ -981,13 +977,13 @@ def main():
             elif who in ("all", "both"):
                 char_desc = f"{BOY_CHARACTER_DNA}, {GIRL_CHARACTER_DNA}, and {MAYAR_CHARACTER_DNA} standing happily together as friends in modest attire"
             else:
-                char_desc = "uninhabited luminous enchanted fantasy nature scenery, no people"
+                char_desc = "uninhabited luminous enchanted fantasy nature story scenery, no human faces"
 
             full_scene_en = (
-                "Cinematic live-action fantasy film still with 80% natural human realism and 20% painterly Avatar Pandora digital art polish, "
+                "Cinematic live-action fantasy film still with 80% natural realism and 20% painterly Avatar Pandora digital art polish, "
                 f"{char_desc}, {act}, {topic['setting']}, "
                 "lush bioluminescent Pandora-style glowing flora, floating golden fireflies, sparkling crystal mist, "
-                "soft luminous cinematic skin glow (no harsh pores or blemishes), modest Islamic attire, "
+                "soft luminous cinematic glow (no harsh pores or blemishes), modest Islamic attire, "
                 "vertical 9:16 portrait composition, no Pixar cartoon, no 3D plastic toy look, no flat 2D animation, no text, no watermark"
             )
 
