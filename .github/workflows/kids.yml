@@ -1,4 +1,4 @@
-name: "🧸 قصص الأطفال 3D (4 حلقات يومياً)"
+name: "🧸 قصص الأطفال Avatar (4 حلقات يومياً)"
 
 on:
   workflow_dispatch:
@@ -35,14 +35,14 @@ jobs:
       - name: "✍️ تأليف قصة الأطفال وتوليد الأصوات (~3 دقائق)"
         env:
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
-          KIDS_NUM_SEGMENTS: "20"
+          KIDS_NUM_SEGMENTS: "22"
           KIDS_BOY_NAME: "زَيْد"
           KIDS_GIRL_NAME: "نُور"
           KIDS_MAYAR_NAME: "مَيَّار"
         run: |
           python -u scripts/kids_story.py
 
-      - name: "🎬 إخراج الفيديو الخيالي 3D"
+      - name: "🎬 إخراج الفيديو (80% طبيعي + 20% أفاتار)"
         env:
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           HF_TOKENS: ${{ secrets.HF_TOKENS }}
@@ -52,8 +52,9 @@ jobs:
           ENABLE_KIDS_I2V: "1"
           ENABLE_8D_RAYS: "1"
           ENABLE_8D_PARTICLES: "1"
-          KIDS_MAX_TALKING_CLIPS: "6"
-          KIDS_MAX_I2V_CLIPS: "2"
+          KIDS_MAX_ZEROGPU_IMAGES: "8"
+          KIDS_MAX_TALKING_CLIPS: "10"
+          KIDS_MAX_I2V_CLIPS: "4"
           KIDS_PREFER_LONGCAT: "0"
           KIDS_BOY_NAME: "زَيْد"
           KIDS_GIRL_NAME: "نُور"
