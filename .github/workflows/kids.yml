@@ -1,10 +1,10 @@
-name: "🧸 قصص الأطفال Avatar (1 حلقات يومياً)"
+name: "🧸 قصص الأطفال Avatar (كل 48 ساعة)"
 
 on:
   workflow_dispatch:
   schedule:
-    # 4 حلقات يومياً بتوقيت UTC (05:00، 11:00، 17:00، 23:00 ≈ 08:00، 14:00، 20:00، 02:00 بتوقيت سوريا)
-    - cron: "0 5,11,17,23 * * *"
+    # حلقة واحدة كل 48 ساعة بتوقيت 12:00 UTC (15:00 بتوقيت سوريا)
+    - cron: "0 12 */2 * *"
 
 permissions:
   contents: write
@@ -35,7 +35,7 @@ jobs:
       - name: "✍️ تأليف قصة الأطفال وتوليد الأصوات (~3 دقائق)"
         env:
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
-          KIDS_NUM_SEGMENTS: "22"
+          KIDS_NUM_SEGMENTS: "20"
           KIDS_BOY_NAME: "زَيْد"
           KIDS_GIRL_NAME: "نُور"
           KIDS_MAYAR_NAME: "مَيَّار"
@@ -52,7 +52,7 @@ jobs:
           ENABLE_KIDS_I2V: "1"
           ENABLE_8D_RAYS: "1"
           ENABLE_8D_PARTICLES: "1"
-          KIDS_MAX_ZEROGPU_IMAGES: "8"
+          KIDS_MAX_ZEROGPU_IMAGES: "22"
           KIDS_MAX_TALKING_CLIPS: "10"
           KIDS_MAX_I2V_CLIPS: "4"
           KIDS_PREFER_LONGCAT: "0"
