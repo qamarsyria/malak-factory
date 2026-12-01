@@ -1,4 +1,4 @@
-name: "🧸 قصص الأطفال Avatar (4 حلقات يومياً)"
+name: "🧸 قصص الأطفال Avatar (1 حلقات يومياً)"
 
 on:
   workflow_dispatch:
