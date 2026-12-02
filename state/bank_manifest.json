@@ -1,0 +1,1120 @@
+{
+  "version": 1,
+  "total_clips": 51,
+  "existing_in_telegram": 0,
+  "pending_count": 51,
+  "pending_tags": [
+    "world_enchanted_forest",
+    "world_crystal_waterfall",
+    "world_desert_oasis",
+    "world_desert_sunrise",
+    "world_ocean_day",
+    "world_ocean_night",
+    "world_starry_aurora",
+    "world_mosque_courtyard",
+    "world_lantern_courtyard",
+    "world_fruit_orchard",
+    "world_golden_wheat",
+    "world_rainy_mist",
+    "world_mountain_cave",
+    "world_calm_river",
+    "world_volcano_canyon",
+    "world_library_sunlit",
+    "fx_butterflies_glass",
+    "fx_golden_fireflies",
+    "fx_flower_petals",
+    "fx_sunbeams_dust",
+    "fx_stardust_shimmer",
+    "fx_soft_mist",
+    "prophets_sea_parting",
+    "prophets_ark_ocean",
+    "prophets_desert_spring",
+    "prophets_fire_to_roses",
+    "prophets_stone_well",
+    "prophets_river_basket",
+    "story_ant_leaf",
+    "story_hoopoe_flight",
+    "story_whale_ocean",
+    "story_elephants_valley",
+    "story_crow_hillside",
+    "story_kitten_fountain",
+    "story_songbirds_garden",
+    "story_dog_oasis",
+    "story_sheep_meadow",
+    "story_camel_canyon",
+    "story_wooden_boat",
+    "story_fruit_picnic",
+    "char_zayd_hook_base",
+    "char_nour_hook_base",
+    "char_mayar_hook_base",
+    "char_kids_seashore_play",
+    "char_kids_boat_ride",
+    "char_kids_garden_walk",
+    "char_kids_stargazing_wonder",
+    "char_kids_sharing_courtyard",
+    "char_zayd_pointing_wonder",
+    "char_mayar_react_garden",
+    "char_nour_reading_courtyard"
+  ],
+  "items": [
+    {
+      "tag": "world_enchanted_forest",
+      "scope": "shared",
+      "kind": "world",
+      "keywords_ar": "غابة، أشجار، وادي، خضراء، أوراق، زهور، طبيعة، بستان",
+      "prompt_en": "Lush sunlit magical emerald forest valley with glowing wildflower meadows, gentle wind swaying leaves, golden sunbeams filtering through tall trees, uninhabited nature, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "world_crystal_waterfall",
+      "scope": "shared",
+      "kind": "world",
+      "keywords_ar": "شلال، ماء، نهر، جدول، عين، ينبوع، صفاء",
+      "prompt_en": "Crystal clear mountain waterfall cascading into a turquoise lagoon surrounded by mossy rocks and ferns in golden morning light, slow smooth water motion, no people, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "world_desert_oasis",
+      "scope": "shared",
+      "kind": "world",
+      "keywords_ar": "واحة، صحراء، نخيل، رمال، تمر، قافلة، مدين، مكة",
+      "prompt_en": "Peaceful golden desert oasis with tall date palm trees swaying gently beside a sparkling turquoise spring pool under warm morning sunlight, no people, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "world_desert_sunrise",
+      "scope": "shared",
+      "kind": "world",
+      "keywords_ar": "فجر، شروق، صحراء، جبال، رحلة، سفر، أفق",
+      "prompt_en": "Majestic golden desert dunes and distant rocky mountains at warm sunrise, drifting fine golden sand mist, peaceful atmospheric cinema shot, no people, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "world_ocean_day",
+      "scope": "shared",
+      "kind": "world",
+      "keywords_ar": "بحر، شاطئ، أمواج، ساحل، قارب، نهار",
+      "prompt_en": "Calm sparkling turquoise ocean shoreline with gentle rolling waves kissing clean golden sand under bright sunlit clouds, soothing natural motion, no people, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "world_ocean_night",
+      "scope": "shared",
+      "kind": "world",
+      "keywords_ar": "بحر، ليل، قمر، ظلمات، حوت، أمواج، يونس",
+      "prompt_en": "Serene moonlit ocean at night with shimmering silver reflections and subtle bioluminescent turquoise ripples under a starry sky, calm cinematic shot, no people, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "world_starry_aurora",
+      "scope": "shared",
+      "kind": "world",
+      "keywords_ar": "نجوم، سماء، ليل، قمر، هلال، دعاء، نوم، تفكر",
+      "prompt_en": "Clear deep twilight night sky filled with twinkling stars, glowing silver crescent moon and subtle emerald-gold aurora mist over silent hills, no people, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "world_mosque_courtyard",
+      "scope": "shared",
+      "kind": "world",
+      "keywords_ar": "مسجد، فقه، حديث، صلاة، وضوء، علم، خشوع، رواق، إسلام",
+      "prompt_en": "Serene historic Islamic stone courtyard archways and clean marble floor bathed in warm golden morning sunbeams, gentle breeze, tranquil spiritual atmosphere, no people, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "world_lantern_courtyard",
+      "scope": "shared",
+      "kind": "world",
+      "keywords_ar": "فانوس، بيت، ليل، أمانة، بر، إيثار، استئذان، عائلة، عدول",
+      "prompt_en": "Cozy traditional Middle Eastern stone courtyard veranda at dusk with warm glowing brass lanterns and blooming white jasmine vines swaying gently, no people, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "world_fruit_orchard",
+      "scope": "shared",
+      "kind": "world",
+      "keywords_ar": "بستان، جنة، عنب، تين، رمان، فاكهة، صدقة، عطاء، رزق",
+      "prompt_en": "Vibrant sunlit paradise orchard with lush grapevines, ripe fruit trees and a clear stone stream shimmering in golden afternoon rays, no people, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "world_golden_wheat",
+      "scope": "shared",
+      "kind": "world",
+      "keywords_ar": "قمح، سنابل، مزرعة، أرض، حصاد، خير، بركة",
+      "prompt_en": "Rolling golden wheat fields swaying smoothly like waves in a warm sunset breeze beside olive trees, tranquil rural cinema vista, no people, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "world_rainy_mist",
+      "scope": "shared",
+      "kind": "world",
+      "keywords_ar": "مطر، سحاب، غيث، رحمة، صبر، فرج، غار",
+      "prompt_en": "Soft gentle raindrops falling over lush green leaves and misty emerald mountain cliffs with soft diffused sunlight breaking through clouds, no people, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "world_mountain_cave",
+      "scope": "shared",
+      "kind": "world",
+      "keywords_ar": "كهف، غار، صخرة، جبل، ثبات، حماية",
+      "prompt_en": "Sunlight streaming through golden morning mist into an ancient rocky mountain cave entrance framed by glowing green ivy vines, no people, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "world_calm_river",
+      "scope": "shared",
+      "kind": "world",
+      "keywords_ar": "نهر، نيل، ضفاف، قصب، ماء، هدوء، لوتس",
+      "prompt_en": "Calm wide shimmering blue river lined with lush green reeds and floating water lilies gliding gently in warm morning light, no people, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "world_volcano_canyon",
+      "scope": "shared",
+      "kind": "world",
+      "keywords_ar": "بركان، نار، صخور، قوة، عبرة، وادي، جبال",
+      "prompt_en": "Dramatic distant glowing volcanic mountain ridge at twilight with slow rising warm embers and misty red-gold clouds over dark basalt cliffs, no people, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "world_library_sunlit",
+      "scope": "shared",
+      "kind": "world",
+      "keywords_ar": "علم، كتاب، صدق، حكمة، فقه، تعلم، تلاوة",
+      "prompt_en": "Warm sunlit traditional wooden study table with an open leather-bound book pages fluttering softly in a gentle window breeze overlooking a blooming garden, no people, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "fx_butterflies_glass",
+      "scope": "shared",
+      "kind": "overlay",
+      "keywords_ar": "فراشات، أجنحة زجاجية، غبار طلع، سحر، جمال، أزهار",
+      "prompt_en": "Luminous translucent glass-winged butterflies fluttering gracefully across the frame trailing sparkling golden pollen dust and tiny glowing light motes, isolated on a pure solid pitch black background, high contrast overlay VFX, 24fps"
+    },
+    {
+      "tag": "fx_golden_fireflies",
+      "scope": "shared",
+      "kind": "overlay",
+      "keywords_ar": "يراعات، نور، ذهب، ليل، غابة، سكينة",
+      "prompt_en": "Soft glowing warm golden fireflies and shimmering fairy dust particles drifting slowly upward in gentle swirling arcs, isolated on a pure solid pitch black background, cinema overlay VFX, 24fps"
+    },
+    {
+      "tag": "fx_flower_petals",
+      "scope": "shared",
+      "kind": "overlay",
+      "keywords_ar": "بتلات، ورد، أزهار، ربيع، فرح، بركة",
+      "prompt_en": "Delicate luminous ivory and pastel pink flower petals floating gently downward through soft warm light beams, isolated on a pure solid pitch black background, cinema overlay VFX, 24fps"
+    },
+    {
+      "tag": "fx_sunbeams_dust",
+      "scope": "shared",
+      "kind": "overlay",
+      "keywords_ar": "أشعة، شمس، نور، فجر، هدوء، مسجد، تلاوة",
+      "prompt_en": "Volumetric golden sunlight rays slanting diagonally with tiny sparkling floating dust motes drifting slowly in air, isolated on a pure solid pitch black background, cinema overlay VFX, 24fps"
+    },
+    {
+      "tag": "fx_stardust_shimmer",
+      "scope": "shared",
+      "kind": "overlay",
+      "keywords_ar": "نجوم، لمعان، سماء، ليل، دعاء",
+      "prompt_en": "Twinkling delicate silver and gold stardust sparkles slowly drifting across the frame, isolated on a pure solid pitch black background, cinema overlay VFX, 24fps"
+    },
+    {
+      "tag": "fx_soft_mist",
+      "scope": "shared",
+      "kind": "overlay",
+      "keywords_ar": "ضباب، غيم، سحاب، صباح، جبال",
+      "prompt_en": "Smooth wispy translucent morning mist and silver clouds drifting horizontally across the lower frame, isolated on a pure solid pitch black background, cinema overlay VFX, 24fps"
+    },
+    {
+      "tag": "prophets_sea_parting",
+      "scope": "prophets",
+      "kind": "world",
+      "keywords_ar": "موسى، بحر، انشقاق، يقين، نجاة",
+      "prompt_en": "Dramatic sunlit ocean waves parting majestically into towering walls of glowing turquoise water revealing a clean dry sandy path between them under dramatic golden clouds, no people, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "prophets_ark_ocean",
+      "scope": "prophets",
+      "kind": "world",
+      "keywords_ar": "نوح، سفينة، طوفان، موج، نجاة، قوس قزح",
+      "prompt_en": "Massive ancient handcrafted wooden ark sailing steadily over calm shimmering ocean waves beneath clearing storm clouds and a soft rainbow at dawn, no human figures visible, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "prophets_desert_spring",
+      "scope": "prophets",
+      "kind": "world",
+      "keywords_ar": "زمزم، إبراهيم، أيوب، عين ماء، شفاء، سعي",
+      "prompt_en": "Pure crystal clear spring water bubbling and gushing joyfully out of warm golden desert sand surrounded by sunlit rocks under bright blue sky, no people, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "prophets_fire_to_roses",
+      "scope": "prophets",
+      "kind": "world",
+      "keywords_ar": "إبراهيم، بردا وسلاما، نار، ورد، سلام",
+      "prompt_en": "A radiant glowing sanctuary blooming with thousands of fresh red and white roses bathed in cool peaceful golden morning light and floating embers turning into flower petals, no people, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "prophets_stone_well",
+      "scope": "prophets",
+      "kind": "world",
+      "keywords_ar": "يوسف، بئر، صحراء، صبر، أمانة، سقيا",
+      "prompt_en": "Ancient sunlit stone water well standing peacefully in a flowering desert oasis beneath warm golden afternoon clouds, gentle breeze, no people, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "prophets_river_basket",
+      "scope": "prophets",
+      "kind": "world",
+      "keywords_ar": "موسى، صندوق، نيل، نهر، حفظ",
+      "prompt_en": "A small handcrafted woven wooden basket floating gently and safely down a calm shimmering blue river lined with lush green reeds and golden lotus flowers, no people, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "story_ant_leaf",
+      "scope": "kids",
+      "kind": "story_elem",
+      "keywords_ar": "نملة، سليمان، وادي، حشرة، تحذير",
+      "prompt_en": "Extreme macro cinema close-up of a tiny realistic ant standing alert on a vibrant dewy green leaf surrounded by sunlit wildflowers and golden morning sunbeams, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "story_hoopoe_flight",
+      "scope": "kids",
+      "kind": "story_elem",
+      "keywords_ar": "هدهد، طير، طيور، سليمان، سبأ، طيران",
+      "prompt_en": "A majestic colorful hoopoe bird with its distinctive feathered crest soaring gracefully over a sunlit desert oasis and palm trees in golden light, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "story_whale_ocean",
+      "scope": "kids",
+      "kind": "story_elem",
+      "keywords_ar": "حوت، يونس، أعماق، تسبيح، بحر",
+      "prompt_en": "A gentle giant whale gliding slowly through luminous deep turquoise ocean water with beams of silver moonlight piercing down from the surface, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "story_elephants_valley",
+      "scope": "kids",
+      "kind": "story_elem",
+      "keywords_ar": "فيل، أبرهة، طير أبابيل، كعبة، حماية",
+      "prompt_en": "A large peaceful elephant kneeling calmly in a warm golden desert valley beneath dramatic sunlit clouds as flocks of birds soar high in the bright sky above, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "story_crow_hillside",
+      "scope": "kids",
+      "kind": "story_elem",
+      "keywords_ar": "غراب، تعلم، تراب، جبل، صخور",
+      "prompt_en": "A realistic black crow landing softly on clean rocky soil beside green grass and a gentle mountain stream in soft morning sunlight, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "story_kitten_fountain",
+      "scope": "kids",
+      "kind": "story_elem",
+      "keywords_ar": "قطة، هرة، رفق، حيوان، عصفور",
+      "prompt_en": "An adorable fluffy tabby kitten drinking calmly beside a clean stone garden fountain surrounded by blooming flowers in warm sunlight, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "story_songbirds_garden",
+      "scope": "kids",
+      "kind": "story_elem",
+      "keywords_ar": "عصفور، نغير، طيور، حديقة، مواساة",
+      "prompt_en": "Colorful little songbirds chirping happily on a flowering almond tree branch bathed in warm golden sunbeams and drifting blossoms, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "story_dog_oasis",
+      "scope": "kids",
+      "kind": "story_elem",
+      "keywords_ar": "كلب، عطشان، بئر، سقيا، كهف، وفي",
+      "prompt_en": "A friendly loyal brown dog resting calmly beside a cool stone oasis water bowl under shady palm trees in warm daylight, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "story_sheep_meadow",
+      "scope": "kids",
+      "kind": "story_elem",
+      "keywords_ar": "غنم، أغنام، بقرة، مرعى، مدين، رعي",
+      "prompt_en": "A peaceful flock of fluffy white sheep grazing calmly on lush emerald green pastures with wildflowers under bright blue sky, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "story_camel_canyon",
+      "scope": "kids",
+      "kind": "story_elem",
+      "keywords_ar": "ناقة، إبل، جمل، صالح، ثمود، ماء",
+      "prompt_en": "A majestic gentle camel standing peacefully beside a clear desert canyon spring at golden sunset, calm natural motion, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "story_wooden_boat",
+      "scope": "kids",
+      "kind": "story_elem",
+      "keywords_ar": "قارب، سفينة، خشبة، بحر، الخضر، سفر",
+      "prompt_en": "A charming handcrafted wooden sailboat gliding smoothly across calm sparkling turquoise sea waves under golden morning sunlight, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "story_fruit_picnic",
+      "scope": "kids",
+      "kind": "story_elem",
+      "keywords_ar": "طعام، تمر، فاكهة، بسم الله، صدقة، إيثار",
+      "prompt_en": "Baskets of ripe golden dates, figs, pomegranates and fresh fruit arranged neatly on a woven mat in a sunlit olive garden, no people, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "char_zayd_hook_base",
+      "scope": "kids",
+      "kind": "char_portrait",
+      "role": "boy",
+      "keywords_ar": "زيد، ترويسة، بورتريه، كلام",
+      "prompt_en": "Close-up chest-up front-facing cinema portrait of a real-life natural 7-year-old Middle Eastern boy with smooth clean-shaven child face, neat dark hair, wearing a modest long-sleeved ivory linen tunic shirt and dark full trousers, looking calmly at the camera with a gentle friendly smile in a sunlit green garden background, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "char_nour_hook_base",
+      "scope": "kids",
+      "kind": "char_portrait",
+      "role": "girl",
+      "keywords_ar": "نور، ترويسة، بورتريه، كلام، محجبة",
+      "prompt_en": "Close-up chest-up front-facing cinema portrait of a real-life natural 6-year-old Middle Eastern girl wearing a neat modest ivory-white hijab headscarf completely covering all her hair and neck and a modest long-sleeved cream embroidered dress, looking calmly at the camera with a warm innocent smile in a sunlit blooming garden background, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "char_mayar_hook_base",
+      "scope": "kids",
+      "kind": "char_portrait",
+      "role": "mayar",
+      "keywords_ar": "ميار، ترويسة، بورتريه، كلام، محجبة",
+      "prompt_en": "Close-up chest-up front-facing cinema portrait of a real-life natural 6-year-old Middle Eastern girl with sweet dimples and bright dark eyes, wearing a neat modest pastel teal-and-ivory hijab headscarf completely covering all her hair and neck and a modest long-sleeved cream dress, looking calmly at the camera with a cheerful gentle smile in a sunlit blooming garden background, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "char_kids_seashore_play",
+      "scope": "kids",
+      "kind": "char_action",
+      "role": "all",
+      "keywords_ar": "بحر، شاطئ، لعب، رحلة، أمواج، ماء",
+      "prompt_en": "Medium wide shot of a real-life natural 7-year-old Middle Eastern boy with smooth clean-shaven child face, neat dark hair, wearing a modest long-sleeved ivory linen tunic shirt and dark full trousers and a real-life natural 6-year-old Middle Eastern girl with sweet dimples and bright dark eyes, wearing a neat modest pastel teal-and-ivory hijab headscarf completely covering all her hair and neck and a modest long-sleeved cream dress walking and playing joyfully along a sunlit clean golden seashore as gentle turquoise waves lap the sand, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "char_kids_boat_ride",
+      "scope": "kids",
+      "kind": "char_action",
+      "role": "all",
+      "keywords_ar": "قارب، بحر، نهر، رحلة، سفينة",
+      "prompt_en": "Medium shot of a real-life natural 7-year-old Middle Eastern boy with smooth clean-shaven child face, neat dark hair, wearing a modest long-sleeved ivory linen tunic shirt and dark full trousers and a real-life natural 6-year-old Middle Eastern girl wearing a neat modest ivory-white hijab headscarf completely covering all her hair and neck and a modest long-sleeved cream embroidered dress sitting safely together in a wooden boat gliding smoothly over calm sunlit turquoise water, looking around in happy wonder, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "char_kids_garden_walk",
+      "scope": "kids",
+      "kind": "char_action",
+      "role": "all",
+      "keywords_ar": "مشي، حديقة، بستان، غابة، طريق، إماطة الأذى",
+      "prompt_en": "Medium wide shot of a real-life natural 7-year-old Middle Eastern boy with smooth clean-shaven child face, neat dark hair, wearing a modest long-sleeved ivory linen tunic shirt and dark full trousers, a real-life natural 6-year-old Middle Eastern girl wearing a neat modest ivory-white hijab headscarf completely covering all her hair and neck and a modest long-sleeved cream embroidered dress, and a real-life natural 6-year-old Middle Eastern girl with sweet dimples and bright dark eyes, wearing a neat modest pastel teal-and-ivory hijab headscarf completely covering all her hair and neck and a modest long-sleeved cream dress walking happily together down a sunlit flower-lined garden stone path, talking warmly and smiling, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "char_kids_stargazing_wonder",
+      "scope": "kids",
+      "kind": "char_action",
+      "role": "all",
+      "keywords_ar": "نجوم، سماء، ليل، قمر، تأمل، دهشة، الله",
+      "prompt_en": "Medium shot of a real-life natural 7-year-old Middle Eastern boy with smooth clean-shaven child face, neat dark hair, wearing a modest long-sleeved ivory linen tunic shirt and dark full trousers and a real-life natural 6-year-old Middle Eastern girl with sweet dimples and bright dark eyes, wearing a neat modest pastel teal-and-ivory hijab headscarf completely covering all her hair and neck and a modest long-sleeved cream dress standing on a cozy terrace looking up in gentle awe and wonder at a starry night sky illuminated by soft warm lantern glow, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "char_kids_sharing_courtyard",
+      "scope": "kids",
+      "kind": "char_action",
+      "role": "all",
+      "keywords_ar": "عطاء، صدقة، مشاركة، بيت، بر، طعام، فاكهة",
+      "prompt_en": "Warm medium shot of a real-life natural 6-year-old Middle Eastern girl wearing a neat modest ivory-white hijab headscarf completely covering all her hair and neck and a modest long-sleeved cream embroidered dress and a real-life natural 6-year-old Middle Eastern girl with sweet dimples and bright dark eyes, wearing a neat modest pastel teal-and-ivory hijab headscarf completely covering all her hair and neck and a modest long-sleeved cream dress happily sharing a basket of fresh dates and apples with a real-life natural 7-year-old Middle Eastern boy with smooth clean-shaven child face, neat dark hair, wearing a modest long-sleeved ivory linen tunic shirt and dark full trousers in a sunlit stone garden courtyard, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "char_zayd_pointing_wonder",
+      "scope": "kids",
+      "kind": "char_action",
+      "role": "boy",
+      "keywords_ar": "زيد، دهشة، إشارة، تأمل، حديقة",
+      "prompt_en": "Medium shot of a real-life natural 7-year-old Middle Eastern boy with smooth clean-shaven child face, neat dark hair, wearing a modest long-sleeved ivory linen tunic shirt and dark full trousers standing in a sunlit green meadow pointing gently toward colorful birds flying in the distance with a bright curious smile, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "char_mayar_react_garden",
+      "scope": "kids",
+      "kind": "char_action",
+      "role": "mayar",
+      "keywords_ar": "ميار، ابتسامة، زهور، فراشات، حديقة",
+      "prompt_en": "Medium shot of a real-life natural 6-year-old Middle Eastern girl with sweet dimples and bright dark eyes, wearing a neat modest pastel teal-and-ivory hijab headscarf completely covering all her hair and neck and a modest long-sleeved cream dress smiling joyfully while watching butterflies flutter near blooming flowers in a sunny golden garden, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    },
+    {
+      "tag": "char_nour_reading_courtyard",
+      "scope": "kids",
+      "kind": "char_action",
+      "role": "girl",
+      "keywords_ar": "نور، قراءة، كتاب، علم، مكتبة، استماع",
+      "prompt_en": "Medium shot of a real-life natural 6-year-old Middle Eastern girl wearing a neat modest ivory-white hijab headscarf completely covering all her hair and neck and a modest long-sleeved cream embroidered dress sitting gracefully on a sunlit wooden bench in a blooming courtyard looking thoughtfully at an illustrated storybook with a gentle smile, shot on 35mm cinema lens, natural realistic lighting, ultra-smooth 24fps film motion, vertical 9:16 portrait composition, no cartoon, no 3D toy look, no text, no watermark"
+    }
+  ],
+  "kids_65_coverage": {
+    "k01_ant": {
+      "title": "النملة الذكية وسليمان",
+      "recommended_tags": [
+        "world_golden_wheat",
+        "story_ant_leaf",
+        "story_hoopoe_flight",
+        "story_kitten_fountain",
+        "char_kids_stargazing_wonder"
+      ]
+    },
+    "k02_hoopoe": {
+      "title": "الهدهد الأمين",
+      "recommended_tags": [
+        "world_lantern_courtyard",
+        "world_library_sunlit",
+        "fx_sunbeams_dust",
+        "prophets_stone_well",
+        "story_ant_leaf",
+        "story_hoopoe_flight"
+      ]
+    },
+    "k03_whale": {
+      "title": "تسبيح يونس في الأعماق",
+      "recommended_tags": [
+        "world_ocean_day",
+        "world_ocean_night",
+        "prophets_sea_parting",
+        "story_whale_ocean",
+        "story_wooden_boat",
+        "char_kids_seashore_play"
+      ]
+    },
+    "k04_elephant": {
+      "title": "أصحاب الفيل وحماية البيت",
+      "recommended_tags": [
+        "world_lantern_courtyard",
+        "world_mountain_cave",
+        "story_hoopoe_flight",
+        "story_elephants_valley",
+        "char_kids_stargazing_wonder",
+        "char_kids_sharing_courtyard"
+      ]
+    },
+    "k05_crow": {
+      "title": "الغراب الذي علّم الإنسان",
+      "recommended_tags": [
+        "world_mosque_courtyard",
+        "world_golden_wheat",
+        "world_rainy_mist",
+        "world_library_sunlit",
+        "story_ant_leaf",
+        "story_crow_hillside"
+      ]
+    },
+    "k06_cave": {
+      "title": "فتية الكهف والكلب الوفي",
+      "recommended_tags": [
+        "world_desert_oasis",
+        "world_mountain_cave",
+        "prophets_river_basket",
+        "story_dog_oasis",
+        "story_sheep_meadow",
+        "char_kids_stargazing_wonder"
+      ]
+    },
+    "k07_two_gardens": {
+      "title": "صاحب الجنتين والشكر",
+      "recommended_tags": [
+        "world_enchanted_forest",
+        "world_desert_oasis",
+        "world_lantern_courtyard",
+        "world_fruit_orchard",
+        "char_kids_garden_walk",
+        "char_kids_stargazing_wonder"
+      ]
+    },
+    "k08_honesty": {
+      "title": "أمانة بائع اللبن",
+      "recommended_tags": [
+        "world_crystal_waterfall",
+        "world_ocean_night",
+        "world_starry_aurora",
+        "world_lantern_courtyard",
+        "world_calm_river",
+        "fx_golden_fireflies"
+      ]
+    },
+    "k09_parents": {
+      "title": "أجمل هدية لماما وبابا",
+      "recommended_tags": [
+        "world_starry_aurora",
+        "world_lantern_courtyard",
+        "fx_stardust_shimmer",
+        "story_camel_canyon",
+        "char_kids_sharing_courtyard"
+      ]
+    },
+    "k10_sharing": {
+      "title": "سر السعادة في العطاء",
+      "recommended_tags": [
+        "world_mosque_courtyard",
+        "world_lantern_courtyard",
+        "world_fruit_orchard",
+        "world_golden_wheat",
+        "world_library_sunlit",
+        "fx_flower_petals"
+      ]
+    },
+    "k11_bismillah": {
+      "title": "قوة كلمة بسم الله",
+      "recommended_tags": [
+        "world_mosque_courtyard",
+        "world_lantern_courtyard",
+        "world_golden_wheat",
+        "world_volcano_canyon",
+        "world_library_sunlit",
+        "fx_flower_petals"
+      ]
+    },
+    "k12_kindness_animals": {
+      "title": "الرفق بالقطة والعصفور",
+      "recommended_tags": [
+        "world_fruit_orchard",
+        "world_rainy_mist",
+        "story_kitten_fountain",
+        "story_songbirds_garden",
+        "story_fruit_picnic",
+        "char_kids_sharing_courtyard"
+      ]
+    },
+    "k13_truth": {
+      "title": "الصدق ينجّي دائماً",
+      "recommended_tags": [
+        "world_mosque_courtyard",
+        "world_lantern_courtyard",
+        "world_library_sunlit",
+        "char_kids_sharing_courtyard"
+      ]
+    },
+    "k14_harm_removal": {
+      "title": "الحجر الذي في الطريق",
+      "recommended_tags": [
+        "world_fruit_orchard",
+        "world_library_sunlit",
+        "story_fruit_picnic",
+        "char_kids_garden_walk",
+        "char_kids_stargazing_wonder",
+        "char_kids_sharing_courtyard"
+      ]
+    },
+    "k15_dua_night": {
+      "title": "دعاء قبل النوم والأحلام الجميلة",
+      "recommended_tags": [
+        "world_starry_aurora",
+        "world_mosque_courtyard",
+        "world_library_sunlit",
+        "fx_golden_fireflies",
+        "fx_stardust_shimmer",
+        "story_crow_hillside"
+      ]
+    },
+    "k16_gold_jar": {
+      "title": "جرة الذهب والأمانة العجيبة",
+      "recommended_tags": [
+        "world_lantern_courtyard",
+        "world_golden_wheat",
+        "fx_golden_fireflies",
+        "prophets_stone_well",
+        "char_kids_sharing_courtyard"
+      ]
+    },
+    "k17_cave_p2": {
+      "title": "استيقاظ فتية الكهف بعد ثلاثمئة عام",
+      "recommended_tags": [
+        "world_desert_oasis",
+        "world_mountain_cave",
+        "fx_golden_fireflies",
+        "prophets_river_basket",
+        "story_dog_oasis",
+        "story_sheep_meadow"
+      ]
+    },
+    "k18_anas_secret": {
+      "title": "أنس بن مالك وكتم السر",
+      "recommended_tags": [
+        "world_lantern_courtyard",
+        "prophets_stone_well",
+        "prophets_river_basket",
+        "char_kids_stargazing_wonder"
+      ]
+    },
+    "k19_yusuf_p1": {
+      "title": "حلم يوسف والكواكب الأحد عشر",
+      "recommended_tags": [
+        "world_ocean_night",
+        "world_starry_aurora",
+        "fx_sunbeams_dust",
+        "prophets_stone_well",
+        "char_kids_stargazing_wonder"
+      ]
+    },
+    "k20_yusuf_p2": {
+      "title": "يوسف في البئر وصبره الجميل",
+      "recommended_tags": [
+        "world_desert_oasis",
+        "world_lantern_courtyard",
+        "world_rainy_mist",
+        "prophets_stone_well",
+        "prophets_river_basket",
+        "story_dog_oasis"
+      ]
+    },
+    "k21_yusuf_p3": {
+      "title": "حلم السبع بقرات والسنابل الخضراء",
+      "recommended_tags": [
+        "world_enchanted_forest",
+        "world_mosque_courtyard",
+        "world_golden_wheat",
+        "world_library_sunlit",
+        "prophets_stone_well",
+        "story_wooden_boat"
+      ]
+    },
+    "k22_yusuf_p4": {
+      "title": "لقاء يوسف بإخوته وعفوه الكريم",
+      "recommended_tags": [
+        "world_lantern_courtyard",
+        "prophets_desert_spring",
+        "prophets_stone_well",
+        "story_fruit_picnic",
+        "char_kids_stargazing_wonder",
+        "char_kids_sharing_courtyard"
+      ]
+    },
+    "k23_three_cave_p1": {
+      "title": "الصخرة التي أغلقت باب الغار",
+      "recommended_tags": [
+        "world_ocean_night",
+        "world_starry_aurora",
+        "world_lantern_courtyard",
+        "world_rainy_mist",
+        "world_mountain_cave",
+        "fx_golden_fireflies"
+      ]
+    },
+    "k24_three_cave_p2": {
+      "title": "أمانة الأجير وانفراج الصخرة",
+      "recommended_tags": [
+        "world_enchanted_forest",
+        "world_lantern_courtyard",
+        "world_fruit_orchard",
+        "world_rainy_mist",
+        "world_mountain_cave",
+        "world_volcano_canyon"
+      ]
+    },
+    "k25_nugair": {
+      "title": "أبو عمير والعصفور الصغير",
+      "recommended_tags": [
+        "world_lantern_courtyard",
+        "world_library_sunlit",
+        "story_kitten_fountain",
+        "story_songbirds_garden",
+        "char_kids_stargazing_wonder",
+        "char_kids_sharing_courtyard"
+      ]
+    },
+    "k26_cloud_garden": {
+      "title": "السحابة التي سقت بستان الصدقة",
+      "recommended_tags": [
+        "world_enchanted_forest",
+        "world_lantern_courtyard",
+        "world_fruit_orchard",
+        "world_golden_wheat",
+        "world_rainy_mist",
+        "world_library_sunlit"
+      ]
+    },
+    "k27_ibrahim_p1": {
+      "title": "إبراهيم وتأمل النجوم والقمر",
+      "recommended_tags": [
+        "world_ocean_night",
+        "world_starry_aurora",
+        "world_lantern_courtyard",
+        "fx_sunbeams_dust",
+        "fx_stardust_shimmer",
+        "prophets_desert_spring"
+      ]
+    },
+    "k28_ibrahim_p2": {
+      "title": "النار تصبح برداً وسلاماً",
+      "recommended_tags": [
+        "world_lantern_courtyard",
+        "world_volcano_canyon",
+        "prophets_sea_parting",
+        "prophets_desert_spring",
+        "prophets_fire_to_roses",
+        "prophets_river_basket"
+      ]
+    },
+    "k29_ibrahim_p3": {
+      "title": "زمزم وبناء الكعبة المشرفة",
+      "recommended_tags": [
+        "world_crystal_waterfall",
+        "world_lantern_courtyard",
+        "world_calm_river",
+        "prophets_desert_spring",
+        "prophets_fire_to_roses",
+        "story_elephants_valley"
+      ]
+    },
+    "k30_wood_sea": {
+      "title": "أمانة الخشبة في عرض البحر",
+      "recommended_tags": [
+        "world_ocean_day",
+        "world_ocean_night",
+        "world_lantern_courtyard",
+        "world_volcano_canyon",
+        "prophets_sea_parting",
+        "prophets_ark_ocean"
+      ]
+    },
+    "k31_eating_adab": {
+      "title": "الدرس الذهبي على مائدة الطعام",
+      "recommended_tags": [
+        "world_mosque_courtyard",
+        "world_library_sunlit",
+        "fx_golden_fireflies",
+        "story_fruit_picnic",
+        "char_kids_stargazing_wonder",
+        "char_kids_sharing_courtyard"
+      ]
+    },
+    "k32_musa_p1": {
+      "title": "صندوق موسى في نهر النيل",
+      "recommended_tags": [
+        "world_crystal_waterfall",
+        "world_calm_river",
+        "prophets_sea_parting",
+        "prophets_river_basket",
+        "story_camel_canyon",
+        "char_kids_seashore_play"
+      ]
+    },
+    "k33_musa_p2": {
+      "title": "موسى ومساعدة الفتاتين عند البئر",
+      "recommended_tags": [
+        "world_crystal_waterfall",
+        "world_desert_oasis",
+        "world_fruit_orchard",
+        "world_golden_wheat",
+        "world_calm_river",
+        "prophets_sea_parting"
+      ]
+    },
+    "k34_musa_p3": {
+      "title": "العصا والبحر المنشق باليقين",
+      "recommended_tags": [
+        "world_ocean_day",
+        "world_ocean_night",
+        "prophets_sea_parting",
+        "prophets_river_basket",
+        "story_whale_ocean",
+        "story_wooden_boat"
+      ]
+    },
+    "k35_musa_p4": {
+      "title": "موسى والخضر وتواضع المتعلم",
+      "recommended_tags": [
+        "world_mosque_courtyard",
+        "world_lantern_courtyard",
+        "world_rainy_mist",
+        "world_library_sunlit",
+        "prophets_sea_parting",
+        "prophets_ark_ocean"
+      ]
+    },
+    "k36_three_tested": {
+      "title": "شكر النعمة في قصة الثلاثة",
+      "recommended_tags": [
+        "world_library_sunlit",
+        "story_sheep_meadow",
+        "story_camel_canyon",
+        "char_kids_stargazing_wonder"
+      ]
+    },
+    "k37_ibn_abbas": {
+      "title": "احفظ الله يحفظك",
+      "recommended_tags": [
+        "prophets_river_basket",
+        "char_kids_seashore_play",
+        "char_kids_stargazing_wonder"
+      ]
+    },
+    "k38_burnt_garden": {
+      "title": "أصحاب البستان وحق المسكين",
+      "recommended_tags": [
+        "world_enchanted_forest",
+        "world_mosque_courtyard",
+        "world_lantern_courtyard",
+        "world_fruit_orchard",
+        "world_golden_wheat",
+        "world_library_sunlit"
+      ]
+    },
+    "k39_luqman_p1": {
+      "title": "الله يرى حبة الخردل في الصخرة",
+      "recommended_tags": [
+        "world_mosque_courtyard",
+        "world_golden_wheat",
+        "world_mountain_cave",
+        "world_library_sunlit",
+        "char_kids_stargazing_wonder",
+        "char_nour_reading_courtyard"
+      ]
+    },
+    "k40_luqman_p2": {
+      "title": "الصلاة والصبر والأمر بالمعروف",
+      "recommended_tags": [
+        "world_mosque_courtyard",
+        "world_lantern_courtyard",
+        "world_rainy_mist",
+        "prophets_stone_well",
+        "char_kids_sharing_courtyard"
+      ]
+    },
+    "k41_luqman_p3": {
+      "title": "اقصد في مشيك واغضض من صوتك",
+      "recommended_tags": [
+        "world_lantern_courtyard",
+        "char_kids_garden_walk",
+        "char_kids_sharing_courtyard",
+        "char_mayar_react_garden"
+      ]
+    },
+    "k42_nuh_p1": {
+      "title": "صبر نوح وبناء السفينة",
+      "recommended_tags": [
+        "world_lantern_courtyard",
+        "world_rainy_mist",
+        "prophets_ark_ocean",
+        "prophets_stone_well",
+        "story_wooden_boat",
+        "char_kids_boat_ride"
+      ]
+    },
+    "k43_nuh_p2": {
+      "title": "الحيوانات في سفينة النجاة",
+      "recommended_tags": [
+        "world_desert_sunrise",
+        "world_rainy_mist",
+        "world_volcano_canyon",
+        "fx_soft_mist",
+        "prophets_sea_parting",
+        "prophets_ark_ocean"
+      ]
+    },
+    "k44_dog_water": {
+      "title": "الرجل الذي سقى الكلب العطشان",
+      "recommended_tags": [
+        "world_crystal_waterfall",
+        "world_fruit_orchard",
+        "world_rainy_mist",
+        "world_calm_river",
+        "prophets_stone_well",
+        "story_kitten_fountain"
+      ]
+    },
+    "k45_hasan_dates": {
+      "title": "الحسن الصغير وتمرة الصدقة",
+      "recommended_tags": [
+        "world_desert_oasis",
+        "world_lantern_courtyard",
+        "world_fruit_orchard",
+        "world_library_sunlit",
+        "prophets_stone_well",
+        "story_fruit_picnic"
+      ]
+    },
+    "k46_sulaiman_hoopoe": {
+      "title": "سليمان والطيور والريح المسخرة",
+      "recommended_tags": [
+        "world_mosque_courtyard",
+        "world_library_sunlit",
+        "story_ant_leaf",
+        "story_hoopoe_flight",
+        "story_songbirds_garden",
+        "char_kids_stargazing_wonder"
+      ]
+    },
+    "k47_dhulqarnain_p1": {
+      "title": "رحلات ذي القرنين العادل",
+      "recommended_tags": [
+        "world_golden_wheat",
+        "world_volcano_canyon",
+        "story_camel_canyon",
+        "char_kids_stargazing_wonder"
+      ]
+    },
+    "k48_dhulqarnain_p2": {
+      "title": "التعاون في بناء السد العظيم",
+      "recommended_tags": [
+        "world_crystal_waterfall",
+        "world_fruit_orchard",
+        "world_rainy_mist",
+        "world_mountain_cave",
+        "world_volcano_canyon",
+        "story_elephants_valley"
+      ]
+    },
+    "k49_salih_camel": {
+      "title": "ناقة صالح وتقاسم الماء بعدل",
+      "recommended_tags": [
+        "world_crystal_waterfall",
+        "world_lantern_courtyard",
+        "world_calm_river",
+        "story_camel_canyon",
+        "char_kids_seashore_play",
+        "char_kids_stargazing_wonder"
+      ]
+    },
+    "k50_dawud": {
+      "title": "الفتى الشجاع داود وجالوت",
+      "recommended_tags": [
+        "world_desert_sunrise",
+        "world_lantern_courtyard",
+        "world_volcano_canyon",
+        "world_library_sunlit",
+        "fx_soft_mist",
+        "char_kids_stargazing_wonder"
+      ]
+    },
+    "k51_mosque_woman": {
+      "title": "شرف تنظيف المسجد والاهتمام بالآخرين",
+      "recommended_tags": [
+        "world_mosque_courtyard",
+        "world_lantern_courtyard",
+        "world_library_sunlit",
+        "fx_sunbeams_dust",
+        "char_kids_stargazing_wonder",
+        "char_kids_sharing_courtyard"
+      ]
+    },
+    "k52_amru_imam": {
+      "title": "عمرو بن سلمة الإمام الصغير",
+      "recommended_tags": [
+        "world_mosque_courtyard",
+        "world_library_sunlit",
+        "prophets_river_basket",
+        "story_crow_hillside",
+        "char_nour_reading_courtyard"
+      ]
+    },
+    "k53_abu_talha": {
+      "title": "إيثار الضيف في ليلة المطر",
+      "recommended_tags": [
+        "world_ocean_night",
+        "world_starry_aurora",
+        "world_lantern_courtyard",
+        "world_rainy_mist",
+        "world_mountain_cave",
+        "fx_golden_fireflies"
+      ]
+    },
+    "k54_tolerant_merchant": {
+      "title": "التاجر السهل المتسامح",
+      "recommended_tags": [
+        "world_lantern_courtyard",
+        "char_kids_stargazing_wonder",
+        "char_kids_sharing_courtyard"
+      ]
+    },
+    "k55_palm_trunk": {
+      "title": "بكاء جذع النخلة شوقاً للنبي",
+      "recommended_tags": [
+        "world_lantern_courtyard",
+        "world_golden_wheat",
+        "char_kids_stargazing_wonder",
+        "char_kids_sharing_courtyard"
+      ]
+    },
+    "k56_boy_ditch": {
+      "title": "شجاعة الغلام المؤمن",
+      "recommended_tags": [
+        "world_desert_oasis",
+        "world_mountain_cave",
+        "prophets_sea_parting",
+        "story_sheep_meadow",
+        "char_kids_stargazing_wonder"
+      ]
+    },
+    "k57_cow_israel": {
+      "title": "البقرة والبر بالوالدين",
+      "recommended_tags": [
+        "world_lantern_courtyard",
+        "world_fruit_orchard",
+        "story_dog_oasis",
+        "story_sheep_meadow",
+        "char_kids_stargazing_wonder",
+        "char_kids_sharing_courtyard"
+      ]
+    },
+    "k58_qarun": {
+      "title": "قارون وكنوز الأرض",
+      "recommended_tags": [
+        "world_mosque_courtyard",
+        "world_lantern_courtyard",
+        "world_fruit_orchard",
+        "world_golden_wheat",
+        "world_library_sunlit",
+        "fx_flower_petals"
+      ]
+    },
+    "k59_uzair": {
+      "title": "القرية التي عادت للحياة",
+      "recommended_tags": [
+        "world_golden_wheat",
+        "story_camel_canyon",
+        "story_fruit_picnic",
+        "char_kids_stargazing_wonder",
+        "char_kids_sharing_courtyard",
+        "char_zayd_pointing_wonder"
+      ]
+    },
+    "k60_ayyub": {
+      "title": "صبر أيوب وعين الشفاء",
+      "recommended_tags": [
+        "world_crystal_waterfall",
+        "world_starry_aurora",
+        "world_lantern_courtyard",
+        "world_rainy_mist",
+        "world_calm_river",
+        "fx_stardust_shimmer"
+      ]
+    },
+    "k61_abubakr_umar": {
+      "title": "سباق أبي بكر وعمر في الخير",
+      "recommended_tags": [
+        "world_mosque_courtyard",
+        "world_fruit_orchard",
+        "world_golden_wheat",
+        "world_library_sunlit",
+        "story_crow_hillside",
+        "story_camel_canyon"
+      ]
+    },
+    "k62_wudu_light": {
+      "title": "نور الوضوء والنظافة",
+      "recommended_tags": [
+        "world_crystal_waterfall",
+        "world_mosque_courtyard",
+        "world_calm_river",
+        "world_library_sunlit",
+        "fx_golden_fireflies",
+        "fx_sunbeams_dust"
+      ]
+    },
+    "k63_where_allah": {
+      "title": "الله يرانا ويسمعنا في كل مكان",
+      "recommended_tags": [
+        "world_crystal_waterfall",
+        "world_starry_aurora",
+        "world_calm_river",
+        "fx_stardust_shimmer",
+        "story_hoopoe_flight",
+        "story_songbirds_garden"
+      ]
+    },
+    "k64_good_word": {
+      "title": "الكلمة الطيبة مثل الشجرة المثمرة",
+      "recommended_tags": [
+        "world_mosque_courtyard",
+        "world_fruit_orchard",
+        "world_library_sunlit",
+        "story_fruit_picnic",
+        "char_kids_sharing_courtyard",
+        "char_mayar_react_garden"
+      ]
+    },
+    "k65_permission": {
+      "title": "أدب الاستئذان واحترام الخصوصية",
+      "recommended_tags": [
+        "world_mosque_courtyard",
+        "world_lantern_courtyard",
+        "world_library_sunlit",
+        "story_crow_hillside",
+        "char_nour_reading_courtyard"
+      ]
+    }
+  }
+}
