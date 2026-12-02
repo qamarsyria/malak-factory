@@ -3,11 +3,8 @@
 scripts/trigger_kaggle_bank.py
 ==============================
 يشغّل «مصنع الشرائح» أوتوماتيكياً على Kaggle GPU من خلال GitHub Actions:
-1) يزامن أي شرائح مرفوعة على تلجرام عبر telegram_bank.sync_from_bot_updates().
-2) يبني كتالوج النواقص عبر bank_manifest.build_manifest().
-3) يختار دفعة (افتراضياً 8 شرائح) بأولوية للعوالم والمؤثرات المشتركة ثم قصص الأطفال والأنبياء.
-4) يدفع نسخة خاصة (Private) من kaggle_bank_worker.py إلى Kaggle، يراقب تنفيذها،
-   ثم يستورد سجل file_id إلى state/telegram_bank.json.
+- يدعم توكن Kaggle الجديد (KGAT_...) عبر KAGGLE_API_TOKEN و ~/.kaggle/access_token.
+- كما يدعم المفتاح القديم (KAGGLE_USERNAME + KAGGLE_KEY).
 """
 
 from __future__ import annotations
@@ -15,7 +12,6 @@ from __future__ import annotations
 import base64
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -38,33 +34,44 @@ KERNEL_SLUG = os.getenv("KAGGLE_KERNEL_SLUG", "malak-factory-bank-worker").strip
 def _setup_kaggle_auth() -> str:
     username = os.getenv("KAGGLE_USERNAME", "").strip()
     key = os.getenv("KAGGLE_KEY", "").strip()
+    api_token = os.getenv("KAGGLE_API_TOKEN", "").strip()
 
-    # دعم صيغة موحدة مثل username:key إذا وضعها المستخدم في متغير واحد
-    tok = os.getenv("KAGGLE_API_TOKEN", "").strip()
-    if (not username or not key) and tok:
-        if tok.startswith("{"):
+    if not username:
+        raise RuntimeError(
+            "❌ يجب إضافة KAGGLE_USERNAME في GitHub Secrets (اسم حسابك على Kaggle)."
+        )
+
+    k_dir = Path.home() / ".kaggle"
+    k_dir.mkdir(parents=True, exist_ok=True)
+
+    # 1) توكن Kaggle الجديد (يبدأ بـ KGAT_)
+    if api_token.startswith("KGAT_"):
+        os.environ["KAGGLE_API_TOKEN"] = api_token
+        os.environ["KAGGLE_USERNAME"] = username
+        tok_file = k_dir / "access_token"
+        tok_file.write_text(api_token, encoding="utf-8")
+        os.chmod(tok_file, 0o600)
+        return username
+
+    # 2) دعم صيغة JSON أو username:key
+    if (not key) and api_token:
+        if api_token.startswith("{"):
             try:
-                j = json.loads(tok)
-                username = username or j.get("username", "").strip()
-                key = key or j.get("key", "").strip()
+                j = json.loads(api_token)
+                key = j.get("key", "").strip()
             except Exception:
                 pass
-        elif ":" in tok:
-            u, k = tok.split(":", 1)
-            username = username or u.strip()
-            key = key or k.strip()
+        elif ":" in api_token:
+            _, k = api_token.split(":", 1)
+            key = k.strip()
 
-    if not username or not key:
+    if not key:
         raise RuntimeError(
-            "❌ يجب إضافة KAGGLE_USERNAME و KAGGLE_KEY في GitHub Secrets "
-            "(من إعدادات حسابك في Kaggle -> API -> Create New Token)."
+            "❌ يجب إضافة KAGGLE_API_TOKEN (الذي يبدأ بـ KGAT_) أو KAGGLE_KEY في GitHub Secrets."
         )
 
     os.environ["KAGGLE_USERNAME"] = username
     os.environ["KAGGLE_KEY"] = key
-
-    k_dir = Path.home() / ".kaggle"
-    k_dir.mkdir(parents=True, exist_ok=True)
     k_json = k_dir / "kaggle.json"
     k_json.write_text(json.dumps({"username": username, "key": key}), encoding="utf-8")
     os.chmod(k_json, 0o600)
@@ -72,17 +79,14 @@ def _setup_kaggle_auth() -> str:
 
 
 def _ensure_kaggle_cli():
-    if shutil.which("kaggle"):
-        return
-    print("📦 تثبيت أداة kaggle CLI...", flush=True)
-    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "kaggle"], check=True, timeout=120)
+    print("📦 التأكد من أداة kaggle CLI...", flush=True)
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-U", "kaggle", "six"], check=True, timeout=120)
 
 
 def _pick_batch(manifest: dict, bank_state: dict, limit: int) -> list[dict]:
     existing = bank_state.get("clips", {})
     items = manifest.get("items", [])
 
-    # ترتيب الأولوية: 1) مؤثرات مشتركة -> 2) عوالم مشتركة -> 3) بورتريهات وحركة الأطفال -> 4) عوالم الأنبياء -> 5) عناصر قصص الأطفال
     def _priority(it: dict) -> tuple[int, int]:
         sc = it.get("scope", "kids")
         kd = it.get("kind", "world")
@@ -165,9 +169,15 @@ def main():
 
         print(f"🚀 دفع المهمة الخاصة إلى Kaggle: {kernel_ref} ...", flush=True)
         push_res = subprocess.run(
-            ["kaggle", "kernels", "push", "-p", str(kdir)],
+            ["kaggle", "kernels", "push", "-p", str(kdir), "--accelerator", "NvidiaTeslaT4"],
             capture_output=True, text=True, timeout=120,
         )
+        if push_res.returncode != 0 and "accelerator" in (push_res.stderr or "").lower():
+            push_res = subprocess.run(
+                ["kaggle", "kernels", "push", "-p", str(kdir)],
+                capture_output=True, text=True, timeout=120,
+            )
+
         print(push_res.stdout.strip(), flush=True)
         if push_res.returncode != 0:
             raise RuntimeError(f"❌ فشل دفع مهمة Kaggle:\n{push_res.stderr}")
@@ -205,7 +215,6 @@ def main():
             added = telegram_bank.merge_uploaded_records(recs)
             print(f"✅ تم استيراد +{added} شريحة جديدة إلى state/telegram_bank.json!", flush=True)
         else:
-            # محاولة مزامنة التحديثات من تلجرام مباشرة كخيار احتياطي
             added_sync = telegram_bank.sync_from_bot_updates()
             print(f"ℹ️ لم يُعثر على kaggle_uploaded.json؛ تمت المزامنة المباشرة: +{added_sync}", flush=True)
 
