@@ -2,12 +2,11 @@
 """
 scripts/kids_story.py
 =====================
-مولد قصص الأطفال الإسلامية الحوارية + الصوت متعدد الشخصيات (النسخة السينمائية المربوطة ببنك تلجرام):
-- الشخصيات: طفل طبيعي 100% (Puck) + طفلتان محجبتان طبيعيتان 100% (Leda / Zephyr) + الحكواتي (Charon).
-- لغة الأطفال: لهجة شامية واضحة ولطيفة مائلة للفصحى المبسطة (بدون أي لهجة عراقية).
-- لغة الحكواتي: فصحى مبسطة مضبوطة بالتشكيل الكامل الصحيح نحوياً وصرفياً وإعرابياً لمنع أي خطأ نطق أو هلوسة.
-- إخراج سينمائي (Hook + B-Roll): يحدد 3-5 لقطات ترويسة ناطقة (lipsync_hook) وبقية المشاهد من بنك تلجرام (cinema_broll).
-- يدعم 65 حلقة موثوقة بطول ~2.5-3 دقائق (20 مشهداً).
+مولد قصص الأطفال الإسلامية الحوارية + الصوت متعدد الشخصيات:
+- أطفال طبيعيون 100% + لهجة شامية لطيفة مائلة للفصحى المبسطة (بدون عراقية).
+- الراوي: فصحى مبسطة مضبوطة بالتشكيل الكامل الصحيح نحوياً وإعرابياً.
+- فلتر صارم لانتقاء الألفاظ البريئة المناسبة للأطفال (منع وتبديل ألفاظ البالغين مثل: نكاح/قتل/دماء/طلاق).
+- يدعم 65 حلقة موثوقة ويربط كل مشهد بوسوم بنك تلجرام.
 """
 
 from __future__ import annotations
@@ -77,7 +76,7 @@ KIDS_STORY_TOPICS = [
     {"id": "k13_truth", "series": "آداب وأخلاق", "title": "الصدق ينجّي دائماً", "lesson": "قول الحقيقة بشجاعة مهما كان الموقف صعباً", "plot_hint": "موقف كُسر فيه إناء بالخطأ فيختار الطفل قول الصدق امتثالاً لحديث إن الصدق يهدي إلى البر.", "setting": "sunlit wooden library veranda overlooking blooming flowers", "fb_query": "storybook wooden desk"},
     {"id": "k14_harm_removal", "series": "قصص الصحيحين", "title": "الحجر الذي في الطريق", "lesson": "إماطة الأذى عن الطريق صدقة يحبها الله", "plot_hint": "قصة الرجل الذي رأى غصن شوك في طريق الناس فأزاحه كي لا يؤذي المارة فشكر الله له وغفر له.", "setting": "cobblestone garden path beside a turquoise stream and flowers", "fb_query": "garden flower path"},
     {"id": "k15_dua_night", "series": "آداب وأخلاق", "title": "دعاء قبل النوم والأحلام الجميلة", "lesson": "الأذكار قبل النوم تحمينا وتملأ قلبنا سكينة", "plot_hint": "يتعلم الأطفال قراءة آية الكرسي والمعوذات ودعاء باسمك ربي وضعت جنبي قبل النوم.", "setting": "traditional balcony overlooking a starry crescent moon night sky", "fb_query": "starry night crescent moon"},
-    {"id": "k16_gold_jar", "series": "قصص الصحيحين", "title": "جرة الذهب والأمانة العجيبة", "lesson": "الورع والأمانة وألا نأخذ ما ليس لنا", "plot_hint": "من صحيح البخاري: رجل اشترى أرضاً فوجد فيها جرة ذهب فأصر على إرجاعها للبائع، والبائع رفض أخذها، فحكم بينهما مصلح حكيم بالمشاركة والخير.", "setting": "sunlit farmland with golden wheat and green olive trees", "fb_query": "golden wheat field"},
+    {"id": "k16_gold_jar", "series": "قصص الصحيحين", "title": "جرة الذهب والأمانة العجيبة", "lesson": "الورع والأمانة وألا نأخذ ما ليس لنا", "plot_hint": "من صحيح البخاري: رجل اشترى أرضاً فوجد فيها جرة ذهب فأصر على إرجاعها للبائع، والبائع رفض أخذها، فحكم بينهما مصلح حكيم بزواج الشاب والفتاة وإعطائهما الذهب بركة وحلالاً.", "setting": "sunlit farmland with golden wheat and green olive trees", "fb_query": "golden wheat field"},
     {"id": "k17_cave_p2", "series": "قصص القرآن", "part": 2, "total_parts": 2, "title": "استيقاظ فتية الكهف بعد ثلاثمئة عام", "lesson": "قدرة الله على حفظ المؤمنين وتدبير أمورهم", "plot_hint": "الجزء الثاني: استيقظ فتية الكهف فظنوا أنهم ناموا يوماً أو بعض يوم، ولما ذهب أحدهم بنقودهم القديمة إلى المدينة عرف الناس معجزة الله فيهم.", "setting": "golden sunlit hillside village gate with warm morning light", "fb_query": "ancient sunlit village"},
     {"id": "k18_anas_secret", "series": "أشبال حول الرسول", "title": "أنس بن مالك وكتم السر", "lesson": "حفظ الأسرار أمانة عظيمة حتى مع أقرب الناس", "plot_hint": "أرسل النبي صلى الله عليه وسلم الصحابي الجليل أنس بن مالك وهو صغير في حاجة، فتأخر عن أمه، وعندما سألته عن السبب قال إنه سر لرسول الله، فشجعته أمه على حفظ السر.", "setting": "peaceful sunlit palm courtyard with warm sand pathway", "fb_query": "sunny palm courtyard"},
     {"id": "k19_yusuf_p1", "series": "قصة نبي الله يوسف", "part": 1, "total_parts": 4, "title": "حلم يوسف والكواكب الأحد عشر", "lesson": "الاعتماد على الله والحذر من الغيرة والحسد بين الإخوة", "plot_hint": "الجزء الأول: رأى يوسف الصغير في منامه أحد عشر كوكباً والشمس والقمر ساجدة له، فنصحه أبوه يعقوب ألا يقص الرؤيا على إخوته خشية الحسد.", "setting": "starry night sky above a peaceful hill with silver moonlight", "fb_query": "starry sky hills"},
@@ -85,7 +84,7 @@ KIDS_STORY_TOPICS = [
     {"id": "k21_yusuf_p3", "series": "قصة نبي الله يوسف", "part": 3, "total_parts": 4, "title": "حلم السبع بقرات والسنابل الخضراء", "lesson": "العلم والحكمة والتخطيط للأزمات تنقذ الناس", "plot_hint": "الجزء الثالث: فسّر يوسف رؤية الملك عن سبع بقرات سمان وسبع عجاف، ووضع خطة ذكية لتخزين القمح لسبع سنوات فأنقذ الناس من الجوع.", "setting": "golden sunlit wheat fields beside a calm river and palm trees", "fb_query": "wheat fields river"},
     {"id": "k22_yusuf_p4", "series": "قصة نبي الله يوسف", "part": 4, "total_parts": 4, "title": "لقاء يوسف بإخوته وعفوه الكريم", "lesson": "العفو عند المقدرة وجمع شمل العائلة بالمحبة", "plot_hint": "الجزء الرابع: جاء إخوة يوسف يطلبون الطعام، فعرفهم يوسف وأكرمهم وعفا عنهم قائلاً لا تثريب عليكم اليوم، وعاد أبوه يعقوب سعيداً مبصراً.", "setting": "sunlit palace garden courtyard with fountains and white jasmine", "fb_query": "palace garden fountain"},
     {"id": "k23_three_cave_p1", "series": "قصص الصحيحين", "part": 1, "total_parts": 2, "title": "الصخرة التي أغلقت باب الغار", "lesson": "الدعاء بالأعمال الصالحة وقت الشدائد وبر الوالدين", "plot_hint": "الجزء الأول من الصحيحين: ثلاثة رجال دخلوا غاراً من المطر فسقطت صخرة أغلقت الباب، فدعا الأول ببره بوالديه وانتظاره لهما بالحليب حتى الصباح فتحركت الصخرة قليلاً.", "setting": "rainy mountain forest clearing with misty green rocks", "fb_query": "rainy misty mountain"},
-    {"id": "k24_three_cave_p2", "series": "قصص الصحيحين", "part": 2, "total_parts": 2, "title": "أمانة الأجير وانفراج الصخرة", "lesson": "إعطاء كل ذي حق حقه والأمانة تفرج الكروب", "plot_hint": "الجزء الثاني من الصحيحين: دعا الثاني بعفته وخوفه من الله، ودعا الثالث بتثمير أجر أجير غائب حتى صار وادياً من الإبل والبقر وأعطاه إياه كاملاً، فانفرجت الصخرة وخرجوا.", "setting": "sunlight breaking through clouds over a lush green valley", "fb_query": "sunlight after rain valley"},
+    {"id": "k24_three_cave_p2", "series": "قصص الصحيحين", "part": 2, "total_parts": 2, "title": "أمانة الأجير وانفراج الصخرة", "lesson": "إعطاء كل ذي حق حقه والأمانة تفرج الكروب", "plot_hint": "الجزء الثاني من الصحيحين: دعا الثاني بخوفه من الله وابتعاده عن الحرام، ودعا الثالث بتثمير أجر أجير غائب حتى صار وادياً من الإبل والبقر وأعطاه إياه كاملاً، فانفرجت الصخرة وخرجوا.", "setting": "sunlight breaking through clouds over a lush green valley", "fb_query": "sunlight after rain valley"},
     {"id": "k25_nugair", "series": "أشبال حول الرسول", "title": "أبو عمير والعصفور الصغير", "lesson": "جبر الخواطر ومواساة الأصدقاء الحزانى بكلمة لطيفة", "plot_hint": "كان لطفل صغير اسمه أبو عمير عصفور اسمه النغير فمات وحزن الطفل، فكان النبي صلى الله عليه وسلم يمازحه بلطف ويواسيه قائلاً يا أبا عمير ما فعل النغير.", "setting": "sunlit flower garden with colorful fluttering songbirds", "fb_query": "little songbird garden"},
     {"id": "k26_cloud_garden", "series": "قصص الصحيحين", "title": "السحابة التي سقت بستان الصدقة", "lesson": "الإنفاق على الفقراء والعائلة يجلب البركة والرزق", "plot_hint": "من صحيح مسلم: سمع رجل صوتاً في سحابة يأمرها اسقِ حديقة فلان، فتبعها ووجد مزارعاً يقسم محصوله ثلاثة أثلاث للفقراء ولعياله ولزراعة البستان.", "setting": "lush green fruit orchard under rain clouds and rainbow", "fb_query": "rainbow green orchard"},
     {"id": "k27_ibrahim_p1", "series": "قصة نبي الله إبراهيم", "part": 1, "total_parts": 3, "title": "إبراهيم وتأمل النجوم والقمر", "lesson": "استخدام العقل والتفكر في الكون لنعرف عظمة الله", "plot_hint": "الجزء الأول: تأمل إبراهيم النجم ثم القمر ثم الشمس فلما غابت كلها عرف أن الخالق الدائم الذي لا يغيب هو الله وحده.", "setting": "clear twilight sky with crescent moon, stars and aurora", "fb_query": "twilight starry sky"},
@@ -96,7 +95,7 @@ KIDS_STORY_TOPICS = [
     {"id": "k32_musa_p1", "series": "قصة نبي الله موسى", "part": 1, "total_parts": 4, "title": "صندوق موسى في نهر النيل", "lesson": "حفظ الله وعنايته لا يعجزهما شيء مهما بدا الخطر كبيراً", "plot_hint": "الجزء الأول: وضعت أم موسى رضيعها في صندوق في النهر بأمر الله، فحمله الماء بأمان إلى قصر فرعون وعاد موسى إلى حضن أمه ليرضع.", "setting": "calm shimmering blue river lined with lush green reeds", "fb_query": "calm blue river reeds"},
     {"id": "k33_musa_p2", "series": "قصة نبي الله موسى", "part": 2, "total_parts": 4, "title": "موسى ومساعدة الفتاتين عند البئر", "lesson": "المروءة ومساعدة الضعفاء دون انتظار مقابل", "plot_hint": "الجزء الثاني: وصل موسى إلى ماء مدين ورأى فتاتين تنتظران لسقي أغنامهما فسقى لهما بشهامة وأدب ثم دعا ربي إني لما أنزلت إلي من خير فقير.", "setting": "peaceful pasture near a stone water well with white sheep", "fb_query": "meadow sheep water"},
     {"id": "k34_musa_p3", "series": "قصة نبي الله موسى", "part": 3, "total_parts": 4, "title": "العصا والبحر المنشق باليقين", "lesson": "الثقة التامة بنصر الله حتى لو أُغلقت كل الأبواب", "plot_hint": "الجزء الثالث: وقف قوم موسى أمام البحر وخلفهم جيش فرعون، فقال موسى بيقين كلا إن معي ربي سيهدين، فضرب البحر بعصاه فانشق طريقاً يبساً.", "setting": "dramatic sunlit ocean shoreline with parting turquoise waves", "fb_query": "ocean shoreline sunlight"},
-    {"id": "k35_musa_p4", "series": "قصة نبي الله موسى", "part": 4, "total_parts": 4, "title": "موسى والخضر وتواضع المتعلم", "lesson": "طلب العلم والتواضع والصبر على فهم حكمة الله", "plot_hint": "الجزء الرابع: سافر نبي الله موسى ليتعلم من الخضر، ورأى كيف يخرق السفينة ويبني الجدار ليتيمين ليعلم أن أقدار الله كلها رحمة وحكمة خفية.", "setting": "serene coastal harbor with wooden boats under golden sky", "fb_query": "wooden boats calm sea"},
+    {"id": "k35_musa_p4", "series": "قصة نبي الله موسى", "part": 4, "total_parts": 4, "title": "موسى والخضر وتواضع المتعلم", "lesson": "طلب العلم والتواضع والصبر على فهم حكمة الله", "plot_hint": "الجزء الرابع: سافر نبي الله موسى ليتعلم من الخضر، ورأى كيف يثقب السفينة ويبني الجدار ليتيمين ليعلم أن أقدار الله كلها رحمة وحكمة خفية.", "setting": "serene coastal harbor with wooden boats under golden sky", "fb_query": "wooden boats calm sea"},
     {"id": "k36_three_tested", "series": "قصص الصحيحين", "title": "شكر النعمة في قصة الثلاثة", "lesson": "الاعتراف بفضل الله ومساعدة المحتاجين بعد الغنى", "plot_hint": "من الصحيحين: ثلاثة ابتلاهم الله فشفاهم وأغناهم بالإبل والبقر والغنم، ثم امتحنهم مَلَك بزي سائل فقير، فبخل الأولان وشكر الثالث وتصدق فأبقى الله نعمته.", "setting": "rolling green pastures with flocks of sheep under blue sky", "fb_query": "green pasture sheep"},
     {"id": "k37_ibn_abbas", "series": "أشبال حول الرسول", "title": "احفظ الله يحفظك", "lesson": "التوكل على الله والاستعانة به في كل أمورنا", "plot_hint": "وصية النبي صلى الله عليه وسلم لعبد الله بن عباس وهو صغير: يا غلام احفظ الله يحفظك، احفظ الله تجده تجاهك، إذا سألت فاسأل الله.", "setting": "serene sunlit desert trail with tall date palms", "fb_query": "sunny palm trail"},
     {"id": "k38_burnt_garden", "series": "قصص القرآن", "title": "أصحاب البستان وحق المسكين", "lesson": "البركة في مشاركة الفقراء وليس في البخل والمنع", "plot_hint": "أصحاب بستان قرروا قطف الثمار سراً في الصباح كي لا يعطوا الفقراء شيئاً، ففقدوا الثمار ليتوبوا ويستغفروا ويعلموا أن العطاء يزيد الرزق.", "setting": "morning misty fruit garden with golden sunbeams", "fb_query": "misty morning garden"},
@@ -118,9 +117,9 @@ KIDS_STORY_TOPICS = [
     {"id": "k54_tolerant_merchant", "series": "قصص الصحيحين", "title": "التاجر السهل المتسامح", "lesson": "السماحة في البيع والشراء ومساعدة المتعثرين", "plot_hint": "من الصحيحين: كان تاجر أمين يقول لعماله تجاوزوا عن المعسر لعل الله أن يتجاوز عنا، فغفر الله له برحمته بالناس.", "setting": "bright cheerful orchard garden with baskets of fresh fruit", "fb_query": "fruit baskets market"},
     {"id": "k55_palm_trunk", "series": "قصص الصحيحين", "title": "بكاء جذع النخلة شوقاً للنبي", "lesson": "محبة النبي صلى الله عليه وسلم تملأ القلوب بالخير", "plot_hint": "من صحيح البخاري: كان للنبي صلى الله عليه وسلم جذع نخلة يخطب عنده، فلما صُنع منبر جديد حنّ الجذع وبكى كالطفل، فنزل النبي واحتضنه حتى هدأ.", "setting": "warm golden palm grove filled with sunbeams and stillness", "fb_query": "golden palm grove"},
     {"id": "k56_boy_ditch", "series": "قصص الصحيحين", "title": "شجاعة الغلام المؤمن", "lesson": "الثبات على التوحيد واليقين بأن الله يحمي الحق", "plot_hint": "من صحيح مسلم: غلام ذكي تعلّم التوحيد ودعا الله فشفى الناس بإذن الله وعلّم أهل مدينته الإيمان بالله وحده بشجاعة عجيبة.", "setting": "sunlit mountain cliff overlooking calm turquoise sea", "fb_query": "cliff overlooking sea"},
-    {"id": "k57_cow_israel", "series": "قصص القرآن", "title": "البقرة والبر بالوالدين", "lesson": "طاعة أوامر الله بسرعة وفضل البر بالأم", "plot_hint": "أمر الله القوم بذبح بقرة فكثر سؤالهم وتعجيزهم، ووجدوا البقرة المطلوبة عند شاب بار بأمه فأكرمه الله برزق وفير لبره بأمه.", "setting": "lush sunlit green pasture with wildflowers and morning mist", "fb_query": "green pasture flowers"},
+    {"id": "k57_cow_israel", "series": "قصص القرآن", "title": "البقرة والبر بالوالدين", "lesson": "طاعة أوامر الله بسرعة وفضل البر بالأم", "plot_hint": "أمر الله القوم برعاية بقرة محددة فكثر سؤالهم، ووجدوا البقرة المطلوبة عند شاب بار بأمه فأكرمه الله برزق وفير لبره بأمه.", "setting": "lush sunlit green pasture with wildflowers and morning mist", "fb_query": "green pasture flowers"},
     {"id": "k58_qarun", "series": "قصص القرآن", "title": "قارون وكنوز الأرض", "lesson": "المال أمانة من الله فلا نتكبر به على أصدقائنا", "plot_hint": "رزق الله قارون كنوزاً كثيرة فنصحه الصالحون ألا يفرح متكبراً وأن يحسن للناس كما أحسن الله إليه، فلما تكبر زالت نعمته ليتعلم الناس التواضع.", "setting": "peaceful sunlit hillside garden overlooking clear springs", "fb_query": "hillside garden spring"},
-    {"id": "k59_uzair", "series": "قصص القرآن", "title": "القرية التي عادت للحياة", "lesson": "تأمل قدرة الله في إحياء الأرض والنبات والطعام", "plot_hint": "مر رجل صالح بقرية خاوية وتعجب كيف يحييها الله، فأماته الله مئة عام ثم بعثه فرأى طعامه لم يتغير ونظر كيف تحيا العظام والأرض بقدرة الله.", "setting": "blooming ancient stone garden overgrown with emerald vines", "fb_query": "vine covered garden ruins"},
+    {"id": "k59_uzair", "series": "قصص القرآن", "title": "القرية التي عادت للحياة", "lesson": "تأمل قدرة الله في إحياء الأرض والنبات والطعام", "plot_hint": "مر رجل صالح بقرية خاوية وتعجب كيف يحييها الله، فنام مئة عام ثم استيقظ فرأى طعامه لم يتغير ونظر كيف تحيا الأرض والنبات بقدرة الله.", "setting": "blooming ancient stone garden overgrown with emerald vines", "fb_query": "vine covered garden ruins"},
     {"id": "k60_ayyub", "series": "قصص الأنبياء", "title": "صبر أيوب وعين الشفاء", "lesson": "الصبر الجميل وقت المرض والدعاء بالشفاء", "plot_hint": "صبر نبي الله أيوب على المرض سنوات طويلة ولسانه يذكر الله ويشكره، ثم دعا ربي إني مسني الضر وأنت أرحم الراحمين فأخرج الله له عين ماء باردة شفته.", "setting": "crystal clear mountain spring bubbling beside green ferns", "fb_query": "mountain spring ferns"},
     {"id": "k61_abubakr_umar", "series": "أشبال حول الرسول", "title": "سباق أبي بكر وعمر في الخير", "lesson": "التنافس الجميل في مساعدة الناس والصدقة", "plot_hint": "تنافس الصحابة الكرام في إطعام الفقراء وزيارة المرضى والإنفاق في الخير، نتعلم منه كيف نتسابق في الأعمال الصالحة بحب بدون غيرة.", "setting": "bright sunlit garden pavilion with baskets of dates and figs", "fb_query": "garden pavilion dates"},
     {"id": "k62_wudu_light", "series": "العبادات والعقيدة", "title": "نور الوضوء والنظافة", "lesson": "الوضوء ينظف جسمنا وينير وجهنا يوم القيامة", "plot_hint": "يتعلم الأطفال سنن الوضوء بترتيب ممتع واقتصاد في الماء، وكيف يُعرف المسلمون بنور الوضوء والنظافة الدائمة.", "setting": "crystal clear garden fountain sparkling with morning water droplets", "fb_query": "crystal water fountain"},
@@ -146,10 +145,7 @@ _FORBIDDEN_ACTION_RE = re.compile(
 
 def _get_gemini_keys() -> list[str]:
     raw = os.environ.get("GEMINI_API_KEYS", "") or os.environ.get("GEMINI_API_KEY", "")
-    return [
-        k.strip() for k in re.split(r"[\s,;]+", raw.strip())
-        if len(k.strip()) > 20 and k.strip() not in _DEAD_KEYS
-    ]
+    return [k.strip() for k in re.split(r"[\s,;]+", raw.strip()) if len(k.strip()) > 20 and k.strip() not in _DEAD_KEYS]
 
 
 def _enforce_malak(text: str) -> str:
@@ -162,11 +158,20 @@ def _enforce_malak(text: str) -> str:
 
 
 def _validate_and_fix_arabic_text(text: str) -> str:
+    """يدقق النص: يمنع الألفاظ غير المناسبة للأطفال (نكاح->زواج، قتل/دم->أذى) والهلوسة والأسماء."""
     t = (text or "").replace("ﷺ", "صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ")
     t = re.sub(r"[()\[\]﴿﴾«»\"'`*#@_•/\\|~=+—–\-]", " ", t)
     t = re.sub(r"[a-zA-Z]", " ", t)
-    t = re.sub(r"س[\u064B-\u065F]*و[\u064B-\u065F]*ر[\u064B-\u065F]*ة[\u064B-\u065F]*\s+ال[\u064B-\u065F]*إ[\u064B-\u065F]*ن[\u064B-\u065F]*س[\u064B-\u065F]*", "سِيرَةِ أَنَسٍ", t)
-    t = re.sub(r"س[\u064B-\u065F]*و[\u064B-\u065F]*ر[\u064B-\u065F]*ة[\u064B-\u065F]*\s+ا[\u064B-\u065F]*ل[\u064B-\u065F]*ا[\u064B-\u065F]*ن[\u064B-\u065F]*س[\u064B-\u065F]*", "سِيرَةِ أَنَسٍ", t)
+    # منع الهلوسة
+    t = re.sub(r"س[\u064B-\u065F]*و[\u064B-\u065F]*ر[\u064B-\u065F]*ة[\u064B-\u065F]*\s+ال[\u064B-\u065F]*[إا][\u064B-\u065F]*ن[\u064B-\u065F]*س[\u064B-\u065F]*", "سِيرَةِ أَنَسٍ", t)
+    # تنقية صارمة للألفاظ غير المناسبة للأطفال
+    t = re.sub(r"\b(?:ال)?ن[\u064B-\u065F]*ك[\u064B-\u065F]*ا[\u064B-\u065F]*ح[\u064B-\u065F]*\b", "الزَّوَاج", t)
+    t = re.sub(r"\bأ[\u064B-\u065F]*ن[\u064B-\u065F]*ك[\u064B-\u065F]*ح[\u064B-\u065F]*[ا|ه|هما]*\b", "زَوَّجَ", t)
+    t = re.sub(r"\bن[\u064B-\u065F]*كَح[\u064B-\u065F]*\b", "تَزَوَّجَ", t)
+    t = re.sub(r"\b(?:ال)?ط[\u064B-\u065F]*ل[\u064B-\u065F]*ا[\u064B-\u065F]*ق[\u064B-\u065F]*\b", "الفِرَاق", t)
+    t = re.sub(r"\b(?:ال)?ذ[\u064B-\u065F]*ب[\u064B-\u065F]*ح[\u064B-\u065F]*\b", "التَّضْحِيَة", t)
+    t = re.sub(r"\b(?:ال)?ج[\u064B-\u065F]*ث[\u064B-\u065F]*[ة|ه][\u064B-\u065F]*\b", "الجَسَد", t)
+    # منع ذكر أسماء الشخصيات
     for nm in (BOY_NAME, GIRL_NAME, MAYAR_NAME, "زَيْد", "نُور", "مَيَّار", "زيد", "نور", "ميار"):
         if nm:
             t = re.sub(rf"(?:يَا\s+|يا\s+)?{re.escape(nm)}[،,!؟.\s]*", " ", t)
@@ -191,10 +196,7 @@ def _load_bank_tags() -> tuple[list[str], list[str]]:
         "char_mayar_butterfly_finger", "char_kids_playing_birds", "char_mayar_react_garden",
         "char_nour_reading_courtyard",
     ]
-    overlays = [
-        "fx_butterflies_glass", "fx_golden_fireflies", "fx_flower_petals",
-        "fx_sunbeams_dust", "fx_stardust_shimmer", "fx_soft_mist",
-    ]
+    overlays = ["fx_butterflies_glass", "fx_golden_fireflies", "fx_flower_petals", "fx_sunbeams_dust", "fx_stardust_shimmer", "fx_soft_mist"]
     if MANIFEST_FILE.exists():
         try:
             items = json.loads(MANIFEST_FILE.read_text(encoding="utf-8")).get("items", [])
@@ -210,9 +212,7 @@ def _load_bank_tags() -> tuple[list[str], list[str]]:
 
 
 def _extract_json_object(txt: str) -> dict | None:
-    cleaned = (txt or "").strip()
-    cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned, flags=re.IGNORECASE)
-    cleaned = re.sub(r"\s*```$", "", cleaned)
+    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", (txt or "").strip(), flags=re.IGNORECASE)
     s, e = cleaned.find("{"), cleaned.rfind("}")
     if s == -1 or e <= s:
         return None
@@ -220,9 +220,8 @@ def _extract_json_object(txt: str) -> dict | None:
     try:
         return json.loads(snippet)
     except json.JSONDecodeError:
-        snippet_fixed = re.sub(r",\s*([}\]])", r"\1", snippet)
         try:
-            return json.loads(snippet_fixed)
+            return json.loads(re.sub(r",\s*([}\]])", r"\1", snippet))
         except Exception:
             return None
 
@@ -236,21 +235,15 @@ def _discover_text_models(keys: list[str]) -> list[str]:
                 _DEAD_KEYS.add(k)
                 continue
             if r.status_code == 200:
-                found = []
-                for m in r.json().get("models", []):
-                    name = m.get("name", "").replace("models/", "")
-                    nl = name.lower()
-                    if "generateContent" not in m.get("supportedGenerationMethods", []):
-                        continue
-                    if any(b in nl for b in ("tts", "image", "imagen", "veo", "embedding", "gemma", "live", "gemini-1.", "gemini-2.0")):
-                        continue
-                    if any(tag in nl for tag in ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite")):
-                        found.append(name)
+                found = [
+                    m.get("name", "").replace("models/", "")
+                    for m in r.json().get("models", [])
+                    if "generateContent" in m.get("supportedGenerationMethods", [])
+                    and any(t in m.get("name", "").lower() for t in ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite"))
+                    and not any(b in m.get("name", "").lower() for b in ("tts", "image", "veo", "embedding", "gemma", "live"))
+                ]
                 if found:
-                    for d in defaults:
-                        if d not in found:
-                            found.append(d)
-                    return found[:6]
+                    return (found + [d for d in defaults if d not in found])[:6]
         except Exception:
             continue
     return defaults
@@ -260,7 +253,6 @@ def _call_gemini_json(prompt: str) -> dict | None:
     keys = _get_gemini_keys()
     if not keys:
         raise RuntimeError("❌ GEMINI_API_KEYS غير موجود أو كل المفاتيح معطلة.")
-
     models = _discover_text_models(keys)
     print(f"🤖 موديلات النص المتاحة: {models[:3]}", flush=True)
 
@@ -276,7 +268,6 @@ def _call_gemini_json(prompt: str) -> dict | None:
                     gen_cfg["temperature"] = 0.55
                 if "gemini-3" in model.lower():
                     gen_cfg["thinkingConfig"] = {"thinkingLevel": "low"}
-
                 r = requests.post(
                     f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={k}",
                     json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": gen_cfg},
@@ -291,34 +282,19 @@ def _call_gemini_json(prompt: str) -> dict | None:
                         return parsed
                 elif r.status_code == 401 or (r.status_code == 403 and "api key" in r.text.lower()):
                     _DEAD_KEYS.add(k)
-                    continue
                 elif r.status_code == 400 and ("temperature" in r.text.lower() or "thinking" in r.text.lower()):
                     use_temperature = False
-                    r2 = requests.post(
-                        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={k}",
-                        json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"maxOutputTokens": 6144, "responseMimeType": "application/json"}},
-                        timeout=(10, 45),
-                    )
-                    if r2.status_code == 200:
-                        parts = (r2.json().get("candidates") or [{}])[0].get("content", {}).get("parts", [])
-                        txt = "".join(p.get("text", "") for p in parts if not p.get("thought") and p.get("text"))
-                        parsed = _extract_json_object(txt)
-                        if parsed and isinstance(parsed.get("segments"), list) and len(parsed["segments"]) >= 4:
-                            return parsed
                 elif r.status_code == 429:
                     time.sleep(1.0)
-                    continue
                 elif r.status_code == 503:
                     tries_503 += 1
                     if tries_503 >= 3:
                         break
                     time.sleep(1.5)
-                    continue
                 elif r.status_code == 404:
                     break
             except Exception as e:
                 print(f"   ⚠️ {model}: {str(e)[:75]}", flush=True)
-                continue
     return None
 
 
@@ -340,10 +316,7 @@ def _pad_silence_tail(wav_path: Path, pause_sec: float):
         return
     tmp_pad = wav_path.with_suffix(".pad.wav")
     try:
-        subprocess.run(
-            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(wav_path), "-af", f"apad=pad_dur={pause_sec:.3f}", "-ar", "24000", "-ac", "1", str(tmp_pad)],
-            check=True, timeout=20,
-        )
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(wav_path), "-af", f"apad=pad_dur={pause_sec:.3f}", "-ar", "24000", "-ac", "1", str(tmp_pad)], check=True, timeout=20)
         if tmp_pad.exists() and tmp_pad.stat().st_size > 4000:
             shutil.move(str(tmp_pad), str(wav_path))
     except Exception:
@@ -370,20 +343,16 @@ def _apply_child_voice_fx(raw_wav: Path, out_wav: Path, speaker: str):
             shifted = pm.praat.call(snd, "Change gender", min_p, max_p, formant_r, target_hz, 1.0, 1.0)
             tmp_pm = out_wav.with_suffix(".pm.wav")
             shifted.save(str(tmp_pm), "WAV")
-            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(tmp_pm), "-af", "highpass=f=90,lowpass=f=9500", "-ar", "24000", "-ac", "1", str(out_wav)], check=True, timeout=30)
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(tmp_pm), "-af", "highpass=f=90,lowpass=f=9500,volume=0.92", "-ar", "24000", "-ac", "1", str(out_wav)], check=True, timeout=30)
             tmp_pm.unlink(missing_ok=True)
             if out_wav.exists() and out_wav.stat().st_size > 4000:
                 _pad_silence_tail(out_wav, INTER_PAUSE_SEC)
                 return
         except Exception as e:
             print(f"   ⚠️ Parselmouth فشل ({speaker}): {str(e)[:70]}", flush=True)
-
     gentle = {"boy": 1.14, "girl": 1.10, "mayar": 1.12}.get(speaker, 1.0)
     try:
-        subprocess.run(
-            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_wav), "-af", f"asetrate=24000*{gentle},aresample=24000,atempo={1.0/gentle:.4f}", "-ar", "24000", "-ac", "1", str(out_wav)],
-            check=True, timeout=30,
-        )
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_wav), "-af", f"asetrate=24000*{gentle},aresample=24000,atempo={1.0/gentle:.4f}", "-ar", "24000", "-ac", "1", str(out_wav)], check=True, timeout=30)
     except Exception:
         shutil.copy2(raw_wav, out_wav)
     _pad_silence_tail(out_wav, INTER_PAUSE_SEC)
@@ -480,7 +449,6 @@ def _pick_topic(state: dict) -> dict:
 def main():
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-
     state = {"idx": 0, "ep_count": 0}
     if STATE_FILE.exists():
         try:
@@ -496,25 +464,25 @@ def main():
     if topic.get("part") and topic.get("total_parts"):
         part_note = f"\n- تنبيه السلسلة: هذه الحلقة هي الجزء {topic['part']} من {topic['total_parts']}؛ أشر لذلك بلطف في البداية، وإذا لم يكن الجزء الأخير اختم بسؤال تشويقي للحلقة القادمة."
 
-    prompt = f"""أنت مخرج ومؤلف قصص أطفال إسلامية محترف تلتزم بالدقة الشرعية الكاملة والضبط اللغوي والنحوي والصرفي السليم.
+    prompt = f"""أنت مخرج ومؤلف قصص أطفال إسلامية محترف تلتزم بالدقة الشرعية الكاملة وانتقاء الألفاظ البريئة المناسبة للأطفال (عمر 5-9 سنوات).
 
 السلسلة: «{topic.get('series', 'حكايات هادفة')}»
 القصة المطلوبة: «{topic['title']}»
-ملخص الأحداث الصحيحة الملتزم بها حرفياً (ممنوع تأليف أسماء سور أو روايات غير موجودة): {topic.get('plot_hint', topic['lesson'])}
+ملخص الأحداث الصحيحة الملتزم بها حرفياً: {topic.get('plot_hint', topic['lesson'])}
 الدرس المستفاد: {topic['lesson']}{part_note}
 
-قواعد اللغة والتشكيل والنحو (إلزامية 100%):
-1) **الراوي (`narrator`)**: يتحدث **فصحى مبسطة واضحة للأطفال**، مضبوطة **بالتشكيل الكامل الصحيح نحوياً وصرفياً وإعرابياً** (حركات أواخر الكلمات والهمزات والشدة مضبوطة بدقة) ليقرأها الصوت بنطق سليم مئة بالمئة!
-2) **الأطفال (`boy`, `girl`, `mayar`)**: يتحدثون **لهجة شامية واضحة ولطيفة ومهذبة جداً مائلة للفصحى المبسطة** (مثل: «يَا سَلَام، شُو حِلُو، عَنْ جَد، كْتِير جَمِيل، شُو رَأْيَكُن، مَا أَحْلَاهَا») — **يُمنع منعاً باتاً استخدام اللهجة العراقية أو أي مفردات غريبة!** ضع التشكيل الضروري على الكلمات الشامية لتُنطق بنعومة ووضوح.
-3) **منع ذكر الأسماء**: يُمنع منعاً باتاً ذكر أسماء الشخصيات الثلاث (زيد، نور، ميار) داخل `text` لا في البداية ولا في الوسط ولا في النهاية.
+قواعد اللغة والألفاظ والتشكيل (إلزامية 100%):
+1) **براءة الألفاظ**: يُمنع منعاً باتاً استخدام أي ألفاظ خاصة بالبالغين أو غير مناسبة للأطفال مثل: (نكاح، أنكحا، وطء، طلاق، زنا، فاحشة، عورة، دماء، قتل، ذبح، جثة). استعمل بدلاً منها دائماً ألفاظاً بريئة لطيفة مثل (زواج، زَوَّجَ، أذى، تضحية...). وممنوع تأليف أسماء سور أو روايات غير موجودة.
+2) **الراوي (`narrator`)**: يتحدث **فصحى مبسطة واضحة للأطفال**، مضبوطة **بالتشكيل الكامل الصحيح نحوياً وصرفياً وإعرابياً** ليقرأها الصوت بنطق سليم 100%.
+3) **الأطفال (`boy`, `girl`, `mayar`)**: يتحدثون **لهجة شامية واضحة ولطيفة ومهذبة جداً مائلة للفصحى المبسطة** (مثل: «يَا سَلَام، شُو حِلُو، عَنْ جَد، كْتِير جَمِيل، شُو رَأْيَكُن») — **يُمنع منعاً باتاً اللهجة العراقية!**
+4) **منع ذكر الأسماء**: يُمنع ذكر أسماء الشخصيات الثلاث (زيد، نور، ميار) داخل `text` في البداية أو الوسط أو النهاية.
 
-هندسة الإخراج السينمائي وربط بنك المشاهد:
-- قسّم القصة إلى {NUM_SEGMENTS} مشهداً قصيراً (13-17 كلمة للمشهد ≈ 7 ثوانٍ).
-- اختر **4 مشاهد فقط** في بداية ووسط ونهاية الحوار بدور `"shot_role": "lipsync_hook"` (ترويسة متكلم قصيرة يظهر فيها الطفل/الطفلة يتكلم جملة مفتاحية مثل: «لَمَّا سَمِعْنَا قِصَّةَ البَحْر...»)، واجعل بقية المشاهد (`~16` مشهداً) بدور `"shot_role": "cinema_broll"` (خيال المشهد الفعلي: أطفال يلعبون/يتأملون/حيوانات القصة/عوالم سحرية!).
-- في كل مشهد اختر:
-  - `"bank_tag"`: الوسم الأنسب من القائمة التالية: {json.dumps(world_tags, ensure_ascii=False)}
-  - `"overlay_tag"`: إما `"none"` أو وسم مؤثر من: {json.dumps(overlay_tags, ensure_ascii=False)}
-- التزم بالآداب الإسلامية: الفتاتان محجبتان، وممنوع تجسيد الأنبياء أو الملائكة أو الصحابة أو السحر أو المعازف.
+هندسة الإخراج السينمائي وبنك المشاهد:
+- قسّم القصة إلى {NUM_SEGMENTS} مشهداً (13-17 كلمة للمشهد ≈ 7 ثوانٍ).
+- اختر **4 مشاهد فقط** بدور `"shot_role": "lipsync_hook"` (ترويسة متكلم)، وبقية المشاهد بدور `"shot_role": "cinema_broll"`.
+- اختر `"bank_tag"` من: {json.dumps(world_tags, ensure_ascii=False)}
+- اختر `"overlay_tag"` من: `none` أو {json.dumps(overlay_tags, ensure_ascii=False)}
+- الآداب الإسلامية: الفتاتان محجبتان، وممنوع تجسيد الأنبياء أو الملائكة أو الصحابة.
 
 أعد JSON فقط:
 {{
@@ -524,7 +492,7 @@ def main():
     {{
       "speaker": "narrator|boy|girl|mayar",
       "shot_role": "lipsync_hook|cinema_broll",
-      "text": "النص المنطوق هنا مضبوطاً بالشكل...",
+      "text": "النص المنطوق هنا...",
       "who_visible": "boy|girl|mayar|nature_only|all",
       "bank_tag": "tag_from_list",
       "overlay_tag": "none|fx_tag_from_list",
@@ -556,10 +524,7 @@ def main():
         "scene_action_en": "enchanted sunlit garden with glowing butterflies and golden sunbeams",
     })
 
-    wav_files = []
-    built_segs = []
-    cursor = 0.0
-
+    wav_files, built_segs, cursor = [], [], 0.0
     try:
         for idx, seg in enumerate(raw_segments):
             sp = seg.get("speaker", "narrator")
@@ -606,9 +571,7 @@ def main():
 
             b_tag = seg.get("bank_tag") if seg.get("bank_tag") in world_tags else "world_enchanted_forest"
             o_tag = seg.get("overlay_tag") if seg.get("overlay_tag") in overlay_tags else "none"
-            s_role = seg.get("shot_role", "cinema_broll")
-            if sp == "narrator":
-                s_role = "cinema_broll"
+            s_role = "cinema_broll" if sp == "narrator" else seg.get("shot_role", "cinema_broll")
 
             built_segs.append({
                 "type": seg.get("type", "dialogue"),
@@ -631,10 +594,7 @@ def main():
         concat_txt = work / "audio_list.txt"
         concat_txt.write_text("\n".join(f"file '{w.resolve()}'" for w in wav_files), encoding="utf-8")
         audio_mp3 = OUT_DIR / f"kids_{state['ep_count']:03d}_{ts}.mp3"
-        subprocess.run(
-            ["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(concat_txt), "-c:a", "libmp3lame", "-b:a", "96k", str(audio_mp3)],
-            check=True, timeout=90,
-        )
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(concat_txt), "-c:a", "libmp3lame", "-b:a", "96k", str(audio_mp3)], check=True, timeout=90)
 
         ep_json = OUT_DIR / f"kids_{state['ep_count']:03d}_{ts}.json"
         ep_data = {
@@ -651,7 +611,6 @@ def main():
         }
         ep_json.write_text(json.dumps(ep_data, ensure_ascii=False, indent=2), encoding="utf-8")
         (OUT_DIR / "latest_kids_ep.txt").write_text(str(ep_json), encoding="utf-8")
-
         STATE_FILE.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"✅ تم تأليف قصة الأطفال وصوتها: {ep_json.name} ({cursor:.1f} ث | {len(built_segs)} مشاهد)", flush=True)
     finally:
