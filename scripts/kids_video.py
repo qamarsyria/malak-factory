@@ -2,11 +2,11 @@
 """
 scripts/kids_video.py
 =====================
-المخرج السينمائي السنمائي المربوط ببنك تلجرام لمشروع «مَلَاكُ المَعْرِفَةِ» (720×1280 @ 24fps):
+المخرج السينمائي المربوط ببنك تلجرام لمشروع «مَلَاكُ المَعْرِفَةِ» (720×1280 @ 24fps):
 - 100% شخصيات طبيعية (بدون كرتون وبدون أفاتار على الوجوه) مع التزام كامل بالحجاب لميار ونور.
 - يسحب مشاهد القصة والخلفيات (cinema_broll) + طبقات الفراشات والمؤثرات من بنك تلجرام ويركبها بفلتر screen blend.
-- يحرّك الشفاه بهدوء في 4 لقطات ترويسة فقط (lipsync_hook) موزعة على البداية والوسط والنهاية.
-- خالٍ تماماً من fx_8d ومن تقطيع الفريمات، ويضغط حلقة 3 دقائق لحوالي 10-12 MB.
+- يحرّك الشفاه بهدوء في 4 لقطات ترويسة فقط (lipsync_hook) مع تثبيت الملامح عبر البنك أو PuLID-FLUX.
+- خالٍ تماماً من الشاشة الثابتة ومن fx_8d، ويضغط حلقة 3 دقائق لحوالي 10-12 MB.
 """
 
 from __future__ import annotations
@@ -92,6 +92,11 @@ TALKING_SPACES = (
     else ("multimodalart/MoDA-fast-talking-head", "victor/LongCat-Video-Avatar-1.6", "akhaliq/LongCat-Avatar-Studio")
 )
 
+I2V_SPACES = (
+    "zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+    "Lightricks/LTX-2-3",
+)
+
 
 def _find_amiri_font() -> str:
     for c in (
@@ -110,6 +115,24 @@ def _find_amiri_font() -> str:
     if files:
         return files[0]
     raise RuntimeError("❌ لم يُعثر على أي خط عربي في النظام.")
+
+
+def _find_local_character_ref(role: str) -> Path | None:
+    names_map = {
+        "mayar": ("mayar_hijab", "mayar", "ميار"),
+        "boy": ("zayd_clean", "zayd", "boy", "زيد"),
+        "girl": ("nour_hijab", "nour", "girl", "نور"),
+    }
+    char_dir = _REPO_ROOT / "assets" / "characters"
+    for base_dir in (char_dir, _REPO_ROOT / "assets"):
+        if not base_dir.exists():
+            continue
+        for cname in names_map.get(role, ()):
+            for ext in (".jpg", ".jpeg", ".png", ".webp", ".JPG", ".PNG"):
+                p = base_dir / f"{cname}{ext}"
+                if p.exists() and p.stat().st_size > 2000:
+                    return p
+    return None
 
 
 def _prep_txt(text: str) -> str:
@@ -217,14 +240,15 @@ def _open_gradio_client(space_id: str, tok: str | None):
         return None
 
 
-def _pick_video_endpoint(named: dict) -> str | None:
-    for cand in ("/generate_motion", "/generate_video", "/infer", "/generate", "/run", "/predict"):
+def _pick_endpoint(named: dict, kind: str = "video") -> str | None:
+    cands = ("/generate_motion", "/generate_video", "/image_to_video", "/infer", "/generate", "/run", "/predict") if kind == "video" else ("/generate_image", "/generate", "/infer", "/run", "/predict")
+    for cand in cands:
         if cand in named:
             return cand
     for ep_name, info in named.items():
         if any(b in ep_name.lower() for b in ("clear", "update", "slider", "check", "preprocess")):
             continue
-        if "video" in str(info.get("returns", "")).lower():
+        if kind in str(info.get("returns", "")).lower():
             return ep_name
     return None
 
@@ -296,6 +320,54 @@ def _vision_check_natural_child(img_path: Path, role: str) -> bool:
     return True
 
 
+def _pulid_natural_portrait(ref_path: Path, prompt: str, out_jpg: Path, seed: int) -> bool:
+    if _RUNTIME["zerogpu_exhausted"] or not ref_path.exists():
+        return False
+    _, handle_file = _ensure_gradio_client()
+    for tok in _get_hf_tokens_pool()[:2]:
+        ex = ThreadPoolExecutor(max_workers=1)
+        try:
+            cl = _open_gradio_client("yanze/PuLID-FLUX", tok)
+            if not cl:
+                continue
+            named = (cl.view_api(return_format="dict") or {}).get("named_endpoints", {})
+            ep = _pick_endpoint(named, "image") if named else None
+            if not ep:
+                continue
+            kwargs = {}
+            for p in named[ep].get("parameters", []):
+                pn = (p.get("parameter_name") or "").lower()
+                if pn in ("id_image", "face_image", "reference_image", "image", "input_image"):
+                    kwargs[p["parameter_name"]] = handle_file(str(ref_path))
+                elif pn in ("prompt", "positive_prompt"):
+                    kwargs[p["parameter_name"]] = prompt
+                elif pn in ("negative_prompt", "neg_prompt"):
+                    kwargs[p["parameter_name"]] = "cartoon, Pixar, 3D toy, beard, mustache, uncovered hair, short sleeves, deformed, text"
+                elif pn == "seed":
+                    kwargs[p["parameter_name"]] = seed
+                elif pn == "width":
+                    kwargs[p["parameter_name"]] = 768
+                elif pn == "height":
+                    kwargs[p["parameter_name"]] = 1280
+                elif pn in ("id_weight", "fidelity"):
+                    kwargs[p["parameter_name"]] = 0.85
+                elif "parameter_default" in p and p.get("parameter_has_default", True):
+                    kwargs[p["parameter_name"]] = p["parameter_default"]
+            res = ex.submit(lambda c=cl, kw=kwargs, e=ep: c.predict(**kw, api_name=e)).result(timeout=95)
+            fp = _extract_gradio_path(res, out_jpg.parent)
+            if fp and os.path.exists(fp):
+                with Image.open(fp) as im:
+                    ImageOps.fit(ImageOps.exif_transpose(im).convert("RGB"), (VIDEO_W, VIDEO_H), Image.Resampling.LANCZOS).save(out_jpg, "JPEG", quality=94)
+                return out_jpg.exists() and out_jpg.stat().st_size > 20000
+        except Exception as e:
+            if _is_true_quota_err(str(e)):
+                with _STATE_LOCK:
+                    _RUNTIME["exhausted_tokens"].add(tok)
+        finally:
+            ex.shutdown(wait=False, cancel_futures=True)
+    return False
+
+
 def _generate_zimage_natural(prompt: str, out_jpg: Path, seed: int) -> bool:
     if _RUNTIME["zerogpu_exhausted"]:
         return False
@@ -316,6 +388,7 @@ def _generate_zimage_natural(prompt: str, out_jpg: Path, seed: int) -> bool:
                     ImageOps.fit(ImageOps.exif_transpose(im).convert("RGB"), (VIDEO_W, VIDEO_H), Image.Resampling.LANCZOS).save(out_jpg, "JPEG", quality=94)
                 return out_jpg.exists() and out_jpg.stat().st_size > 20000
         except Exception as e:
+            print(f"   ⚠️ [Z-Image]: {str(e)[:80]}", flush=True)
             if _is_true_quota_err(str(e)):
                 with _STATE_LOCK:
                     _RUNTIME["exhausted_tokens"].add(tok)
@@ -359,13 +432,13 @@ def _generate_horde_natural(prompt: str, out_jpg: Path, seed: int) -> bool:
         pass
     with _STATE_LOCK:
         _RUNTIME["horde_failures"] += 1
-        if _RUNTIME["horde_failures"] >= 3:
+        if _RUNTIME["horde_failures"] >= 4:
             _RUNTIME["horde_disabled"] = True
     return False
 
 
 def _get_hook_portrait(role: str, prompt_en: str, work_dir: Path, cache_dir: Path) -> Path | None:
-    """يجلب بورتريه الترويسة الطبيعي 100% من بنك تلجرام أولاً، أو يولده نظيفاً ومحتشماً."""
+    """يجلب بورتريه الترويسة الطبيعي 100% من بنك تلجرام أولاً، ثم PuLID من assets/characters، ثم Z-Image."""
     if role in _RUNTIME["hook_portraits"]:
         return _RUNTIME["hook_portraits"][role]
 
@@ -373,7 +446,7 @@ def _get_hook_portrait(role: str, prompt_en: str, work_dir: Path, cache_dir: Pat
     out_jpg = work_dir / f"hook_portrait_{role}.jpg"
     bank_mp4 = work_dir / f"hook_bank_{role}.mp4"
 
-    # 1) استخراج لقطة أمامية نظيفة من فيديو البورتريه المخزن في بنك تلجرام (الأسرع والأثبت!)
+    # 1) استخراج لقطة أمامية نظيفة من فيديو البورتريه المخزن في بنك تلجرام
     if role in tag_map and telegram_bank.fetch_clip_by_tag(tag_map[role], bank_mp4, cache_dir=cache_dir):
         try:
             subprocess.run(
@@ -387,7 +460,16 @@ def _get_hook_portrait(role: str, prompt_en: str, work_dir: Path, cache_dir: Pat
         except Exception:
             pass
 
-    # 2) احتياط إذا لم يمتلئ البنك بعد: توليد بورتريه طبيعي 100% ومحتشم
+    # 2) ربط مع assets/characters عبر PuLID-FLUX لميار ونور (يحفظ ملامحهما ويضيف الحجاب)
+    local_ref = _find_local_character_ref(role)
+    if local_ref and role in ("mayar", "girl"):
+        if _pulid_natural_portrait(local_ref, prompt_en, out_jpg, seed=700 + hash(role) % 90):
+            if _vision_check_natural_child(out_jpg, role):
+                print(f"   🪪 [PuLID Portrait] ثُبتت ملامح {role} من assets/characters!", flush=True)
+                _RUNTIME["hook_portraits"][role] = out_jpg
+                return out_jpg
+
+    # 3) احتياط نظيف لمرة واحدة بالحلقة
     if _generate_zimage_natural(prompt_en, out_jpg, seed=880 + hash(role) % 90):
         if _vision_check_natural_child(out_jpg, role):
             _RUNTIME["hook_portraits"][role] = out_jpg
@@ -400,7 +482,6 @@ def _get_hook_portrait(role: str, prompt_en: str, work_dir: Path, cache_dir: Pat
 
 
 def _normalize_talking_clip(raw_vid: str, out_mp4: Path, target_dur: float) -> bool:
-    """يطبع فيديو الترويسة الناطق بسلاسة تامة 24fps بدون zoompan d=1 المسبب للتقطيع."""
     try:
         vdur = max(1.0, _get_media_dur(Path(raw_vid), 4.5))
         scale_crop = (
@@ -457,7 +538,7 @@ def _try_talking_hook(img_path: Path, audio_path: Path, t_start: float, target_d
                 if not cl:
                     continue
                 named = (cl.view_api(return_format="dict") or {}).get("named_endpoints", {})
-                ep = _pick_video_endpoint(named) if named else None
+                ep = _pick_endpoint(named, "video") if named else None
                 if not ep:
                     continue
                 kwargs = {}
@@ -491,6 +572,30 @@ def _try_talking_hook(img_path: Path, audio_path: Path, t_start: float, target_d
             finally:
                 ex.shutdown(wait=False, cancel_futures=True)
     return None
+
+
+def _render_still_with_optional_fx(img_path: Path, out_mp4: Path, target_dur: float, idx: int, fx_mp4: Path | None) -> bool:
+    """يحول صورة احتياطية لحركة كاميرا بانورامية ناعمة 4x + يركب فوقها طبقة الفراشات/اليراعات من تلجرام إن وجدت!"""
+    tmp_pan = out_mp4.with_suffix(".pan.mp4")
+    frames = max(24, int(round(target_dur * FPS)) + 8)
+    z_expr = "min(zoom+0.00045,1.07)" if idx % 2 == 0 else "max(1.07-0.00045*on,1.0)"
+    x_expr = "iw/2-(iw/zoom/2)+sin(on/45)*16"
+    try:
+        subprocess.run(
+            ["ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-t", f"{target_dur:.3f}", "-i", str(img_path),
+             "-vf", f"scale={VIDEO_W*4}:{VIDEO_H*4}:force_original_aspect_ratio=increase,crop={VIDEO_W*4}:{VIDEO_H*4},zoompan=z='{z_expr}':x='{x_expr}':y='ih/2-(ih/zoom/2)':d={frames}:s={VIDEO_W}x{VIDEO_H}:fps={FPS},format=yuv420p,setsar=1",
+             "-t", f"{target_dur:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-fps_mode", "cfr", "-an", str(tmp_pan)],
+            check=True, capture_output=True, timeout=120,
+        )
+        if fx_mp4 and fx_mp4.exists():
+            if telegram_bank.compose_world_with_fx(tmp_pan, out_mp4, target_dur, fx_mp4=fx_mp4, fx_opacity=0.80):
+                tmp_pan.unlink(missing_ok=True)
+                return True
+        shutil.move(str(tmp_pan), str(out_mp4))
+        return out_mp4.exists()
+    except Exception:
+        tmp_pan.unlink(missing_ok=True)
+        return False
 
 
 def _make_overlay_png(text: str, speaker: str, title: str, show_title: bool, font_path: str, out_png: Path):
@@ -604,11 +709,7 @@ def _select_hook_indices(segs: list[dict], limit: int) -> set[int]:
         candidates = [i for i, s in enumerate(segs) if s.get("type") != "moral" and s.get("speaker") in ("boy", "girl", "mayar")]
     if len(candidates) <= limit:
         return set(candidates)
-    chosen = []
-    for k in range(limit):
-        pos = round(k * (len(candidates) - 1) / max(1, limit - 1))
-        chosen.append(candidates[pos])
-    return set(chosen)
+    return {candidates[round(k * (len(candidates) - 1) / max(1, limit - 1))] for k in range(limit)}
 
 
 def build_kids_video(ep_json_path: str, out_mp4: str) -> bool:
@@ -624,7 +725,6 @@ def build_kids_video(ep_json_path: str, out_mp4: str) -> bool:
     total_dur = _get_media_dur(audio_p, float(ep.get("total_duration") or 30.0))
     font_path = _find_amiri_font()
 
-    # مزامنة بنك تلجرام في بداية الإخراج لالتقاط كل الشرائح الجاهزة
     synced = telegram_bank.sync_from_bot_updates()
     bank_st = telegram_bank.load_bank_state()
     print(f"🏦 بنك تلجرام: {len(bank_st.get('clips', {}))} وسم جاهز (تحديثات جديدة: +{synced})", flush=True)
@@ -632,6 +732,7 @@ def build_kids_video(ep_json_path: str, out_mp4: str) -> bool:
     work = Path(tempfile.mkdtemp(prefix="kids_cinema_"))
     bank_cache = work / "bank_cache"
     used_fids: set[str] = set()
+    fallback_imgs: list[Path] = []
 
     try:
         seg_starts: list[float] = []
@@ -669,6 +770,21 @@ def build_kids_video(ep_json_path: str, out_mp4: str) -> bool:
             bg_mp4 = work / f"kbg_{idx}.mp4"
             got_bg = False
 
+            # تحضير طبقة المؤثرات (من البنك إذا توفرت حتى للمشاهد الاحتياطية!)
+            fx_mp4 = None
+            o_tag = s.get("overlay_tag", "none")
+            if o_tag and o_tag != "none":
+                fx_cand = work / f"bank_fx_{idx}.mp4"
+                if telegram_bank.fetch_clip_by_tag(o_tag, fx_cand, cache_dir=bank_cache):
+                    fx_mp4 = fx_cand
+            if fx_mp4 is None:
+                _, fx_auto = telegram_bank.fetch_by_keywords(
+                    s.get("text", ""), work / f"bank_fx_auto_{idx}.mp4",
+                    allowed_scopes=("shared",), allowed_kinds=("overlay",), cache_dir=bank_cache,
+                )
+                if fx_auto:
+                    fx_mp4 = fx_auto
+
             # 1) ترويسة المتكلم (Lip-Sync Hook)
             if idx in hook_idxs:
                 role = s.get("speaker", "mayar")
@@ -679,12 +795,10 @@ def build_kids_video(ep_json_path: str, out_mp4: str) -> bool:
                         bg_mp4 = talk_res
                         got_bg = True
 
-            # 2) خيال المشهد من بنك تلجرام + دمج طبقة المؤثرات (B-Roll + FX Overlay)
+            # 2) خيال المشهد من بنك تلجرام + دمج طبقة المؤثرات
             if not got_bg:
                 b_tag = s.get("bank_tag", "world_enchanted_forest")
-                o_tag = s.get("overlay_tag", "none")
                 world_mp4 = work / f"bank_w_{idx}.mp4"
-
                 fetched = telegram_bank.fetch_clip_by_tag(b_tag, world_mp4, used_file_ids=used_fids, cache_dir=bank_cache)
                 if not fetched:
                     _, fetched = telegram_bank.fetch_by_keywords(
@@ -693,30 +807,35 @@ def build_kids_video(ep_json_path: str, out_mp4: str) -> bool:
                         allowed_kinds=("world", "story_elem", "char_action"),
                         used_file_ids=used_fids, cache_dir=bank_cache,
                     )
-
                 if fetched and fetched.exists():
-                    fx_mp4 = None
-                    if o_tag and o_tag != "none":
-                        fx_cand = work / f"bank_fx_{idx}.mp4"
-                        if telegram_bank.fetch_clip_by_tag(o_tag, fx_cand, cache_dir=bank_cache):
-                            fx_mp4 = fx_cand
                     if telegram_bank.compose_world_with_fx(fetched, bg_mp4, render_dur, fx_mp4=fx_mp4):
-                        print(f"   🎞️ المشهد {idx}: بنك تلجرام (#{b_tag})" + (f" + #{o_tag}" if fx_mp4 else ""), flush=True)
+                        print(f"   🎞️ المشهد {idx}: بنك تلجرام (#{b_tag})" + (" + مؤثر" if fx_mp4 else ""), flush=True)
                         got_bg = True
 
-            # 3) احتياطي ذكي أثناء فترة امتلاء البنك فقط: صورة AI + zoompan 4x ناعم (بدون fx_8d!)
+            # 3) احتياط أثناء امتلاء البنك: توليد صورة حقيقية للمشهد + دمج مؤثر تلجرام + حركة بانورامية ناعمة
             if not got_bg:
                 fb_img = work / f"fb_img_{idx}.jpg"
-                if not (_generate_zimage_natural(s["scene_prompt_en"], fb_img, 7000 + idx * 31) or _generate_horde_natural(s["scene_prompt_en"], fb_img, 7000 + idx * 31)):
-                    Image.new("RGB", (VIDEO_W, VIDEO_H), (32, 68, 96)).save(fb_img, "JPEG", quality=90)
-                frames = max(24, int(round(render_dur * FPS)) + 8)
-                z_expr = "min(zoom+0.0004,1.06)" if idx % 2 == 0 else "max(1.06-0.0004*on,1.0)"
-                subprocess.run(
-                    ["ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-t", f"{render_dur:.3f}", "-i", str(fb_img),
-                     "-vf", f"scale={VIDEO_W*4}:{VIDEO_H*4}:force_original_aspect_ratio=increase,crop={VIDEO_W*4}:{VIDEO_H*4},zoompan=z='{z_expr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={VIDEO_W}x{VIDEO_H}:fps={FPS},format=yuv420p,setsar=1",
-                     "-t", f"{render_dur:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-fps_mode", "cfr", "-an", str(bg_mp4)],
-                    check=True, capture_output=True, timeout=120,
-                )
+                role = s.get("speaker", "narrator")
+                who = s.get("who_visible", "nature_only")
+                made_img = False
+
+                if who in ("boy", "girl", "mayar") and _find_local_character_ref(who) and who in ("mayar", "girl"):
+                    made_img = _pulid_natural_portrait(_find_local_character_ref(who), s["scene_prompt_en"], fb_img, 7100 + idx * 17)
+                if not made_img:
+                    made_img = _generate_zimage_natural(s["scene_prompt_en"], fb_img, 7000 + idx * 31)
+                if not made_img:
+                    made_img = _generate_horde_natural(s["scene_prompt_en"], fb_img, 7000 + idx * 31)
+
+                if made_img:
+                    fallback_imgs.append(fb_img)
+                    print(f"   🎨 المشهد {idx}: صورة قصة احتياطية" + (" + مؤثر تلجرام" if fx_mp4 else ""), flush=True)
+                elif fallback_imgs:
+                    shutil.copy2(fallback_imgs[idx % len(fallback_imgs)], fb_img)
+                    print(f"   🔄 المشهد {idx}: إعادة تأطير من لقطة القصة", flush=True)
+                else:
+                    Image.new("RGB", (VIDEO_W, VIDEO_H), (26, 52, 76)).save(fb_img, "JPEG", quality=90)
+
+                _render_still_with_optional_fx(fb_img, bg_mp4, render_dur, idx, fx_mp4)
 
             fc = f"[0:v]fps={FPS}[bg];[1:v]fps={FPS},format=rgba[ov];[bg][ov]overlay=0:0:shortest=1,format=yuv420p,setsar=1[v]"
             subprocess.run(
