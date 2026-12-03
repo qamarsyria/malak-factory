@@ -3,9 +3,8 @@
 scripts/trigger_kaggle_bank.py
 ==============================
 يشغّل «مصنع الشرائح» أوتوماتيكياً على Kaggle GPU بنظام الدفع السريع (1 دقيقة على GitHub Actions):
-1) يسحب أي نتائج مكتملة من Kaggle ومن الفهرس المثبّت على تلجرام ويدمجها في state/telegram_bank.json.
-2) إذا كانت هناك مهمة قيد التشغيل حالياً على Kaggle، ينتظر للدورة القادمة دون إرسال مهمة مكررة.
-3) يختار الدفعة التالية ذات الأولوية، يدفعها كـ Private Kernel على Kaggle، يتحقق من بدء تشغيلها ثم يخرج فوراً.
+- يسحب نتائج الدفعة السابقة من Kaggle ومن الفهرس المثبّت على تلجرام.
+- يعطي الأولوية أولاً لبورتريهات الأطفال + العوالم الأساسية + مشاهد الأطفال ودمشق القديمة والأرشيف الإسلامي.
 """
 
 from __future__ import annotations
@@ -39,9 +38,7 @@ def _setup_kaggle_auth() -> str:
     api_token = os.getenv("KAGGLE_API_TOKEN", "").strip()
 
     if not username:
-        raise RuntimeError(
-            "❌ يجب إضافة KAGGLE_USERNAME في GitHub Secrets (اسم حسابك على Kaggle)."
-        )
+        raise RuntimeError("❌ يجب إضافة KAGGLE_USERNAME في GitHub Secrets (اسم حسابك على Kaggle).")
 
     k_dir = Path.home() / ".kaggle"
     k_dir.mkdir(parents=True, exist_ok=True)
@@ -57,8 +54,7 @@ def _setup_kaggle_auth() -> str:
     if (not key) and api_token:
         if api_token.startswith("{"):
             try:
-                j = json.loads(api_token)
-                key = j.get("key", "").strip()
+                key = json.loads(api_token).get("key", "").strip()
             except Exception:
                 pass
         elif ":" in api_token:
@@ -66,9 +62,7 @@ def _setup_kaggle_auth() -> str:
             key = k.strip()
 
     if not key:
-        raise RuntimeError(
-            "❌ يجب إضافة KAGGLE_API_TOKEN (الذي يبدأ بـ KGAT_) أو KAGGLE_KEY في GitHub Secrets."
-        )
+        raise RuntimeError("❌ يجب إضافة KAGGLE_API_TOKEN (الذي يبدأ بـ KGAT_) أو KAGGLE_KEY في GitHub Secrets.")
 
     os.environ["KAGGLE_USERNAME"] = username
     os.environ["KAGGLE_KEY"] = key
@@ -84,11 +78,7 @@ def _ensure_kaggle_cli():
 
 
 def _sync_previous_kaggle_output(kernel_ref: str) -> str:
-    """يفحص حالة آخر مهمة على Kaggle ويسحب مخرجاتها إذا انتهت."""
-    st_res = subprocess.run(
-        ["kaggle", "kernels", "status", kernel_ref],
-        capture_output=True, text=True, timeout=60,
-    )
+    st_res = subprocess.run(["kaggle", "kernels", "status", kernel_ref], capture_output=True, text=True, timeout=60)
     out_txt = (st_res.stdout or st_res.stderr or "").strip()
     low = out_txt.lower()
     print(f"🔎 حالة Kaggle الحالية: {out_txt}", flush=True)
@@ -99,10 +89,7 @@ def _sync_previous_kaggle_output(kernel_ref: str) -> str:
     if "complete" in low or "error" in low:
         tmp_out = Path(tempfile.mkdtemp(prefix="kg_prev_"))
         try:
-            subprocess.run(
-                ["kaggle", "kernels", "output", kernel_ref, "-p", str(tmp_out)],
-                capture_output=True, text=True, timeout=180,
-            )
+            subprocess.run(["kaggle", "kernels", "output", kernel_ref, "-p", str(tmp_out)], capture_output=True, text=True, timeout=180)
             rec_file = tmp_out / "kaggle_uploaded.json"
             if rec_file.exists():
                 recs = json.loads(rec_file.read_text(encoding="utf-8"))
@@ -119,25 +106,25 @@ def _pick_batch(manifest: dict, bank_state: dict, limit: int) -> list[dict]:
     existing = bank_state.get("clips", {})
     items = manifest.get("items", [])
 
-    # ترتيب الأولوية: 1) مؤثرات -> 2) رومانسية ودمشق + أيدي وفراشات -> 3) بورتريه/حركة الأطفال -> 4) العوالم المشتركة -> 5) الأرشيف الإسلامي -> 6) حيوانات الأطفال
+    # أولوية ذكية متوازنة:
+    # 0) بورتريهات الأطفال الثلاثة -> 1) العوالم المشتركة -> 2) مشاهد حركة الأطفال ->
+    # 3) دمشق والرومانسية والفراشات على اليد/الوجه -> 4) الأرشيف الإسلامي -> 5) حيوانات القصة -> 6) باقي المؤثرات
     def _priority(it: dict) -> tuple[int, int]:
         sc = it.get("scope", "kids")
         kd = it.get("kind", "world")
-        if sc == "shared" and kd == "overlay":
-            return (0, 0)
-        if sc == "romance" and kd == "overlay":
-            return (1, 0)
-        if sc == "romance":
-            return (2, 0)
         if kd == "char_portrait":
-            return (3, 0)
-        if kd == "char_action":
-            return (4, 0)
+            return (0, 0)
         if sc == "shared" and kd == "world":
-            return (5, 0)
+            return (1, 0)
+        if kd == "char_action":
+            return (2, 0)
+        if sc == "romance" and kd != "overlay":
+            return (3, 0)
         if sc == "islamic":
-            return (6, 0)
-        return (7, 0)
+            return (4, 0)
+        if kd == "story_elem":
+            return (5, 0)
+        return (6, 0)
 
     pending = [it for it in items if it.get("tag") not in existing]
     pending.sort(key=_priority)
@@ -184,7 +171,6 @@ def main():
     _ensure_kaggle_cli()
     kernel_ref = f"{username}/{KERNEL_SLUG}"
 
-    # 1) مزامنة الفهرس المثبت على تلجرام + سحب مخرجات آخر تشغيل على Kaggle
     sync_added = telegram_bank.sync_from_bot_updates()
     if sync_added:
         print(f"🔄 تمت مزامنة +{sync_added} شريحة من تلجرام.", flush=True)
@@ -215,16 +201,12 @@ def main():
             capture_output=True, text=True, timeout=120,
         )
         if push_res.returncode != 0 and "accelerator" in (push_res.stderr or "").lower():
-            push_res = subprocess.run(
-                ["kaggle", "kernels", "push", "-p", str(kdir)],
-                capture_output=True, text=True, timeout=120,
-            )
+            push_res = subprocess.run(["kaggle", "kernels", "push", "-p", str(kdir)], capture_output=True, text=True, timeout=120)
 
         print(push_res.stdout.strip(), flush=True)
         if push_res.returncode != 0:
             raise RuntimeError(f"❌ فشل دفع مهمة Kaggle:\n{push_res.stderr}")
 
-        # تحقق سريع (20 ثانية فقط) من أن Kaggle استلم المهمة وبدأها
         time.sleep(20)
         chk = subprocess.run(["kaggle", "kernels", "status", kernel_ref], capture_output=True, text=True, timeout=60)
         print(f"✅ تأكيد بدء Kaggle في الخلفية: {(chk.stdout or chk.stderr).strip()}", flush=True)
@@ -242,7 +224,7 @@ def main():
                     telegram_bank.sync_from_bot_updates()
                     break
         else:
-            print("⚡ سيعمل Kaggle في الخلفية ويرفع كل شريحة إلى تلجرام تلقائياً، وستُدمج في الفهرس بالدورة القادمة!", flush=True)
+            print("⚡ سيعمل Kaggle في الخلفية ويرفع كل شريحة إلى تلجرام تلقائياً!", flush=True)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
