@@ -1,4 +1,29 @@
 {
-  "clips": {},
-  "last_update_id": 268978879
+  "clips": {
+    "fx_butterflies_glass": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADEGsQ_9HBU_wBcGMFJj5ibIDuAzg_AAJfIQACpgqJUCSmOmQzZRFSPQQ",
+        "msg_id": 16,
+        "duration": 7.0,
+        "source": "kaggle"
+      }
+    ],
+    "fx_golden_fireflies": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADE2sRD5bIpKAtt45T1_R-i6UyP-6CAAJmIQACpgqJUHRy5OLRtzLJPQQ",
+        "msg_id": 19,
+        "duration": 7.0,
+        "source": "kaggle"
+      }
+    ],
+    "fx_flower_petals": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADFmsRH1o-8TslbW6pfmnQRr8bUcR_AAL_HgACpgqRUDhEdEGDb9iOPQQ",
+        "msg_id": 22,
+        "duration": 7.0,
+        "source": "kaggle"
+      }
+    ]
+  },
+  "last_update_id": 268978882
 }
