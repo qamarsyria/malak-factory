@@ -1,8 +1,8 @@
 {
   "version": 4,
   "total_clips": 79,
-  "existing_in_telegram": 3,
-  "pending_count": 76,
+  "existing_in_telegram": 5,
+  "pending_count": 74,
   "pending_tags": [
     "world_enchanted_forest",
     "world_crystal_waterfall",
@@ -20,8 +20,6 @@
     "world_calm_river",
     "world_volcano_canyon",
     "world_library_sunlit",
-    "fx_sunbeams_dust",
-    "fx_stardust_shimmer",
     "fx_soft_mist",
     "fx_fire_embers_sparks",
     "islamic_paradise_gates",
@@ -819,6 +817,7 @@
         "world_lantern_courtyard",
         "world_golden_wheat",
         "fx_golden_fireflies",
+        "fx_flower_petals",
         "islamic_stone_well",
         "char_kids_sharing_courtyard"
       ]
@@ -837,10 +836,12 @@
     "k18_anas_secret": {
       "title": "أنس بن مالك وكتم السر",
       "recommended_tags": [
+        "world_ocean_night",
+        "world_starry_aurora",
         "world_lantern_courtyard",
-        "islamic_stone_well",
-        "islamic_river_basket",
-        "char_kids_stargazing_wonder"
+        "fx_golden_fireflies",
+        "fx_stardust_shimmer",
+        "islamic_stone_well"
       ]
     },
     "k19_yusuf_p1": {
