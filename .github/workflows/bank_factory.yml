@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       batch_size:
-        description: "عدد الشرائح في هذه الدفعة (افتراضي 8)"
+        description: "عدد الشرائح في هذه الدفعة (افتراضي 3)"
         required: false
-        default: "8"
+        default: "3"
   schedule:
-    # يعمل 3 مرات يومياً حتى يمتلئ البنك (بعدها يتوقف تلقائياً مع رسالة مبروك!)
+    # يعمل 3 مرات يومياً (05:00، 13:00، 21:00 بتوقيت سوريا) ويسحب النتائج أوتوماتيكياً
     - cron: "0 2,10,18 * * *"
 
 permissions:
@@ -17,7 +17,7 @@ permissions:
 jobs:
   fill_telegram_bank:
     runs-on: ubuntu-latest
-    timeout-minutes: 58
+    timeout-minutes: 15
 
     steps:
       - name: "📥 سحب المستودع"
@@ -31,19 +31,19 @@ jobs:
       - name: "📦 تثبيت الأدوات"
         run: |
           pip install --upgrade -q pip
-          pip install -q requests kaggle
+          pip install -q requests kaggle six
 
-      - name: "🏭 تشغيل دفعة Kaggle ورفع الشرائح لبنك تلجرام"
+      - name: "🏭 مزامنة النتائج ودفع دفعة Kaggle"
         env:
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
           KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_BANK_CHAT_ID: ${{ secrets.TELEGRAM_BANK_CHAT_ID }}
+          TELEGRAM_REPORT_CHAT_ID: ${{ secrets.TELEGRAM_REPORT_CHAT_ID }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          KAGGLE_BANK_BATCH_SIZE: ${{ github.event.inputs.batch_size || '8' }}
-          KAGGLE_BANK_MAX_WAIT_SEC: "3000"
+          KAGGLE_BANK_BATCH_SIZE: ${{ github.event.inputs.batch_size || '3' }}
         run: |
           python -u scripts/trigger_kaggle_bank.py
           python -u scripts/telegram_bank.py status
