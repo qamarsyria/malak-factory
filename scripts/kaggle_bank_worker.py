@@ -4,7 +4,7 @@ scripts/kaggle_bank_worker.py
 =============================
 العامل التنفيذي على Kaggle GPU مع تقارير لحظية كاملة إلى تلجرام في كل مرحلة:
 - يتحقق فوراً من وجود CUDA GPU (ويمنع ضياع الساعات على CPU).
-- يرسل تقريراً لتلجرام عند: البدء، جاهزية صور المفتاح، نجاح/فشل كل شريحة بالسبب الدقيق، والملخص النهائي (حتى عند الانهيار).
+- يرسل تقريراً لتلجرام عند: البدء، جاهزية صور المفتاح، نجاح/فشل كل شريحة، والملخص النهائي.
 - يولّد لقطات 6 ثوانٍ (145 فريم @ 24fps) عبر RealVisXL V4.0 + LTX-Video، ومؤثرات 5 ثوانٍ عبر Wan2.1.
 """
 
@@ -22,7 +22,6 @@ import time
 import traceback
 from pathlib import Path
 
-# ضمان طباعة السجل لحظياً بدون تأخير
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(line_buffering=True)
 
@@ -69,7 +68,6 @@ def _load_runtime_config() -> dict:
 
 
 def _send_report(bot_token: str, report_chat_id: str, text: str):
-    """يرسل رسالة تقرير فورية على تلجرام، ولا يوقف التنفيذ إذا تعذر الإرسال."""
     print(f"📣 {text}", flush=True)
     if not bot_token or not report_chat_id:
         return
@@ -299,6 +297,7 @@ def _run_ltx_i2v_batch(
                 motion_p = f"sweeping epic cinema camera glide, flowing water and mist, swaying foliage, floating golden light particles, ultra-smooth motion, {task['prompt_en'][:220]}"
                 neg_m = "worst quality, static frozen frame, blurry, jittery, people, cartoon, text, watermark"
 
+            gen = torch.Generator(device="cpu").manual_seed(7000 + abs(hash(tag)) % 90000)
             frames = ltx(
                 image=img_in,
                 prompt=motion_p,
@@ -309,7 +308,8 @@ def _run_ltx_i2v_batch(
                 num_inference_steps=24,
                 guidance_scale=3.5,
                 decode_timestep=0.05,
-                image_cond_noise_scale=0.025,
+                decode_noise_scale=0.025,
+                generator=gen,
             ).frames[0]
 
             raw_mp4 = WORK_DIR / f"raw_{tag}.mp4"
