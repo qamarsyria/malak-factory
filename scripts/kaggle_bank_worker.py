@@ -3,10 +3,13 @@
 scripts/kaggle_bank_worker.py
 =============================
 العامل التنفيذي الذي يعمل داخل بيئة Kaggle GPU (T4 x2 - 30 ساعة أسبوعياً مجاناً):
-1) يولّد مشاهد العوالم والمؤثرات والحيوانات عبر Wan-AI/Wan2.1-T2V-1.3B-Diffusers.
-2) يولّد لقطات الشخصيات (طبيعية 100% مع الحجاب الكامل لميار ونور، وزيد طفل بدون لحية)
-   عبر SG161222/RealVisXL_V4.0_Lightning ثم يحرّكها بسلاسة عبر Lightricks/LTX-Video.
-3) يرفع كل شريحة فور اكتمالها إلى قناة البنك على تلجرام ويسجل النتيجة في /kaggle/working/kaggle_uploaded.json.
+1) يولّد لقطات مفتاح فائقة الواقعية والخيال الواسع عبر SG161222/RealVisXL_V4.0_Lightning
+   (للعوالم المشتركة وعوالم الأنبياء ومخلوقات القصص والشخصيات الطبيعية 100%)
+   ثم يحركها بطول 7 ثوانٍ (169 فريم @ 24fps) عبر Lightricks/LTX-Video.
+2) يولّد طبقات المؤثرات ذات الخلفية السوداء (فراشات زجاجية/يراعات/غبار طلع) بطول 7 ثوانٍ
+   عبر Wan-AI/Wan2.1-T2V-1.3B-Diffusers.
+3) يرفع كل شريحة فور اكتمالها لقناة البنك على تلجرام، ويحدّث ويثبّت ملف الفهرس
+   bank_index.json داخل القناة تلقائياً لالتقاطه من GitHub Actions بنسبة 100%.
 """
 
 from __future__ import annotations
@@ -19,18 +22,20 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
-# يُحقن آلياً عند الدفع الخاص من trigger_kaggle_bank.py (يبقى فارغاً تماماً على GitHub)
 EMBEDDED_RUNTIME_B64 = ""
 
 WORK_DIR = Path("/kaggle/working") if Path("/kaggle/working").exists() else Path("./kaggle_work")
 WORK_DIR.mkdir(parents=True, exist_ok=True)
 UPLOADED_LOG = WORK_DIR / "kaggle_uploaded.json"
+BANK_INDEX_FILE = WORK_DIR / "bank_index.json"
 
 VIDEO_W = 720
 VIDEO_H = 1280
 OUT_FPS = 24
+TARGET_CLIP_DUR = 7.0
 
 
 def _ensure_deps():
@@ -47,7 +52,6 @@ def _load_runtime_config() -> dict:
         except Exception:
             cfg = {}
 
-    # الأولوية القصوى لـ Kaggle User Secrets ثم متغيرات البيئة ثم المحقون في النسخة الخاصة
     try:
         from kaggle_secrets import UserSecretsClient
         usc = UserSecretsClient()
@@ -83,7 +87,7 @@ def _clear_hf_cache():
             shutil.rmtree(p, ignore_errors=True)
 
 
-def _upscale_to_hd_24fps(raw_mp4: Path, out_mp4: Path, target_dur: float = 5.0) -> bool:
+def _upscale_to_hd_24fps(raw_mp4: Path, out_mp4: Path, target_dur: float = TARGET_CLIP_DUR) -> bool:
     try:
         subprocess.run(
             [
@@ -91,7 +95,7 @@ def _upscale_to_hd_24fps(raw_mp4: Path, out_mp4: Path, target_dur: float = 5.0) 
                 "-t", f"{target_dur:.2f}",
                 "-vf", (
                     f"scale={VIDEO_W}:{VIDEO_H}:flags=lanczos,"
-                    f"fps={OUT_FPS},unsharp=3:3:0.3,format=yuv420p,setsar=1"
+                    f"fps={OUT_FPS},unsharp=3:3:0.35,format=yuv420p,setsar=1"
                 ),
                 "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-fps_mode", "cfr", "-an",
                 str(out_mp4),
@@ -102,6 +106,57 @@ def _upscale_to_hd_24fps(raw_mp4: Path, out_mp4: Path, target_dur: float = 5.0) 
     except Exception as e:
         print(f"⚠️ خطأ تحويل دقة الفيديو: {e}", flush=True)
         return False
+
+
+def _load_existing_pinned_records(bot_token: str, chat_id: str) -> list[dict]:
+    import requests
+    if not bot_token or not chat_id:
+        return []
+    try:
+        r = requests.get(f"https://api.telegram.org/bot{bot_token}/getChat", params={"chat_id": chat_id}, timeout=20)
+        if r.status_code != 200 or not r.json().get("ok"):
+            return []
+        pinned = (r.json().get("result") or {}).get("pinned_message") or {}
+        doc = pinned.get("document") or {}
+        fid = doc.get("file_id")
+        if not fid or "bank_index" not in (doc.get("file_name") or "").lower():
+            return []
+        gf = requests.get(f"https://api.telegram.org/bot{bot_token}/getFile", params={"file_id": fid}, timeout=20)
+        fpath = (gf.json().get("result") or {}).get("file_path")
+        if not fpath:
+            return []
+        dl = requests.get(f"https://api.telegram.org/file/bot{bot_token}/{fpath}", timeout=30)
+        if dl.status_code == 200:
+            data = dl.json()
+            return data if isinstance(data, list) else data.get("records", [])
+    except Exception:
+        pass
+    return []
+
+
+def _publish_pinned_index(records: list[dict], bot_token: str, chat_id: str):
+    import requests
+    if not bot_token or not chat_id or not records:
+        return
+    try:
+        BANK_INDEX_FILE.write_text(json.dumps({"records": records}, ensure_ascii=False, indent=2), encoding="utf-8")
+        with open(BANK_INDEX_FILE, "rb") as df:
+            r = requests.post(
+                f"https://api.telegram.org/bot{bot_token}/sendDocument",
+                data={"chat_id": chat_id, "caption": f"📦 فهرس بنك تلجرام ({len(records)} شريحة)", "disable_notification": "true"},
+                files={"document": df},
+                timeout=45,
+            )
+        if r.status_code == 200 and r.json().get("ok"):
+            mid = r.json()["result"]["message_id"]
+            requests.post(
+                f"https://api.telegram.org/bot{bot_token}/pinChatMessage",
+                data={"chat_id": chat_id, "message_id": mid, "disable_notification": "true"},
+                timeout=20,
+            )
+            print(f"   📌 تم تحديث وتثبيت فهرس البنك ({len(records)} شريحة).", flush=True)
+    except Exception as e:
+        print(f"   ⚠️ تعذر تثبيت الفهرس: {str(e)[:80]}", flush=True)
 
 
 def _upload_to_telegram(video_path: Path, task: dict, bot_token: str, chat_id: str) -> dict | None:
@@ -130,10 +185,10 @@ def _upload_to_telegram(video_path: Path, task: dict, bot_token: str, chat_id: s
                     "tag": clean_tag,
                     "file_id": fid,
                     "msg_id": msg.get("message_id", 0),
-                    "duration": float(vid_obj.get("duration") or 5.0),
+                    "duration": float(vid_obj.get("duration") or TARGET_CLIP_DUR),
                     "source": "kaggle",
                 }
-                print(f"   ☁️ تم رفع #{clean_tag} لبنك تلجرام بنجاح!", flush=True)
+                print(f"   ☁️ تم رفع #{clean_tag} لبنك تلجرام بنجاح ({rec['duration']:.1f}ث)!", flush=True)
                 return rec
         print(f"❌ فشل رفع #{clean_tag}: {r.text[:160]}", flush=True)
     except Exception as e:
@@ -141,82 +196,30 @@ def _upload_to_telegram(video_path: Path, task: dict, bot_token: str, chat_id: s
     return None
 
 
-def _save_uploaded_record(rec: dict):
-    existing = []
+def _record_and_pin(rec: dict, all_records: list[dict], bot_token: str, chat_id: str):
+    session_recs = []
     if UPLOADED_LOG.exists():
         try:
-            existing = json.loads(UPLOADED_LOG.read_text(encoding="utf-8"))
+            session_recs = json.loads(UPLOADED_LOG.read_text(encoding="utf-8"))
         except Exception:
-            existing = []
-    existing.append(rec)
-    UPLOADED_LOG.write_text(json.dumps(existing, ensure_ascii=False, indent=2), encoding="utf-8")
+            session_recs = []
+    session_recs.append(rec)
+    UPLOADED_LOG.write_text(json.dumps(session_recs, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    if not any(r.get("file_id") == rec["file_id"] for r in all_records):
+        all_records.append(rec)
+    _publish_pinned_index(all_records, bot_token, chat_id)
 
 
-def _run_wan_t2v_batch(tasks: list[dict], bot_token: str, chat_id: str):
-    if not tasks:
-        return
-    import torch
-    from diffusers import AutoencoderKLWan, WanPipeline
-    from diffusers.schedulers.scheduling_unipc_multistep import UniPCMultistepScheduler
-    from diffusers.utils import export_to_video
-
-    print(f"\n🎬 تحميل Wan2.1-T2V-1.3B لتوليد {len(tasks)} شريحة...", flush=True)
-    model_id = "Wan-AI/Wan2.1-T2V-1.3B-Diffusers"
-    vae = AutoencoderKLWan.from_pretrained(model_id, subfolder="vae", torch_dtype=torch.float32)
-    scheduler = UniPCMultistepScheduler(prediction_type="flow_prediction", use_flow_sigmas=True, num_train_timesteps=1000, flow_shift=3.0)
-    pipe = WanPipeline.from_pretrained(model_id, vae=vae, torch_dtype=torch.float16)
-    pipe.scheduler = scheduler
-    pipe.enable_model_cpu_offload()
-    pipe.vae.enable_tiling()
-
-    neg_general = (
-        "blurry, distorted, static frozen frame, ugly, deformed, cartoon, 3D plastic toy, "
-        "people, human faces, text, watermark, subtitles, low quality, flickering"
-    )
-    neg_overlay = "white background, gray background, daytime sky, landscape, room, people, text, watermark, blurry"
-
-    for i, task in enumerate(tasks, 1):
-        tag = task["tag"]
-        is_fx = task.get("kind") == "overlay"
-        print(f"   ▶ [{i}/{len(tasks)}] توليد #{tag}...", flush=True)
-        try:
-            gen = torch.Generator(device="cpu").manual_seed(1000 + abs(hash(tag)) % 90000)
-            frames = pipe(
-                prompt=task["prompt_en"],
-                negative_prompt=neg_overlay if is_fx else neg_general,
-                height=832,
-                width=480,
-                num_frames=81,
-                num_inference_steps=30,
-                guidance_scale=5.0,
-                generator=gen,
-            ).frames[0]
-
-            raw_mp4 = WORK_DIR / f"raw_{tag}.mp4"
-            hd_mp4 = WORK_DIR / f"{tag}.mp4"
-            export_to_video(frames, str(raw_mp4), fps=16)
-            if _upscale_to_hd_24fps(raw_mp4, hd_mp4, target_dur=5.0):
-                rec = _upload_to_telegram(hd_mp4, task, bot_token, chat_id)
-                if rec:
-                    _save_uploaded_record(rec)
-            raw_mp4.unlink(missing_ok=True)
-            hd_mp4.unlink(missing_ok=True)
-        except Exception as e:
-            print(f"   ⚠️ فشل #{tag}: {str(e)[:120]}", flush=True)
-
-    del pipe, vae
-    _clear_hf_cache()
-
-
-def _run_character_batch(tasks: list[dict], bot_token: str, chat_id: str):
+def _run_ltx_i2v_batch(tasks: list[dict], all_records: list[dict], bot_token: str, chat_id: str):
+    """يولّد صور مفتاح ضخمة الخيال وشديدة الواقعية بـ RealVisXL V4.0 ثم يحركها 7 ثوانٍ عبر LTX-Video."""
     if not tasks:
         return
     import torch
     from diffusers import EulerAncestralDiscreteScheduler, LTXImageToVideoPipeline, StableDiffusionXLPipeline
     from diffusers.utils import export_to_video, load_image
 
-    # المرحلة 1: توليد لقطات مفتاح طبيعية 100% عبر RealVisXL V4.0 Lightning
-    print(f"\n📸 تحميل RealVisXL V4.0 Lightning لتوليد لقطات مفتاح لـ {len(tasks)} مشهد شخصيات...", flush=True)
+    print(f"\n📸 تحميل RealVisXL V4.0 Lightning لتوليد {len(tasks)} مشهد خيالي عالي الواقعية...", flush=True)
     sdxl = StableDiffusionXLPipeline.from_pretrained(
         "SG161222/RealVisXL_V4.0_Lightning",
         torch_dtype=torch.float16,
@@ -226,20 +229,25 @@ def _run_character_batch(tasks: list[dict], bot_token: str, chat_id: str):
     sdxl.enable_model_cpu_offload()
 
     neg_char = (
-        "Pixar, Disney, 3D cartoon, plastic toy, anime, 2D illustration, harsh blemishes, "
+        "Pixar, Disney, 3D cartoon, plastic toy, anime, 2D illustration, flat drawing, low detail, "
         "beard, mustache, stubble, facial hair, adult man, uncovered female hair, ponytail showing, "
         "short sleeves, bare arms, immodest clothes, deformed face, cross-eyed, extra fingers, text, watermark"
+    )
+    neg_world = (
+        "Pixar, Disney, cartoon, 3D plastic toy, flat 2D painting, low quality, cramped view, "
+        "people, human faces, ugly, deformed, text, watermark"
     )
 
     keyframes: list[tuple[dict, Path]] = []
     for i, task in enumerate(tasks, 1):
         tag = task["tag"]
+        is_char = task.get("kind") in ("char_portrait", "char_action")
         print(f"   🖼 [{i}/{len(tasks)}] صورة مفتاح #{tag}...", flush=True)
         try:
             gen = torch.Generator(device="cpu").manual_seed(5000 + abs(hash(tag)) % 90000)
             img = sdxl(
                 prompt=task["prompt_en"],
-                negative_prompt=neg_char,
+                negative_prompt=neg_char if is_char else neg_world,
                 width=768,
                 height=1344,
                 num_inference_steps=8,
@@ -258,26 +266,32 @@ def _run_character_batch(tasks: list[dict], bot_token: str, chat_id: str):
     if not keyframes:
         return
 
-    # المرحلة 2: تحريك لقطات الشخصيات بسلاسة 24fps عبر LTX-Video
-    print(f"\n🎥 تحميل LTX-Video لتحريك {len(keyframes)} لقطة شخصيات...", flush=True)
+    print(f"\n🎥 تحميل LTX-Video لتحريك {len(keyframes)} لقطة بطول 7 ثوانٍ (169 فريم @ 24fps)...", flush=True)
     ltx = LTXImageToVideoPipeline.from_pretrained("Lightricks/LTX-Video", torch_dtype=torch.float16)
     ltx.enable_model_cpu_offload()
     ltx.vae.enable_tiling()
 
     for i, (task, kf_path) in enumerate(keyframes, 1):
         tag = task["tag"]
-        print(f"   ▶ [{i}/{len(keyframes)}] تحريك #{tag}...", flush=True)
+        is_char = task.get("kind") in ("char_portrait", "char_action")
+        print(f"   ▶ [{i}/{len(keyframes)}] تحريك 7 ثوانٍ #{tag}...", flush=True)
         try:
             img_in = load_image(str(kf_path))
-            motion_p = f"natural realistic live-action film motion, gentle blinking, natural breathing and movement, warm sunlight, {task['prompt_en'][:240]}"
+            if is_char:
+                motion_p = f"natural realistic live-action film motion, gentle blinking, natural breathing and movement, warm sunlight, {task['prompt_en'][:220]}"
+                neg_m = "worst quality, inconsistent motion, blurry, jittery, distorted face, beard, uncovered hair, cartoon"
+            else:
+                motion_p = f"sweeping epic cinema camera glide, flowing water and mist, swaying foliage, floating golden light particles, ultra-smooth natural motion, {task['prompt_en'][:220]}"
+                neg_m = "worst quality, static frozen frame, blurry, jittery, people, cartoon, text, watermark"
+
             frames = ltx(
                 image=img_in,
                 prompt=motion_p,
-                negative_prompt="worst quality, inconsistent motion, blurry, jittery, distorted face, beard, uncovered hair, cartoon",
+                negative_prompt=neg_m,
                 width=480,
                 height=832,
-                num_frames=121,
-                num_inference_steps=35,
+                num_frames=169,
+                num_inference_steps=28,
                 guidance_scale=3.5,
                 decode_timestep=0.05,
                 image_cond_noise_scale=0.025,
@@ -285,11 +299,11 @@ def _run_character_batch(tasks: list[dict], bot_token: str, chat_id: str):
 
             raw_mp4 = WORK_DIR / f"raw_{tag}.mp4"
             hd_mp4 = WORK_DIR / f"{tag}.mp4"
-            export_to_video(frames, str(raw_mp4), fps=24)
-            if _upscale_to_hd_24fps(raw_mp4, hd_mp4, target_dur=5.0):
+            export_to_video(frames, str(raw_mp4), fps=OUT_FPS)
+            if _upscale_to_hd_24fps(raw_mp4, hd_mp4, target_dur=TARGET_CLIP_DUR):
                 rec = _upload_to_telegram(hd_mp4, task, bot_token, chat_id)
                 if rec:
-                    _save_uploaded_record(rec)
+                    _record_and_pin(rec, all_records, bot_token, chat_id)
             raw_mp4.unlink(missing_ok=True)
             hd_mp4.unlink(missing_ok=True)
             kf_path.unlink(missing_ok=True)
@@ -297,6 +311,58 @@ def _run_character_batch(tasks: list[dict], bot_token: str, chat_id: str):
             print(f"   ⚠️ فشل تحريك #{tag}: {str(e)[:120]}", flush=True)
 
     del ltx
+    _clear_hf_cache()
+
+
+def _run_fx_overlay_batch(tasks: list[dict], all_records: list[dict], bot_token: str, chat_id: str):
+    """يولّد طبقات المؤثرات السوداء (فراشات زجاجية، يراعات، غبار طلع) بطول 7 ثوانٍ عبر Wan2.1-1.3B."""
+    if not tasks:
+        return
+    import torch
+    from diffusers import AutoencoderKLWan, WanPipeline
+    from diffusers.schedulers.scheduling_unipc_multistep import UniPCMultistepScheduler
+    from diffusers.utils import export_to_video
+
+    print(f"\n✨ تحميل Wan2.1-1.3B لتوليد {len(tasks)} طبقة مؤثرات سحرية (7 ثوانٍ)...", flush=True)
+    model_id = "Wan-AI/Wan2.1-T2V-1.3B-Diffusers"
+    vae = AutoencoderKLWan.from_pretrained(model_id, subfolder="vae", torch_dtype=torch.float32)
+    scheduler = UniPCMultistepScheduler(prediction_type="flow_prediction", use_flow_sigmas=True, num_train_timesteps=1000, flow_shift=3.0)
+    pipe = WanPipeline.from_pretrained(model_id, vae=vae, torch_dtype=torch.float16)
+    pipe.scheduler = scheduler
+    pipe.enable_model_cpu_offload()
+    pipe.vae.enable_tiling()
+
+    neg_overlay = "white background, gray background, daytime sky, landscape, room, people, text, watermark, blurry"
+
+    for i, task in enumerate(tasks, 1):
+        tag = task["tag"]
+        print(f"   ▶ [{i}/{len(tasks)}] مؤثر #{tag}...", flush=True)
+        try:
+            gen = torch.Generator(device="cpu").manual_seed(1000 + abs(hash(tag)) % 90000)
+            frames = pipe(
+                prompt=task["prompt_en"],
+                negative_prompt=neg_overlay,
+                height=832,
+                width=480,
+                num_frames=113,
+                num_inference_steps=28,
+                guidance_scale=5.0,
+                generator=gen,
+            ).frames[0]
+
+            raw_mp4 = WORK_DIR / f"raw_{tag}.mp4"
+            hd_mp4 = WORK_DIR / f"{tag}.mp4"
+            export_to_video(frames, str(raw_mp4), fps=16)
+            if _upscale_to_hd_24fps(raw_mp4, hd_mp4, target_dur=TARGET_CLIP_DUR):
+                rec = _upload_to_telegram(hd_mp4, task, bot_token, chat_id)
+                if rec:
+                    _record_and_pin(rec, all_records, bot_token, chat_id)
+            raw_mp4.unlink(missing_ok=True)
+            hd_mp4.unlink(missing_ok=True)
+        except Exception as e:
+            print(f"   ⚠️ فشل #{tag}: {str(e)[:120]}", flush=True)
+
+    del pipe, vae
     _clear_hf_cache()
 
 
@@ -314,13 +380,15 @@ def main():
         print("ℹ️ لا توجد مهام توليد جديدة في هذه الدفعة.", flush=True)
         return
 
-    print(f"🚀 بدء دفعة Kaggle: {len(tasks)} شريحة | قناة البنك: {'محددة' if chat_id else 'غير محددة'}", flush=True)
-    wan_tasks = [t for t in tasks if t.get("kind") in ("world", "overlay", "story_elem")]
-    char_tasks = [t for t in tasks if t.get("kind") in ("char_portrait", "char_action")]
+    all_records = _load_existing_pinned_records(bot_token, chat_id)
+    print(f"🚀 بدء دفعة Kaggle: {len(tasks)} شريحة (7 ثوانٍ/شريحة) | مسجل مسبقاً: {len(all_records)}", flush=True)
 
-    _run_wan_t2v_batch(wan_tasks, bot_token, chat_id)
-    _run_character_batch(char_tasks, bot_token, chat_id)
-    print(f"\n✅ اكتملت دفعة Kaggle! السجل: {UPLOADED_LOG}", flush=True)
+    fx_tasks = [t for t in tasks if t.get("kind") == "overlay"]
+    ltx_tasks = [t for t in tasks if t.get("kind") != "overlay"]
+
+    _run_ltx_i2v_batch(ltx_tasks, all_records, bot_token, chat_id)
+    _run_fx_overlay_batch(fx_tasks, all_records, bot_token, chat_id)
+    print(f"\n✅ اكتملت دفعة Kaggle! الإجمالي المثبّت في القناة: {len(all_records)} شريحة.", flush=True)
 
 
 if __name__ == "__main__":
