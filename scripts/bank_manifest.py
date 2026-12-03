@@ -3,11 +3,10 @@
 scripts/bank_manifest.py
 ========================
 الماسح الشامل وباني كتالوج «بنك الشرائح الموحّد» في تلجرام لجميع المشاريع:
-- قصص الأطفال (kids)
-- قصص الأنبياء (prophets) — طبيعة وآفاق ومجسمات بدون أي تجسيد بشري للأنبياء
-- الحديث والفقه ويوميات عدول (shared: خلفيات ومؤثرات فقط بدون شخصيات)
-
-نسخة الخيال الواسع والواقعية السينمائية الفائقة (7 ثوانٍ للشريحة).
+- shared: عوالم طبيعية + مؤثرات شفافة على خلفية سوداء تخدم كل المشاريع (والحديث والفقه وعدول)
+- islamic: قصص الأنبياء، الصحابة، الملائكة، الجنة والنار، المعارك والغزوات، الشهداء، فرعون، النمرود، بلقيس، الأخدود، الفيل، الكهف، الطوفان
+- romance: دمشق القديمة، المطر، الياسمين، اليدينات والفراشات على الإصبع والوجه، اللعب مع الطيور، جنيات الحب، القلوب المتلألئة
+- kids: حيوانات قصص الأطفال + شخصيات طبيعية 100% (زيد بدون لحية، ونور وميار بالحجاب الكامل)
 """
 
 from __future__ import annotations
@@ -21,7 +20,6 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 MANIFEST_FILE = _REPO_ROOT / "state" / "bank_manifest.json"
 BANK_STATE_FILE = _REPO_ROOT / "state" / "telegram_bank.json"
 
-# ثوابت المظهر الطبيعي 100% للشخصيات (تُستخدم فقط في لقطات قصص الأطفال)
 NATURAL_BOY = (
     "a real-life natural 7-year-old Middle Eastern boy with smooth clean-shaven child face, "
     "neat dark hair, realistic expressive dark brown eyes, wearing a modest long-sleeved ivory linen tunic shirt and dark full trousers"
@@ -48,7 +46,7 @@ CHAR_CINEMA_TAIL = (
     "vertical 9:16 portrait composition, no cartoon, no 3D plastic look, no text, no watermark"
 )
 
-# 1) العوالم المشتركة (تخدم الحديث والفقه وعدول والأنبياء والأطفال — خيال واسع وواقعية سينمائية)
+# 1) العوالم المشتركة (الحديث والفقه وعدول والأنبياء والأطفال — بدون بشر)
 SHARED_WORLDS = [
     {
         "tag": "world_enchanted_forest",
@@ -107,6 +105,13 @@ SHARED_WORLDS = [
         "prompt_en": f"Grand serene historic Islamic marble courtyard with towering carved stone arches, reflective water fountain and magnificent golden morning light beams streaming across pillars, tranquil majesty, no people, {EPIC_CINEMA_TAIL}",
     },
     {
+        "tag": "world_tasbih_beads",
+        "scope": "shared",
+        "kind": "world",
+        "keywords_ar": "مسبحة، تسبيح، ذكر، مسبح، دعاء، قرآن، استغفار، فقه",
+        "prompt_en": f"Macro cinematic close-up of glowing polished amber prayer beads (Tasbih) resting peacefully beside an open ornate book on a carved wooden stand bathed in warm volumetric mosque sunlight and floating golden dust motes, no people, {EPIC_CINEMA_TAIL}",
+    },
+    {
         "tag": "world_lantern_courtyard",
         "scope": "shared",
         "kind": "world",
@@ -135,13 +140,6 @@ SHARED_WORLDS = [
         "prompt_en": f"Cinematic silver raindrops sparkling through golden sunbeams breaking over vast misty emerald forest valleys and glistening mountain cliffs, breathtaking atmospheric realism, no people, {EPIC_CINEMA_TAIL}",
     },
     {
-        "tag": "world_mountain_cave",
-        "scope": "shared",
-        "kind": "world",
-        "keywords_ar": "كهف، غار، صخرة، جبل، ثبات، حماية",
-        "prompt_en": f"Majestic ancient mountain cave opening framed by glowing emerald vines and moss, radiant golden sunbeams cutting through morning mist into the rocky sanctuary, no people, {EPIC_CINEMA_TAIL}",
-    },
-    {
         "tag": "world_calm_river",
         "scope": "shared",
         "kind": "world",
@@ -164,7 +162,7 @@ SHARED_WORLDS = [
     },
 ]
 
-# 2) طبقات المؤثرات على خلفية سوداء تماماً (تُدمج بفلتر screen فوق أي عالم فتبدو شفافة!)
+# 2) طبقات المؤثرات المشتركة على خلفية سوداء تماماً (screen blend)
 SHARED_FX_OVERLAYS = [
     {
         "tag": "fx_butterflies_glass",
@@ -208,55 +206,242 @@ SHARED_FX_OVERLAYS = [
         "keywords_ar": "ضباب، غيم، سحاب، صباح، جبال",
         "prompt_en": "Silky translucent silver-gold morning mist wisps drifting smoothly across the lower frame, isolated on a pure solid pitch black background, cinema VFX overlay",
     },
+    {
+        "tag": "fx_fire_embers_sparks",
+        "scope": "shared",
+        "kind": "overlay",
+        "keywords_ar": "نار، شرار، معركة، غزوة، أخدود، بركان، جحيم",
+        "prompt_en": "Dramatic glowing golden-crimson fire sparks and hot embers swirling slowly upward in dark atmospheric smoke haze, isolated on a pure solid pitch black background, cinema VFX overlay",
+    },
 ]
 
-# 3) لقطات خاصة بقصص الأنبياء (بلا أي بشر أو أنبياء — معجزات طبيعية وآفاق مهيبة)
-PROPHETS_WORLDS = [
+# 3) الأرشيف الإسلامي الكامل (الأنبياء، الصحابة، الملائكة، الجنة، النار، الغزوات، الشهداء، فرعون، النمرود، بلقيس، الأخدود...)
+# ملتزم 100% بعدم تجسيد أي نبي أو صحابي أو مَلَك ببشر؛ يعتمد على النور المهيب والعوالم والرموز التاريخية!
+ISLAMIC_ARCHIVE_WORLDS = [
     {
-        "tag": "prophets_sea_parting",
-        "scope": "prophets",
+        "tag": "islamic_paradise_gates",
+        "scope": "islamic",
+        "kind": "world",
+        "keywords_ar": "جنة، مبشرين بالجنة، نعيم، أنهار، ثواب، فردوس، صحابة",
+        "prompt_en": f"Breathtaking radiant golden-and-pearl arches opening onto endless lush paradise gardens with crystal-clear turquoise rivers flowing beneath glowing emerald trees, majestic heavenly light beams and floating golden motes, no human figures, {EPIC_CINEMA_TAIL}",
+    },
+    {
+        "tag": "islamic_angels_light",
+        "scope": "islamic",
+        "kind": "world",
+        "keywords_ar": "ملائكة، جبريل، وحي، نور، نزول، سماء، رحمة، سكينة",
+        "prompt_en": f"Majestic awe-inspiring pillars of pure radiant white-gold heavenly light descending gracefully from parted luminous silver clouds toward tranquil desert hills with shimmering floating light particles, pure light symbolism with zero human or winged figures, {EPIC_CINEMA_TAIL}",
+    },
+    {
+        "tag": "islamic_hellfire_warning",
+        "scope": "islamic",
+        "kind": "world",
+        "keywords_ar": "نار، جهنم، عذاب، قيامة، إنذار، جحيم",
+        "prompt_en": f"Terrifying awe-inspiring volcanic abyss of roaring subterranean crimson flames and towering obsidian rock cliffs beneath thick dark stormy ash clouds and swirling fiery embers, no figures, {EPIC_CINEMA_TAIL}",
+    },
+    {
+        "tag": "islamic_okhdood_trench",
+        "scope": "islamic",
+        "kind": "world",
+        "keywords_ar": "أصحاب الأخدود، أخدود، غلام، ثبات، إيمان، نار",
+        "prompt_en": f"Dramatic ancient rocky desert canyon split open by a long deep glowing trench of roaring amber flames and rising golden sparks under a dark starry twilight sky, no people, {EPIC_CINEMA_TAIL}",
+    },
+    {
+        "tag": "islamic_battle_horizon",
+        "scope": "islamic",
+        "kind": "world",
+        "keywords_ar": "معركة، غزوة، بدر، أحد، خندق، فتح، جهاد، فرسان، خيل",
+        "prompt_en": f"Epic wide cinematic desert horizon at fiery golden dawn with swirling windblown sand dust, distant medieval cloth banners fluttering dramatically against bright sunrise and ancient wooden shields resting on sand, zero visible human faces, {EPIC_CINEMA_TAIL}",
+    },
+    {
+        "tag": "islamic_martyrs_ascension",
+        "scope": "islamic",
+        "kind": "world",
+        "keywords_ar": "شهداء، شهيد، طير أخضر، جنة، شهادة، قناديل",
+        "prompt_en": f"Serene luminous emerald paradise meadow bathed in radiant golden heavenly rays where graceful emerald-green birds soar upward toward glowing golden clouds and warm light lanterns, no human figures, {EPIC_CINEMA_TAIL}",
+    },
+    {
+        "tag": "islamic_pharaoh_palace",
+        "scope": "islamic",
+        "kind": "world",
+        "keywords_ar": "فرعون، مصر، قصر، ظلم، طغيان، موسى، أهرام",
+        "prompt_en": f"Colossal ancient Egyptian sandstone temple colonnade with towering carved obelisks and monumental stone pillars beside the Nile under ominous dramatic crimson-gold storm clouds, no people, {EPIC_CINEMA_TAIL}",
+    },
+    {
+        "tag": "islamic_nimrod_babylon",
+        "scope": "islamic",
+        "kind": "world",
+        "keywords_ar": "النمرود، بابل، إبراهيم، طغيان، ملك، برج",
+        "prompt_en": f"Towering ancient Babylonian stepped stone ziggurat palace rising into dark twilight storm clouds lit by distant flickering torchlight over ancient desert plains, no people, {EPIC_CINEMA_TAIL}",
+    },
+    {
+        "tag": "islamic_bilqis_sheba",
+        "scope": "islamic",
+        "kind": "world",
+        "keywords_ar": "بلقيس، سبأ، سليمان، عرش، صرح، مملكة، هدهد",
+        "prompt_en": f"Magnificent sunlit ancient Sabaean royal palace terrace built of mirror-like gleaming glass and white marble reflecting cascading waterfalls, towering golden arches and lush gardens, no people, {EPIC_CINEMA_TAIL}",
+    },
+    {
+        "tag": "islamic_ababil_elephant",
+        "scope": "islamic",
+        "kind": "world",
+        "keywords_ar": "أصحاب الفيل، أبابيل، كعبة، أبرهة، مكة، فيل",
+        "prompt_en": f"Dramatic sunlit golden desert valley beneath towering amber clouds filled with colossal sweeping flocks of swift dark birds soaring high across the bright horizon, no people, {EPIC_CINEMA_TAIL}",
+    },
+    {
+        "tag": "islamic_cave_sleepers",
+        "scope": "islamic",
+        "kind": "world",
+        "keywords_ar": "أهل الكهف، فتية الكهف، كهف، كلب، شمس، غار",
+        "prompt_en": f"Serene ancient rocky cave sanctuary framed by lush glowing green vines with golden sunlight shifting gently across the threshold and a loyal brown dog resting peacefully at the cave entrance, no people, {EPIC_CINEMA_TAIL}",
+    },
+    {
+        "tag": "islamic_sea_parting",
+        "scope": "islamic",
         "kind": "world",
         "keywords_ar": "موسى، بحر، انشقاق، يقين، نجاة",
         "prompt_en": f"Colossal breathtaking sunlit ocean waves parting majestically into towering shimmering walls of crystal turquoise water revealing a clean dry sunlit sandy path between them beneath dramatic golden skies, no people, {EPIC_CINEMA_TAIL}",
     },
     {
-        "tag": "prophets_ark_ocean",
-        "scope": "prophets",
+        "tag": "islamic_ark_flood",
+        "scope": "islamic",
         "kind": "world",
         "keywords_ar": "نوح، سفينة، طوفان، موج، نجاة، قوس قزح",
-        "prompt_en": f"Colossal ancient handcrafted wooden ark gliding steadily across vast shimmering ocean waves beneath clearing storm clouds and a radiant giant rainbow at golden dawn, no human figures visible, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Colossal ancient handcrafted wooden ark gliding steadily across towering foaming ocean waves beneath clearing storm clouds and a radiant giant rainbow at golden dawn, no human figures visible, {EPIC_CINEMA_TAIL}",
     },
     {
-        "tag": "prophets_desert_spring",
-        "scope": "prophets",
+        "tag": "islamic_desert_spring",
+        "scope": "islamic",
         "kind": "world",
         "keywords_ar": "زمزم، إبراهيم، أيوب، عين ماء، شفاء، سعي",
         "prompt_en": f"Pure crystal-clear sparkling spring water gushing joyfully out of warm golden desert stone into an oasis stream framed by sunlit desert cliffs, no people, {EPIC_CINEMA_TAIL}",
     },
     {
-        "tag": "prophets_fire_to_roses",
-        "scope": "prophets",
+        "tag": "islamic_fire_to_roses",
+        "scope": "islamic",
         "kind": "world",
         "keywords_ar": "إبراهيم، بردا وسلاما، نار، ورد، سلام",
         "prompt_en": f"A vast radiant sanctuary blooming with thousands of fresh dewy crimson and ivory roses bathed in cool golden morning sunbeams and glowing golden light motes, no people, {EPIC_CINEMA_TAIL}",
     },
     {
-        "tag": "prophets_stone_well",
-        "scope": "prophets",
+        "tag": "islamic_stone_well",
+        "scope": "islamic",
         "kind": "world",
         "keywords_ar": "يوسف، بئر، صحراء، صبر، أمانة، سقيا",
         "prompt_en": f"Ancient carved stone oasis water well surrounded by luminous desert wildflowers and palm trees beneath dramatic golden sunset clouds, no people, {EPIC_CINEMA_TAIL}",
     },
     {
-        "tag": "prophets_river_basket",
-        "scope": "prophets",
+        "tag": "islamic_river_basket",
+        "scope": "islamic",
         "kind": "world",
         "keywords_ar": "موسى، صندوق، نيل، نهر، حفظ",
         "prompt_en": f"A small handcrafted woven wooden basket floating gently down a wide shimmering turquoise river lined with lush emerald reeds and glowing golden lotus flowers at dawn, no people, {EPIC_CINEMA_TAIL}",
     },
 ]
 
-# 4) حيوانات ومجسمات قصص الأطفال (واقعية سينمائية عالية الدقة + عالم سحري واسع)
+# 4) قسم الرومانسية ودمشق القديمة + اليدينات والفراشات على الإصبع والوجه واللعب مع الطيور
+ROMANCE_DAMASCUS_SCENES = [
+    {
+        "tag": "romance_damascus_rain_alley",
+        "scope": "romance",
+        "kind": "world",
+        "keywords_ar": "دمشق القديمة، حارة، مطر، ياسمين، فوانيس، عشق، رومانسية",
+        "prompt_en": f"Breathtaking poetic Old Damascus cobblestone alley during gentle evening rain, historic limestone arches and carved wooden Mashrabiya windows glowing with warm amber brass lanterns, overflowing cascades of white jasmine and crimson Damask roses glistening with raindrops, mirror-like wet stone reflections, {EPIC_CINEMA_TAIL}",
+    },
+    {
+        "tag": "romance_damascus_courtyard",
+        "scope": "romance",
+        "kind": "world",
+        "keywords_ar": "أرض الديار، دمشق، بحرة، ياسمين، نارنج، مطر، حب",
+        "prompt_en": f"Enchanting historic Old Damascus courtyard house at blue-hour twilight under soft shimmering rain, octagonal carved marble fountain rippling with raindrops, blooming bitter-orange trees, jasmine vines and glowing warm lanterns reflecting on wet mosaic tiles, {EPIC_CINEMA_TAIL}",
+    },
+    {
+        "tag": "romance_rose_arch_rain",
+        "scope": "romance",
+        "kind": "world",
+        "keywords_ar": "ورود، أزهار، مطر، قوس، شغف، سحر، ربيع",
+        "prompt_en": f"Dreamy ancient stone garden archway completely draped in thousands of glowing crimson Damask roses and ivory jasmine blossoms in sparkling soft evening rain, golden bokeh lantern lights shimmering behind delicate mist, {EPIC_CINEMA_TAIL}",
+    },
+    {
+        "tag": "romance_puddle_lanterns",
+        "scope": "romance",
+        "kind": "world",
+        "keywords_ar": "قطرات، مطر، انعكاس، أضواء، ليل، غرام",
+        "prompt_en": f"Ultra-cinematic low-angle shot of silver raindrops creating delicate glowing ripples in a wet Old Damascus stone puddle reflecting warm golden lanterns, drifting crimson rose petals and luminous floating light motes, {EPIC_CINEMA_TAIL}",
+    },
+    {
+        "tag": "romance_couple_umbrella_rain",
+        "scope": "romance",
+        "kind": "world",
+        "keywords_ar": "عشاق، حب، مظلة، مطر، دمشق، مشي، رومانسية",
+        "prompt_en": "Poetic cinematic wide shot from behind of a graceful romantic couple walking slowly together under a clear umbrella down a glowing lantern-lit Old Damascus rainy cobblestone lane surrounded by blooming jasmine and soft golden mist, shallow depth of field, ARRI Alexa 50mm cinema lens, vertical 9:16, no cartoon, no text",
+    },
+    {
+        "tag": "romance_love_fairies_garden",
+        "scope": "romance",
+        "kind": "world",
+        "keywords_ar": "جنيات، حب، سحر، أجنحة، ليل، أزهار، خيال",
+        "prompt_en": f"Mesmerizing enchanted twilight rose sanctuary where tiny graceful luminous ethereal light-fairies with iridescent translucent wings dance gently amidst glowing Damask roses, drifting petals and swirling golden stardust in soft mist, {EPIC_CINEMA_TAIL}",
+    },
+    {
+        "tag": "romance_hand_butterfly_finger",
+        "scope": "romance",
+        "kind": "world",
+        "keywords_ar": "يدين، أصابع، فراشة على الإصبع، أزهار، حديقة، يد، رومانسية",
+        "prompt_en": "Intimate dreamy macro cinema shot of delicate graceful feminine hands gently outstretched among dewy blooming Damask roses and white jasmine in golden hour light, a luminous iridescent glass-winged butterfly landing softly right on her fingertip trailing sparkling golden pollen dust, ARRI Alexa 85mm shallow depth of field, vertical 9:16, no cartoon, no text",
+    },
+    {
+        "tag": "romance_face_butterfly_touch",
+        "scope": "romance",
+        "kind": "world",
+        "keywords_ar": "وجه، فراشة على الوجه، خد، بنت، أزهار، حلم، حب",
+        "prompt_en": "Poetic cinematic close-up portrait in warm golden twilight amidst glowing jasmine blossoms of a serene graceful young woman smiling softly as a shimmering rainbow-winged butterfly rests gently near her cheek surrounded by floating golden light motes and rose petals, modest attire, ARRI Alexa 85mm shallow bokeh, vertical 9:16, no cartoon, no text",
+    },
+    {
+        "tag": "romance_hands_playing_birds",
+        "scope": "romance",
+        "kind": "world",
+        "keywords_ar": "طيور، يدين، عصافير، لعب، أزهار، حديقة، حب",
+        "prompt_en": "Magical sunlit garden close-up of delicate hands gently cupped with glowing ivory flower petals while colorful tiny songbirds flutter playfully around her fingers and perch calmly on her palm amidst swirling golden sunlight motes, ARRI Alexa 50mm lens, vertical 9:16, no cartoon, no text",
+    },
+    {
+        "tag": "romance_girl_garden_butterflies",
+        "scope": "romance",
+        "kind": "world",
+        "keywords_ar": "فراشات، أزهار، دمشق، فرح، دوران، غرام، سحر",
+        "prompt_en": "Dreamy slow-motion cinema medium shot of a graceful young woman in modest flowing cream silk dress standing amidst blooming Damask roses and Old Damascus courtyard lanterns in soft twilight mist as dozens of colorful glowing butterflies swirl gracefully around her outstretched hands, vertical 9:16, no cartoon, no text",
+    },
+    {
+        "tag": "fx_butterflies_colorful",
+        "scope": "romance",
+        "kind": "overlay",
+        "keywords_ar": "فراشات ملونة، ألوان، أجنحة، سحر، حب، فراشات",
+        "prompt_en": "Hundreds of breathtaking multicolored iridescent butterflies in sapphire blue, emerald, ruby pink and molten gold fluttering gracefully in slow motion trailing sparkling fairy dust, isolated on a pure solid pitch black background, cinema VFX overlay",
+    },
+    {
+        "tag": "fx_sparkling_hearts",
+        "scope": "romance",
+        "kind": "overlay",
+        "keywords_ar": "قلوب متلألئة، قلوب، حب، غرام، بريق، سحر",
+        "prompt_en": "Delicate luminous crystalline glass hearts and warm rose-gold glowing heart-shaped bokeh embers floating gracefully upward with sparkling stardust trails, isolated on a pure solid pitch black background, cinema VFX overlay",
+    },
+    {
+        "tag": "fx_fairy_lights_dance",
+        "scope": "romance",
+        "kind": "overlay",
+        "keywords_ar": "جنيات، أضواء سحرية، خيال، لمعان، حب",
+        "prompt_en": "Graceful tiny glowing ethereal fairy light-wisps and shimmering pastel rose-gold magic ribbons dancing in delicate spiral trails, isolated on a pure solid pitch black background, cinema VFX overlay",
+    },
+    {
+        "tag": "fx_romantic_rain_bokeh",
+        "scope": "romance",
+        "kind": "overlay",
+        "keywords_ar": "مطر رومانسي، مطر، أضواء، دمشق، ليل",
+        "prompt_en": "Fine shimmering silver evening rain streaks illuminated by warm rose-gold and amber floating bokeh droplets falling softly, isolated on a pure solid pitch black background, cinema VFX overlay",
+    },
+]
+
+# 5) حيوانات ومجسمات قصص الأطفال
 KIDS_STORY_ELEMENTS = [
     {
         "tag": "story_ant_leaf",
@@ -344,7 +529,7 @@ KIDS_STORY_ELEMENTS = [
     },
 ]
 
-# 5) مشاهد الشخصيات (طبيعية 100% — مع الحجاب الكامل لميار ونور، وزيد طفل بدون لحية)
+# 6) مشاهد شخصيات الأطفال (طبيعية 100% — مع الحجاب الكامل لميار ونور، وزيد طفل بدون لحية)
 KIDS_CHARACTER_ACTIONS = [
     {
         "tag": "char_zayd_hook_base",
@@ -419,6 +604,22 @@ KIDS_CHARACTER_ACTIONS = [
         "prompt_en": f"Medium shot of {NATURAL_BOY} standing in a vast sunlit enchanted wildflower valley pointing up in wonder toward colorful birds soaring beneath glowing waterfalls, {CHAR_CINEMA_TAIL}",
     },
     {
+        "tag": "char_mayar_butterfly_finger",
+        "scope": "kids",
+        "kind": "char_action",
+        "role": "mayar",
+        "keywords_ar": "ميار، فراشة، إصبع، زهور، حديقة، يد",
+        "prompt_en": f"Magical close-up medium shot of {NATURAL_MAYAR} smiling with pure joy as a shimmering glass-winged butterfly lands delicately on her outstretched fingertip amidst blooming garden flowers and golden sunbeams, {CHAR_CINEMA_TAIL}",
+    },
+    {
+        "tag": "char_kids_playing_birds",
+        "scope": "kids",
+        "kind": "char_action",
+        "role": "all",
+        "keywords_ar": "طيور، عصافير، لعب، يد، حديقة، رفق",
+        "prompt_en": f"Heartwarming medium shot of {NATURAL_BOY} and {NATURAL_NOUR} gently extending their hands in a sunlit flower meadow as colorful little songbirds flutter joyfully around their fingers and perch on their hands, {CHAR_CINEMA_TAIL}",
+    },
+    {
         "tag": "char_mayar_react_garden",
         "scope": "kids",
         "kind": "char_action",
@@ -463,7 +664,7 @@ def _map_topic_to_tags(topic: dict, all_items: list[dict]) -> list[str]:
 
     matched: list[str] = []
     for item in all_items:
-        if item["kind"] == "char_portrait":
+        if item.get("scope") == "romance" or item["kind"] == "char_portrait":
             continue
         kws = [k.strip().lower() for k in re.split(r"[،,]+", item.get("keywords_ar", "")) if k.strip()]
         if any(kw in text_blob for kw in kws):
@@ -477,7 +678,8 @@ def build_manifest() -> dict:
     all_items = (
         SHARED_WORLDS
         + SHARED_FX_OVERLAYS
-        + PROPHETS_WORLDS
+        + ISLAMIC_ARCHIVE_WORLDS
+        + ROMANCE_DAMASCUS_SCENES
         + KIDS_STORY_ELEMENTS
         + KIDS_CHARACTER_ACTIONS
     )
@@ -500,7 +702,7 @@ def build_manifest() -> dict:
     pending = [it["tag"] for it in all_items if it["tag"] not in existing_bank]
 
     manifest = {
-        "version": 2,
+        "version": 4,
         "total_clips": len(all_items),
         "existing_in_telegram": len(existing_bank),
         "pending_count": len(pending),
@@ -520,8 +722,8 @@ def main():
     for it in m["items"]:
         by_scope[it["scope"]] = by_scope.get(it["scope"], 0) + 1
 
-    print(f"✅ تم فحص {len(m['kids_65_coverage'])} قصة + احتياجات المشاريع الأخرى بنجاح!", flush=True)
-    print(f"📦 إجمالي الشرائح المطلوبة في البنك الموحّد: {m['total_clips']} شريحة (طول 7 ثوانٍ)", flush=True)
+    print(f"✅ تم فحص {len(m['kids_65_coverage'])} قصة + الأرشيف الإسلامي الكامل + الرومانسية ودمشق!", flush=True)
+    print(f"📦 إجمالي الشرائح المطلوبة في البنك الموحّد: {m['total_clips']} شريحة", flush=True)
     for sc, cnt in by_scope.items():
         print(f"   - {sc}: {cnt} شريحة", flush=True)
     print(f"☁️ المخزّن حالياً في تلجرام: {m['existing_in_telegram']} | المتبقي للتوليد: {m['pending_count']}", flush=True)
