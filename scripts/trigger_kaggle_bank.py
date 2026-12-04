@@ -3,8 +3,8 @@
 scripts/trigger_kaggle_bank.py
 ==============================
 المشغل الذكي ذاتي التشخيص والإصلاح على Kaggle GPU:
-- يعمل بنظام شريحة واحدة لكل تشغيلة (BATCH_SIZE = 1) لتكون سريعة ومضمونة.
-- إذا وصلت الشريحة السابقة لتلجرام وما زال كاجل في ثواني الإغلاق الأخيرة، ينتظر حتى 90 ثانية ثم يدفع التالية فوراً.
+- يعمل بنظام شريحة واحدة لكل تشغيلة (BATCH_SIZE = 1).
+- إذا وصلت الشريحة لتلجرام وما زال كاجل يغلق الحاوية، ينتظر حتى 90 ثانية ثم يدفع التالية فوراً.
 - يفحص الحصة والسجلات (worker_debug.log + __results__.html + logs) ويعالج الأخطاء تلقائياً.
 - يحذف الجلسات العالقة (QUEUED > 45 د أو RUNNING > 55 د) تلقائياً ويدفع بديلاً نظيفاً.
 """
@@ -46,9 +46,9 @@ POLL_INTERVAL_SEC = 30
 MAX_WAIT_SEC = int(os.getenv("KAGGLE_BANK_MAX_WAIT_SEC", "2400"))
 BASE_KERNEL_SLUG = os.getenv("KAGGLE_KERNEL_SLUG", "malak-factory-bank-worker").strip().lower()
 
-STALE_QUEUED_SEC = int(os.getenv("KAGGLE_QUEUED_STALE_SEC", "2700"))   # 45 دقيقة في QUEUED
-STALE_RUNNING_SEC = int(os.getenv("KAGGLE_RUNNING_STALE_SEC", "3300")) # 55 دقيقة في RUNNING
-KERNEL_TIMEOUT_SEC = int(os.getenv("KAGGLE_KERNEL_TIMEOUT_SEC", "2700")) # 45 دقيقة حد Kaggle
+STALE_QUEUED_SEC = int(os.getenv("KAGGLE_QUEUED_STALE_SEC", "2700"))
+STALE_RUNNING_SEC = int(os.getenv("KAGGLE_RUNNING_STALE_SEC", "3300"))
+KERNEL_TIMEOUT_SEC = int(os.getenv("KAGGLE_KERNEL_TIMEOUT_SEC", "2700"))
 MAX_ROTATIONS = 2
 
 DISPATCH_FILE = _REPO_ROOT / "state" / "kaggle_dispatch.json"
@@ -247,7 +247,7 @@ def _extract_error_text(tmp_out: Path, kernel_ref: str) -> str:
     return ""
 
 
-def _auto_adapt_from_failure(dispatch: dict, status_text: str, log_text: str, missing_tags: list[str], any_succeeded: bool) -> str:
+def _auto_adapt_from_failure(dispatch: dict, status_text: str, log_text: str, missing_tags: list[str]) -> str:
     adap = dispatch["adaptive"]
     low = (status_text + "\n" + log_text).lower()
     actions: list[str] = []
@@ -305,7 +305,7 @@ def _verify_last_batch_delivery(dispatch: dict, status_text: str, log_text: str)
             adap["sequential_offload"] = False
 
     if missing:
-        diag = _auto_adapt_from_failure(dispatch, status_text, log_text, missing, bool(succeeded))
+        diag = _auto_adapt_from_failure(dispatch, status_text, log_text, missing)
         snippet = log_text[-800:] if log_text else "(لم يتوفر سجل من كاجل)"
         _send_tg_report(
             f"🩺 [تشخيص تلقائي - لا فشل صامت]\n"
@@ -366,7 +366,7 @@ def _inspect_and_heal_kaggle(kernel_ref: str, dispatch: dict) -> tuple[str, floa
     print(f"🔎 حالة Kaggle ({kernel_ref}): {out_txt}", flush=True)
 
     if "running" in low and _last_tags_already_in_telegram(dispatch):
-        print("⏳ الشريحة وصلت لتلجرام بالفعل؛ انتظار إغلاق حاوية Kaggle للبدء بالتالية فوراً...", flush=True)
+        print("⏳ الشريحة وصلت لتلجرام بالفعل؛ انتظار إغلاق حاوية Kaggle...", flush=True)
         for _ in range(6):
             time.sleep(15)
             chk = subprocess.run(["kaggle", "kernels", "status", kernel_ref], capture_output=True, text=True, timeout=60)
@@ -675,4 +675,21 @@ def main():
             start_ts = time.time()
             while (time.time() - start_ts) < MAX_WAIT_SEC:
                 time.sleep(POLL_INTERVAL_SEC)
-                st_res = subprocess.run(["kaggle", "kernels", "status", kernel_ref], capture_output=T
+                st_res = subprocess.run(
+                    ["kaggle", "kernels", "status", kernel_ref],
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                )
+                out_txt = (st_res.stdout or st_res.stderr or "").strip()
+                low = out_txt.lower()
+                if "complete" in low or "error" in low or "cancel" in low:
+                    _inspect_and_heal_kaggle(kernel_ref, dispatch)
+                    telegram_bank.sync_from_bot_updates()
+                    break
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    main()
