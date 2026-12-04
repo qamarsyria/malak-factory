@@ -39,7 +39,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: "🐍 إعداد Python"
-        uses: setup-python@v5
+        uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
@@ -58,9 +58,9 @@ jobs:
           TELEGRAM_REPORT_CHAT_ID: ${{ secrets.TELEGRAM_REPORT_CHAT_ID }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          KAGGLE_BANK_BATCH_SIZE: ${{ github.event.inputs.batch_size || '3' }}
-          KAGGLE_BATCH_MODE: ${{ github.event.inputs.batch_mode || 'auto' }}
-          KAGGLE_FORCE_RESET: ${{ github.event.inputs.force_reset && '1' || '0' }}
+          KAGGLE_BANK_BATCH_SIZE: ${{ inputs.batch_size || '3' }}
+          KAGGLE_BATCH_MODE: ${{ inputs.batch_mode || 'auto' }}
+          KAGGLE_FORCE_RESET: ${{ (inputs.force_reset == true || github.event.inputs.force_reset == 'true') && '1' || '0' }}
         run: |
           python -u scripts/trigger_kaggle_bank.py
           python -u scripts/telegram_bank.py status
