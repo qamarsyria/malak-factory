@@ -365,7 +365,6 @@ def _inspect_and_heal_kaggle(kernel_ref: str, dispatch: dict) -> tuple[str, floa
     low = out_txt.lower()
     print(f"🔎 حالة Kaggle ({kernel_ref}): {out_txt}", flush=True)
 
-    # إذا وصلت الشريحة لتلجرام فعلاً وما زالت جلسة كاجل تغلق في الثواني الأخيرة، ننتظر حتى 90 ثانية لتتحول إلى complete
     if "running" in low and _last_tags_already_in_telegram(dispatch):
         print("⏳ الشريحة وصلت لتلجرام بالفعل؛ انتظار إغلاق حاوية Kaggle للبدء بالتالية فوراً...", flush=True)
         for _ in range(6):
@@ -494,6 +493,14 @@ def _pick_batch(manifest: dict, bank_state: dict, dispatch: dict, limit: int, mo
     return (homogeneous or pending)[:limit]
 
 
+def _pick_first_hf_token() -> str:
+    raw = (os.getenv("HF_TOKEN") or os.getenv("HF_TOKENS") or "").strip()
+    if not raw:
+        return ""
+    parts = [p.strip() for p in re.split(r"[\s,;]+", raw) if p.strip()]
+    return parts[0] if parts else ""
+
+
 def _build_kernel_dir(work: Path, username: str, slug: str, batch: list[dict], adaptive: dict) -> Path:
     kdir = work / "kernel"
     kdir.mkdir(parents=True, exist_ok=True)
@@ -519,8 +526,8 @@ def _build_kernel_dir(work: Path, username: str, slug: str, batch: list[dict], a
         "TELEGRAM_BANK_CHAT_ID": bank_cid,
         "TELEGRAM_REPORT_CHAT_ID": rep_cid,
         "TELEGRAM_CHAT_ID": (os.getenv("TELEGRAM_CHAT_ID") or rep_cid).strip(),
-        "HF_TOKEN": os.getenv("HF_TOKEN", "").strip(),
-        "GH_CHAIN_PAT": os.getenv("GH_CHAIN_PAT", "").strip(),
+        "HF_TOKEN": _pick_first_hf_token(),
+        "GH_CHAIN_PAT": (os.getenv("GH_CHAIN_PAT") or os.getenv("GH_PAT") or "").strip(),
         "GH_REPO": os.getenv("GH_REPO", "").strip(),
     }
     b64 = base64.b64encode(json.dumps(runtime_payload, ensure_ascii=False).encode("utf-8")).decode("ascii")
@@ -668,16 +675,4 @@ def main():
             start_ts = time.time()
             while (time.time() - start_ts) < MAX_WAIT_SEC:
                 time.sleep(POLL_INTERVAL_SEC)
-                st_res = subprocess.run(["kaggle", "kernels", "status", kernel_ref], capture_output=True, text=True, timeout=60)
-                out_txt = (st_res.stdout or st_res.stderr or "").strip()
-                low = out_txt.lower()
-                if "complete" in low or "error" in low or "cancel" in low:
-                    _inspect_and_heal_kaggle(kernel_ref, dispatch)
-                    telegram_bank.sync_from_bot_updates()
-                    break
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
-
-
-if __name__ == "__main__":
-    main()
+                st_res = subprocess.run(["kaggle", "kernels", "status", kernel_ref], capture_output=T
