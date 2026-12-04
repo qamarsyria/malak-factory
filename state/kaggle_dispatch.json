@@ -1,10 +1,10 @@
 {
   "active_slug": "malak-factory-bank-worker",
-  "pushed_at": 1796374187,
-  "first_seen_at": 1796374187,
+  "pushed_at": 1796376101,
+  "first_seen_at": 1796376101,
   "rotation_count": 0,
   "last_tags": [
-    "asma_allah_badi_wonder"
+    "world_miracle_amber_forest_sunbeams"
   ],
   "fail_counts": {},
   "adaptive": {
@@ -13,7 +13,7 @@
     "num_frames": 97,
     "num_inference_steps": 20,
     "sequential_offload": false,
-    "consecutive_ok": 1,
+    "consecutive_ok": 2,
     "last_diagnosis": "كاجل ألغى/علّق الجلسة في الطابور؛ سيتم إعادة الدفع بنسخة نظيفة"
   }
 }
