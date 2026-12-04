@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       batch_size:
-        description: "عدد الشرائح المتسلسلة في الجلسة (افتراضي 6 - تبدأ الثانية فور رفع الأولى)"
+        description: "عدد الشرائح في هذه التشغيلة (افتراضي 1)"
         required: false
-        default: "6"
+        default: "1"
       batch_mode:
         description: "نوع الدفعة (auto / islamic_sacred / miracles / overlay)"
         required: false
@@ -23,8 +23,8 @@ on:
         default: false
         type: boolean
   schedule:
-    # يعمل كل ساعتين (24/7) مع توليد متسلسل تلقائي ومعالجة ذاتية كاملة
-    - cron: "0 */2 * * *"
+    # يفحص كل 30 دقيقة (أو ينطلق فوراً فور وصول الشريحة لتلجرام عبر GH_CHAIN_PAT)
+    - cron: "*/30 * * * *"
 
 permissions:
   contents: write
@@ -48,7 +48,7 @@ jobs:
           pip install --upgrade -q pip
           pip install -q requests kaggle six
 
-      - name: "🏭 مزامنة النتائج والتشخيص الذاتي ودفع دفعة Kaggle"
+      - name: "🏭 مزامنة النتائج والتشخيص الذاتي ودفع شريحة Kaggle"
         env:
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
           KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
@@ -60,7 +60,7 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           GH_CHAIN_PAT: ${{ secrets.GH_CHAIN_PAT }}
           GH_REPO: ${{ github.repository }}
-          KAGGLE_BANK_BATCH_SIZE: ${{ inputs.batch_size || '6' }}
+          KAGGLE_BANK_BATCH_SIZE: ${{ inputs.batch_size || '1' }}
           KAGGLE_BATCH_MODE: ${{ inputs.batch_mode || 'auto' }}
           KAGGLE_FORCE_RESET: ${{ (inputs.force_reset == true || github.event.inputs.force_reset == 'true') && '1' || '0' }}
         run: |
