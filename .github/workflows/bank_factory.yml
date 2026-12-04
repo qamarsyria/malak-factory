@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       batch_size:
-        description: "عدد الشرائح في هذه الدفعة (افتراضي 3)"
+        description: "عدد الشرائح في هذه الدفعة (افتراضي 1)"
         required: false
-        default: "3"
+        default: "1"
       batch_mode:
         description: "نوع الدفعة (auto / islamic_sacred / miracles / overlay)"
         required: false
@@ -23,8 +23,8 @@ on:
         default: false
         type: boolean
   schedule:
-    # يعمل 3 مرات يومياً (05:00، 13:00، 21:00 بتوقيت سوريا) ويسحب النتائج ويعالج التعليق أوتوماتيكياً
-    - cron: "0 2,10,18 * * *"
+    # يعمل كل ساعتين (24/7) بشريحة واحدة في كل فترة مع معالجة ذاتية كاملة للأخطاء والتعليق
+    - cron: "0 */2 * * *"
 
 permissions:
   contents: write
@@ -48,7 +48,7 @@ jobs:
           pip install --upgrade -q pip
           pip install -q requests kaggle six
 
-      - name: "🏭 مزامنة النتائج ومعالجة التعليق ودفع دفعة Kaggle"
+      - name: "🏭 مزامنة النتائج والتشخيص الذاتي ودفع دفعة Kaggle"
         env:
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
           KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
@@ -58,14 +58,14 @@ jobs:
           TELEGRAM_REPORT_CHAT_ID: ${{ secrets.TELEGRAM_REPORT_CHAT_ID }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          KAGGLE_BANK_BATCH_SIZE: ${{ inputs.batch_size || '3' }}
+          KAGGLE_BANK_BATCH_SIZE: ${{ inputs.batch_size || '1' }}
           KAGGLE_BATCH_MODE: ${{ inputs.batch_mode || 'auto' }}
           KAGGLE_FORCE_RESET: ${{ (inputs.force_reset == true || github.event.inputs.force_reset == 'true') && '1' || '0' }}
         run: |
           python -u scripts/trigger_kaggle_bank.py
           python -u scripts/telegram_bank.py status
 
-      - name: "💾 حفظ فهرس البنك والكتالوج وحالة الدفع"
+      - name: "💾 حفظ فهرس البنك والتشخيص وحالة الدفع"
         run: |
           git config --global http.version HTTP/1.1
           git config user.name "github-actions[bot]"
