@@ -8,11 +8,11 @@ on:
         required: true
         default: "assets/characters/zayd.jpg"
       prompt:
-        description: "وصف التعديل (يفضل بالإنجليزية لأفضل حفظ للملامح)"
+        description: "وصف التعديل بالإنجليزية"
         required: true
-        default: "Keep the exact same person, face, and facial features from the photo. Dress him in a tailored black suit in a modern cinematic studio, natural skin texture."
+        default: "Keep the exact same person, face, and facial features completely unchanged. Make his beard only very slightly longer while keeping its natural shape. Change his outfit to stylish winter clothing, wearing a warm dark wool coat over a knit sweater. Change the background to a softly blurred outdoor winter city street with natural daylight, realistic skin texture, photorealistic."
       steps:
-        description: "عدد الخطوات (4 سريع وممتاز)"
+        description: "عدد الخطوات"
         required: false
         default: "4"
 
@@ -54,7 +54,7 @@ jobs:
           STEPS: ${{ github.event.inputs.steps }}
         run: |
           python - << 'EOF'
-          import os, json, base64, io
+          import os, json, base64, io, textwrap
           from PIL import Image
 
           img_path = os.environ["IMG_PATH"]
@@ -96,47 +96,56 @@ jobs:
           prompt_json = json.dumps(os.environ["EDIT_PROMPT"])
           steps = int(os.environ.get("STEPS") or 4)
 
-          script = f'''import os, sys, io, base64, subprocess, traceback
+          template = textwrap.dedent("""\
+              import os, sys, io, base64, subprocess, traceback
 
-os.environ["HF_HOME"] = "/kaggle/tmp/hf_cache"
-os.makedirs("/kaggle/tmp/hf_cache", exist_ok=True)
+              os.environ["HF_HOME"] = "/kaggle/tmp/hf_cache"
+              os.makedirs("/kaggle/tmp/hf_cache", exist_ok=True)
 
-try:
-    subprocess.check_call([
-        sys.executable, "-m", "pip", "install", "-q", "-U",
-        "diffusers", "transformers", "accelerate", "safetensors", "huggingface_hub"
-    ])
+              try:
+                  subprocess.check_call([
+                      sys.executable, "-m", "pip", "install", "-q", "-U",
+                      "diffusers", "transformers", "accelerate", "safetensors", "huggingface_hub"
+                  ])
 
-    import torch
-    from PIL import Image
-    from diffusers import Flux2KleinPipeline
+                  import torch
+                  from PIL import Image
+                  from diffusers import Flux2KleinPipeline
 
-    img_bytes = base64.b64decode("{img_b64}")
-    init_image = Image.open(io.BytesIO(img_bytes)).convert("RGB")
-    w, h = init_image.size
+                  img_bytes = base64.b64decode("__IMG_B64__")
+                  init_image = Image.open(io.BytesIO(img_bytes)).convert("RGB")
+                  w, h = init_image.size
 
-    pipe = Flux2KleinPipeline.from_pretrained(
-        "black-forest-labs/FLUX.2-klein-4B",
-        torch_dtype=torch.float16,
-    )
-    pipe.enable_model_cpu_offload()
+                  pipe = Flux2KleinPipeline.from_pretrained(
+                      "black-forest-labs/FLUX.2-klein-4B",
+                      torch_dtype=torch.float16,
+                  )
+                  pipe.enable_model_cpu_offload()
 
-    prompt = {prompt_json}
-    out = pipe(
-        prompt=prompt,
-        image=init_image,
-        width=w,
-        height=h,
-        num_inference_steps={steps},
-        guidance_scale=1.0,
-    ).images[0]
+                  prompt = __PROMPT_JSON__
+                  out = pipe(
+                      prompt=prompt,
+                      image=init_image,
+                      width=w,
+                      height=h,
+                      num_inference_steps=__STEPS__,
+                      guidance_scale=1.0,
+                  ).images[0]
 
-    out.save("/kaggle/working/edited_result.png")
-    print("DONE_SUCCESSFULLY")
-except Exception:
-    traceback.print_exc()
-    raise
-'''
+                  out.save("/kaggle/working/edited_result.png")
+                  print("DONE_SUCCESSFULLY")
+              except Exception:
+                  traceback.print_exc()
+                  raise
+          """)
+
+          script = (
+              template
+              .replace("__IMG_B64__", img_b64)
+              .replace("__PROMPT_JSON__", prompt_json)
+              .replace("__STEPS__", str(steps))
+          )
+
           with open("kaggle_job/run_edit.py", "w") as f:
               f.write(script)
           EOF
