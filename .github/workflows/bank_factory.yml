@@ -23,7 +23,7 @@ on:
         default: false
         type: boolean
   schedule:
-    # يفحص كل 30 دقيقة (أو ينطلق فوراً فور وصول الشريحة لتلجرام عبر GH_CHAIN_PAT)
+    # يفحص كل 30 دقيقة (وينطلق تلقائياً فور وصول كل شريحة لتلجرام عبر GH_PAT)
     - cron: "*/30 * * * *"
 
 permissions:
@@ -57,8 +57,8 @@ jobs:
           TELEGRAM_BANK_CHAT_ID: ${{ secrets.TELEGRAM_BANK_CHAT_ID }}
           TELEGRAM_REPORT_CHAT_ID: ${{ secrets.TELEGRAM_REPORT_CHAT_ID }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          GH_CHAIN_PAT: ${{ secrets.GH_CHAIN_PAT }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HF_TOKENS }}
+          GH_CHAIN_PAT: ${{ secrets.GH_CHAIN_PAT || secrets.GH_PAT }}
           GH_REPO: ${{ github.repository }}
           KAGGLE_BANK_BATCH_SIZE: ${{ inputs.batch_size || '1' }}
           KAGGLE_BATCH_MODE: ${{ inputs.batch_mode || 'auto' }}
