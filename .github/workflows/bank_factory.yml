@@ -4,9 +4,19 @@ on:
   workflow_dispatch:
     inputs:
       batch_size:
-        description: "عدد الشرائح في هذه الدفعة (افتراضي 3)"
+        description: "عدد الشرائح في هذه الدفعة (افتراضي 4)"
         required: false
-        default: "3"
+        default: "4"
+      batch_mode:
+        description: "نوع الدفعة (auto / islamic_sacred / miracles / overlay)"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - islamic_sacred
+          - miracles
+          - overlay
   schedule:
     # يعمل 3 مرات يومياً (05:00، 13:00، 21:00 بتوقيت سوريا) ويسحب النتائج أوتوماتيكياً
     - cron: "0 2,10,18 * * *"
@@ -43,17 +53,18 @@ jobs:
           TELEGRAM_REPORT_CHAT_ID: ${{ secrets.TELEGRAM_REPORT_CHAT_ID }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          KAGGLE_BANK_BATCH_SIZE: ${{ github.event.inputs.batch_size || '3' }}
+          KAGGLE_BANK_BATCH_SIZE: ${{ github.event.inputs.batch_size || '4' }}
+          KAGGLE_BATCH_MODE: ${{ github.event.inputs.batch_mode || 'auto' }}
         run: |
           python -u scripts/trigger_kaggle_bank.py
           python -u scripts/telegram_bank.py status
 
-      - name: "💾 حفظ فهرس البنك والكتالوج"
+      - name: "💾 حفظ فهرس البنك والكتالوج وحالة الدفع"
         run: |
           git config --global http.version HTTP/1.1
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f state/bank_manifest.json state/telegram_bank.json || true
+          git add -f state/bank_manifest.json state/telegram_bank.json state/kaggle_dispatch.json || true
           if ! git diff --staged --quiet; then
             git commit -m "chore(bank): update telegram bank index [skip ci]"
             for attempt in 1 2 3; do
