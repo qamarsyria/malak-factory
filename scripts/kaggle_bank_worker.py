@@ -2,12 +2,11 @@
 """
 scripts/kaggle_bank_worker.py
 =============================
-العامل التنفيذي على Kaggle GPU مع تقارير لحظية كاملة وحماية ذاتية:
-- يرسل تقريراً فورياً في اللحظة الأولى لدخول الجلسة حيز التنفيذ قبل pip install.
-- يفحص الحزم الموجودة أولاً لتسريع الإعداد وتجنب كسر التوافق دون داعٍ.
-- يفرض فلاتر شرعية صارمة للشرائح الإسلامية (أسماء الله الحسنى، النبي ﷺ، والطبيعة الخارقة).
-- يحرّر الـ RAM عبر gc + cuda.empty_cache + malloc_trim لمنع الانهيار الصامت (OOM).
-- يتوقف بلطف عند 46 دقيقة ليعمل بأمان داخل مهلة الساعة (-t 3600) ويرسل التقرير النهائي.
+العامل التنفيذي الذكي على Kaggle GPU:
+- يسجل كل خطوة في worker_debug.log (لتجنب أي فشل صامت حتى لو انقطع تلجرام).
+- يستخدم inspect.signature للتكيف تلقائياً مع تغيّر معاملات Diffusers/LTX-Video.
+- عند حدوث CUDA OOM يعيد المحاولة تلقائياً داخل نفس الجلسة بإعدادات مخففة.
+- يفرض فلاتر شرعية صارمة للشرائح الإسلامية.
 """
 
 from __future__ import annotations
@@ -15,6 +14,7 @@ from __future__ import annotations
 import base64
 import ctypes
 import gc
+import inspect
 import json
 import os
 import re
@@ -34,11 +34,21 @@ WORK_DIR = Path("/kaggle/working") if Path("/kaggle/working").exists() else Path
 WORK_DIR.mkdir(parents=True, exist_ok=True)
 UPLOADED_LOG = WORK_DIR / "kaggle_uploaded.json"
 BANK_INDEX_FILE = WORK_DIR / "bank_index.json"
+DEBUG_LOG_FILE = WORK_DIR / "worker_debug.log"
 
 VIDEO_W = 720
 VIDEO_H = 1280
 OUT_FPS = 24
-SAFE_MAX_RUNTIME_SEC = 2800  # ~46.5 دقيقة (أقل من مهلة الساعة -t 3600 لتفادي القطع المفاجئ)
+SAFE_MAX_RUNTIME_SEC = 2100  # 35 دقيقة حد آمن للشريحة الواحدة داخل مهلة 45 دقيقة
+
+
+def _write_debug(line: str):
+    ts = time.strftime("%H:%M:%S")
+    try:
+        with open(DEBUG_LOG_FILE, "a", encoding="utf-8") as f:
+            f.write(f"[{ts}] {line}\n")
+    except Exception:
+        pass
 
 
 def _load_runtime_config() -> dict:
@@ -49,22 +59,23 @@ def _load_runtime_config() -> dict:
         except Exception:
             cfg = {}
 
+    for key in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_BANK_CHAT_ID", "TELEGRAM_REPORT_CHAT_ID", "TELEGRAM_CHAT_ID", "HF_TOKEN"):
+        if os.getenv(key):
+            cfg[key] = os.getenv(key, "").strip()
+
     try:
         from kaggle_secrets import UserSecretsClient
         usc = UserSecretsClient()
         for key in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_BANK_CHAT_ID", "TELEGRAM_REPORT_CHAT_ID", "TELEGRAM_CHAT_ID", "HF_TOKEN"):
-            try:
-                val = usc.get_secret(key)
-                if val:
-                    cfg[key] = val.strip()
-            except Exception:
-                pass
+            if not cfg.get(key):
+                try:
+                    val = usc.get_secret(key)
+                    if val and val.strip():
+                        cfg[key] = val.strip()
+                except Exception:
+                    pass
     except Exception:
         pass
-
-    for key in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_BANK_CHAT_ID", "TELEGRAM_REPORT_CHAT_ID", "TELEGRAM_CHAT_ID", "HF_TOKEN"):
-        if os.getenv(key):
-            cfg[key] = os.getenv(key, "").strip()
 
     if cfg.get("HF_TOKEN"):
         os.environ["HF_TOKEN"] = cfg["HF_TOKEN"]
@@ -73,7 +84,11 @@ def _load_runtime_config() -> dict:
 
 def _send_report(bot_token: str, report_chat_id: str, text: str):
     print(f"📣 {text}", flush=True)
+    _write_debug(f"REPORT: {text}")
     if not bot_token or not report_chat_id:
+        msg = f"⚠️ [TG Skipped] token={bool(bot_token)} chat_id={bool(report_chat_id)}"
+        print(msg, flush=True)
+        _write_debug(msg)
         return
     try:
         import requests
@@ -87,9 +102,15 @@ def _send_report(bot_token: str, report_chat_id: str, text: str):
                 wait_s = min(15, int((r.json().get("parameters") or {}).get("retry_after", 3)))
                 time.sleep(wait_s)
                 continue
+            if r.status_code != 200:
+                err = f"⚠️ [TG HTTP {r.status_code}] {r.text[:200]}"
+                print(err, flush=True)
+                _write_debug(err)
             break
-    except Exception:
-        pass
+    except Exception as e:
+        err = f"⚠️ [TG Error] {type(e).__name__}: {str(e)[:180]}"
+        print(err, flush=True)
+        _write_debug(err)
 
 
 def _get_sys_health() -> str:
@@ -131,14 +152,14 @@ def _ensure_deps():
         need_install = True
 
     if not need_install:
-        print("✅ حزم Diffusers الحديثة جاهزة بالفعل على Kaggle.", flush=True)
+        _write_debug("Diffusers already ready, skipping pip install.")
         return
 
     pkgs = ["diffusers>=0.33.0", "transformers>=4.46.0", "accelerate>=0.34.0", "ftfy", "sentencepiece", "imageio-ffmpeg"]
-    print("📦 تثبيت/تحديث حزم Diffusers الحديثة على Kaggle...", flush=True)
+    _write_debug("Installing/upgrading diffusers stack...")
     res = subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-U", *pkgs], capture_output=True, text=True)
     if res.returncode != 0:
-        print(f"⚠️ تحذير pip: {res.stderr[-300:]}", flush=True)
+        _write_debug(f"pip warning: {res.stderr[-300:]}")
 
 
 def _trim_memory():
@@ -163,6 +184,24 @@ def _clear_hf_cache():
             shutil.rmtree(p, ignore_errors=True)
 
 
+def _filter_call_kwargs(fn, kwargs: dict) -> dict:
+    """يتكيّف تلقائياً مع توقيع الدالة في إصدار diffusers الحالي لمنع TypeError."""
+    try:
+        sig = inspect.signature(fn)
+        params = sig.parameters
+        if any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()):
+            return kwargs
+        filtered = {}
+        for k, v in kwargs.items():
+            if k in params:
+                filtered[k] = v
+            elif k == "decode_noise_scale" and "image_cond_noise_scale" in params:
+                filtered["image_cond_noise_scale"] = v
+        return filtered
+    except Exception:
+        return kwargs
+
+
 def _upscale_to_hd_24fps(raw_mp4: Path, out_mp4: Path, target_dur: float) -> bool:
     try:
         subprocess.run(
@@ -180,7 +219,7 @@ def _upscale_to_hd_24fps(raw_mp4: Path, out_mp4: Path, target_dur: float) -> boo
         )
         return out_mp4.exists() and out_mp4.stat().st_size > 15000
     except Exception as e:
-        print(f"⚠️ خطأ تحويل دقة الفيديو: {e}", flush=True)
+        _write_debug(f"ffmpeg error: {e}")
         return False
 
 
@@ -216,7 +255,7 @@ def _publish_pinned_index(records: list[dict], bot_token: str, chat_id: str):
         return
     try:
         BANK_INDEX_FILE.write_text(json.dumps({"records": records}, ensure_ascii=False, indent=2), encoding="utf-8")
-        for attempt in range(3):
+        for _ in range(3):
             with open(BANK_INDEX_FILE, "rb") as df:
                 r = requests.post(
                     f"https://api.telegram.org/bot{bot_token}/sendDocument",
@@ -237,7 +276,7 @@ def _publish_pinned_index(records: list[dict], bot_token: str, chat_id: str):
                 )
             break
     except Exception as e:
-        print(f"   ⚠️ تعذر تثبيت الفهرس: {str(e)[:80]}", flush=True)
+        _write_debug(f"pin error: {str(e)[:80]}")
 
 
 def _upload_to_telegram(video_path: Path, task: dict, bot_token: str, chat_id: str, default_dur: float) -> dict | None:
@@ -272,10 +311,10 @@ def _upload_to_telegram(video_path: Path, task: dict, bot_token: str, chat_id: s
                         "duration": float(vid_obj.get("duration") or default_dur),
                         "source": "kaggle",
                     }
-            print(f"❌ فشل رفع #{clean_tag}: {r.text[:160]}", flush=True)
+            _write_debug(f"upload fail #{clean_tag}: HTTP {r.status_code} {r.text[:160]}")
             break
         except Exception as e:
-            print(f"⚠️ خطأ رفع #{clean_tag} (محاولة {attempt+1}): {str(e)[:100]}", flush=True)
+            _write_debug(f"upload err #{clean_tag} (try {attempt+1}): {str(e)[:100]}")
             time.sleep(3)
     return None
 
@@ -289,7 +328,6 @@ def _record_local(rec: dict, all_records: list[dict]):
             session_recs = []
     session_recs.append(rec)
     UPLOADED_LOG.write_text(json.dumps(session_recs, ensure_ascii=False, indent=2), encoding="utf-8")
-
     if not any(r.get("file_id") == rec["file_id"] for r in all_records):
         all_records.append(rec)
 
@@ -303,6 +341,17 @@ def _is_strict_islamic(task: dict) -> bool:
     )
 
 
+def _enable_smart_offload(pipe, use_sequential: bool):
+    if use_sequential and hasattr(pipe, "enable_sequential_cpu_offload"):
+        pipe.enable_sequential_cpu_offload()
+    else:
+        pipe.enable_model_cpu_offload()
+    if hasattr(pipe, "vae") and hasattr(pipe.vae, "enable_tiling"):
+        pipe.vae.enable_tiling()
+    if hasattr(pipe, "enable_vae_slicing"):
+        pipe.enable_vae_slicing()
+
+
 def _run_ltx_i2v_batch(
     tasks: list[dict],
     all_records: list[dict],
@@ -311,6 +360,7 @@ def _run_ltx_i2v_batch(
     report_chat_id: str,
     stats: dict,
     start_ts: float,
+    adaptive: dict,
 ):
     if not tasks:
         return
@@ -318,11 +368,17 @@ def _run_ltx_i2v_batch(
     from diffusers import EulerAncestralDiscreteScheduler, LTXImageToVideoPipeline, StableDiffusionXLPipeline
     from diffusers.utils import export_to_video, load_image
 
+    vid_w = int(adaptive.get("width", 480))
+    vid_h = int(adaptive.get("height", 832))
+    num_frames = int(adaptive.get("num_frames", 97))
+    steps = int(adaptive.get("num_inference_steps", 20))
+    seq_offload = bool(adaptive.get("sequential_offload", False))
+
     t0 = time.time()
     _send_report(
         bot_token,
         report_chat_id,
-        f"📸 [Kaggle] تحميل RealVisXL V4.0 لرسم {len(tasks)} صور مفتاح ({_get_sys_health()})...",
+        f"📸 [Kaggle] تحميل RealVisXL لرسم {len(tasks)} شريحة | خطة ({vid_w}x{vid_h}, {num_frames}f, seq={seq_offload})...",
     )
     sdxl = StableDiffusionXLPipeline.from_pretrained(
         "SG161222/RealVisXL_V4.0_Lightning",
@@ -330,7 +386,7 @@ def _run_ltx_i2v_batch(
         use_safetensors=True,
     )
     sdxl.scheduler = EulerAncestralDiscreteScheduler.from_config(sdxl.scheduler.config)
-    sdxl.enable_model_cpu_offload()
+    _enable_smart_offload(sdxl, seq_offload)
 
     neg_char = (
         "Pixar, Disney, 3D cartoon, plastic toy, anime, 2D illustration, flat drawing, low detail, "
@@ -351,17 +407,10 @@ def _run_ltx_i2v_batch(
     keyframes: list[tuple[dict, Path]] = []
     for task in tasks:
         if (time.time() - start_ts) > SAFE_MAX_RUNTIME_SEC:
-            _send_report(bot_token, report_chat_id, "⏱️ [Kaggle] اقتربنا من حد الوقت الآمن؛ إيقاف رسم باقي الصور.")
             break
         tag = task["tag"]
         is_char = task.get("kind") in ("char_portrait", "char_action")
-        if is_char:
-            neg_p = neg_char
-        elif _is_strict_islamic(task):
-            neg_p = neg_strict_islamic
-        else:
-            neg_p = neg_world
-
+        neg_p = neg_char if is_char else (neg_strict_islamic if _is_strict_islamic(task) else neg_world)
         try:
             gen = torch.Generator(device="cpu").manual_seed(5000 + abs(hash(tag)) % 90000)
             with torch.inference_mode():
@@ -375,11 +424,11 @@ def _run_ltx_i2v_batch(
                     generator=gen,
                 ).images[0]
             kf_path = WORK_DIR / f"kf_{tag}.jpg"
-            img.resize((480, 832)).save(kf_path, "JPEG", quality=95)
+            img.resize((vid_w, vid_h)).save(kf_path, "JPEG", quality=95)
             keyframes.append((task, kf_path))
         except Exception as e:
-            stats["failed"].append(f"#{tag} (صورة مفتاح): {str(e)[:90]}")
-            _send_report(bot_token, report_chat_id, f"⚠️ [Kaggle] فشل رسم صورة مفتاح #{tag}:\n{str(e)[:250]}")
+            stats["failed"].append(f"#{tag} (صورة مفتاح): {str(e)[:120]}")
+            _send_report(bot_token, report_chat_id, f"⚠️ [Kaggle] فشل رسم #{tag}: {str(e)[:250]}")
 
     del sdxl
     _clear_hf_cache()
@@ -390,91 +439,115 @@ def _run_ltx_i2v_batch(
     _send_report(
         bot_token,
         report_chat_id,
-        f"🎥 [Kaggle] رُسمت {len(keyframes)} صور في {(time.time()-t0)/60:.1f} د. تحميل LTX-Video ({_get_sys_health()})...",
+        f"🎥 [Kaggle] رُسمت الصورة في {(time.time()-t0)/60:.1f} د. تحميل LTX-Video ({_get_sys_health()})...",
     )
     ltx = LTXImageToVideoPipeline.from_pretrained("Lightricks/LTX-Video", torch_dtype=torch.float16)
-    ltx.enable_model_cpu_offload()
-    ltx.vae.enable_tiling()
-    if hasattr(ltx, "enable_vae_slicing"):
-        ltx.enable_vae_slicing()
+    _enable_smart_offload(ltx, seq_offload)
 
-    uploaded_in_batch = 0
     for i, (task, kf_path) in enumerate(keyframes, 1):
         if (time.time() - start_ts) > SAFE_MAX_RUNTIME_SEC:
-            _send_report(bot_token, report_chat_id, "⏱️ [Kaggle] إيقاف آمن قبل انتهاء مهلة الساعة مع حفظ ما أُنجز.")
+            _send_report(bot_token, report_chat_id, "⏱️ [Kaggle] إيقاف آمن قبل انتهاء مهلة الـ 45 دقيقة.")
             break
         tag = task["tag"]
         is_char = task.get("kind") in ("char_portrait", "char_action")
         is_sacred = _is_strict_islamic(task)
         clip_t0 = time.time()
-        try:
-            img_in = load_image(str(kf_path))
-            if is_char:
-                motion_p = f"natural realistic live-action film motion, gentle blinking, natural breathing, warm sunlight, {task['prompt_en'][:220]}"
-                neg_m = "worst quality, inconsistent motion, blurry, jittery, distorted face, beard, uncovered hair, cartoon"
-            elif is_sacred:
-                motion_p = (
-                    f"majestic ultra-smooth serene cinema camera glide, gentle radiant volumetric light rays, "
-                    f"floating golden dust particles, peaceful slow water and atmospheric motion, {task['prompt_en'][:200]}"
+
+        if is_char:
+            motion_p = f"natural realistic live-action film motion, gentle blinking, natural breathing, warm sunlight, {task['prompt_en'][:200]}"
+            neg_m = "worst quality, inconsistent motion, blurry, jittery, distorted face, beard, uncovered hair, cartoon"
+        elif is_sacred:
+            motion_p = (
+                f"majestic ultra-smooth serene cinema camera glide, gentle radiant volumetric light rays, "
+                f"floating golden dust particles, peaceful slow atmospheric motion, {task['prompt_en'][:190]}"
+            )
+            neg_m = (
+                "worst quality, static frozen frame, blurry, jittery, humans, faces, people, statues, "
+                "alcohol, musical instruments, text, Arabic letters, watermark, cartoon"
+            )
+        else:
+            motion_p = f"sweeping epic cinema camera glide, flowing water and mist, floating golden light particles, {task['prompt_en'][:200]}"
+            neg_m = "worst quality, static frozen frame, blurry, jittery, people, cartoon, text, watermark"
+
+        # محاولة 1 بالإعدادات الحالية + محاولة إنقاذ تلقائية 2 بإعدادات مخففة عند حدوث OOM
+        attempts = [
+            (vid_w, vid_h, num_frames, steps, False),
+            (384, 672, 73, 16, True),
+        ]
+        frames = None
+        last_err = ""
+
+        for try_idx, (cw, ch, cf, csteps, force_seq) in enumerate(attempts, 1):
+            try:
+                if force_seq:
+                    _send_report(bot_token, report_chat_id, f"🩺 [إنقاذ ذاتي] تفعيل الوضع المخفف ({cw}x{ch}, {cf}f) لـ #{tag}...")
+                    _trim_memory()
+                    _enable_smart_offload(ltx, True)
+
+                img_in = load_image(str(kf_path)).resize((cw, ch))
+                gen = torch.Generator(device="cpu").manual_seed(7000 + abs(hash(tag)) % 90000)
+                call_kwargs = _filter_call_kwargs(
+                    ltx.__call__,
+                    {
+                        "image": img_in,
+                        "prompt": motion_p,
+                        "negative_prompt": neg_m,
+                        "width": cw,
+                        "height": ch,
+                        "num_frames": cf,
+                        "num_inference_steps": csteps,
+                        "guidance_scale": 3.4,
+                        "decode_timestep": 0.05,
+                        "decode_noise_scale": 0.025,
+                        "generator": gen,
+                    },
                 )
-                neg_m = (
-                    "worst quality, static frozen frame, blurry, jittery, humans, faces, people, statues, "
-                    "alcohol, musical instruments, text, Arabic letters, watermark, cartoon"
-                )
-            else:
-                motion_p = f"sweeping epic cinema camera glide, flowing water and mist, floating golden light particles, ultra-smooth motion, {task['prompt_en'][:220]}"
-                neg_m = "worst quality, static frozen frame, blurry, jittery, people, cartoon, text, watermark"
+                with torch.inference_mode():
+                    frames = ltx(**call_kwargs).frames[0]
+                break
+            except Exception as e:
+                last_err = f"{type(e).__name__}: {str(e)}"
+                _write_debug(f"LTX try {try_idx} failed for #{tag}: {last_err}")
+                _trim_memory()
+                is_oom = any(k in last_err.lower() for k in ("out of memory", "oom", "alloc", "cuda"))
+                if not is_oom or try_idx == len(attempts):
+                    break
 
-            gen = torch.Generator(device="cpu").manual_seed(7000 + abs(hash(tag)) % 90000)
-            with torch.inference_mode():
-                frames = ltx(
-                    image=img_in,
-                    prompt=motion_p,
-                    negative_prompt=neg_m,
-                    width=480,
-                    height=832,
-                    num_frames=121,
-                    num_inference_steps=22,
-                    guidance_scale=3.4,
-                    decode_timestep=0.05,
-                    decode_noise_scale=0.025,
-                    generator=gen,
-                ).frames[0]
+        if frames is not None:
+            try:
+                raw_mp4 = WORK_DIR / f"raw_{tag}.mp4"
+                hd_mp4 = WORK_DIR / f"{tag}.mp4"
+                target_dur = round(max(3.0, (len(frames) - 1) / float(OUT_FPS)), 1)
+                export_to_video(frames, str(raw_mp4), fps=OUT_FPS)
+                del frames
+                _trim_memory()
 
-            raw_mp4 = WORK_DIR / f"raw_{tag}.mp4"
-            hd_mp4 = WORK_DIR / f"{tag}.mp4"
-            export_to_video(frames, str(raw_mp4), fps=OUT_FPS)
-            del frames
-            _trim_memory()
-
-            if _upscale_to_hd_24fps(raw_mp4, hd_mp4, target_dur=5.0):
-                rec = _upload_to_telegram(hd_mp4, task, bot_token, bank_chat_id, 5.0)
-                if rec:
-                    _record_local(rec, all_records)
-                    uploaded_in_batch += 1
-                    if uploaded_in_batch % 2 == 0 or i == len(keyframes):
+                if _upscale_to_hd_24fps(raw_mp4, hd_mp4, target_dur=target_dur):
+                    rec = _upload_to_telegram(hd_mp4, task, bot_token, bank_chat_id, target_dur)
+                    if rec:
+                        _record_local(rec, all_records)
                         _publish_pinned_index(all_records, bot_token, bank_chat_id)
-                    stats["ok"].append(tag)
-                    _send_report(
-                        bot_token,
-                        report_chat_id,
-                        f"✅ [Kaggle {i}/{len(keyframes)}] تم رفع #{tag} للبنك خلال {(time.time()-clip_t0)/60:.1f} د!",
-                    )
+                        stats["ok"].append(tag)
+                        _send_report(
+                            bot_token,
+                            report_chat_id,
+                            f"✅ [Kaggle {i}/{len(keyframes)}] تم رفع #{tag} ({target_dur}ث) خلال {(time.time()-clip_t0)/60:.1f} د!",
+                        )
+                    else:
+                        stats["failed"].append(f"#{tag} (فشل الرفع لتلجرام)")
                 else:
-                    stats["failed"].append(f"#{tag} (فشل الرفع لتلجرام)")
-            else:
-                stats["failed"].append(f"#{tag} (فشل معالجة ffmpeg)")
+                    stats["failed"].append(f"#{tag} (فشل ffmpeg)")
+                raw_mp4.unlink(missing_ok=True)
+                hd_mp4.unlink(missing_ok=True)
+            except Exception as e:
+                stats["failed"].append(f"#{tag}: {str(e)[:120]}")
+                _send_report(bot_token, report_chat_id, f"❌ [Kaggle] فشل تصدير #{tag}: {str(e)[:250]}")
+        else:
+            stats["failed"].append(f"#{tag}: {last_err[:140]}")
+            _send_report(bot_token, report_chat_id, f"❌ [Kaggle] فشل تحريك #{tag}:\n{last_err[:320]}")
 
-            raw_mp4.unlink(missing_ok=True)
-            hd_mp4.unlink(missing_ok=True)
-            kf_path.unlink(missing_ok=True)
-        except Exception as e:
-            stats["failed"].append(f"#{tag}: {str(e)[:90]}")
-            _send_report(bot_token, report_chat_id, f"❌ [Kaggle] فشل تحريك #{tag}:\n{str(e)[:300]}")
-            _trim_memory()
-
-    if uploaded_in_batch > 0:
-        _publish_pinned_index(all_records, bot_token, bank_chat_id)
+        kf_path.unlink(missing_ok=True)
+        _trim_memory()
 
     del ltx
     _clear_hf_cache()
@@ -488,6 +561,7 @@ def _run_fx_overlay_batch(
     report_chat_id: str,
     stats: dict,
     start_ts: float,
+    adaptive: dict,
 ):
     if not tasks:
         return
@@ -496,40 +570,40 @@ def _run_fx_overlay_batch(
     from diffusers.schedulers.scheduling_unipc_multistep import UniPCMultistepScheduler
     from diffusers.utils import export_to_video
 
-    _send_report(
-        bot_token,
-        report_chat_id,
-        f"✨ [Kaggle] تحميل Wan2.1 لتوليد {len(tasks)} طبقة مؤثرات ({_get_sys_health()})...",
-    )
+    seq_offload = bool(adaptive.get("sequential_offload", False))
+    _send_report(bot_token, report_chat_id, f"✨ [Kaggle] تحميل Wan2.1 لتوليد {len(tasks)} طبقة مؤثرات...")
+
     model_id = "Wan-AI/Wan2.1-T2V-1.3B-Diffusers"
     vae = AutoencoderKLWan.from_pretrained(model_id, subfolder="vae", torch_dtype=torch.float16)
     scheduler = UniPCMultistepScheduler(prediction_type="flow_prediction", use_flow_sigmas=True, num_train_timesteps=1000, flow_shift=3.0)
     pipe = WanPipeline.from_pretrained(model_id, vae=vae, torch_dtype=torch.float16)
     pipe.scheduler = scheduler
-    pipe.enable_model_cpu_offload()
-    pipe.vae.enable_tiling()
+    _enable_smart_offload(pipe, seq_offload)
 
     neg_overlay = "white background, gray background, daytime sky, landscape, room, people, faces, text, watermark, blurry"
 
     for i, task in enumerate(tasks, 1):
         if (time.time() - start_ts) > SAFE_MAX_RUNTIME_SEC:
-            _send_report(bot_token, report_chat_id, "⏱️ [Kaggle FX] إيقاف آمن قبل انتهاء المهلة.")
             break
         tag = task["tag"]
         clip_t0 = time.time()
         try:
             gen = torch.Generator(device="cpu").manual_seed(1000 + abs(hash(tag)) % 90000)
+            call_kwargs = _filter_call_kwargs(
+                pipe.__call__,
+                {
+                    "prompt": task["prompt_en"],
+                    "negative_prompt": neg_overlay,
+                    "height": 832,
+                    "width": 480,
+                    "num_frames": 81,
+                    "num_inference_steps": 20,
+                    "guidance_scale": 5.0,
+                    "generator": gen,
+                },
+            )
             with torch.inference_mode():
-                frames = pipe(
-                    prompt=task["prompt_en"],
-                    negative_prompt=neg_overlay,
-                    height=832,
-                    width=480,
-                    num_frames=81,
-                    num_inference_steps=22,
-                    guidance_scale=5.0,
-                    generator=gen,
-                ).frames[0]
+                frames = pipe(**call_kwargs).frames[0]
 
             raw_mp4 = WORK_DIR / f"raw_{tag}.mp4"
             hd_mp4 = WORK_DIR / f"{tag}.mp4"
@@ -549,7 +623,7 @@ def _run_fx_overlay_batch(
             raw_mp4.unlink(missing_ok=True)
             hd_mp4.unlink(missing_ok=True)
         except Exception as e:
-            stats["failed"].append(f"#{tag}: {str(e)[:90]}")
+            stats["failed"].append(f"#{tag}: {str(e)[:120]}")
             _send_report(bot_token, report_chat_id, f"❌ [Kaggle FX] فشل #{tag}:\n{str(e)[:300]}")
             _trim_memory()
 
@@ -563,11 +637,12 @@ def main():
     bot_token = cfg.get("TELEGRAM_BOT_TOKEN", "")
     bank_chat_id = cfg.get("TELEGRAM_BANK_CHAT_ID") or cfg.get("TELEGRAM_CHAT_ID", "")
     report_chat_id = cfg.get("TELEGRAM_REPORT_CHAT_ID") or cfg.get("TELEGRAM_CHAT_ID") or bank_chat_id
+    adaptive = cfg.get("adaptive") or {"width": 480, "height": 832, "num_frames": 97, "num_inference_steps": 20, "sequential_offload": False}
 
     stats: dict = {"ok": [], "failed": []}
     crash_err = ""
 
-    _send_report(bot_token, report_chat_id, f"⚙️ [Kaggle] دخلت الجلسة حيز التنفيذ! جاري فحص البيئة وGPU ({_get_sys_health()})...")
+    _send_report(bot_token, report_chat_id, f"⚙️ [Kaggle] دخلت الجلسة حيز التنفيذ! فحص GPU ({_get_sys_health()})...")
 
     try:
         _ensure_deps()
@@ -591,25 +666,25 @@ def main():
         _send_report(
             bot_token,
             report_chat_id,
-            f"🚀 [Kaggle] بدأ المصنع العمل!\n"
-            f"🖥 الكرت: {gpu_name} (×{gpu_cnt} | {vram_gb:.1f}GB VRAM) | {_get_sys_health()}\n"
-            f"📦 الشرائح ({len(tasks)}): {tags_str}",
+            f"🚀 [Kaggle] بدأ العمل | {gpu_name} (×{gpu_cnt} | {vram_gb:.1f}GB) | {_get_sys_health()}\n"
+            f"📦 الشريحة: {tags_str}",
         )
 
         all_records = _load_existing_pinned_records(bot_token, bank_chat_id)
         fx_tasks = [t for t in tasks if t.get("kind") == "overlay"]
         ltx_tasks = [t for t in tasks if t.get("kind") != "overlay"]
 
-        _run_ltx_i2v_batch(ltx_tasks, all_records, bot_token, bank_chat_id, report_chat_id, stats, start_ts)
-        _run_fx_overlay_batch(fx_tasks, all_records, bot_token, bank_chat_id, report_chat_id, stats, start_ts)
+        _run_ltx_i2v_batch(ltx_tasks, all_records, bot_token, bank_chat_id, report_chat_id, stats, start_ts, adaptive)
+        _run_fx_overlay_batch(fx_tasks, all_records, bot_token, bank_chat_id, report_chat_id, stats, start_ts, adaptive)
 
     except Exception as e:
         crash_err = f"{type(e).__name__}: {str(e)}\n{traceback.format_exc()[-600:]}"
+        _write_debug(f"CRASH: {crash_err}")
         raise
     finally:
         mins = (time.time() - start_ts) / 60.0
         summary = (
-            f"🏁 [Kaggle] تقرير انتهاء الدفعة (المدة: {mins:.1f} دقيقة)\n"
+            f"🏁 [Kaggle] تقرير انتهاء الدفعة (المدة: {mins:.1f} د)\n"
             f"✅ نجح: {len(stats['ok'])} ({', '.join(stats['ok']) or 'لا يوجد'})\n"
             f"❌ فشل: {len(stats['failed'])}"
         )
