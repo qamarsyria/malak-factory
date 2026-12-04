@@ -5,16 +5,20 @@ scripts/telegram_bank.py
 مدير «بنك الشرائح الموحّد» على تلجرام لجميع المشاريع:
 - قصص الأطفال (kids)
 - قصص الأنبياء (prophets)
-- الحديث والفقه ويوميات عدول (shared: خلفيات + مؤثرات فقط بدون شخصيات)
+- أسماء الله الحسنى والنبي محمد ﷺ والشرائح الإسلامية الفخمة (islamic)
+- الحديث والفقه ويوميات عدول والخلفيات الخارقة (shared)
 
 المزايا المحدّثة:
 1) يقرأ الفهرس المثبّت (Pinned bank_index.json) في قناة تلجرام عبر getChat لضمان عدم ضياع أي file_id.
 2) يلتقط أي شرائح مرفوعة يدوياً عبر getUpdates.
-3) compose_world_with_fx: يدمج الخلفية مع المؤثرات (screen blend) بدون أي قفزة أو تكرار مزعج.
+3) يدمج تلقائياً شرائح bank_extra_catalog.py مع state/bank_manifest.json.
+4) كاش ثابت عبر md5 بدل hash() العشوائي بين التشغيلات.
+5) compose_world_with_fx: يدمج الخلفية مع المؤثرات (screen blend) بسلاسة وبدون قفزات.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import random
@@ -44,11 +48,22 @@ def _get_bank_chat_id() -> str:
     return (os.getenv("TELEGRAM_BANK_CHAT_ID") or os.getenv("TELEGRAM_CHAT_ID") or "").strip()
 
 
+def _normalize_ar(text: str) -> str:
+    if not text:
+        return ""
+    text = re.sub(r"[\u064B-\u065F\u0670]", "", text)
+    text = text.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
+    text = text.replace("ة", "ه").replace("ى", "ي")
+    return text.lower().strip()
+
+
 def _get_media_dur(path: Path, fallback: float = 7.0) -> float:
     try:
         r = subprocess.run(
-            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
-             "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
+            [
+                "ffprobe", "-v", "error", "-show_entries", "format=duration",
+                "-of", "default=noprint_wrappers=1:nokey=1", str(path),
+            ],
             capture_output=True, text=True, timeout=15,
         )
         v = float(r.stdout.strip() or 0)
@@ -75,16 +90,42 @@ def save_bank_state(state: dict):
     BANK_STATE_FILE.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def _load_extra_catalog_items() -> list[dict]:
+    try:
+        scripts_dir = str(Path(__file__).resolve().parent)
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        import bank_extra_catalog
+        return bank_extra_catalog.get_extra_items()
+    except Exception:
+        return []
+
+
 def _load_manifest_items() -> list[dict]:
+    items: list[dict] = []
     if MANIFEST_FILE.exists():
         try:
-            return json.loads(MANIFEST_FILE.read_text(encoding="utf-8")).get("items", [])
+            items = json.loads(MANIFEST_FILE.read_text(encoding="utf-8")).get("items", [])
         except Exception:
-            pass
-    return []
+            items = []
+
+    seen_tags = {it.get("tag") for it in items if it.get("tag")}
+    for extra in _load_extra_catalog_items():
+        tg = extra.get("tag")
+        if tg and tg not in seen_tags:
+            items.append(extra)
+            seen_tags.add(tg)
+    return items
 
 
-def register_clip_entry(state: dict, tag: str, file_id: str, msg_id: int = 0, duration: float = 7.0, source: str = "kaggle"):
+def register_clip_entry(
+    state: dict,
+    tag: str,
+    file_id: str,
+    msg_id: int = 0,
+    duration: float = 5.0,
+    source: str = "kaggle",
+):
     clips = state.setdefault("clips", {})
     entries = clips.setdefault(tag, [])
     if isinstance(entries, dict):
@@ -95,7 +136,7 @@ def register_clip_entry(state: dict, tag: str, file_id: str, msg_id: int = 0, du
     entries.append({
         "file_id": file_id,
         "msg_id": int(msg_id or 0),
-        "duration": round(float(duration or 7.0), 2),
+        "duration": round(float(duration or 5.0), 2),
         "source": source,
     })
 
@@ -105,7 +146,7 @@ def upload_clip_to_bank(
     tag: str,
     scope: str = "shared",
     kind: str = "world",
-    duration: float = 7.0,
+    duration: float = 5.0,
     source: str = "kaggle",
     save_state: bool = True,
 ) -> dict | None:
@@ -136,7 +177,7 @@ def upload_clip_to_bank(
         vid_obj = msg.get("video") or msg.get("document") or {}
         file_id = vid_obj.get("file_id")
         msg_id = msg.get("message_id", 0)
-        vid_dur = float(vid_obj.get("duration") or duration or 7.0)
+        vid_dur = float(vid_obj.get("duration") or duration or 5.0)
         if not file_id:
             return None
 
@@ -167,7 +208,7 @@ def merge_uploaded_records(records: list[dict]) -> int:
                 tag=tag,
                 file_id=fid,
                 msg_id=rec.get("msg_id", 0),
-                duration=rec.get("duration", 7.0),
+                duration=rec.get("duration", 5.0),
                 source=rec.get("source", "kaggle"),
             )
             if len(state.get("clips", {}).get(tag, [])) > before:
@@ -207,7 +248,7 @@ def download_file_id(file_id: str, out_path: Path) -> bool:
 
 
 def sync_pinned_index_from_telegram() -> int:
-    """يقرأ الرسالة المثبّتة (bank_index.json) في قناة البنك لالتقاط كل ما رفعه Kaggle ولو لم ينتظر Workflow."""
+    """يقرأ الرسالة المثبّتة (bank_index.json) في قناة البنك لالتقاط كل ما رفعه Kaggle."""
     tok = _get_bot_token()
     bank_cid = _get_bank_chat_id()
     if not tok or not bank_cid:
@@ -288,7 +329,7 @@ def sync_from_bot_updates() -> int:
                         tag=tg,
                         file_id=fid,
                         msg_id=msg.get("message_id", 0),
-                        duration=float(vid_obj.get("duration") or 7.0),
+                        duration=float(vid_obj.get("duration") or 5.0),
                         source="telegram_sync",
                     )
                     if len(state.get("clips", {}).get(tg, [])) > before:
@@ -324,7 +365,8 @@ def fetch_clip_by_tag(
 
     if cache_dir:
         cache_dir.mkdir(parents=True, exist_ok=True)
-        cached = cache_dir / f"bank_{abs(hash(fid)) % 1000000}.mp4"
+        fid_hash = hashlib.md5(fid.encode("utf-8")).hexdigest()[:12]
+        cached = cache_dir / f"bank_{fid_hash}.mp4"
         if cached.exists() and cached.stat().st_size > 10000:
             shutil.copy2(cached, out_p)
             used.add(fid)
@@ -348,6 +390,7 @@ def fetch_by_keywords(
     allowed_kinds: tuple[str, ...] = ("world",),
     used_file_ids: set[str] | None = None,
     cache_dir: Path | None = None,
+    tag_prefixes: tuple[str, ...] | None = None,
 ) -> tuple[str | None, Path | None]:
     state = load_bank_state()
     available_tags = set(state.get("clips", {}).keys())
@@ -360,21 +403,23 @@ def fetch_by_keywords(
         if it.get("tag") in available_tags
         and it.get("scope") in allowed_scopes
         and it.get("kind") in allowed_kinds
+        and (not tag_prefixes or str(it.get("tag", "")).startswith(tag_prefixes))
     ]
     if not candidates:
-        if "shared" in allowed_scopes and "world" in allowed_kinds:
-            world_tags = [t for t in available_tags if t.startswith("world_")]
-            if world_tags:
-                tg = random.choice(world_tags)
+        if "world" in allowed_kinds:
+            fallback_prefixes = tag_prefixes or (("asma_", "nabawi_") if "islamic" in allowed_scopes else ("world_",))
+            pool_tags = [t for t in available_tags if t.startswith(fallback_prefixes)]
+            if pool_tags:
+                tg = random.choice(pool_tags)
                 p = fetch_clip_by_tag(tg, out_path, used_file_ids=used_file_ids, cache_dir=cache_dir)
                 return (tg, p) if p else (None, None)
         return None, None
 
-    text_low = (text_ar or "").lower()
+    text_norm = _normalize_ar(text_ar or "")
     scored: list[tuple[int, dict]] = []
     for it in candidates:
-        kws = [k.strip().lower() for k in re.split(r"[،,]+", it.get("keywords_ar", "")) if k.strip()]
-        score = sum(1 for kw in kws if kw in text_low)
+        kws = [_normalize_ar(k) for k in re.split(r"[،,]+", it.get("keywords_ar", "")) if k.strip()]
+        score = sum(1 for kw in kws if kw and kw in text_norm)
         scored.append((score, it))
 
     max_score = max(s for s, _ in scored)
@@ -383,6 +428,48 @@ def fetch_by_keywords(
     tg = chosen_item["tag"]
     p = fetch_clip_by_tag(tg, out_path, used_file_ids=used_file_ids, cache_dir=cache_dir)
     return (tg, p) if p else (None, None)
+
+
+def fetch_islamic_sacred(
+    text_ar: str,
+    out_path: str | Path,
+    category: str = "any",
+    used_file_ids: set[str] | None = None,
+    cache_dir: Path | None = None,
+) -> tuple[str | None, Path | None]:
+    """جلب شريحة فخمة من شرائح أسماء الله الحسنى أو النبي ﷺ."""
+    prefixes: tuple[str, ...] | None = None
+    if category == "asma":
+        prefixes = ("asma_",)
+    elif category == "nabawi":
+        prefixes = ("nabawi_",)
+    return fetch_by_keywords(
+        text_ar=text_ar,
+        out_path=out_path,
+        allowed_scopes=("islamic", "shared"),
+        allowed_kinds=("world",),
+        used_file_ids=used_file_ids,
+        cache_dir=cache_dir,
+        tag_prefixes=prefixes,
+    )
+
+
+def fetch_miracle_world(
+    text_ar: str,
+    out_path: str | Path,
+    used_file_ids: set[str] | None = None,
+    cache_dir: Path | None = None,
+) -> tuple[str | None, Path | None]:
+    """جلب شريحة طبيعة خارقة للجمال والسحر البصري."""
+    return fetch_by_keywords(
+        text_ar=text_ar,
+        out_path=out_path,
+        allowed_scopes=("shared",),
+        allowed_kinds=("world",),
+        used_file_ids=used_file_ids,
+        cache_dir=cache_dir,
+        tag_prefixes=("world_miracle_",),
+    )
 
 
 def compose_world_with_fx(
@@ -396,9 +483,8 @@ def compose_world_with_fx(
     fps: int = FPS,
 ) -> bool:
     """
-    يدمج فيديو خلفية مع طبقة المؤثرات (فراشات زجاجية / غبار طلع / يراعات) بوضع screen blend.
-    إذا كان طول المشهد أطول قليلاً من الشريحة: يمدد بتباطؤ ناعم جداً أو Ping-Pong ذهاب وإياب
-    بدلاً من القفز المفاجئ لبداية الفيديو، لمنع أي نشاز بصري!
+    يدمج فيديو خلفية مع طبقة المؤثرات (فراشات / نور ذهبي / يراعات) بوضع screen blend.
+    يمدد بتباطؤ ناعم أو Ping-Pong ذهاب وإياب لمنع أي قفزة أو تكرار مزعج.
     """
     wp = Path(world_mp4)
     op = Path(out_mp4)
@@ -406,20 +492,21 @@ def compose_world_with_fx(
         return False
 
     try:
-        w_dur = _get_media_dur(wp, 7.0)
+        w_dur = _get_media_dur(wp, 5.0)
         if w_dur >= target_dur - 0.10:
             bg_expr = f"[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps={fps},format=gbrp[bg]"
-        elif target_dur <= w_dur * 1.25:
+        elif target_dur <= w_dur * 1.35:
             pts_f = target_dur / w_dur
             bg_expr = f"[0:v]setpts={pts_f:.4f}*PTS,scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps={fps},format=gbrp[bg]"
         else:
             bg_expr = (
                 f"[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps={fps},format=gbrp[fwd];"
-                f"[fwd]split[a][b];[b]reverse[rev];[a][rev]concat=n=2:v=1:a=0[bg]"
+                f"[fwd]split[a][b];[b]reverse[rev];[a][rev]concat=n=2:v=1:a=0[pp];"
+                f"[pp]loop=loop=-1:size=32767:start=0[bg]"
             )
 
         if fx_mp4 and Path(fx_mp4).exists():
-            fx_dur = _get_media_dur(Path(fx_mp4), 7.0)
+            fx_dur = _get_media_dur(Path(fx_mp4), 5.0)
             if fx_dur >= target_dur - 0.10:
                 fx_expr = (
                     f"[1:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps={fps},format=gbrp,"
@@ -429,7 +516,8 @@ def compose_world_with_fx(
                 fx_expr = (
                     f"[1:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps={fps},format=gbrp,"
                     f"colorchannelmixer=rr={fx_opacity:.2f}:gg={fx_opacity:.2f}:bb={fx_opacity:.2f}[fxf];"
-                    f"[fxf]split[fa][fb];[fb]reverse[fxr];[fa][fxr]concat=n=2:v=1:a=0[fx]"
+                    f"[fxf]split[fa][fb];[fb]reverse[fxr];[fa][fxr]concat=n=2:v=1:a=0[fxp];"
+                    f"[fxp]loop=loop=-1:size=32767:start=0[fx]"
                 )
             fc = f"{bg_expr};{fx_expr};[bg][fx]blend=all_mode=screen:shortest=1,format=yuv420p,setsar=1[v]"
             cmd = [
@@ -460,6 +548,11 @@ def main():
         added = sync_from_bot_updates()
         st = load_bank_state()
         print(f"🔄 تمت المزامنة: +{added} شريحة جديدة | إجمالي الوسوم المخزنة: {len(st.get('clips', {}))}", flush=True)
+    elif cmd == "catalog":
+        items = _load_manifest_items()
+        print(f"📚 إجمالي الشرائح في الكتالوج الكلي: {len(items)}", flush=True)
+        for it in items:
+            print(f"   • #{it.get('tag')} [{it.get('scope')}/{it.get('kind')}]", flush=True)
     else:
         st = load_bank_state()
         clips = st.get("clips", {})
