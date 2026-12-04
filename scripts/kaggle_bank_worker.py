@@ -7,7 +7,7 @@ scripts/kaggle_bank_worker.py
 - يفحص الحزم الموجودة أولاً لتسريع الإعداد وتجنب كسر التوافق دون داعٍ.
 - يفرض فلاتر شرعية صارمة للشرائح الإسلامية (أسماء الله الحسنى، النبي ﷺ، والطبيعة الخارقة).
 - يحرّر الـ RAM عبر gc + cuda.empty_cache + malloc_trim لمنع الانهيار الصامت (OOM).
-- يتوقف بلطف قبل نفاد مهلة الـ 90 دقيقة ليرسل التقرير النهائي ويثبت الفهرس بأمان.
+- يتوقف بلطف عند 46 دقيقة ليعمل بأمان داخل مهلة الساعة (-t 3600) ويرسل التقرير النهائي.
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ BANK_INDEX_FILE = WORK_DIR / "bank_index.json"
 VIDEO_W = 720
 VIDEO_H = 1280
 OUT_FPS = 24
-SAFE_MAX_RUNTIME_SEC = 4500  # 75 دقيقة (أقل من مهلة 90 دقيقة لتفادي القطع المفاجئ)
+SAFE_MAX_RUNTIME_SEC = 2800  # ~46.5 دقيقة (أقل من مهلة الساعة -t 3600 لتفادي القطع المفاجئ)
 
 
 def _load_runtime_config() -> dict:
@@ -401,7 +401,7 @@ def _run_ltx_i2v_batch(
     uploaded_in_batch = 0
     for i, (task, kf_path) in enumerate(keyframes, 1):
         if (time.time() - start_ts) > SAFE_MAX_RUNTIME_SEC:
-            _send_report(bot_token, report_chat_id, "⏱️ [Kaggle] إيقاف آمن قبل انتهاء المهلة مع حفظ ما أُنجز.")
+            _send_report(bot_token, report_chat_id, "⏱️ [Kaggle] إيقاف آمن قبل انتهاء مهلة الساعة مع حفظ ما أُنجز.")
             break
         tag = task["tag"]
         is_char = task.get("kind") in ("char_portrait", "char_action")
@@ -433,7 +433,7 @@ def _run_ltx_i2v_batch(
                     negative_prompt=neg_m,
                     width=480,
                     height=832,
-                    num_frames=121,  # 5.04 ثانية @ 24fps (15*8 + 1) أسرع وأكثر أماناً للرام
+                    num_frames=121,
                     num_inference_steps=22,
                     guidance_scale=3.4,
                     decode_timestep=0.05,
@@ -511,7 +511,6 @@ def _run_fx_overlay_batch(
 
     neg_overlay = "white background, gray background, daytime sky, landscape, room, people, faces, text, watermark, blurry"
 
-    uploaded_in_batch = 0
     for i, task in enumerate(tasks, 1):
         if (time.time() - start_ts) > SAFE_MAX_RUNTIME_SEC:
             _send_report(bot_token, report_chat_id, "⏱️ [Kaggle FX] إيقاف آمن قبل انتهاء المهلة.")
@@ -542,7 +541,6 @@ def _run_fx_overlay_batch(
                 rec = _upload_to_telegram(hd_mp4, task, bot_token, bank_chat_id, 5.0)
                 if rec:
                     _record_local(rec, all_records)
-                    uploaded_in_batch += 1
                     _publish_pinned_index(all_records, bot_token, bank_chat_id)
                     stats["ok"].append(tag)
                     _send_report(bot_token, report_chat_id, f"✅ [Kaggle FX {i}/{len(tasks)}] تم رفع #{tag} خلال {(time.time()-clip_t0)/60:.1f} د!")
@@ -569,7 +567,6 @@ def main():
     stats: dict = {"ok": [], "failed": []}
     crash_err = ""
 
-    # إشعار فوري في السطر الأول بمجرد دخول الجلسة حيز التنفيذ
     _send_report(bot_token, report_chat_id, f"⚙️ [Kaggle] دخلت الجلسة حيز التنفيذ! جاري فحص البيئة وGPU ({_get_sys_health()})...")
 
     try:
