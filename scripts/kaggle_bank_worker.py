@@ -2,11 +2,10 @@
 """
 scripts/kaggle_bank_worker.py
 =============================
-العامل التنفيذي المتسلسل الذكي على Kaggle GPU:
-- يستلم دفعة متتالية (مثلاً 6 شرائح) ويتخطى أي شريحة موجودة بالفعل في فهرس تلجرام.
-- يحمّل نموذج الفيديو مرة واحدة، وبمجرد رفع الشريحة على تلجرام يبدأ بالتالية فوراً.
+العامل التنفيذي الذكي على Kaggle GPU (شريحة واحدة في كل جلسة):
+- يرسل تقارير لحظية لتلجرام ويسجل كل خطوة في worker_debug.log.
 - يستخدم inspect.signature للتكيف مع معاملات Diffusers، ويعالج CUDA OOM ذاتياً.
-- يدعم (اختيارياً) إطلاق الدفعة التالية على GitHub Actions فور انتهاء هذه الجلسة عبر GH_CHAIN_PAT.
+- بمجرد رفع الشريحة على تلجرام يطلق الجلسة التالية على GitHub Actions تلقائياً عبر GH_CHAIN_PAT.
 """
 
 from __future__ import annotations
@@ -39,7 +38,7 @@ DEBUG_LOG_FILE = WORK_DIR / "worker_debug.log"
 VIDEO_W = 720
 VIDEO_H = 1280
 OUT_FPS = 24
-SAFE_MAX_RUNTIME_SEC = 4500  # 75 دقيقة داخل مهلة كاجل 90 دقيقة (-t 5400)
+SAFE_MAX_RUNTIME_SEC = 2100  # 35 دقيقة للشريحة الواحدة داخل مهلة 45 دقيقة
 
 
 def _write_debug(line: str):
@@ -385,7 +384,7 @@ def _run_ltx_i2v_batch(
     _send_report(
         bot_token,
         report_chat_id,
-        f"📸 [Kaggle] تحميل RealVisXL لرسم {len(tasks)} شرائح متتالية ({vid_w}x{vid_h}, {num_frames}f)...",
+        f"📸 [Kaggle] تحميل RealVisXL لرسم صورة المفتاح ({vid_w}x{vid_h}, {num_frames}f)...",
     )
     sdxl = StableDiffusionXLPipeline.from_pretrained(
         "SG161222/RealVisXL_V4.0_Lightning",
@@ -446,14 +445,14 @@ def _run_ltx_i2v_batch(
     _send_report(
         bot_token,
         report_chat_id,
-        f"🎥 [Kaggle] رُسمت {len(keyframes)} صور في {(time.time()-t0)/60:.1f} د. تحميل LTX-Video ({_get_sys_health()})...",
+        f"🎥 [Kaggle] رُسمت الصورة في {(time.time()-t0)/60:.1f} د. تحميل LTX-Video ({_get_sys_health()})...",
     )
     ltx = LTXImageToVideoPipeline.from_pretrained("Lightricks/LTX-Video", torch_dtype=torch.float16)
     _enable_smart_offload(ltx, seq_offload)
 
     for i, (task, kf_path) in enumerate(keyframes, 1):
         if (time.time() - start_ts) > SAFE_MAX_RUNTIME_SEC:
-            _send_report(bot_token, report_chat_id, "⏱️ [Kaggle] إيقاف آمن قبل انتهاء مهلة الجلسة مع حفظ كل ما رُفع.")
+            _send_report(bot_token, report_chat_id, "⏱️ [Kaggle] إيقاف آمن قبل انتهاء مهلة الجلسة.")
             break
         tag = task["tag"]
         is_char = task.get("kind") in ("char_portrait", "char_action")
@@ -534,11 +533,10 @@ def _run_ltx_i2v_batch(
                         _record_local(rec, all_records)
                         _publish_pinned_index(all_records, bot_token, bank_chat_id)
                         stats["ok"].append(tag)
-                        next_msg = " ➡️ بدء الشريحة التالية تلقائياً!" if i < len(keyframes) else ""
                         _send_report(
                             bot_token,
                             report_chat_id,
-                            f"✅ [Kaggle {i}/{len(keyframes)}] رُفع #{tag} ({target_dur}ث) في {(time.time()-clip_t0)/60:.1f} د!{next_msg}",
+                            f"✅ [Kaggle] رُفع #{tag} ({target_dur}ث) على تلجرام خلال {(time.time()-clip_t0)/60:.1f} د!",
                         )
                     else:
                         stats["failed"].append(f"#{tag} (فشل الرفع لتلجرام)")
@@ -624,8 +622,7 @@ def _run_fx_overlay_batch(
                     _record_local(rec, all_records)
                     _publish_pinned_index(all_records, bot_token, bank_chat_id)
                     stats["ok"].append(tag)
-                    next_msg = " ➡️ بدء التالية تلقائياً!" if i < len(tasks) else ""
-                    _send_report(bot_token, report_chat_id, f"✅ [Kaggle FX {i}/{len(tasks)}] تم رفع #{tag} خلال {(time.time()-clip_t0)/60:.1f} د!{next_msg}")
+                    _send_report(bot_token, report_chat_id, f"✅ [Kaggle FX] رُفع #{tag} خلال {(time.time()-clip_t0)/60:.1f} د!")
                 else:
                     stats["failed"].append(f"#{tag} (فشل الرفع لتلجرام)")
             raw_mp4.unlink(missing_ok=True)
@@ -640,7 +637,7 @@ def _run_fx_overlay_batch(
 
 
 def _trigger_next_chain_if_configured(cfg: dict, stats: dict, bot_token: str, report_chat_id: str):
-    """إذا أضاف المستخدم GH_CHAIN_PAT ونجحت شريحة واحدة على الأقل، يطلق الجلسة التالية فوراً على GitHub."""
+    """بمجرد وصول الشريحة لتلجرام، يطلق المعمل فوراً للشريحة الثانية عبر GitHub API (إن وُجد GH_CHAIN_PAT)."""
     pat = (cfg.get("GH_CHAIN_PAT") or "").strip()
     repo = (cfg.get("GH_REPO") or "").strip()
     if not pat or not repo or not stats.get("ok"):
@@ -648,7 +645,7 @@ def _trigger_next_chain_if_configured(cfg: dict, stats: dict, bot_token: str, re
     try:
         import requests
         inputs = {
-            "batch_size": str(cfg.get("batch_size") or "6"),
+            "batch_size": str(cfg.get("batch_size") or "1"),
             "batch_mode": str(cfg.get("batch_mode") or "auto"),
             "force_reset": False,
         }
@@ -663,7 +660,7 @@ def _trigger_next_chain_if_configured(cfg: dict, stats: dict, bot_token: str, re
             timeout=20,
         )
         if r.status_code in (201, 204):
-            _send_report(bot_token, report_chat_id, "🔗 [Auto-Chain] تم إطلاق الدفعة التالية تلقائياً على GitHub Actions!")
+            _send_report(bot_token, report_chat_id, "🔁 [Auto-Chain] وصلت الشريحة لتلجرام — تم تشغيل المعمل للشريحة التالية فوراً!")
         else:
             _write_debug(f"Auto-Chain HTTP {r.status_code}: {r.text[:160]}")
     except Exception as e:
@@ -702,15 +699,15 @@ def main():
         tasks = [t for t in raw_tasks if t.get("tag") not in already_tags]
 
         if not tasks:
-            _send_report(bot_token, report_chat_id, "ℹ️ [Kaggle] كل شرائح هذه الدفعة مخزنة بالفعل في تلجرام.")
+            _send_report(bot_token, report_chat_id, "ℹ️ [Kaggle] الشريحة موجودة بالفعل في تلجرام.")
             return
 
         tags_str = " ، ".join(f"#{t['tag']}" for t in tasks)
         _send_report(
             bot_token,
             report_chat_id,
-            f"🚀 [Kaggle] بدأ المصنع المتسلسل | {gpu_name} (×{gpu_cnt} | {vram_gb:.1f}GB) | {_get_sys_health()}\n"
-            f"📦 الشرائح ({len(tasks)}): {tags_str}",
+            f"🚀 [Kaggle] بدأ العمل | {gpu_name} (×{gpu_cnt} | {vram_gb:.1f}GB) | {_get_sys_health()}\n"
+            f"📦 الشريحة: {tags_str}",
         )
 
         fx_tasks = [t for t in tasks if t.get("kind") == "overlay"]
@@ -726,7 +723,7 @@ def main():
     finally:
         mins = (time.time() - start_ts) / 60.0
         summary = (
-            f"🏁 [Kaggle] تقرير انتهاء الدفعة (المدة: {mins:.1f} د)\n"
+            f"🏁 [Kaggle] تقرير انتهاء الشريحة (المدة: {mins:.1f} د)\n"
             f"✅ نجح: {len(stats['ok'])} ({', '.join(stats['ok']) or 'لا يوجد'})\n"
             f"❌ فشل: {len(stats['failed'])}"
         )
