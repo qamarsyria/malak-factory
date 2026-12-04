@@ -1,18 +1,17 @@
 {
   "active_slug": "malak-factory-bank-worker",
-  "pushed_at": 1796411779,
-  "first_seen_at": 1796411779,
+  "pushed_at": 1796412342,
+  "first_seen_at": 1796412342,
   "rotation_count": 0,
   "last_tags": [
-    "asma_allah_noor_celestial"
+    "asma_allah_qayyum_eternal"
   ],
   "fail_counts": {
     "asma_allah_ghafur_dawn": 3,
     "asma_allah_hakim_astrolabe": 3,
     "asma_allah_latif_sublimity": 3,
     "asma_allah_malik_sovereignty": 3,
-    "asma_allah_muizz_kiswah": 3,
-    "asma_allah_noor_celestial": 1
+    "asma_allah_muizz_kiswah": 3
   },
   "adaptive": {
     "width": 480,
@@ -20,7 +19,7 @@
     "num_frames": 97,
     "num_inference_steps": 20,
     "sequential_offload": false,
-    "consecutive_ok": 0,
+    "consecutive_ok": 1,
     "last_diagnosis": "كاجل ألغى/علّق الجلسة في الطابور؛ سيتم إعادة الدفع بنسخة نظيفة"
   }
 }
