@@ -1,0 +1,193 @@
+name: Edit Image via Kaggle GPU
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_path:
+        description: "مسار الصورة داخل المستودع"
+        required: true
+        default: "assets/characters/zayd.jpg"
+      prompt:
+        description: "وصف التعديل (يفضل بالإنجليزية لأفضل حفظ للملامح)"
+        required: true
+        default: "Keep the exact same person, face, and facial features from the photo. Dress him in a tailored black suit in a modern cinematic studio, natural skin texture."
+      steps:
+        description: "عدد الخطوات (4 سريع وممتاز)"
+        required: false
+        default: "4"
+
+permissions:
+  contents: write
+
+jobs:
+  run-on-kaggle:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Kaggle CLI & Pillow
+        run: pip install -q -U kaggle pillow
+
+      - name: Configure Kaggle Auth
+        run: |
+          mkdir -p ~/.kaggle
+          TOKEN="${{ secrets.KAGGLE_API_TOKEN }}"
+          if [[ "$TOKEN" == KGAT_* ]]; then
+            printf '%s' "$TOKEN" > ~/.kaggle/access_token
+            chmod 600 ~/.kaggle/access_token
+          else
+            printf '{"username":"%s","key":"%s"}' "${{ secrets.KAGGLE_USERNAME }}" "$TOKEN" > ~/.kaggle/kaggle.json
+            chmod 600 ~/.kaggle/kaggle.json
+          fi
+
+      - name: Build Kaggle Job Script
+        env:
+          K_USER: ${{ secrets.KAGGLE_USERNAME }}
+          IMG_PATH: ${{ github.event.inputs.image_path }}
+          EDIT_PROMPT: ${{ github.event.inputs.prompt }}
+          STEPS: ${{ github.event.inputs.steps }}
+        run: |
+          python - << 'EOF'
+          import os, json, base64, io
+          from PIL import Image
+
+          img_path = os.environ["IMG_PATH"]
+          if not os.path.exists(img_path):
+              raise FileNotFoundError(f"Image not found: {img_path}")
+
+          img = Image.open(img_path).convert("RGB")
+          img.thumbnail((1024, 1024), Image.LANCZOS)
+          w = max(256, (img.width // 16) * 16)
+          h = max(256, (img.height // 16) * 16)
+          img = img.resize((w, h), Image.LANCZOS)
+
+          buf = io.BytesIO()
+          img.save(buf, format="JPEG", quality=92)
+          img_b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
+
+          os.makedirs("kaggle_job", exist_ok=True)
+          k_user = os.environ["K_USER"]
+          slug = "malak-image-editor"
+
+          metadata = {
+              "id": f"{k_user}/{slug}",
+              "title": slug,
+              "code_file": "run_edit.py",
+              "language": "python",
+              "kernel_type": "script",
+              "is_private": True,
+              "enable_gpu": True,
+              "enable_tpu": False,
+              "enable_internet": True,
+              "dataset_sources": [],
+              "competition_sources": [],
+              "kernel_sources": [],
+              "model_sources": []
+          }
+          with open("kaggle_job/kernel-metadata.json", "w") as f:
+              json.dump(metadata, f, indent=2)
+
+          prompt_json = json.dumps(os.environ["EDIT_PROMPT"])
+          steps = int(os.environ.get("STEPS") or 4)
+
+          script = f'''import os, sys, io, base64, subprocess, traceback
+
+os.environ["HF_HOME"] = "/kaggle/tmp/hf_cache"
+os.makedirs("/kaggle/tmp/hf_cache", exist_ok=True)
+
+try:
+    subprocess.check_call([
+        sys.executable, "-m", "pip", "install", "-q", "-U",
+        "diffusers", "transformers", "accelerate", "safetensors", "huggingface_hub"
+    ])
+
+    import torch
+    from PIL import Image
+    from diffusers import Flux2KleinPipeline
+
+    img_bytes = base64.b64decode("{img_b64}")
+    init_image = Image.open(io.BytesIO(img_bytes)).convert("RGB")
+    w, h = init_image.size
+
+    pipe = Flux2KleinPipeline.from_pretrained(
+        "black-forest-labs/FLUX.2-klein-4B",
+        torch_dtype=torch.float16,
+    )
+    pipe.enable_model_cpu_offload()
+
+    prompt = {prompt_json}
+    out = pipe(
+        prompt=prompt,
+        image=init_image,
+        width=w,
+        height=h,
+        num_inference_steps={steps},
+        guidance_scale=1.0,
+    ).images[0]
+
+    out.save("/kaggle/working/edited_result.png")
+    print("DONE_SUCCESSFULLY")
+except Exception:
+    traceback.print_exc()
+    raise
+'''
+          with open("kaggle_job/run_edit.py", "w") as f:
+              f.write(script)
+          EOF
+
+      - name: Push to Kaggle GPU & Wait
+        env:
+          K_USER: ${{ secrets.KAGGLE_USERNAME }}
+        run: |
+          KERNEL_ID="$K_USER/malak-image-editor"
+          kaggle kernels push -p kaggle_job --accelerator NvidiaTeslaT4
+
+          for i in $(seq 1 90); do
+            sleep 20
+            STATUS=$(kaggle kernels status "$KERNEL_ID" 2>&1 || true)
+            echo "[$i] $STATUS"
+            if echo "$STATUS" | grep -qi "complete"; then
+              break
+            fi
+            if echo "$STATUS" | grep -qiE "error|cancel"; then
+              echo "Kaggle job failed!"
+              exit 1
+            fi
+          done
+
+          mkdir -p kaggle_out
+          kaggle kernels output "$KERNEL_ID" -p kaggle_out
+          ls -la kaggle_out
+
+      - name: Save Output to Repo & Send to Telegram
+        env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ ! -f kaggle_out/edited_result.png ]; then
+            echo "edited_result.png not found!"
+            exit 1
+          fi
+
+          mkdir -p assets/outputs
+          OUT_NAME="assets/outputs/edited_$(date +%Y%m%d_%H%M%S).png"
+          cp kaggle_out/edited_result.png "$OUT_NAME"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add "$OUT_NAME"
+          git commit -m "Add edited image from Kaggle"
+          git push
+
+          if [ -n "$TG_TOKEN" ] && [ -n "$TG_CHAT" ]; then
+            curl -s -F chat_id="$TG_CHAT" \
+                 -F photo=@"$OUT_NAME" \
+                 -F caption="تم تعديل الصورة عبر Kaggle ✅" \
+                 "https://api.telegram.org/bot${TG_TOKEN}/sendPhoto" > /dev/null
+          fi
