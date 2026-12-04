@@ -1,17 +1,19 @@
 {
   "active_slug": "malak-factory-bank-worker",
-  "pushed_at": 1796377018,
-  "first_seen_at": 1796377018,
+  "pushed_at": 1796383147,
+  "first_seen_at": 1796383147,
   "rotation_count": 0,
   "last_tags": [
-    "asma_allah_ghafur_dawn",
-    "asma_allah_hakim_astrolabe",
-    "asma_allah_khaliq_cosmos",
-    "asma_allah_latif_sublimity",
-    "asma_allah_malik_sovereignty",
-    "asma_allah_muizz_kiswah"
+    "asma_allah_ghafur_dawn"
   ],
-  "fail_counts": {},
+  "fail_counts": {
+    "asma_allah_ghafur_dawn": 1,
+    "asma_allah_hakim_astrolabe": 1,
+    "asma_allah_khaliq_cosmos": 1,
+    "asma_allah_latif_sublimity": 1,
+    "asma_allah_malik_sovereignty": 1,
+    "asma_allah_muizz_kiswah": 1
+  },
   "adaptive": {
     "width": 480,
     "height": 832,
@@ -19,6 +21,6 @@
     "num_inference_steps": 20,
     "sequential_offload": false,
     "consecutive_ok": 3,
-    "last_diagnosis": "كاجل ألغى/علّق الجلسة في الطابور؛ سيتم إعادة الدفع بنسخة نظيفة"
+    "last_diagnosis": "كاجل ألغى/علّق الجلسة؛ إعادة الدفع بنسخة نظيفة"
   }
 }
