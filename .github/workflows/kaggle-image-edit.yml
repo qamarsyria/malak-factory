@@ -121,7 +121,7 @@ jobs:
           CANDIDATES: ${{ github.event.inputs.candidates }}
         run: |
           python - << 'EOF'
-          import os, re, inspect, shutil
+          import os, re, io, json, base64, inspect, requests
           import cv2
           import numpy as np
           from PIL import Image, ImageOps
@@ -148,26 +148,56 @@ jobs:
           q_pil.thumbnail((1024, 1024), Image.LANCZOS)
           qw = max(256, (q_pil.width // 32) * 32)
           qh = max(256, (q_pil.height // 32) * 32)
-          q_pil.resize((qw, qh), Image.LANCZOS).save("qwen_input.jpg", quality=95)
+          q_resized = q_pil.resize((qw, qh), Image.LANCZOS)
+          q_resized.save("qwen_input.jpg", quality=95)
 
-          def find_image_file(obj):
-              if isinstance(obj, str) and os.path.exists(obj):
-                  return obj
-              if isinstance(obj, dict):
-                  for k in ("path", "image", "url"):
-                      if k in obj:
-                          found = find_image_file(obj[k])
-                          if found:
+          buf = io.BytesIO()
+          q_resized.save(buf, format="JPEG", quality=95)
+          q_b64_data_url = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("utf-8")
+
+          def extract_pil_image(obj, hf_token=None):
+              if isinstance(obj, str):
+                  s = obj.strip()
+                  if s and os.path.exists(s):
+                      return Image.open(s).convert("RGB")
+                  if s.startswith("data:image") and "," in s:
+                      _, b64_part = s.split(",", 1)
+                      return Image.open(io.BytesIO(base64.b64decode(b64_part))).convert("RGB")
+                  if s.startswith("http://") or s.startswith("https://"):
+                      try:
+                          headers = {"Authorization": f"Bearer {hf_token}"} if hf_token else {}
+                          r = requests.get(s, headers=headers, timeout=60)
+                          if r.status_code == 200 and "image" in r.headers.get("content-type", "").lower():
+                              return Image.open(io.BytesIO(r.content)).convert("RGB")
+                      except Exception:
+                          pass
+              elif isinstance(obj, dict):
+                  for k in ("image", "path", "url"):
+                      if k in obj and obj[k]:
+                          found = extract_pil_image(obj[k], hf_token)
+                          if found is not None:
                               return found
                   for v in obj.values():
-                      found = find_image_file(v)
-                      if found:
+                      found = extract_pil_image(v, hf_token)
+                      if found is not None:
                           return found
-              if isinstance(obj, (list, tuple)):
+              elif isinstance(obj, (list, tuple)):
                   for item in obj:
-                      found = find_image_file(item)
-                      if found:
+                      found = extract_pil_image(item, hf_token)
+                      if found is not None:
                           return found
+              return None
+
+          IMAGE_PARAM_NAMES = {"images", "input_images", "image", "input_image", "images_b64_json"}
+
+          def pick_endpoint(endpoints):
+              for preferred in ("/edit_image", "/infer"):
+                  if preferred in endpoints:
+                      return preferred
+              for name, ep in endpoints.items():
+                  pnames = {p.get("parameter_name", "") for p in ep.get("parameters", [])}
+                  if "prompt" in pnames and (pnames & IMAGE_PARAM_NAMES):
+                      return name
               return None
 
           def call_qwen_space(space_id, hf_token, seed):
@@ -182,66 +212,81 @@ jobs:
               api_info = client.view_api(all_endpoints=True, return_format="dict")
               endpoints = api_info.get("named_endpoints", {})
 
-              ep_name = "/infer" if "/infer" in endpoints else None
+              ep_name = pick_endpoint(endpoints)
               if ep_name is None:
-                  for name, ep in endpoints.items():
-                      pnames = [p.get("parameter_name", "") for p in ep.get("parameters", [])]
-                      if "prompt" in pnames:
-                          ep_name = name
-                          break
-              if ep_name is None:
-                  raise RuntimeError(f"No suitable endpoint found on {space_id}")
+                  raise RuntimeError(f"No suitable image-edit endpoint found on {space_id}: {list(endpoints.keys())}")
 
               params = endpoints[ep_name].get("parameters", [])
-              is_fast = "fast" in space_id.lower()
+              is_fast = ("fast" in space_id.lower()) or ("lightning" in space_id.lower())
+              uses_b64_json = any(p.get("parameter_name") == "images_b64_json" for p in params)
 
-              for gallery_mode in ("dict", "raw"):
-                  call_kwargs = {}
-                  for p in params:
-                      pname = p.get("parameter_name")
-                      if not pname:
-                          continue
-                      if pname == "images":
-                          if gallery_mode == "dict":
-                              call_kwargs[pname] = [{"image": handle_file("qwen_input.jpg"), "caption": None}]
-                          else:
-                              call_kwargs[pname] = [handle_file("qwen_input.jpg")]
-                      elif pname in ("image", "input_image"):
-                          call_kwargs[pname] = handle_file("qwen_input.jpg")
-                      elif pname == "prompt":
-                          call_kwargs[pname] = final_prompt
-                      elif pname == "seed":
-                          call_kwargs[pname] = seed
-                      elif pname == "randomize_seed":
-                          call_kwargs[pname] = False
-                      elif pname in ("true_guidance_scale", "guidance_scale"):
-                          call_kwargs[pname] = 1.0 if is_fast else 4.0
-                      elif pname in ("num_inference_steps", "steps"):
-                          call_kwargs[pname] = 6 if is_fast else 14
-                      elif pname == "height":
-                          call_kwargs[pname] = qh
-                      elif pname == "width":
-                          call_kwargs[pname] = qw
-                      elif pname == "rewrite_prompt":
-                          call_kwargs[pname] = False
-                      elif p.get("parameter_has_default"):
-                          call_kwargs[pname] = p.get("parameter_default")
+              gallery_modes = ("raw",) if uses_b64_json else ("dict", "raw")
+              lora_candidates = ("None", "Base Model", "Upscaler")
 
-                  try:
-                      res = client.predict(**call_kwargs, api_name=ep_name)
-                      out_path = find_image_file(res)
-                      if out_path:
-                          return Image.open(out_path).convert("RGB").resize((orig_w, orig_h), Image.LANCZOS)
-                  except Exception as e:
-                      err_txt = str(e)
-                      if gallery_mode == "dict" and ("validation" in err_txt.lower() or "gallery" in err_txt.lower() or "type" in err_txt.lower()):
-                          continue
-                      raise
-              raise RuntimeError(f"Empty output from {space_id}")
+              last_err = None
+              for gallery_mode in gallery_modes:
+                  for lora_choice in (lora_candidates if any(p.get("parameter_name") == "lora_adapter" for p in params) else (None,)):
+                      call_kwargs = {}
+                      for p in params:
+                          pname = p.get("parameter_name")
+                          if not pname:
+                              continue
+                          if pname == "images_b64_json":
+                              call_kwargs[pname] = json.dumps([q_b64_data_url])
+                          elif pname in ("images", "input_images"):
+                              if gallery_mode == "dict":
+                                  call_kwargs[pname] = [{"image": handle_file("qwen_input.jpg"), "caption": None}]
+                              else:
+                                  call_kwargs[pname] = [handle_file("qwen_input.jpg")]
+                          elif pname in ("image", "input_image"):
+                              call_kwargs[pname] = handle_file("qwen_input.jpg")
+                          elif pname == "prompt":
+                              call_kwargs[pname] = final_prompt
+                          elif pname == "lora_adapter":
+                              if lora_choice is not None:
+                                  call_kwargs[pname] = lora_choice
+                              elif p.get("parameter_has_default"):
+                                  call_kwargs[pname] = p.get("parameter_default")
+                          elif pname == "seed":
+                              call_kwargs[pname] = seed
+                          elif pname == "randomize_seed":
+                              call_kwargs[pname] = False
+                          elif pname in ("true_guidance_scale", "guidance_scale"):
+                              call_kwargs[pname] = 1.0 if is_fast else 4.0
+                          elif pname in ("num_inference_steps", "steps"):
+                              call_kwargs[pname] = (4 if uses_b64_json else 6) if is_fast else 14
+                          elif pname == "height":
+                              call_kwargs[pname] = qh
+                          elif pname == "width":
+                              call_kwargs[pname] = qw
+                          elif pname == "rewrite_prompt":
+                              call_kwargs[pname] = False
+                          elif p.get("parameter_has_default"):
+                              call_kwargs[pname] = p.get("parameter_default")
+
+                      try:
+                          res = client.predict(**call_kwargs, api_name=ep_name)
+                          pil_out = extract_pil_image(res, hf_token)
+                          if pil_out is not None:
+                              return pil_out.resize((orig_w, orig_h), Image.LANCZOS)
+                          last_err = RuntimeError(f"Empty output from {space_id} ({ep_name}): {str(res)[:200]}")
+                      except Exception as e:
+                          last_err = e
+                          err_low = str(e).lower()
+                          if "configuration not found" in err_low:
+                              continue
+                          break
+                  if last_err is not None:
+                      err_low = str(last_err).lower()
+                      if any(k in err_low for k in ("quota", "zerogpu", "exceeded", "429", "401", "403")):
+                          raise last_err
+
+              raise last_err if last_err is not None else RuntimeError(f"Empty output from {space_id}")
 
           spaces_to_try = [
               "Qwen/Qwen-Image-Edit-2511",
               "linoyts/Qwen-Image-Edit-2511-Fast",
+              "akhaliq/Qwen-Image-Edit-2511-Lightning",
               "prithivMLmods/Qwen-Image-Edit-2511-LoRAs-Fast",
           ]
 
@@ -260,6 +305,9 @@ jobs:
                           break
                       except Exception as e:
                           print(f"Skipped {space_id} (token #{tok_i+1}): {e}")
+                          err_low = str(e).lower()
+                          if "no suitable" in err_low or "not found" in err_low:
+                              break
                   if got is not None:
                       break
               if got is not None:
