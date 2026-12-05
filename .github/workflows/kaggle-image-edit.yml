@@ -1,4 +1,4 @@
-name: Edit Image via Kaggle GPU
+name: Edit Image Pro (HF ZeroGPU / Kaggle)
 
 on:
   workflow_dispatch:
@@ -11,8 +11,16 @@ on:
         description: "اكتب التعديل المطلوب بالعربي أو الإنجليزي"
         required: true
         default: "حافظ على الملامح مع تطويل شعر الذقن بنسبة طفيفة جداً وتغيير الخلفية وتغيير اللبس لشتوي"
+      engine:
+        description: "المحرك (fast_hf سريع خلال دقيقتين | kaggle_gpu بديل)"
+        required: true
+        type: choice
+        default: "fast_hf"
+        options:
+          - fast_hf
+          - kaggle_gpu
       candidates:
-        description: "عدد المحاولات لاختيار أعلى تطابق للملامح (1 أسرع، 2 أدق)"
+        description: "عدد المحاولات لاختيار أعلى تطابق للملامح (1 أو 2)"
         required: false
         default: "2"
 
@@ -20,7 +28,7 @@ permissions:
   contents: write
 
 jobs:
-  run-on-kaggle:
+  pro-image-edit:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -31,36 +39,20 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install Kaggle CLI & Dependencies
+      - name: Install Dependencies
         run: |
-          pip install -q -U kaggle six pillow requests
-          kaggle --version
+          pip install -q -U pillow requests numpy opencv-python-headless gradio_client kaggle six
+          pip install -q -U cython insightface onnxruntime || echo "InsightFace optional fallback"
 
-      - name: Configure Kaggle Auth
-        run: |
-          mkdir -p ~/.kaggle
-          TOKEN=$(printf '%s' "${{ secrets.KAGGLE_API_TOKEN }}" | tr -d '[:space:]')
-          KUSER=$(printf '%s' "${{ secrets.KAGGLE_USERNAME }}" | tr -d '[:space:]')
-          if [[ "$TOKEN" == KGAT_* ]]; then
-            printf '%s' "$TOKEN" > ~/.kaggle/access_token
-            chmod 600 ~/.kaggle/access_token
-          else
-            printf '{"username":"%s","key":"%s"}' "$KUSER" "$TOKEN" > ~/.kaggle/kaggle.json
-            chmod 600 ~/.kaggle/kaggle.json
-          fi
-
-      - name: Translate Prompt & Build Pro Kaggle Job
+      - name: Translate Prompt via Gemini
+        id: translate
         env:
-          K_USER: ${{ secrets.KAGGLE_USERNAME }}
           GEMINI_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_KEYS: ${{ secrets.GEMINI_API_KEYS }}
-          IMG_PATH: ${{ github.event.inputs.image_path }}
           USER_PROMPT: ${{ github.event.inputs.prompt }}
-          CANDIDATES: ${{ github.event.inputs.candidates }}
         run: |
           python - << 'EOF'
-          import os, re, json, base64, io, textwrap, requests
-          from PIL import Image
+          import os, re, json, requests
 
           raw_prompt = os.environ["USER_PROMPT"].strip()
           final_prompt = raw_prompt
@@ -87,8 +79,8 @@ jobs:
                   "Output ONLY the final English prompt as one plain paragraph."
               )
               translated = None
-              for api_key in keys_pool[:3]:
-                  for model in ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash"]:
+              for api_key in keys_pool[:4]:
+                  for model in ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-4-hydrogen", "gemini-2.5-flash"]:
                       try:
                           url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
                           resp = requests.post(
@@ -117,22 +109,308 @@ jobs:
           print("=== FINAL ENGLISH PROMPT ===")
           print(final_prompt)
           print("============================")
+          with open("final_prompt.txt", "w", encoding="utf-8") as f:
+              f.write(final_prompt)
+          EOF
+
+      - name: Run Fast Pro Pipeline (HF ZeroGPU + Face Anchoring)
+        if: ${{ github.event.inputs.engine == 'fast_hf' }}
+        env:
+          HF_TOKENS: ${{ secrets.HF_TOKENS }}
+          IMG_PATH: ${{ github.event.inputs.image_path }}
+          CANDIDATES: ${{ github.event.inputs.candidates }}
+        run: |
+          python - << 'EOF'
+          import os, re, inspect, shutil
+          import cv2
+          import numpy as np
+          from PIL import Image, ImageOps
+          from gradio_client import Client, handle_file
 
           img_path = os.environ["IMG_PATH"].strip()
           if not os.path.exists(img_path):
               raise FileNotFoundError(f"Image not found: {img_path}")
 
-          img = Image.open(img_path).convert("RGB")
-          img.thumbnail((1280, 1280), Image.LANCZOS)
+          with open("final_prompt.txt", "r", encoding="utf-8") as f:
+              final_prompt = f.read().strip()
 
+          tokens = [t for t in re.split(r"[\s,;]+", os.environ.get("HF_TOKENS", "").strip()) if t]
+          if not tokens:
+              raise RuntimeError("HF_TOKENS secret is empty!")
+
+          orig_pil = ImageOps.exif_transpose(Image.open(img_path)).convert("RGB")
+          orig_pil.thumbnail((1280, 1280), Image.LANCZOS)
+          orig_w, orig_h = orig_pil.size
+          orig_pil.save("orig_clean.jpg", quality=95)
+
+          # Prepare resized input for Qwen (multiples of 32, max 1024)
+          q_pil = orig_pil.copy()
+          q_pil.thumbnail((1024, 1024), Image.LANCZOS)
+          qw = max(256, (q_pil.width // 32) * 32)
+          qh = max(256, (q_pil.height // 32) * 32)
+          q_pil.resize((qw, qh), Image.LANCZOS).save("qwen_input.jpg", quality=95)
+
+          def find_image_file(obj):
+              if isinstance(obj, str) and os.path.exists(obj):
+                  return obj
+              if isinstance(obj, dict):
+                  for k in ("path", "image", "url"):
+                      if k in obj:
+                          found = find_image_file(obj[k])
+                          if found:
+                              return found
+                  for v in obj.values():
+                      found = find_image_file(v)
+                      if found:
+                          return found
+              if isinstance(obj, (list, tuple)):
+                  for item in obj:
+                      found = find_image_file(item)
+                      if found:
+                          return found
+              return None
+
+          def call_qwen_space(space_id, hf_token, seed):
+              sig = inspect.signature(Client.__init__).parameters
+              kw = {"httpx_kwargs": {"timeout": 300}}
+              if "token" in sig:
+                  kw["token"] = hf_token
+              elif "hf_token" in sig:
+                  kw["hf_token"] = hf_token
+
+              client = Client(space_id, **kw)
+              api_info = client.view_api(all_endpoints=True, return_format="dict")
+              endpoints = api_info.get("named_endpoints", {})
+
+              ep_name = "/infer" if "/infer" in endpoints else None
+              if ep_name is None:
+                  for name, ep in endpoints.items():
+                      pnames = [p.get("parameter_name", "") for p in ep.get("parameters", [])]
+                      if "prompt" in pnames:
+                          ep_name = name
+                          break
+              if ep_name is None:
+                  raise RuntimeError(f"No suitable endpoint found on {space_id}")
+
+              params = endpoints[ep_name].get("parameters", [])
+              is_fast = "fast" in space_id.lower()
+
+              for gallery_mode in ("dict", "raw"):
+                  call_kwargs = {}
+                  for p in params:
+                      pname = p.get("parameter_name")
+                      if not pname:
+                          continue
+                      if pname == "images":
+                          if gallery_mode == "dict":
+                              call_kwargs[pname] = [{"image": handle_file("qwen_input.jpg"), "caption": None}]
+                          else:
+                              call_kwargs[pname] = [handle_file("qwen_input.jpg")]
+                      elif pname in ("image", "input_image"):
+                          call_kwargs[pname] = handle_file("qwen_input.jpg")
+                      elif pname == "prompt":
+                          call_kwargs[pname] = final_prompt
+                      elif pname == "seed":
+                          call_kwargs[pname] = seed
+                      elif pname == "randomize_seed":
+                          call_kwargs[pname] = False
+                      elif pname in ("true_guidance_scale", "guidance_scale"):
+                          call_kwargs[pname] = 1.0 if is_fast else 4.0
+                      elif pname in ("num_inference_steps", "steps"):
+                          call_kwargs[pname] = 6 if is_fast else 14
+                      elif pname == "height":
+                          call_kwargs[pname] = qh
+                      elif pname == "width":
+                          call_kwargs[pname] = qw
+                      elif pname == "rewrite_prompt":
+                          call_kwargs[pname] = False
+                      elif p.get("parameter_has_default"):
+                          call_kwargs[pname] = p.get("parameter_default")
+
+                  try:
+                      res = client.predict(**call_kwargs, api_name=ep_name)
+                      out_path = find_image_file(res)
+                      if out_path:
+                          return Image.open(out_path).convert("RGB").resize((orig_w, orig_h), Image.LANCZOS)
+                  except Exception as e:
+                      err_txt = str(e)
+                      if gallery_mode == "dict" and ("validation" in err_txt.lower() or "gallery" in err_txt.lower() or "type" in err_txt.lower()):
+                          continue
+                      raise
+              raise RuntimeError(f"Empty output from {space_id}")
+
+          spaces_to_try = [
+              "Qwen/Qwen-Image-Edit-2511",
+              "linoyts/Qwen-Image-Edit-2511-Fast",
+              "prithivMLmods/Qwen-Image-Edit-2511-LoRAs-Fast",
+          ]
+
+          num_cands = max(1, min(2, int(os.environ.get("CANDIDATES") or 2)))
+          seeds = [42, 137][:num_cands]
+          candidates = []
+
+          for idx, seed in enumerate(seeds):
+              got = None
+              for space_id in spaces_to_try:
+                  for tok_i, tok in enumerate(tokens):
+                      try:
+                          print(f"Candidate {idx+1}: trying {space_id} with HF token #{tok_i+1}...")
+                          got = call_qwen_space(space_id, tok, seed)
+                          print(f"Candidate {idx+1} generated successfully via {space_id}!")
+                          break
+                      except Exception as e:
+                          print(f"Skipped {space_id} (token #{tok_i+1}): {e}")
+                  if got is not None:
+                      break
+              if got is not None:
+                  candidates.append(got)
+
+          if not candidates:
+              raise RuntimeError("All Hugging Face ZeroGPU tokens/spaces failed or hit quota.")
+
+          best_pil = candidates[0]
+          best_sim = -1.0
+          orig_bgr = cv2.cvtColor(np.array(orig_pil), cv2.COLOR_RGB2BGR)
+
+          # Stage 2: InsightFace ArcFace Ranking + Frequency-Separated Core-Face Anchoring
+          try:
+              from insightface.app import FaceAnalysis
+              os.makedirs("/tmp/insightface", exist_ok=True)
+              fa = FaceAnalysis(name="buffalo_l", root="/tmp/insightface", providers=["CPUExecutionProvider"])
+              fa.prepare(ctx_id=-1, det_size=(640, 640))
+
+              def main_face(bgr):
+                  fs = fa.get(bgr)
+                  if not fs:
+                      return None
+                  return max(fs, key=lambda f: (f.bbox[2]-f.bbox[0])*(f.bbox[3]-f.bbox[1]))
+
+              f_orig = main_face(orig_bgr)
+              if f_orig is not None:
+                  best_face = None
+                  best_bgr = None
+                  for i, c_pil in enumerate(candidates):
+                      c_bgr = cv2.cvtColor(np.array(c_pil), cv2.COLOR_RGB2BGR)
+                      f_c = main_face(c_bgr)
+                      if f_c is not None:
+                          sim = float(np.dot(f_orig.normed_embedding, f_c.normed_embedding))
+                          print(f"Candidate {i+1} identity similarity: {sim*100:.2f}%")
+                          if sim > best_sim:
+                              best_sim = sim
+                              best_pil = c_pil
+                              best_face = f_c
+                              best_bgr = c_bgr
+
+                  if best_face is not None and best_bgr is not None:
+                      M, _ = cv2.estimateAffinePartial2D(
+                          f_orig.kps[:3].astype(np.float32),
+                          best_face.kps[:3].astype(np.float32),
+                          method=cv2.LMEDS
+                      )
+                      if M is not None:
+                          scale = float(np.hypot(M[0, 0], M[0, 1]))
+                          angle = float(np.degrees(np.arctan2(M[1, 0], M[0, 0])))
+                          eye_dist = float(np.linalg.norm(best_face.kps[1] - best_face.kps[0]))
+                          pts_proj = (f_orig.kps[:3] @ M[:, :2].T) + M[:, 2]
+                          align_err = float(np.mean(np.linalg.norm(pts_proj - best_face.kps[:3], axis=1))) / max(1.0, eye_dist)
+
+                          print(f"Face alignment -> angle={angle:.1f}deg, scale={scale:.2f}, err={align_err:.3f}")
+                          if abs(angle) < 12.0 and 0.80 < scale < 1.25 and align_err < 0.14:
+                              H, W = best_bgr.shape[:2]
+                              warped_orig = cv2.warpAffine(
+                                  orig_bgr, M, (W, H),
+                                  flags=cv2.INTER_LANCZOS4,
+                                  borderMode=cv2.BORDER_REFLECT_101
+                              )
+
+                              mask = np.zeros((H, W), dtype=np.float32)
+                              le, re, nt = best_face.kps[0], best_face.kps[1], best_face.kps[2]
+                              ec = (le + re) * 0.5
+                              eye_angle = float(np.degrees(np.arctan2(re[1] - le[1], re[0] - le[0])))
+
+                              cv2.ellipse(mask, (int(le[0]), int(le[1] - 0.10*eye_dist)),
+                                          (int(0.36*eye_dist), int(0.24*eye_dist)), eye_angle, 0, 360, 1.0, -1)
+                              cv2.ellipse(mask, (int(re[0]), int(re[1] - 0.10*eye_dist)),
+                                          (int(0.36*eye_dist), int(0.24*eye_dist)), eye_angle, 0, 360, 1.0, -1)
+                              cv2.line(mask, (int(ec[0]), int(ec[1])), (int(nt[0]), int(nt[1] - 0.05*eye_dist)),
+                                       1.0, max(3, int(0.34*eye_dist)))
+
+                              kblur = max(15, int(eye_dist * 0.36) // 2 * 2 + 1)
+                              mask = cv2.GaussianBlur(mask, (kblur, kblur), 0)
+                              mask3 = np.clip(mask, 0.0, 1.0)[..., None]
+
+                              cand_f = best_bgr.astype(np.float32)
+                              orig_f = warped_orig.astype(np.float32)
+                              sigma = max(4.0, eye_dist * 0.16)
+                              cand_low = cv2.GaussianBlur(cand_f, (0, 0), sigma)
+                              orig_low = cv2.GaussianBlur(orig_f, (0, 0), sigma)
+                              orig_high = orig_f - orig_low
+                              cand_high = cand_f - cand_low
+
+                              anchored = np.clip(cand_low + 0.78 * orig_high + 0.22 * cand_high, 0.0, 255.0)
+                              blended = cand_f * (1.0 - mask3 * 0.86) + anchored * (mask3 * 0.86)
+                              best_pil = Image.fromarray(cv2.cvtColor(np.clip(blended, 0, 255).astype(np.uint8), cv2.COLOR_BGR2RGB))
+                              print("Applied Frequency-Separated Core-Face Anchoring successfully.")
+          except Exception as e:
+              print("Stage 2 fallback (InsightFace skipped):", e)
+
+          # Stage 3: Unified Real-Camera Sensor Grain Finishing
+          final_bgr = cv2.cvtColor(np.array(best_pil), cv2.COLOR_RGB2BGR).astype(np.float32)
+          orig_gray = cv2.cvtColor(orig_bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
+          hp = orig_gray - cv2.GaussianBlur(orig_gray, (0, 0), 1.0)
+          noise_sigma = float(np.clip(np.median(np.abs(hp)) * 1.4826 * 0.35, 1.1, 2.8))
+
+          rng = np.random.default_rng(2026)
+          luma_grain = rng.normal(0.0, noise_sigma, (final_bgr.shape[0], final_bgr.shape[1], 1)).astype(np.float32)
+          chroma_grain = rng.normal(0.0, noise_sigma * 0.30, final_bgr.shape).astype(np.float32)
+          luma_weight = 1.0 - 0.35 * (np.mean(final_bgr, axis=2, keepdims=True) / 255.0)
+          final_bgr = np.clip(final_bgr + (luma_grain + chroma_grain) * luma_weight, 0.0, 255.0).astype(np.uint8)
+
+          os.makedirs("kaggle_out", exist_ok=True)
+          Image.fromarray(cv2.cvtColor(final_bgr, cv2.COLOR_BGR2RGB)).save("kaggle_out/edited_result.png")
+          with open("kaggle_out/meta.txt", "w") as mf:
+              mf.write(f"{best_sim*100:.1f}" if best_sim > 0 else "N/A")
+          print("PRO_PIPELINE_DONE")
+          EOF
+
+      - name: Run via Kaggle GPU (Fallback Engine)
+        if: ${{ github.event.inputs.engine == 'kaggle_gpu' }}
+        env:
+          K_USER: ${{ secrets.KAGGLE_USERNAME }}
+          K_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          IMG_PATH: ${{ github.event.inputs.image_path }}
+          CANDIDATES: ${{ github.event.inputs.candidates }}
+        run: |
+          mkdir -p ~/.kaggle
+          TOKEN=$(printf '%s' "$K_TOKEN" | tr -d '[:space:]')
+          KUSER=$(printf '%s' "$K_USER" | tr -d '[:space:]')
+          if [[ "$TOKEN" == KGAT_* ]]; then
+            printf '%s' "$TOKEN" > ~/.kaggle/access_token
+            chmod 600 ~/.kaggle/access_token
+          else
+            printf '{"username":"%s","key":"%s"}' "$KUSER" "$TOKEN" > ~/.kaggle/kaggle.json
+            chmod 600 ~/.kaggle/kaggle.json
+          fi
+
+          echo "=== Kaggle GPU Quota ==="
+          kaggle quota || true
+
+          python - << 'EOF'
+          import os, json, base64, io, textwrap
+          from PIL import Image, ImageOps
+
+          with open("final_prompt.txt", "r", encoding="utf-8") as f:
+              final_prompt = f.read().strip()
+
+          img = ImageOps.exif_transpose(Image.open(os.environ["IMG_PATH"].strip())).convert("RGB")
+          img.thumbnail((1280, 1280), Image.LANCZOS)
           buf = io.BytesIO()
           img.save(buf, format="JPEG", quality=95)
           img_b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
 
           os.makedirs("kaggle_job", exist_ok=True)
           k_user = os.environ["K_USER"].strip()
-          slug = "malak-image-editor"
-
+          slug = "malak-image-editor-pro"
           metadata = {
               "id": f"{k_user}/{slug}",
               "title": slug,
@@ -152,264 +430,52 @@ jobs:
           with open("kaggle_job/kernel-metadata.json", "w") as f:
               json.dump(metadata, f, indent=2)
 
-          prompt_json = json.dumps(final_prompt)
-          num_cands = max(1, min(3, int(os.environ.get("CANDIDATES") or 2)))
-
           template = textwrap.dedent("""\
               import os, sys, io, gc, base64, subprocess, traceback
-
               os.environ["HF_HOME"] = "/kaggle/tmp/hf_cache"
               os.makedirs("/kaggle/tmp/hf_cache", exist_ok=True)
-              os.makedirs("/kaggle/tmp/insightface", exist_ok=True)
-
-              def pip_install(pkgs):
-                  subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "-U"] + pkgs)
-
               try:
-                  pip_install([
-                      "diffusers", "transformers", "accelerate", "safetensors",
-                      "bitsandbytes", "huggingface_hub", "opencv-python-headless"
-                  ])
-                  has_insightface = False
-                  try:
-                      pip_install(["cython", "insightface", "onnxruntime"])
-                      has_insightface = True
-                  except Exception as e:
-                      print("InsightFace install fallback:", e)
-
+                  subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "-U",
+                      "diffusers", "transformers", "accelerate", "safetensors", "bitsandbytes", "huggingface_hub"])
                   import torch
-                  import cv2
-                  import numpy as np
                   from PIL import Image
                   from diffusers import QwenImageEditPlusPipeline
-
-                  img_bytes = base64.b64decode("__IMG_B64__")
-                  orig_pil = Image.open(io.BytesIO(img_bytes)).convert("RGB")
-                  orig_w, orig_h = orig_pil.size
-
-                  def prepare_for_qwen(pil_img, max_edge):
-                      im = pil_img.copy()
-                      im.thumbnail((max_edge, max_edge), Image.LANCZOS)
-                      w = max(256, (im.width // 32) * 32)
-                      h = max(256, (im.height // 32) * 32)
-                      return im.resize((w, h), Image.LANCZOS)
-
-                  print("Loading Qwen-Image-Edit-2511-4bit...")
-                  pipe = QwenImageEditPlusPipeline.from_pretrained(
-                      "ovedrive/Qwen-Image-Edit-2511-4bit",
-                      torch_dtype=torch.bfloat16,
-                  )
+                  orig_pil = Image.open(io.BytesIO(base64.b64decode("__IMG_B64__"))).convert("RGB")
+                  ow, oh = orig_pil.size
+                  q_im = orig_pil.copy()
+                  q_im.thumbnail((768, 768), Image.LANCZOS)
+                  q_im = q_im.resize((max(256, (q_im.width//32)*32), max(256, (q_im.height//32)*32)), Image.LANCZOS)
+                  pipe = QwenImageEditPlusPipeline.from_pretrained("ovedrive/Qwen-Image-Edit-2511-4bit", torch_dtype=torch.float16)
                   pipe.enable_model_cpu_offload()
-                  if hasattr(pipe, "vae") and hasattr(pipe.vae, "enable_tiling"):
-                      pipe.vae.enable_tiling()
-
-                  prompt = __PROMPT_JSON__
-                  neg_prompt = "plastic skin, waxy face, airbrushed, smooth artificial skin, cartoon, CGI, over-saturated, altered facial identity, blurry, distorted eyes"
-                  seeds = [42, 137, 256][:__NUM_CANDS__]
-                  candidates = []
-
-                  def generate_one(max_edge, seed, seq_offload=False):
-                      if seq_offload:
-                          pipe.enable_sequential_cpu_offload()
-                      qwen_in = prepare_for_qwen(orig_pil, max_edge)
-                      gen = torch.Generator("cpu").manual_seed(seed)
-                      with torch.inference_mode():
-                          res = pipe(
-                              image=qwen_in,
-                              prompt=prompt,
-                              negative_prompt=neg_prompt,
-                              true_cfg_scale=4.0,
-                              num_inference_steps=10,
-                              generator=gen,
-                          ).images[0]
-                      return res.resize((orig_w, orig_h), Image.LANCZOS)
-
-                  for idx, s in enumerate(seeds):
-                      print(f"Generating candidate {idx+1}/{len(seeds)} (seed={s})...")
-                      try:
-                          out_im = generate_one(768, s, seq_offload=False)
-                      except torch.cuda.OutOfMemoryError:
-                          print("OOM at 768px, retrying cleanly at 640px with sequential offload...")
-                          gc.collect()
-                          torch.cuda.empty_cache()
-                          out_im = generate_one(640, s, seq_offload=True)
-                      candidates.append(out_im)
-
-                  del pipe
-                  gc.collect()
-                  torch.cuda.empty_cache()
-
-                  best_pil = candidates[0]
-                  best_sim = -1.0
-                  orig_bgr = cv2.cvtColor(np.array(orig_pil), cv2.COLOR_RGB2BGR)
-
-                  if has_insightface:
-                      try:
-                          from insightface.app import FaceAnalysis
-                          fa = FaceAnalysis(
-                              name="buffalo_l",
-                              root="/kaggle/tmp/insightface",
-                              providers=["CPUExecutionProvider"]
-                          )
-                          fa.prepare(ctx_id=-1, det_size=(640, 640))
-
-                          def main_face(bgr):
-                              fs = fa.get(bgr)
-                              if not fs:
-                                  return None
-                              return max(fs, key=lambda f: (f.bbox[2]-f.bbox[0])*(f.bbox[3]-f.bbox[1]))
-
-                          f_orig = main_face(orig_bgr)
-                          if f_orig is not None:
-                              best_face = None
-                              best_bgr = None
-                              for i, c_pil in enumerate(candidates):
-                                  c_bgr = cv2.cvtColor(np.array(c_pil), cv2.COLOR_RGB2BGR)
-                                  f_c = main_face(c_bgr)
-                                  if f_c is not None:
-                                      sim = float(np.dot(f_orig.normed_embedding, f_c.normed_embedding))
-                                      print(f"Candidate {i+1} identity similarity: {sim*100:.2f}%")
-                                      if sim > best_sim:
-                                          best_sim = sim
-                                          best_pil = c_pil
-                                          best_face = f_c
-                                          best_bgr = c_bgr
-
-                              if best_face is not None and best_bgr is not None:
-                                  M, _ = cv2.estimateAffinePartial2D(
-                                      f_orig.kps[:3].astype(np.float32),
-                                      best_face.kps[:3].astype(np.float32),
-                                      method=cv2.LMEDS
-                                  )
-                                  if M is not None:
-                                      scale = float(np.hypot(M[0, 0], M[0, 1]))
-                                      angle = float(np.degrees(np.arctan2(M[1, 0], M[0, 0])))
-                                      eye_dist = float(np.linalg.norm(best_face.kps[1] - best_face.kps[0]))
-                                      pts_proj = (f_orig.kps[:3] @ M[:, :2].T) + M[:, 2]
-                                      align_err = float(np.mean(np.linalg.norm(pts_proj - best_face.kps[:3], axis=1))) / max(1.0, eye_dist)
-
-                                      print(f"Face alignment check -> angle={angle:.1f}deg, scale={scale:.2f}, err={align_err:.3f}")
-                                      if abs(angle) < 12.0 and 0.80 < scale < 1.25 and align_err < 0.14:
-                                          H, W = best_bgr.shape[:2]
-                                          warped_orig = cv2.warpAffine(
-                                              orig_bgr, M, (W, H),
-                                              flags=cv2.INTER_LANCZOS4,
-                                              borderMode=cv2.BORDER_REFLECT_101
-                                          )
-
-                                          # Anatomical T-Zone mask (eyes, eyebrows, nose bridge/tip - leaves beard/jaw untouched)
-                                          mask = np.zeros((H, W), dtype=np.float32)
-                                          le = best_face.kps[0]
-                                          re = best_face.kps[1]
-                                          nt = best_face.kps[2]
-                                          ec = (le + re) * 0.5
-                                          eye_angle = float(np.degrees(np.arctan2(re[1] - le[1], re[0] - le[0])))
-
-                                          cv2.ellipse(mask, (int(le[0]), int(le[1] - 0.10*eye_dist)),
-                                                      (int(0.36*eye_dist), int(0.24*eye_dist)), eye_angle, 0, 360, 1.0, -1)
-                                          cv2.ellipse(mask, (int(re[0]), int(re[1] - 0.10*eye_dist)),
-                                                      (int(0.36*eye_dist), int(0.24*eye_dist)), eye_angle, 0, 360, 1.0, -1)
-                                          cv2.line(mask, (int(ec[0]), int(ec[1])), (int(nt[0]), int(nt[1] - 0.05*eye_dist)),
-                                                   1.0, max(3, int(0.34*eye_dist)))
-
-                                          kblur = max(15, int(eye_dist * 0.36) // 2 * 2 + 1)
-                                          mask = cv2.GaussianBlur(mask, (kblur, kblur), 0)
-                                          mask3 = np.clip(mask, 0.0, 1.0)[..., None]
-
-                                          # Frequency separation: scene low-freq lighting + real camera high-freq skin/eyes
-                                          cand_f = best_bgr.astype(np.float32)
-                                          orig_f = warped_orig.astype(np.float32)
-                                          sigma = max(4.0, eye_dist * 0.16)
-                                          cand_low = cv2.GaussianBlur(cand_f, (0, 0), sigma)
-                                          orig_low = cv2.GaussianBlur(orig_f, (0, 0), sigma)
-                                          orig_high = orig_f - orig_low
-                                          cand_high = cand_f - cand_low
-
-                                          anchored = np.clip(cand_low + 0.78 * orig_high + 0.22 * cand_high, 0.0, 255.0)
-                                          blended = cand_f * (1.0 - mask3 * 0.86) + anchored * (mask3 * 0.86)
-                                          best_pil = Image.fromarray(cv2.cvtColor(np.clip(blended, 0, 255).astype(np.uint8), cv2.COLOR_BGR2RGB))
-                                          print("Applied Frequency-Separated Core-Face Anchoring successfully.")
-                      except Exception as e:
-                          print("Face anchoring skipped cleanly:", e)
-
-                  # Stage 3: Unified Real-Camera Sensor Grain Finishing
-                  final_bgr = cv2.cvtColor(np.array(best_pil), cv2.COLOR_RGB2BGR).astype(np.float32)
-                  orig_gray = cv2.cvtColor(orig_bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
-                  hp = orig_gray - cv2.GaussianBlur(orig_gray, (0, 0), 1.0)
-                  noise_sigma = float(np.clip(np.median(np.abs(hp)) * 1.4826 * 0.35, 1.1, 2.8))
-
-                  rng = np.random.default_rng(2026)
-                  luma_grain = rng.normal(0.0, noise_sigma, (final_bgr.shape[0], final_bgr.shape[1], 1)).astype(np.float32)
-                  chroma_grain = rng.normal(0.0, noise_sigma * 0.30, final_bgr.shape).astype(np.float32)
-                  # Slightly lower noise in bright highlights just like real CMOS sensors
-                  luma_weight = 1.0 - 0.35 * (np.mean(final_bgr, axis=2, keepdims=True) / 255.0)
-                  final_bgr = np.clip(final_bgr + (luma_grain + chroma_grain) * luma_weight, 0.0, 255.0).astype(np.uint8)
-
-                  out_final = Image.fromarray(cv2.cvtColor(final_bgr, cv2.COLOR_BGR2RGB))
-                  out_final.save("/kaggle/working/edited_result.png")
-                  with open("/kaggle/working/meta.txt", "w") as mf:
-                      mf.write(f"{best_sim*100:.1f}" if best_sim > 0 else "N/A")
-                  print("DONE_SUCCESSFULLY")
+                  with torch.inference_mode():
+                      out = pipe(image=q_im, prompt=__PROMPT_JSON__, true_cfg_scale=4.0, num_inference_steps=10,
+                                 generator=torch.Generator("cpu").manual_seed(42)).images[0]
+                  out.resize((ow, oh), Image.LANCZOS).save("/kaggle/working/edited_result.png")
               except Exception:
                   traceback.print_exc()
                   raise
           """)
-
-          script = (
-              template
-              .replace("__IMG_B64__", img_b64)
-              .replace("__PROMPT_JSON__", prompt_json)
-              .replace("__NUM_CANDS__", str(num_cands))
-          )
-
           with open("kaggle_job/run_edit.py", "w") as f:
-              f.write(script)
+              f.write(template.replace("__IMG_B64__", img_b64).replace("__PROMPT_JSON__", json.dumps(final_prompt)))
           EOF
 
-      - name: Push to Kaggle GPU & Wait
-        env:
-          K_USER: ${{ secrets.KAGGLE_USERNAME }}
-        run: |
-          KUSER=$(printf '%s' "$K_USER" | tr -d '[:space:]')
-          KERNEL_ID="$KUSER/malak-image-editor"
+          KERNEL_ID="$KUSER/malak-image-editor-pro"
           PUSH_OUT=$(kaggle kernels push -p kaggle_job -t 2400 --accelerator NvidiaTeslaT4 2>&1 || true)
           echo "$PUSH_OUT"
-
           if echo "$PUSH_OUT" | grep -qiE "Kernel push error|Maximum batch GPU|403|400|401"; then
-            echo "❌ فشل الإرسال إلى Kaggle — تأكد من إيقاف الجلسات المفتوحة في View Active Events."
             exit 1
           fi
-
           mkdir -p kaggle_out
           DONE=0
-          for i in $(seq 1 120); do
+          for i in $(seq 1 90); do
             sleep 20
             STATUS=$(kaggle kernels status "$KERNEL_ID" 2>&1 || true)
             echo "[$i] $STATUS"
-            if echo "$STATUS" | grep -qiE 'KernelWorkerStatus\.COMPLETE|status "COMPLETE"'; then
-              DONE=1
-              break
-            fi
-            if echo "$STATUS" | grep -qiE 'KernelWorkerStatus\.(ERROR|CANCEL)|status "(ERROR|CANCEL)'; then
-              echo "Kaggle job failed! Downloading logs..."
-              kaggle kernels output "$KERNEL_ID" -p kaggle_out || true
-              cat kaggle_out/*.log 2>/dev/null || true
-              exit 1
-            fi
+            if echo "$STATUS" | grep -qiE 'KernelWorkerStatus\.COMPLETE|status "COMPLETE"'; then DONE=1; break; fi
+            if echo "$STATUS" | grep -qiE 'KernelWorkerStatus\.(ERROR|CANCEL)|status "(ERROR|CANCEL)'; then exit 1; fi
           done
-
-          if [ "$DONE" -ne 1 ]; then
-            echo "Timed out waiting for Kaggle kernel!"
-            exit 1
-          fi
-
-          for r in 1 2 3; do
-            if kaggle kernels output "$KERNEL_ID" -p kaggle_out; then
-              break
-            fi
-            sleep 10
-          done
-          ls -la kaggle_out
+          [ "$DONE" -eq 1 ] || exit 1
+          kaggle kernels output "$KERNEL_ID" -p kaggle_out
 
       - name: Save to Repo & Send to Telegram Storage (مخزن)
         env:
@@ -420,7 +486,6 @@ jobs:
         run: |
           if [ ! -f kaggle_out/edited_result.png ]; then
             echo "edited_result.png not found!"
-            cat kaggle_out/*.log 2>/dev/null || true
             exit 1
           fi
 
@@ -433,11 +498,12 @@ jobs:
           OUT_NAME="assets/outputs/edited_$(date +%Y%m%d_%H%M%S).png"
           cp kaggle_out/edited_result.png "$OUT_NAME"
 
+          rm -f orig_clean.jpg qwen_input.jpg final_prompt.txt
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git pull --rebase origin main || true
+          git pull --rebase origin "${GITHUB_REF_NAME:-main}" || true
           git add "$OUT_NAME"
-          git commit -m "Add pro edited image from Kaggle (ID match: ${SIM_SCORE}%)"
+          git commit -m "Add pro edited image (ID match: ${SIM_SCORE}%)"
           git push
 
           TARGET_CHAT="$TG_BANK"
