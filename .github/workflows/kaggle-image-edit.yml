@@ -119,10 +119,14 @@ jobs:
                   f"{mode_instruction}\n"
                   "CRITICAL RULES:\n"
                   "1. Put the requested edits FIRST in clear, direct English verbs so the model applies them strongly. Only preserve hair/beard if the user did NOT ask to change them.\n"
-                  "2. ALWAYS explicitly state to keep the exact original eye color unchanged.\n"
-                  "3. RAIN vs SNOW: If the user asks for RAIN (مطر / تساقط مطر) without snow: describe visible falling liquid rain streaks in the air, wet glistening ground and puddles, damp clothes, overcast sky, and add 'liquid rain only, NO snow, NO ice, NO frost'. Never use 'winter' for the weather/ground. Only use snow if SNOW (ثلج) is explicitly requested. Apply 'winter' ONLY to clothing if winter clothing (لبس شتوي) is requested.\n"
-                  "4. Keep the framing rule concise: 'Maintain the exact original framing, zoom, and pose.'\n"
-                  "5. End with natural DSLR details: 'natural skin pores, realistic fabric weave, authentic lighting, 50mm f/2.0 lens.' Avoid '8k, hyperrealistic, studio glow'.\n"
+                  "2. HAIR & BEARD LENGTH CALIBRATION (VERY IMPORTANT): NEVER write percentages like '100% longer', '50% longer', or 'double'. Convert percentages into exact, conservative anatomical landmarks: "
+                  "(a) 10%-30% = 'only subtly longer by 2-3 cm'; "
+                  "(b) 50%-100% = 'moderately longer reaching just to the shoulders/collarbone only (medium shoulder-length, explicitly NOT waist-length or lower-back length)'; "
+                  "(c) for beard lengthening = 'subtly fuller/longer by a few millimeters only'. Keep the exact same hair texture, parting, and hairline.\n"
+                  "3. ALWAYS explicitly state to keep the exact original eye color unchanged.\n"
+                  "4. RAIN vs SNOW: If the user asks for RAIN (مطر / تساقط مطر) without snow: describe visible falling liquid rain streaks in the air, wet glistening ground and puddles, damp clothes, overcast sky, and add 'liquid rain only, NO snow, NO ice, NO frost'. Never use 'winter' for the weather/ground. Only use snow if SNOW (ثلج) is explicitly requested. Apply 'winter' ONLY to clothing if winter clothing (لبس شتوي) is requested.\n"
+                  "5. Keep the framing rule concise: 'Maintain the exact original framing, zoom, and pose.'\n"
+                  "6. End with natural DSLR details: 'natural skin pores, realistic fabric weave, authentic lighting, 50mm f/2.0 lens.' Avoid '8k, hyperrealistic, studio glow'.\n"
                   "Output ONLY the final English prompt as one plain paragraph."
               )
               translated = None
@@ -588,7 +592,7 @@ jobs:
                       except Exception:
                           pass
 
-          # Stage 2C: Iris-Only Lab Color Lock (keeps exact original eye color without affecting sharpness/lighting)
+          # Stage 2C: Iris-Only Lab Color Lock
           if fa is not None and f_orig is not None:
               try:
                   gen_bgr = cv2.cvtColor(np.array(best_pil), cv2.COLOR_RGB2BGR)
