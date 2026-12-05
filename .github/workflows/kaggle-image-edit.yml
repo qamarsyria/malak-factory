@@ -3,14 +3,40 @@ name: Edit Image Pro (HF ZeroGPU / Kaggle)
 on:
   workflow_dispatch:
     inputs:
-      image_path:
-        description: "مسار الصورة داخل المستودع"
+      operation_mode:
+        description: "نوع العملية (تعديل نفس الصورة | تركيب على خلفية | استبدال شخص بشخص)"
         required: true
+        type: choice
+        default: "edit_person"
+        options:
+          - edit_person
+          - place_in_background
+          - replace_person_in_scene
+      image_path:
+        description: "مسار الصورة الأساسية (الشخص) داخل المستودع"
+        required: false
         default: "assets/characters/zayd.jpg"
+      custom_image_url:
+        description: "أو رابط صورة خارجية للشخص (بدلاً من المستودع - اختياري)"
+        required: false
+        default: ""
+      second_image:
+        description: "مسار أو رابط الصورة الثانية (الخلفية المطلوبة أو المشهد لاستبدال الشخص فيه - اختياري)"
+        required: false
+        default: ""
       prompt:
         description: "اكتب التعديل المطلوب بالعربي أو الإنجليزي"
         required: true
-        default: "حافظ على الملامح مع تطويل شعر الذقن بنسبة طفيفة جداً وتغيير الخلفية وتغيير اللبس لشتوي"
+        default: "حافظ على الملامح مع تساقط مطر غزير وملابس شتوية وأرض مبللة بالمطر"
+      face_lock:
+        description: "قوة تثبيت الملامح (high يحفظ الملامح بدقة | medium متوازن | off حر)"
+        required: true
+        type: choice
+        default: "high"
+        options:
+          - high
+          - medium
+          - off
       engine:
         description: "المحرك (fast_hf سريع خلال دقيقتين | kaggle_gpu بديل)"
         required: true
@@ -50,12 +76,35 @@ jobs:
           GEMINI_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           USER_PROMPT: ${{ github.event.inputs.prompt }}
+          OP_MODE: ${{ github.event.inputs.operation_mode }}
+          SECOND_IMG: ${{ github.event.inputs.second_image }}
         run: |
           python - << 'EOF'
           import os, re, json, requests
 
           raw_prompt = os.environ["USER_PROMPT"].strip()
+          op_mode = os.environ.get("OP_MODE", "edit_person").strip()
+          has_second = bool(os.environ.get("SECOND_IMG", "").strip())
+
           final_prompt = raw_prompt
+          if op_mode == "place_in_background" and has_second:
+              mode_instruction = (
+                  "MODE: Multi-image compositing. Image 1 is the subject person. Image 2 is the target background. "
+                  "Start the prompt by explicitly instructing to place the exact same person from Image 1 seamlessly into the exact environment/background of Image 2, "
+                  "matching Image 2's lighting, shadows, and perspective, while keeping Image 1's face, eyes, eyebrows, nose, lips, and skin tone 100% identical."
+              )
+          elif op_mode == "replace_person_in_scene" and has_second:
+              mode_instruction = (
+                  "MODE: Multi-image person replacement. Image 1 is the NEW person. Image 2 is the target scene containing another person. "
+                  "Start the prompt by explicitly instructing to completely remove the person in Image 2 and replace them with the exact person from Image 1, "
+                  "preserving Image 1's exact facial identity, bone structure, eyes, eyebrows, nose, lips, and skin tone 100% unchanged, "
+                  "while keeping the scene, background, and natural lighting of Image 2."
+              )
+          else:
+              mode_instruction = (
+                  "MODE: Single-image editing. Explicitly instruct to keep the exact same person from the input image, "
+                  "preserving their exact facial bone structure, eye shape, eyebrows, nose, lips, skin tone, and expression 100% unchanged."
+              )
 
           keys_pool = []
           if os.environ.get("GEMINI_KEY", "").strip():
@@ -66,16 +115,16 @@ jobs:
                       keys_pool.append(k)
 
           has_non_ascii = any(ord(c) > 127 for c in raw_prompt)
-          if keys_pool and has_non_ascii:
+          if keys_pool and (has_non_ascii or op_mode != "edit_person"):
               system_instruction = (
-                  "You convert an Arabic photo-editing request into a concise, realistic English prompt "
-                  "for Qwen-Image-Edit. "
-                  "Always explicitly state to keep the exact same person, facial structure, eyes, skin tone, and expression unchanged. "
-                  "Translate the exact requested edits accurately (e.g. if slightly longer beard is requested, say "
-                  "'make his beard only subtly and slightly longer while keeping its natural texture'). "
-                  "If background change is requested without details, choose a natural candid outdoor winter environment with realistic depth of field. "
-                  "Avoid artificial AI buzzwords like '8k, hyperrealistic, studio glow, flawless skin'. "
-                  "Instead end with: 'candid real photograph, natural skin pores and texture, authentic natural lighting, shot on 35mm lens'. "
+                  "You convert a photo-editing request into a concise, highly accurate English prompt for Qwen-Image-Edit-2511.\n"
+                  f"{mode_instruction}\n"
+                  "CRITICAL WEATHER RULES (STRICTLY FOLLOW):\n"
+                  "1. If the user asks for RAIN (مطر / تساقط مطر / أمطار) WITHOUT asking for snow: describe visible falling liquid rain droplets streaking in the air, wet glistening ground/puddles, damp fabric, overcast sky, and EXPLICITLY add 'strictly liquid rain only, NO snow, NO ice, NO frost on the ground'. Do NOT describe the weather/ground as winter.\n"
+                  "2. Only if the user explicitly asks for SNOW (ثلج / تساقط ثلج): describe actively falling snowflakes in the air and snow-covered ground.\n"
+                  "3. If winter clothing (لبس شتوي) is requested alongside rain or without snow, apply 'winter' ONLY to the clothing (e.g., wearing a dark wool coat/jacket), never add snow to the scene.\n"
+                  "4. If beard length change is requested, keep the face unchanged and only adjust beard length subtly as requested.\n"
+                  "5. Avoid buzzwords like '8k, hyperrealistic, studio glow, flawless skin'. End with: 'candid real photograph, natural skin pores and texture, authentic natural lighting, shot on 35mm lens'.\n"
                   "Output ONLY the final English prompt as one plain paragraph."
               )
               translated = None
@@ -88,7 +137,7 @@ jobs:
                               headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
                               json={
                                   "contents": [{"parts": [{"text": f"{system_instruction}\n\nUser request:\n{raw_prompt}"}]}],
-                                  "generationConfig": {"temperature": 0.2}
+                                  "generationConfig": {"temperature": 0.15}
                               },
                               timeout=25,
                           )
@@ -118,6 +167,9 @@ jobs:
         env:
           HF_TOKENS: ${{ secrets.HF_TOKENS }}
           IMG_PATH: ${{ github.event.inputs.image_path }}
+          CUSTOM_URL: ${{ github.event.inputs.custom_image_url }}
+          SECOND_IMG: ${{ github.event.inputs.second_image }}
+          FACE_LOCK: ${{ github.event.inputs.face_lock }}
           CANDIDATES: ${{ github.event.inputs.candidates }}
         run: |
           python - << 'EOF'
@@ -127,9 +179,40 @@ jobs:
           from PIL import Image, ImageOps
           from gradio_client import Client, handle_file
 
-          img_path = os.environ["IMG_PATH"].strip()
-          if not os.path.exists(img_path):
-              raise FileNotFoundError(f"Image not found: {img_path}")
+          def load_image_source(src):
+              src = (src or "").strip()
+              if not src:
+                  return None
+              if src.startswith(("http://", "https://")):
+                  # Auto-convert Google Drive sharing links
+                  m = re.search(r"drive\.google\.com/file/d/([^/]+)", src)
+                  if m:
+                      src = f"https://drive.google.com/uc?export=download&id={m.group(1)}"
+                  else:
+                      m2 = re.search(r"drive\.google\.com/open\?id=([^&]+)", src)
+                      if m2:
+                          src = f"https://drive.google.com/uc?export=download&id={m2.group(1)}"
+                  resp = requests.get(src, headers={"User-Agent": "Mozilla/5.0"}, timeout=45)
+                  resp.raise_for_status()
+                  return ImageOps.exif_transpose(Image.open(io.BytesIO(resp.content))).convert("RGB")
+              if not os.path.exists(src):
+                  raise FileNotFoundError(f"Image not found: {src}")
+              return ImageOps.exif_transpose(Image.open(src)).convert("RGB")
+
+          primary_src = os.environ.get("CUSTOM_URL", "").strip() or os.environ.get("IMG_PATH", "").strip()
+          orig_pil = load_image_source(primary_src)
+          if orig_pil is None:
+              raise RuntimeError("No primary image provided (image_path or custom_image_url)!")
+          orig_pil.thumbnail((1280, 1280), Image.LANCZOS)
+          orig_pil.save("orig_clean.jpg", quality=95)
+
+          second_src = os.environ.get("SECOND_IMG", "").strip()
+          second_pil = load_image_source(second_src) if second_src else None
+          if second_pil is not None:
+              second_pil.thumbnail((1280, 1280), Image.LANCZOS)
+              target_w, target_h = second_pil.size
+          else:
+              target_w, target_h = orig_pil.size
 
           with open("final_prompt.txt", "r", encoding="utf-8") as f:
               final_prompt = f.read().strip()
@@ -138,22 +221,27 @@ jobs:
           if not tokens:
               raise RuntimeError("HF_TOKENS secret is empty!")
 
-          orig_pil = ImageOps.exif_transpose(Image.open(img_path)).convert("RGB")
-          orig_pil.thumbnail((1280, 1280), Image.LANCZOS)
-          orig_w, orig_h = orig_pil.size
-          orig_pil.save("orig_clean.jpg", quality=95)
+          def prep_qwen_img(pil_im, out_name):
+              q = pil_im.copy()
+              q.thumbnail((1024, 1024), Image.LANCZOS)
+              w = max(256, (q.width // 32) * 32)
+              h = max(256, (q.height // 32) * 32)
+              qr = q.resize((w, h), Image.LANCZOS)
+              qr.save(out_name, quality=95)
+              b = io.BytesIO()
+              qr.save(b, format="JPEG", quality=95)
+              return w, h, "data:image/jpeg;base64," + base64.b64encode(b.getvalue()).decode("utf-8")
 
-          # Prepare resized input for Qwen (multiples of 32, max 1024)
-          q_pil = orig_pil.copy()
-          q_pil.thumbnail((1024, 1024), Image.LANCZOS)
-          qw = max(256, (q_pil.width // 32) * 32)
-          qh = max(256, (q_pil.height // 32) * 32)
-          q_resized = q_pil.resize((qw, qh), Image.LANCZOS)
-          q_resized.save("qwen_input.jpg", quality=95)
+          qw1, qh1, q1_b64 = prep_qwen_img(orig_pil, "qwen_input.jpg")
+          input_files = ["qwen_input.jpg"]
+          b64_list = [q1_b64]
+          qw, qh = qw1, qh1
 
-          buf = io.BytesIO()
-          q_resized.save(buf, format="JPEG", quality=95)
-          q_b64_data_url = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("utf-8")
+          if second_pil is not None:
+              qw2, qh2, q2_b64 = prep_qwen_img(second_pil, "qwen_second.jpg")
+              input_files.append("qwen_second.jpg")
+              b64_list.append(q2_b64)
+              qw, qh = qw2, qh2
 
           def extract_pil_image(obj, hf_token=None):
               if isinstance(obj, str):
@@ -232,14 +320,14 @@ jobs:
                           if not pname:
                               continue
                           if pname == "images_b64_json":
-                              call_kwargs[pname] = json.dumps([q_b64_data_url])
+                              call_kwargs[pname] = json.dumps(b64_list)
                           elif pname in ("images", "input_images"):
                               if gallery_mode == "dict":
-                                  call_kwargs[pname] = [{"image": handle_file("qwen_input.jpg"), "caption": None}]
+                                  call_kwargs[pname] = [{"image": handle_file(fp), "caption": None} for fp in input_files]
                               else:
-                                  call_kwargs[pname] = [handle_file("qwen_input.jpg")]
+                                  call_kwargs[pname] = [handle_file(fp) for fp in input_files]
                           elif pname in ("image", "input_image"):
-                              call_kwargs[pname] = handle_file("qwen_input.jpg")
+                              call_kwargs[pname] = handle_file(input_files[0])
                           elif pname == "prompt":
                               call_kwargs[pname] = final_prompt
                           elif pname == "lora_adapter":
@@ -254,7 +342,7 @@ jobs:
                           elif pname in ("true_guidance_scale", "guidance_scale"):
                               call_kwargs[pname] = 1.0 if is_fast else 4.0
                           elif pname in ("num_inference_steps", "steps"):
-                              call_kwargs[pname] = (4 if uses_b64_json else 6) if is_fast else 14
+                              call_kwargs[pname] = (6 if uses_b64_json else 8) if is_fast else 20
                           elif pname == "height":
                               call_kwargs[pname] = qh
                           elif pname == "width":
@@ -268,7 +356,7 @@ jobs:
                           res = client.predict(**call_kwargs, api_name=ep_name)
                           pil_out = extract_pil_image(res, hf_token)
                           if pil_out is not None:
-                              return pil_out.resize((orig_w, orig_h), Image.LANCZOS)
+                              return pil_out.resize((target_w, target_h), Image.LANCZOS)
                           last_err = RuntimeError(f"Empty output from {space_id} ({ep_name}): {str(res)[:200]}")
                       except Exception as e:
                           last_err = e
@@ -319,8 +407,9 @@ jobs:
           best_pil = candidates[0]
           best_sim = -1.0
           orig_bgr = cv2.cvtColor(np.array(orig_pil), cv2.COLOR_RGB2BGR)
+          face_lock = os.environ.get("FACE_LOCK", "high").strip().lower()
 
-          # Stage 2: InsightFace ArcFace Ranking + Frequency-Separated Core-Face Anchoring
+          # Stage 2: InsightFace ArcFace Ranking + Relit 5-Landmark Full-Inner-Face Anchoring
           try:
               from insightface.app import FaceAnalysis
               os.makedirs("/tmp/insightface", exist_ok=True)
@@ -349,21 +438,21 @@ jobs:
                               best_face = f_c
                               best_bgr = c_bgr
 
-                  if best_face is not None and best_bgr is not None:
+                  if face_lock != "off" and best_face is not None and best_bgr is not None:
                       M, _ = cv2.estimateAffinePartial2D(
-                          f_orig.kps[:3].astype(np.float32),
-                          best_face.kps[:3].astype(np.float32),
+                          f_orig.kps[:5].astype(np.float32),
+                          best_face.kps[:5].astype(np.float32),
                           method=cv2.LMEDS
                       )
                       if M is not None:
                           scale = float(np.hypot(M[0, 0], M[0, 1]))
                           angle = float(np.degrees(np.arctan2(M[1, 0], M[0, 0])))
                           eye_dist = float(np.linalg.norm(best_face.kps[1] - best_face.kps[0]))
-                          pts_proj = (f_orig.kps[:3] @ M[:, :2].T) + M[:, 2]
-                          align_err = float(np.mean(np.linalg.norm(pts_proj - best_face.kps[:3], axis=1))) / max(1.0, eye_dist)
+                          pts_proj = (f_orig.kps[:5] @ M[:, :2].T) + M[:, 2]
+                          align_err = float(np.mean(np.linalg.norm(pts_proj - best_face.kps[:5], axis=1))) / max(1.0, eye_dist)
 
                           print(f"Face alignment -> angle={angle:.1f}deg, scale={scale:.2f}, err={align_err:.3f}")
-                          if abs(angle) < 12.0 and 0.80 < scale < 1.25 and align_err < 0.14:
+                          if abs(angle) < 18.0 and 0.65 < scale < 1.45 and align_err < 0.16:
                               H, W = best_bgr.shape[:2]
                               warped_orig = cv2.warpAffine(
                                   orig_bgr, M, (W, H),
@@ -371,34 +460,54 @@ jobs:
                                   borderMode=cv2.BORDER_REFLECT_101
                               )
 
+                              # Inner-face mask: eyebrows + eyes + nose + mouth (excludes chin/beard so beard edits stay)
                               mask = np.zeros((H, W), dtype=np.float32)
-                              le, re, nt = best_face.kps[0], best_face.kps[1], best_face.kps[2]
+                              le, re, nt, lm, rm = best_face.kps[:5]
                               ec = (le + re) * 0.5
+                              mc = (lm + rm) * 0.5
                               eye_angle = float(np.degrees(np.arctan2(re[1] - le[1], re[0] - le[0])))
 
-                              cv2.ellipse(mask, (int(le[0]), int(le[1] - 0.10*eye_dist)),
-                                          (int(0.36*eye_dist), int(0.24*eye_dist)), eye_angle, 0, 360, 1.0, -1)
-                              cv2.ellipse(mask, (int(re[0]), int(re[1] - 0.10*eye_dist)),
-                                          (int(0.36*eye_dist), int(0.24*eye_dist)), eye_angle, 0, 360, 1.0, -1)
-                              cv2.line(mask, (int(ec[0]), int(ec[1])), (int(nt[0]), int(nt[1] - 0.05*eye_dist)),
-                                       1.0, max(3, int(0.34*eye_dist)))
+                              cv2.ellipse(mask, (int(le[0]), int(le[1] - 0.12*eye_dist)),
+                                          (int(0.38*eye_dist), int(0.28*eye_dist)), eye_angle, 0, 360, 1.0, -1)
+                              cv2.ellipse(mask, (int(re[0]), int(re[1] - 0.12*eye_dist)),
+                                          (int(0.38*eye_dist), int(0.28*eye_dist)), eye_angle, 0, 360, 1.0, -1)
+                              cv2.line(mask, (int(ec[0]), int(ec[1])), (int(nt[0]), int(nt[1])),
+                                       1.0, max(3, int(0.38*eye_dist)))
+                              cv2.ellipse(mask, (int(mc[0]), int(mc[1])),
+                                          (int(0.35*eye_dist), int(0.16*eye_dist)), eye_angle, 0, 360, 1.0, -1)
 
-                              kblur = max(15, int(eye_dist * 0.36) // 2 * 2 + 1)
+                              kblur = max(15, int(eye_dist * 0.34) // 2 * 2 + 1)
                               mask = cv2.GaussianBlur(mask, (kblur, kblur), 0)
                               mask3 = np.clip(mask, 0.0, 1.0)[..., None]
 
                               cand_f = best_bgr.astype(np.float32)
                               orig_f = warped_orig.astype(np.float32)
-                              sigma = max(4.0, eye_dist * 0.16)
-                              cand_low = cv2.GaussianBlur(cand_f, (0, 0), sigma)
-                              orig_low = cv2.GaussianBlur(orig_f, (0, 0), sigma)
-                              orig_high = orig_f - orig_low
+
+                              # Match overall scene lighting/color envelope onto original face
+                              sigma_light = max(12.0, eye_dist * 0.55)
+                              cand_env = cv2.GaussianBlur(cand_f, (0, 0), sigma_light)
+                              orig_env = cv2.GaussianBlur(orig_f, (0, 0), sigma_light)
+                              orig_relit = np.clip(orig_f + (cand_env - orig_env), 0.0, 255.0)
+
+                              sigma_struct = max(3.5, eye_dist * 0.14)
+                              relit_low = cv2.GaussianBlur(orig_relit, (0, 0), sigma_struct)
+                              cand_low = cv2.GaussianBlur(cand_f, (0, 0), sigma_struct)
+                              orig_high = orig_f - cv2.GaussianBlur(orig_f, (0, 0), sigma_struct)
                               cand_high = cand_f - cand_low
 
-                              anchored = np.clip(cand_low + 0.78 * orig_high + 0.22 * cand_high, 0.0, 255.0)
-                              blended = cand_f * (1.0 - mask3 * 0.86) + anchored * (mask3 * 0.86)
+                              if face_lock == "high":
+                                  w_low, w_high, alpha = 0.62, 0.85, 0.90
+                              else:
+                                  w_low, w_high, alpha = 0.42, 0.72, 0.72
+
+                              anchored = np.clip(
+                                  (w_low * relit_low + (1.0 - w_low) * cand_low) +
+                                  (w_high * orig_high + (1.0 - w_high) * cand_high),
+                                  0.0, 255.0
+                              )
+                              blended = cand_f * (1.0 - mask3 * alpha) + anchored * (mask3 * alpha)
                               best_pil = Image.fromarray(cv2.cvtColor(np.clip(blended, 0, 255).astype(np.uint8), cv2.COLOR_BGR2RGB))
-                              print("Applied Frequency-Separated Core-Face Anchoring successfully.")
+                              print(f"Applied Relit 5-Landmark Face Anchoring ({face_lock}) successfully.")
           except Exception as e:
               print("Stage 2 fallback (InsightFace skipped):", e)
 
@@ -427,6 +536,8 @@ jobs:
           K_USER: ${{ secrets.KAGGLE_USERNAME }}
           K_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
           IMG_PATH: ${{ github.event.inputs.image_path }}
+          CUSTOM_URL: ${{ github.event.inputs.custom_image_url }}
+          SECOND_IMG: ${{ github.event.inputs.second_image }}
           CANDIDATES: ${{ github.event.inputs.candidates }}
         run: |
           mkdir -p ~/.kaggle
@@ -444,17 +555,33 @@ jobs:
           kaggle quota || true
 
           python - << 'EOF'
-          import os, json, base64, io, textwrap
+          import os, re, json, base64, io, textwrap, requests
           from PIL import Image, ImageOps
+
+          def load_img_b64(src):
+              src = (src or "").strip()
+              if not src:
+                  return ""
+              if src.startswith(("http://", "https://")):
+                  m = re.search(r"drive\.google\.com/file/d/([^/]+)", src)
+                  if m:
+                      src = f"https://drive.google.com/uc?export=download&id={m.group(1)}"
+                  resp = requests.get(src, headers={"User-Agent": "Mozilla/5.0"}, timeout=45)
+                  resp.raise_for_status()
+                  im = ImageOps.exif_transpose(Image.open(io.BytesIO(resp.content))).convert("RGB")
+              else:
+                  im = ImageOps.exif_transpose(Image.open(src)).convert("RGB")
+              im.thumbnail((1280, 1280), Image.LANCZOS)
+              buf = io.BytesIO()
+              im.save(buf, format="JPEG", quality=95)
+              return base64.b64encode(buf.getvalue()).decode("utf-8")
 
           with open("final_prompt.txt", "r", encoding="utf-8") as f:
               final_prompt = f.read().strip()
 
-          img = ImageOps.exif_transpose(Image.open(os.environ["IMG_PATH"].strip())).convert("RGB")
-          img.thumbnail((1280, 1280), Image.LANCZOS)
-          buf = io.BytesIO()
-          img.save(buf, format="JPEG", quality=95)
-          img_b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
+          primary_src = os.environ.get("CUSTOM_URL", "").strip() or os.environ.get("IMG_PATH", "").strip()
+          img_b64 = load_img_b64(primary_src)
+          img2_b64 = load_img_b64(os.environ.get("SECOND_IMG", "").strip())
 
           os.makedirs("kaggle_job", exist_ok=True)
           k_user = os.environ["K_USER"].strip()
@@ -488,15 +615,23 @@ jobs:
                   import torch
                   from PIL import Image
                   from diffusers import QwenImageEditPlusPipeline
-                  orig_pil = Image.open(io.BytesIO(base64.b64decode("__IMG_B64__"))).convert("RGB")
-                  ow, oh = orig_pil.size
-                  q_im = orig_pil.copy()
-                  q_im.thumbnail((768, 768), Image.LANCZOS)
-                  q_im = q_im.resize((max(256, (q_im.width//32)*32), max(256, (q_im.height//32)*32)), Image.LANCZOS)
+                  im1 = Image.open(io.BytesIO(base64.b64decode("__IMG1_B64__"))).convert("RGB")
+                  b64_2 = "__IMG2_B64__"
+                  def prep(im):
+                      q = im.copy()
+                      q.thumbnail((768, 768), Image.LANCZOS)
+                      return q.resize((max(256, (q.width//32)*32), max(256, (q.height//32)*32)), Image.LANCZOS)
+                  if b64_2:
+                      im2 = Image.open(io.BytesIO(base64.b64decode(b64_2))).convert("RGB")
+                      ow, oh = im2.size
+                      inp = [prep(im1), prep(im2)]
+                  else:
+                      ow, oh = im1.size
+                      inp = prep(im1)
                   pipe = QwenImageEditPlusPipeline.from_pretrained("ovedrive/Qwen-Image-Edit-2511-4bit", torch_dtype=torch.float16)
                   pipe.enable_model_cpu_offload()
                   with torch.inference_mode():
-                      out = pipe(image=q_im, prompt=__PROMPT_JSON__, true_cfg_scale=4.0, num_inference_steps=10,
+                      out = pipe(image=inp, prompt=__PROMPT_JSON__, true_cfg_scale=4.0, num_inference_steps=12,
                                  generator=torch.Generator("cpu").manual_seed(42)).images[0]
                   out.resize((ow, oh), Image.LANCZOS).save("/kaggle/working/edited_result.png")
               except Exception:
@@ -504,7 +639,11 @@ jobs:
                   raise
           """)
           with open("kaggle_job/run_edit.py", "w") as f:
-              f.write(template.replace("__IMG_B64__", img_b64).replace("__PROMPT_JSON__", json.dumps(final_prompt)))
+              f.write(
+                  template.replace("__IMG1_B64__", img_b64)
+                          .replace("__IMG2_B64__", img2_b64)
+                          .replace("__PROMPT_JSON__", json.dumps(final_prompt))
+              )
           EOF
 
           KERNEL_ID="$KUSER/malak-image-editor-pro"
@@ -531,6 +670,7 @@ jobs:
           TG_BANK: ${{ secrets.TELEGRAM_BANK_CHAT_ID }}
           TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
           IMG_PATH: ${{ github.event.inputs.image_path }}
+          CUSTOM_URL: ${{ github.event.inputs.custom_image_url }}
         run: |
           if [ ! -f kaggle_out/edited_result.png ]; then
             echo "edited_result.png not found!"
@@ -546,7 +686,7 @@ jobs:
           OUT_NAME="assets/outputs/edited_$(date +%Y%m%d_%H%M%S).png"
           cp kaggle_out/edited_result.png "$OUT_NAME"
 
-          rm -f orig_clean.jpg qwen_input.jpg final_prompt.txt
+          rm -f orig_clean.jpg qwen_input.jpg qwen_second.jpg final_prompt.txt
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git pull --rebase origin "${GITHUB_REF_NAME:-main}" || true
@@ -559,10 +699,11 @@ jobs:
             TARGET_CHAT="$TG_CHAT"
           fi
 
+          SRC_LABEL="${CUSTOM_URL:-$IMG_PATH}"
           if [ -n "$TG_TOKEN" ] && [ -n "$TARGET_CHAT" ]; then
             TG_RESP=$(curl -s -F chat_id="$TARGET_CHAT" \
                  -F photo=@"$OUT_NAME" \
-                 -F caption="✅ تعديل احترافي: ${IMG_PATH} | تطابق الملامح: ${SIM_SCORE}%" \
+                 -F caption="✅ تعديل احترافي: ${SRC_LABEL} | تطابق الملامح: ${SIM_SCORE}%" \
                  "https://api.telegram.org/bot${TG_TOKEN}/sendPhoto")
             echo "Telegram response: $TG_RESP"
             if ! echo "$TG_RESP" | grep -q '"ok":true'; then
