@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       operation_mode:
-        description: "نوع العملية (تعديل نفس الصورة | تركيب على خلفية | استبدال شخص | تركيب حقيقي بدون AI)"
+        description: "نوع العملية (تعديل صورة | تركيب على خلفية | استبدال كامل | تبديل الرأس فقط | تركيب حقيقي بدون AI)"
         required: true
         type: choice
         default: "edit_person"
@@ -12,6 +12,7 @@ on:
           - edit_person
           - place_in_background
           - replace_person_in_scene
+          - direct_head_swap
           - real_composite
       image_path:
         description: "مسار الصورة الأساسية (الشخص) داخل المستودع"
@@ -22,11 +23,11 @@ on:
         required: false
         default: ""
       second_image:
-        description: "مسار أو رابط الصورة الثانية (الخلفية الحقيقية أو الخلفية/المشهد - مطلوب في real_composite)"
+        description: "مسار أو رابط الصورة الثانية (المشهد/الخلفية - مطلوب في direct_head_swap و real_composite)"
         required: false
         default: ""
       prompt:
-        description: "اكتب التعديل المطلوب بالعربي أو الإنجليزي (لا يؤثر في real_composite)"
+        description: "اكتب التعديل المطلوب بالعربي أو الإنجليزي (لا يُستخدم في direct_head_swap و real_composite)"
         required: true
         default: "حافظ على الملامح والشعر مع تساقط مطر وملابس شتوية وأرض مبللة بالمطر"
       face_lock:
@@ -74,7 +75,7 @@ jobs:
           fi
 
       - name: Translate Prompt via Gemini
-        if: ${{ github.event.inputs.operation_mode != 'real_composite' }}
+        if: ${{ github.event.inputs.operation_mode != 'real_composite' && github.event.inputs.operation_mode != 'direct_head_swap' }}
         id: translate
         env:
           GEMINI_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -216,7 +217,6 @@ jobs:
           bg_pil.thumbnail((1600, 1600), Image.LANCZOS)
           bw, bh = bg_pil.size
 
-          # Segment foreground person cleanly using BiRefNet-portrait (fallback isnet-general-use)
           try:
               print("Loading birefnet-portrait segmentation model...")
               session = new_session("birefnet-portrait")
@@ -239,7 +239,6 @@ jobs:
           crop_rgba = fg_np[y1:y2, x1:x2]
           ch, cw = crop_rgba.shape[:2]
 
-          # Natural scale relative to background
           target_h_ratio = 0.84 if touches_bottom else 0.78
           scale = min((bw * 0.85) / cw, (bh * target_h_ratio) / ch)
           new_w = max(1, int(round(cw * scale)))
@@ -247,17 +246,14 @@ jobs:
 
           resized_fg = cv2.resize(crop_rgba, (new_w, new_h), interpolation=cv2.INTER_LANCZOS4)
 
-          # Subtle edge feathering to remove halo from previous background
           a_f = resized_fg[..., 3].astype(np.float32) / 255.0
           a_eroded = cv2.erode(a_f, np.ones((3, 3), np.uint8), iterations=1)
           a_smooth = cv2.GaussianBlur(a_eroded, (3, 3), 0)
           a_final = np.clip(a_smooth, 0.0, 1.0)[..., None]
 
-          # Natural optical bokeh on background photo
           bg_bgr = cv2.cvtColor(np.array(bg_pil), cv2.COLOR_RGB2BGR).astype(np.float32)
           bg_bokeh = cv2.GaussianBlur(bg_bgr, (0, 0), 1.6)
 
-          # Subtle 15% ambient color temperature alignment onto foreground
           fg_bgr = cv2.cvtColor(resized_fg[..., :3], cv2.COLOR_RGB2BGR).astype(np.float32)
           fg_mask_bool = a_final[..., 0] > 0.5
           if np.any(fg_mask_bool):
@@ -352,8 +348,10 @@ jobs:
 
           print(f"Primary image size: {orig_pil.size}, Target size: {target_w}x{target_h}")
 
-          with open("final_prompt.txt", "r", encoding="utf-8") as f:
-              final_prompt = f.read().strip()
+          final_prompt = ""
+          if os.path.exists("final_prompt.txt"):
+              with open("final_prompt.txt", "r", encoding="utf-8") as f:
+                  final_prompt = f.read().strip()
 
           tokens = [t for t in re.split(r"[\s,;]+", os.environ.get("HF_TOKENS", "").strip()) if t]
           if not tokens:
@@ -558,8 +556,8 @@ jobs:
 
               raise last_err if last_err is not None else RuntimeError(f"Empty output from {space_id}")
 
-          def call_flux2_head_swap(ref_path, target_path, tw, th, hf_token, seed=42):
-              client = make_client("linoyts/Flux2-Klein-Face-Swap", hf_token)
+          def call_flux2_head_swap(ref_path, target_path, tw, th, hf_token, seed=42, space_id="linoyts/Flux2-Klein-Face-Swap"):
+              client = make_client(space_id, hf_token)
               api_info = get_api_dict(client)
               endpoints = api_info.get("named_endpoints", {})
 
@@ -576,11 +574,11 @@ jobs:
                           ep_name = name
                           break
               if ep_name is None:
-                  raise RuntimeError(f"No face-swap endpoint found: {list(endpoints.keys())}")
+                  raise RuntimeError(f"No face-swap endpoint found on {space_id}: {list(endpoints.keys())}")
 
               params = endpoints[ep_name].get("parameters", [])
               sw, sh = safe_scale_dims(tw, th, max_side=1024, mult=16)
-              print(f"Stage 2 HeadSwap target={tw}x{th}, proportional swap dims={sw}x{sh}")
+              print(f"HeadSwap ({space_id}) target={tw}x{th}, proportional swap dims={sw}x{sh}")
 
               call_kwargs = {}
               for p in params:
@@ -612,67 +610,91 @@ jobs:
               if pil_out is None:
                   pil_out = extract_pil_image(res, hf_token, prefer_last=True)
               if pil_out is None:
-                  raise RuntimeError("Empty output from Flux2-Klein-Face-Swap")
-              print(f"Stage 2 raw output size: {pil_out.size}")
+                  raise RuntimeError(f"Empty output from {space_id}")
+              print(f"HeadSwap raw output size: {pil_out.size}")
               return safe_resize_match(pil_out, tw, th)
 
           op_mode = os.environ.get("OP_MODE", "edit_person").strip()
           face_lock = os.environ.get("FACE_LOCK", "head_and_face").strip()
 
-          if second_pil is not None:
-              spaces_to_try = [
-                  ("black-forest-labs/FLUX.2-klein-9B", False),
-                  ("black-forest-labs/FLUX.2-dev", False),
-                  ("Qwen/Qwen-Image-Edit-2511", False),
-                  ("black-forest-labs/FLUX.2-klein-9B", True),
-                  ("linoyts/Qwen-Image-Edit-2511-Fast", False),
-                  ("prithivMLmods/Qwen-Image-Edit-2511-LoRAs-Fast", False),
-              ]
-          else:
-              spaces_to_try = [
-                  ("black-forest-labs/FLUX.2-klein-9B", False),
-                  ("black-forest-labs/FLUX.1-Kontext-Dev", False),
-                  ("black-forest-labs/FLUX.2-dev", False),
-                  ("Qwen/Qwen-Image-Edit-2511", False),
-                  ("black-forest-labs/FLUX.2-klein-9B", True),
-                  ("linoyts/Qwen-Image-Edit-2511-Fast", False),
-                  ("prithivMLmods/Qwen-Image-Edit-2511-LoRAs-Fast", False),
-              ]
-
-          num_cands = max(1, min(2, int(os.environ.get("CANDIDATES") or 1)))
-          seeds = [42, 137][:num_cands]
           candidates = []
           working_token_idx = 0
 
-          for idx, seed in enumerate(seeds):
+          if op_mode == "direct_head_swap":
+              if second_pil is None:
+                  raise RuntimeError("direct_head_swap requires second_image (the target scene photo)!")
               got = None
-              for space_id, use_dist in spaces_to_try:
+              for swap_space in ("linoyts/Flux2-Klein-Face-Swap", "laruss5/Flux2-Klein-Face-Swap"):
                   for tok_i, tok in enumerate(tokens):
                       try:
-                          tag = " (distilled)" if use_dist else ""
-                          print(f"Candidate {idx+1}: trying {space_id}{tag} with HF token #{tok_i+1}...")
-                          got = call_edit_space(space_id, tok, seed, prefer_distilled=use_dist)
+                          print(f"Direct HeadSwap: trying {swap_space} with HF token #{tok_i+1}...")
+                          got = call_flux2_head_swap("qwen_input.jpg", "qwen_second.jpg", target_w, target_h, tok, seed=42, space_id=swap_space)
                           working_token_idx = tok_i
-                          print(f"Candidate {idx+1} generated successfully via {space_id}{tag}!")
+                          print(f"Direct HeadSwap succeeded via {swap_space}!")
                           break
                       except Exception as e:
-                          print(f"Skipped {space_id} (token #{tok_i+1}): {e}")
-                          err_low = str(e).lower()
-                          if "no suitable" in err_low or "not found" in err_low:
-                              break
+                          print(f"Skipped {swap_space} (token #{tok_i+1}): {e}")
                   if got is not None:
                       break
-              if got is not None:
-                  candidates.append(got)
+              if got is None:
+                  raise RuntimeError("Direct HeadSwap failed or hit ZeroGPU quota on all tokens.")
+              candidates = [got]
+              face_lock = "edit_only"
+          else:
+              if second_pil is not None:
+                  spaces_to_try = [
+                      ("black-forest-labs/FLUX.2-klein-9B", False),
+                      ("black-forest-labs/FLUX.2-dev", False),
+                      ("Qwen/Qwen-Image-Edit-2511", False),
+                      ("black-forest-labs/FLUX.2-klein-9B", True),
+                      ("linoyts/Qwen-Image-Edit-2511-Fast", False),
+                      ("prithivMLmods/Qwen-Image-Edit-2511-LoRAs-Fast", False),
+                  ]
+              else:
+                  spaces_to_try = [
+                      ("black-forest-labs/FLUX.2-klein-9B", False),
+                      ("black-forest-labs/FLUX.1-Kontext-Dev", False),
+                      ("black-forest-labs/FLUX.2-dev", False),
+                      ("Qwen/Qwen-Image-Edit-2511", False),
+                      ("black-forest-labs/FLUX.2-klein-9B", True),
+                      ("linoyts/Qwen-Image-Edit-2511-Fast", False),
+                      ("prithivMLmods/Qwen-Image-Edit-2511-LoRAs-Fast", False),
+                  ]
 
-          if not candidates:
-              raise RuntimeError("All Hugging Face ZeroGPU tokens/spaces failed or hit quota.")
+              num_cands = max(1, min(2, int(os.environ.get("CANDIDATES") or 1)))
+              seeds = [42, 137][:num_cands]
+
+              for idx, seed in enumerate(seeds):
+                  got = None
+                  for space_id, use_dist in spaces_to_try:
+                      for tok_i, tok in enumerate(tokens):
+                          try:
+                              tag = " (distilled)" if use_dist else ""
+                              print(f"Candidate {idx+1}: trying {space_id}{tag} with HF token #{tok_i+1}...")
+                              got = call_edit_space(space_id, tok, seed, prefer_distilled=use_dist)
+                              working_token_idx = tok_i
+                              print(f"Candidate {idx+1} generated successfully via {space_id}{tag}!")
+                              break
+                          except Exception as e:
+                              print(f"Skipped {space_id} (token #{tok_i+1}): {e}")
+                              err_low = str(e).lower()
+                              if "no suitable" in err_low or "not found" in err_low:
+                                  break
+                      if got is not None:
+                          break
+                  if got is not None:
+                      candidates.append(got)
+                  elif idx == 0:
+                      break
+
+              if not candidates:
+                  raise RuntimeError("All Hugging Face ZeroGPU tokens/spaces failed or hit quota.")
 
           best_pil = candidates[0]
           best_sim = -1.0
           orig_bgr = cv2.cvtColor(np.array(orig_pil), cv2.COLOR_RGB2BGR)
 
-          # Stage 2A: Rank candidates via InsightFace ArcFace (if multiple)
+          # Stage 2A: Rank candidates / verify identity via InsightFace ArcFace
           fa = None
           f_orig = None
           def main_face(bgr):
@@ -694,7 +716,7 @@ jobs:
                       f_c = main_face(c_bgr)
                       if f_c is not None:
                           sim = float(np.dot(f_orig.normed_embedding, f_c.normed_embedding))
-                          print(f"Stage 1 Candidate {i+1} identity similarity: {sim*100:.2f}%")
+                          print(f"Candidate {i+1} identity similarity: {sim*100:.2f}%")
                           if sim > best_sim:
                               best_sim = sim
                               best_pil = c_pil
@@ -707,14 +729,17 @@ jobs:
               best_pil.save("stage1_best.jpg", quality=95)
               rotated_tokens = tokens[working_token_idx:] + tokens[:working_token_idx]
               swapped_pil = None
-              for tok_i, tok in enumerate(rotated_tokens):
-                  try:
-                      print(f"Stage 2B: locking exact face & hair via Flux2-Klein-Face-Swap (token #{tok_i+1})...")
-                      swapped_pil = call_flux2_head_swap("qwen_input.jpg", "stage1_best.jpg", s1_w, s1_h, tok, seed=42)
-                      print("Stage 2B Head & Hair Swap completed successfully!")
+              for swap_space in ("linoyts/Flux2-Klein-Face-Swap", "laruss5/Flux2-Klein-Face-Swap"):
+                  for tok_i, tok in enumerate(rotated_tokens):
+                      try:
+                          print(f"Stage 2B: locking exact face & hair via {swap_space} (token #{tok_i+1})...")
+                          swapped_pil = call_flux2_head_swap("qwen_input.jpg", "stage1_best.jpg", s1_w, s1_h, tok, seed=42, space_id=swap_space)
+                          print(f"Stage 2B Head & Hair Swap completed via {swap_space}!")
+                          break
+                      except Exception as e:
+                          print(f"Stage 2B skipped ({swap_space} token #{tok_i+1}): {e}")
+                  if swapped_pil is not None:
                       break
-                  except Exception as e:
-                      print(f"Stage 2B skipped (token #{tok_i+1}): {e}")
 
               if swapped_pil is not None:
                   best_pil = swapped_pil
@@ -823,8 +848,10 @@ jobs:
               im.save(buf, format="JPEG", quality=95)
               return base64.b64encode(buf.getvalue()).decode("utf-8")
 
-          with open("final_prompt.txt", "r", encoding="utf-8") as f:
-              final_prompt = f.read().strip()
+          final_prompt = "Replace the person in the second image with the exact person from the first image."
+          if os.path.exists("final_prompt.txt"):
+              with open("final_prompt.txt", "r", encoding="utf-8") as f:
+                  final_prompt = f.read().strip() or final_prompt
 
           primary_src = os.environ.get("CUSTOM_URL", "").strip() or os.environ.get("IMG_PATH", "").strip()
           img_b64 = load_img_b64(primary_src)
