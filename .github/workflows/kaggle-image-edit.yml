@@ -90,19 +90,20 @@ jobs:
               mode_instruction = (
                   "MODE: Multi-image compositing. Image 1 is the person. Image 2 is the target background. "
                   "Place the exact same person from Image 1 naturally into the environment/background of Image 2, "
-                  "matching Image 2's lighting, direction of shadows, color temperature, and camera perspective. "
+                  "matching Image 2's aspect ratio, lighting, direction of shadows, color temperature, and camera perspective. "
                   "Keep the person's exact head shape, hairstyle, hair length, hairline, facial bone structure, eyes, eyebrows, nose, lips, and skin tone 100% identical to Image 1."
               )
           elif op_mode == "replace_person_in_scene" and has_second:
               mode_instruction = (
                   "MODE: Multi-image person replacement. Image 1 is the NEW person. Image 2 is the target scene containing another person. "
                   "Completely replace the person in Image 2 with the exact person from Image 1, keeping Image 1's exact hairstyle, hair length, hairline, "
-                  "facial bone structure, eyes, eyebrows, nose, lips, and skin tone 100% identical, while seamlessly matching Image 2's body pose, scene, and natural lighting."
+                  "facial bone structure, eyes, eyebrows, nose, lips, and skin tone 100% identical, while seamlessly matching Image 2's body pose, framing, scene, and natural lighting."
               )
           else:
               mode_instruction = (
                   "MODE: Single-image photographic edit. Keep the exact same person from the input image: "
                   "preserve 100% of their exact hairstyle, hair length, hairline, hair texture, head shape, facial structure, eyes, eyebrows, nose, lips, and natural skin tone unchanged. "
+                  "Preserve the exact original camera framing, zoom level, crop, body proportions, and pose — do NOT zoom out, do NOT stretch or extend the frame vertically. "
                   "Only apply the specific edits requested."
               )
 
@@ -199,6 +200,24 @@ jobs:
                   raise FileNotFoundError(f"Image not found: {src}")
               return ImageOps.exif_transpose(Image.open(src)).convert("RGB")
 
+          def safe_scale_dims(w, h, max_side=1024, mult=16):
+              scale = min(1.0, float(max_side) / float(max(w, h)))
+              nw = max(256, int(round((w * scale) / mult)) * mult)
+              nh = max(256, int(round((h * scale) / mult)) * mult)
+              return nw, nh
+
+          def safe_resize_match(pil_out, target_w, target_h):
+              ow, oh = pil_out.size
+              if ow <= 0 or oh <= 0:
+                  return pil_out
+              r_out = ow / oh
+              r_tgt = target_w / target_h
+              if abs(r_out - r_tgt) / max(1e-6, r_tgt) <= 0.05:
+                  return pil_out.resize((target_w, target_h), Image.LANCZOS)
+              print(f"Aspect ratio kept from model ({ow}x{oh}) to avoid stretching vs target ({target_w}x{target_h})")
+              scale = float(max(target_w, target_h)) / float(max(ow, oh))
+              return pil_out.resize((max(1, int(round(ow * scale))), max(1, int(round(oh * scale)))), Image.LANCZOS)
+
           primary_src = os.environ.get("CUSTOM_URL", "").strip() or os.environ.get("IMG_PATH", "").strip()
           orig_pil = load_image_source(primary_src)
           if orig_pil is None:
@@ -214,6 +233,8 @@ jobs:
           else:
               target_w, target_h = orig_pil.size
 
+          print(f"Primary image size: {orig_pil.size}, Target size: {target_w}x{target_h}")
+
           with open("final_prompt.txt", "r", encoding="utf-8") as f:
               final_prompt = f.read().strip()
 
@@ -222,11 +243,8 @@ jobs:
               raise RuntimeError("HF_TOKENS secret is empty!")
 
           def prep_img(pil_im, out_name):
-              q = pil_im.copy()
-              q.thumbnail((1024, 1024), Image.LANCZOS)
-              w = max(256, (q.width // 32) * 32)
-              h = max(256, (q.height // 32) * 32)
-              qr = q.resize((w, h), Image.LANCZOS)
+              w, h = safe_scale_dims(pil_im.width, pil_im.height, max_side=1024, mult=16)
+              qr = pil_im.resize((w, h), Image.LANCZOS)
               qr.save(out_name, quality=95)
               b = io.BytesIO()
               qr.save(b, format="JPEG", quality=95)
@@ -242,6 +260,8 @@ jobs:
               input_files.append("qwen_second.jpg")
               b64_list.append(q2_b64)
               qw, qh = qw2, qh2
+
+          print(f"Prepared model dims: {qw}x{qh}")
 
           def extract_pil_image(obj, hf_token=None, prefer_last=False):
               if isinstance(obj, str):
@@ -316,7 +336,6 @@ jobs:
               is_kontext = "kontext" in space_id.lower()
               uses_b64_json = any(p.get("parameter_name") == "images_b64_json" for p in params)
 
-              # If FLUX.2-klein-9B has a Regular (30 steps) mode, detect its exact string from enum
               flux2_mode_val = None
               for p in params:
                   if p.get("parameter_name") == "mode_choice":
@@ -386,7 +405,8 @@ jobs:
                       res = client.predict(**call_kwargs, api_name=ep_name)
                       pil_out = extract_pil_image(res, hf_token)
                       if pil_out is not None:
-                          return pil_out.resize((target_w, target_h), Image.LANCZOS)
+                          print(f"Stage 1 raw output size from {space_id}: {pil_out.size}")
+                          return safe_resize_match(pil_out, target_w, target_h)
                       last_err = RuntimeError(f"Empty output from {space_id} ({ep_name})")
                   except Exception as e:
                       last_err = e
@@ -417,8 +437,8 @@ jobs:
                   raise RuntimeError(f"No face-swap endpoint found: {list(endpoints.keys())}")
 
               params = endpoints[ep_name].get("parameters", [])
-              sw = max(256, (min(1024, tw) // 16) * 16)
-              sh = max(256, (min(1024, th) // 16) * 16)
+              sw, sh = safe_scale_dims(tw, th, max_side=1024, mult=16)
+              print(f"Stage 2 HeadSwap target={tw}x{th}, proportional swap dims={sw}x{sh}")
 
               call_kwargs = {}
               for p in params:
@@ -444,7 +464,6 @@ jobs:
                       call_kwargs[pname] = p.get("parameter_default")
 
               res = client.predict(**call_kwargs, api_name=ep_name)
-              # Gradio ImageSlider returns (before, after); pick the AFTER image (prefer_last=True on slider item)
               pil_out = None
               if isinstance(res, (list, tuple)) and len(res) >= 1 and isinstance(res[0], (list, tuple)) and len(res[0]) >= 2:
                   pil_out = extract_pil_image(res[0][-1], hf_token)
@@ -452,7 +471,8 @@ jobs:
                   pil_out = extract_pil_image(res, hf_token, prefer_last=True)
               if pil_out is None:
                   raise RuntimeError("Empty output from Flux2-Klein-Face-Swap")
-              return pil_out.resize((tw, th), Image.LANCZOS)
+              print(f"Stage 2 raw output size: {pil_out.size}")
+              return safe_resize_match(pil_out, tw, th)
 
           op_mode = os.environ.get("OP_MODE", "edit_person").strip()
           face_lock = os.environ.get("FACE_LOCK", "head_and_face").strip()
@@ -534,15 +554,16 @@ jobs:
           except Exception as e:
               print("InsightFace ranking skipped:", e)
 
-          # Stage 2B: Neural Head & Hair Lock via FLUX.2 Klein HeadSwap (no blurry OpenCV patches!)
+          # Stage 2B: Neural Head & Hair Lock via FLUX.2 Klein HeadSwap
           if face_lock == "head_and_face":
+              s1_w, s1_h = best_pil.size
               best_pil.save("stage1_best.jpg", quality=95)
               rotated_tokens = tokens[working_token_idx:] + tokens[:working_token_idx]
               swapped_pil = None
               for tok_i, tok in enumerate(rotated_tokens):
                   try:
                       print(f"Stage 2B: locking exact face & hair via Flux2-Klein-Face-Swap (token #{tok_i+1})...")
-                      swapped_pil = call_flux2_head_swap("qwen_input.jpg", "stage1_best.jpg", target_w, target_h, tok, seed=42)
+                      swapped_pil = call_flux2_head_swap("qwen_input.jpg", "stage1_best.jpg", s1_w, s1_h, tok, seed=42)
                       print("Stage 2B Head & Hair Swap completed successfully!")
                       break
                   except Exception as e:
