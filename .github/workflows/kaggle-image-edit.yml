@@ -29,7 +29,7 @@ on:
         required: true
         default: "حافظ على الملامح والشعر مع تساقط مطر وملابس شتوية وأرض مبللة بالمطر"
       face_lock:
-        description: "تثبيت الملامح والشعر (head_and_face يثبت الوجه والشعر | edit_only عند تعديل الذقن أو الشعر)"
+        description: "تثبيت الملامح (head_and_face يثبت الوجه والشعر | edit_only ضروري عند تعديل الشعر أو الذقن)"
         required: true
         type: choice
         default: "head_and_face"
@@ -89,22 +89,19 @@ jobs:
           if op_mode == "place_in_background" and has_second:
               mode_instruction = (
                   "MODE: Multi-image compositing. Image 1 is the person. Image 2 is the target background. "
-                  "Place the exact same person from Image 1 naturally into the environment/background of Image 2, "
-                  "matching Image 2's aspect ratio, lighting, direction of shadows, color temperature, and camera perspective. "
-                  "Keep the person's exact head shape, hairstyle, hair length, hairline, facial bone structure, eyes, eyebrows, nose, lips, and skin tone 100% identical to Image 1."
+                  "Start directly with the action: Place the person from Image 1 into the exact environment/background of Image 2, "
+                  "matching Image 2's lighting, shadows, and camera perspective, while keeping Image 1's face, exact original eye color, hair, and skin tone identical."
               )
           elif op_mode == "replace_person_in_scene" and has_second:
               mode_instruction = (
-                  "MODE: Multi-image person replacement. Image 1 is the NEW person. Image 2 is the target scene containing another person. "
-                  "Completely replace the person in Image 2 with the exact person from Image 1, keeping Image 1's exact hairstyle, hair length, hairline, "
-                  "facial bone structure, eyes, eyebrows, nose, lips, and skin tone 100% identical, while seamlessly matching Image 2's body pose, framing, scene, and natural lighting."
+                  "MODE: Multi-image person replacement. Image 1 is the NEW person. Image 2 is the scene containing another person. "
+                  "Start directly with the action: Replace the person in Image 2 with the person from Image 1, keeping Image 1's exact face, exact original eye color, hair, and skin tone identical, while matching Image 2's pose and lighting."
               )
           else:
               mode_instruction = (
-                  "MODE: Single-image photographic edit. Keep the exact same person from the input image: "
-                  "preserve 100% of their exact hairstyle, hair length, hairline, hair texture, head shape, facial structure, eyes, eyebrows, nose, lips, and natural skin tone unchanged. "
-                  "Preserve the exact original camera framing, zoom level, crop, body proportions, and pose — do NOT zoom out, do NOT stretch or extend the frame vertically. "
-                  "Only apply the specific edits requested."
+                  "MODE: Single-image photographic edit. "
+                  "START the prompt IMMEDIATELY with strong, direct imperative instructions for the requested changes (e.g., 'Change the person's shirt to...', 'Make the hair slightly longer...'). "
+                  "AFTER stating the edits clearly, add: 'Keep the exact same person, preserving their exact facial structure, exact original eye color (do not alter iris color), eyebrows, nose, lips, natural skin tone, and exact original camera framing and crop.'"
               )
 
           keys_pool = []
@@ -120,12 +117,12 @@ jobs:
               system_instruction = (
                   "You are an expert prompt engineer for FLUX.2 and FLUX.1-Kontext photorealistic image editing.\n"
                   f"{mode_instruction}\n"
-                  "CRITICAL WEATHER RULES:\n"
-                  "1. If the user asks for RAIN (مطر / تساقط مطر / أمطار) WITHOUT asking for snow: describe visible falling liquid rain streaks in the air, wet glistening ground and puddles, damp clothing texture, soft overcast sky, and EXPLICITLY state 'liquid rain only, NO snow, NO ice, NO frost'. Never use the word 'winter' for the weather/ground.\n"
-                  "2. Only if the user explicitly asks for SNOW (ثلج / تساقط ثلج): describe actively falling snowflakes and snow-covered ground.\n"
-                  "3. If winter clothing (لبس شتوي) is requested alongside rain or without snow, apply 'winter' ONLY to the outfit (e.g., wearing a tailored dark wool coat and knit scarf), never put snow on the ground.\n"
-                  "4. If beard length change is requested, adjust only the beard subtly while keeping face and hair identical.\n"
-                  "5. Describe authentic DSLR photography: natural skin pores, fine fabric weave, realistic optical depth of field, authentic ambient lighting, 50mm f/2.0 lens. Avoid artificial AI buzzwords like '8k, hyperrealistic, flawless skin'.\n"
+                  "CRITICAL RULES:\n"
+                  "1. Put the requested edits FIRST in clear, direct English verbs so the model applies them strongly. Only preserve hair/beard if the user did NOT ask to change them.\n"
+                  "2. ALWAYS explicitly state to keep the exact original eye color unchanged.\n"
+                  "3. RAIN vs SNOW: If the user asks for RAIN (مطر / تساقط مطر) without snow: describe visible falling liquid rain streaks in the air, wet glistening ground and puddles, damp clothes, overcast sky, and add 'liquid rain only, NO snow, NO ice, NO frost'. Never use 'winter' for the weather/ground. Only use snow if SNOW (ثلج) is explicitly requested. Apply 'winter' ONLY to clothing if winter clothing (لبس شتوي) is requested.\n"
+                  "4. Keep the framing rule concise: 'Maintain the exact original framing, zoom, and pose.'\n"
+                  "5. End with natural DSLR details: 'natural skin pores, realistic fabric weave, authentic lighting, 50mm f/2.0 lens.' Avoid '8k, hyperrealistic, studio glow'.\n"
                   "Output ONLY the final English prompt as one plain paragraph."
               )
               translated = None
@@ -175,7 +172,7 @@ jobs:
           CANDIDATES: ${{ github.event.inputs.candidates }}
         run: |
           python - << 'EOF'
-          import os, re, io, json, base64, inspect, requests
+          import os, re, io, json, base64, inspect, contextlib, requests
           import cv2
           import numpy as np
           from PIL import Image, ImageOps
@@ -300,7 +297,7 @@ jobs:
           IMAGE_PARAM_NAMES = {"images", "input_images", "image", "input_image", "images_b64_json"}
 
           def pick_endpoint(endpoints):
-              for preferred in ("/infer", "/edit_image"):
+              for preferred in ("/generate", "/infer", "/edit_image"):
                   if preferred in endpoints:
                       pnames = {p.get("parameter_name", "") for p in endpoints[preferred].get("parameters", [])}
                       if "prompt" in pnames and (pnames & IMAGE_PARAM_NAMES):
@@ -318,11 +315,18 @@ jobs:
                   kw["token"] = hf_token
               elif "hf_token" in sig:
                   kw["hf_token"] = hf_token
-              return Client(space_id, **kw)
+              if "verbose" in sig:
+                  kw["verbose"] = False
+              with contextlib.redirect_stdout(io.StringIO()):
+                  return Client(space_id, **kw)
+
+          def get_api_dict(client):
+              with contextlib.redirect_stdout(io.StringIO()):
+                  return client.view_api(all_endpoints=True, return_format="dict")
 
           def call_edit_space(space_id, hf_token, seed):
               client = make_client(space_id, hf_token)
-              api_info = client.view_api(all_endpoints=True, return_format="dict")
+              api_info = get_api_dict(client)
               endpoints = api_info.get("named_endpoints", {})
 
               ep_name = pick_endpoint(endpoints)
@@ -341,7 +345,8 @@ jobs:
                   if p.get("parameter_name") == "mode_choice":
                       enum_vals = p.get("type", {}).get("enum") or p.get("python_type", {}).get("enum") or []
                       for ev in enum_vals:
-                          if "regular" in str(ev).lower() or "30" in str(ev):
+                          low_ev = str(ev).lower()
+                          if any(k in low_ev for k in ("base", "regular", "50", "30")):
                               flux2_mode_val = ev
                               break
 
@@ -389,7 +394,7 @@ jobs:
                           if is_qwen_fast:
                               call_kwargs[pname] = 8
                           elif is_flux2_klein:
-                              call_kwargs[pname] = 28 if flux2_mode_val else 4
+                              call_kwargs[pname] = 30 if flux2_mode_val else 4
                           elif is_flux2_dev or is_kontext:
                               call_kwargs[pname] = 28
                           else:
@@ -402,6 +407,7 @@ jobs:
                           call_kwargs[pname] = p.get("parameter_default")
 
                   try:
+                      print(f"Calling {space_id} ({ep_name}, mode={flux2_mode_val or 'default'}, gallery={gallery_mode})...")
                       res = client.predict(**call_kwargs, api_name=ep_name)
                       pil_out = extract_pil_image(res, hf_token)
                       if pil_out is not None:
@@ -418,7 +424,7 @@ jobs:
 
           def call_flux2_head_swap(ref_path, target_path, tw, th, hf_token, seed=42):
               client = make_client("linoyts/Flux2-Klein-Face-Swap", hf_token)
-              api_info = client.view_api(all_endpoints=True, return_format="dict")
+              api_info = get_api_dict(client)
               endpoints = api_info.get("named_endpoints", {})
 
               ep_name = None
@@ -528,17 +534,17 @@ jobs:
           # Stage 2A: Rank candidates via InsightFace ArcFace (if multiple)
           fa = None
           f_orig = None
+          def main_face(bgr):
+              fs = fa.get(bgr)
+              if not fs:
+                  return None
+              return max(fs, key=lambda f: (f.bbox[2]-f.bbox[0])*(f.bbox[3]-f.bbox[1]))
+
           try:
               from insightface.app import FaceAnalysis
               os.makedirs("/tmp/insightface", exist_ok=True)
               fa = FaceAnalysis(name="buffalo_l", root="/tmp/insightface", providers=["CPUExecutionProvider"])
               fa.prepare(ctx_id=-1, det_size=(640, 640))
-
-              def main_face(bgr):
-                  fs = fa.get(bgr)
-                  if not fs:
-                      return None
-                  return max(fs, key=lambda f: (f.bbox[2]-f.bbox[0])*(f.bbox[3]-f.bbox[1]))
 
               f_orig = main_face(orig_bgr)
               if f_orig is not None:
@@ -581,6 +587,47 @@ jobs:
                               best_sim = sim_sw
                       except Exception:
                           pass
+
+          # Stage 2C: Iris-Only Lab Color Lock (keeps exact original eye color without affecting sharpness/lighting)
+          if fa is not None and f_orig is not None:
+              try:
+                  gen_bgr = cv2.cvtColor(np.array(best_pil), cv2.COLOR_RGB2BGR)
+                  f_gen = main_face(gen_bgr)
+                  if f_gen is not None:
+                      M, _ = cv2.estimateAffinePartial2D(
+                          f_orig.kps[:5].astype(np.float32),
+                          f_gen.kps[:5].astype(np.float32),
+                          method=cv2.LMEDS
+                      )
+                      if M is not None:
+                          scale = float(np.hypot(M[0, 0], M[0, 1]))
+                          angle = float(np.degrees(np.arctan2(M[1, 0], M[0, 0])))
+                          eye_dist = float(np.linalg.norm(f_gen.kps[1] - f_gen.kps[0]))
+                          pts_proj = (f_orig.kps[:5] @ M[:, :2].T) + M[:, 2]
+                          align_err = float(np.mean(np.linalg.norm(pts_proj - f_gen.kps[:5], axis=1))) / max(1.0, eye_dist)
+
+                          if abs(angle) < 16.0 and 0.65 < scale < 1.45 and align_err < 0.14:
+                              H, W = gen_bgr.shape[:2]
+                              warped_orig = cv2.warpAffine(
+                                  orig_bgr, M, (W, H),
+                                  flags=cv2.INTER_LANCZOS4,
+                                  borderMode=cv2.BORDER_REFLECT_101
+                              )
+                              r_iris = max(3, int(round(0.09 * eye_dist)))
+                              iris_mask = np.zeros((H, W), dtype=np.float32)
+                              for pt in (f_gen.kps[0], f_gen.kps[1]):
+                                  cv2.circle(iris_mask, (int(round(pt[0])), int(round(pt[1]))), r_iris, 1.0, -1)
+                              k_iris = max(3, (r_iris // 2) * 2 + 1)
+                              iris_mask = np.clip(cv2.GaussianBlur(iris_mask, (k_iris, k_iris), 0), 0.0, 1.0)[..., None]
+
+                              gen_lab = cv2.cvtColor(gen_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
+                              orig_lab = cv2.cvtColor(warped_orig, cv2.COLOR_BGR2LAB).astype(np.float32)
+                              gen_lab[..., 1:3] = gen_lab[..., 1:3] * (1.0 - 0.85 * iris_mask) + orig_lab[..., 1:3] * (0.85 * iris_mask)
+                              locked_bgr = cv2.cvtColor(np.clip(gen_lab, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR)
+                              best_pil = Image.fromarray(cv2.cvtColor(locked_bgr, cv2.COLOR_BGR2RGB))
+                              print("Applied Iris-Only Lab Color Lock successfully.")
+              except Exception as e:
+                  print("Iris color lock skipped:", e)
 
           os.makedirs("kaggle_out", exist_ok=True)
           best_pil.save("kaggle_out/edited_result.png")
