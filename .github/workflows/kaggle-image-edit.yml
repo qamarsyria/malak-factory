@@ -4,13 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       operation_mode:
-        description: "نوع العملية (expressive_face_swap ينقل الوجه + لون وكثافة الشعر على نفس قصة الثانية | direct_head_swap ينقل القصة أيضاً)"
+        description: "نوع العملية (direct_head_swap ينقل الوجه والشعر الكثيف مع ضبط الزاوية | expressive_face_swap للوجه فقط | real_composite بدون AI)"
         required: true
         type: choice
-        default: "expressive_face_swap"
+        default: "direct_head_swap"
         options:
-          - expressive_face_swap
           - direct_head_swap
+          - expressive_face_swap
           - edit_person
           - place_in_background
           - replace_person_in_scene
@@ -24,7 +24,7 @@ on:
         required: false
         default: ""
       second_image:
-        description: "مسار أو رابط الصورة الثانية (المشهد/الخلفية - مطلوب في expressive_face_swap و direct_head_swap و real_composite)"
+        description: "مسار أو رابط الصورة الثانية (المشهد/الخلفية - مطلوب في direct_head_swap و expressive_face_swap و real_composite)"
         required: false
         default: ""
       prompt:
@@ -302,10 +302,12 @@ jobs:
           Image.fromarray(out_rgb).save("kaggle_out/edited_result.png")
           with open("kaggle_out/meta.txt", "w") as mf:
               mf.write("100.0")
+          with open("kaggle_out/engine.txt", "w") as ef:
+              ef.write("real_composite")
           print("REAL_COMPOSITE_DONE")
           EOF
 
-      - name: Run Fast Pro Pipeline (Super Studio VFX + Real Pores + Hair Color/Density Match)
+      - name: Run Fast Pro Pipeline (Super Studio VFX + Solid Dense Hair + Clean Own-Skin Pores)
         if: ${{ github.event.inputs.operation_mode != 'real_composite' && github.event.inputs.engine == 'fast_hf' }}
         env:
           HF_TOKENS: ${{ secrets.HF_TOKENS }}
@@ -390,7 +392,7 @@ jobs:
               scale = float(max(target_w, target_h)) / float(max(ow, oh))
               return pil_out.resize((max(1, int(round(ow * scale))), max(1, int(round(oh * scale)))), Image.LANCZOS)
 
-          op_mode = os.environ.get("OP_MODE", "expressive_face_swap").strip()
+          op_mode = os.environ.get("OP_MODE", "direct_head_swap").strip()
           face_lock = os.environ.get("FACE_LOCK", "head_and_face").strip()
 
           primary_src = os.environ.get("CUSTOM_URL", "").strip() or os.environ.get("IMG_PATH", "").strip()
@@ -502,7 +504,7 @@ jobs:
               seg = np.argmax(logits, axis=0).astype(np.uint8)
               return cv2.resize(seg, (W, H), interpolation=cv2.INTER_NEAREST)
 
-          def gpen_pore_restore(bgr, face, skin_mask, detail_weight=0.22):
+          def gpen_pore_restore(bgr, face, skin_mask, detail_weight=0.20):
               sess = ensure_gpen()
               if sess is None or face is None:
                   return bgr
@@ -539,7 +541,6 @@ jobs:
                   return bgr
 
           def transfer_hair_color_and_density(ref_crop_bgr, tgt_crop_bgr, sw_crop_bgr, seg_ref, seg_tgt, seg_sw):
-              # Transfers Person 1's hair color, richness & density onto Person 2's exact hairstyle/length while keeping natural hair strands!
               if seg_ref is None or seg_tgt is None:
                   return sw_crop_bgr, None
               ref_h_bool = (seg_ref == 17)
@@ -553,9 +554,8 @@ jobs:
               r_px = ref_lab[ref_h_bool]
               t_px = tgt_lab[tgt_h_bool]
 
-              # Use 40th-75th percentile of Reference hair luminance so dense dark color transfers naturally without gray streaks
-              L_ref_med = float(np.percentile(r_px[:, 0], 45))
-              L_ref_p80 = float(np.percentile(r_px[:, 0], 78))
+              L_ref_med = float(np.percentile(r_px[:, 0], 40))
+              L_ref_p80 = float(np.percentile(r_px[:, 0], 72))
               L_ref_std = max(4.0, float(np.std(r_px[:, 0])))
               a_ref = float(np.mean(r_px[:, 1]))
               b_ref = float(np.mean(r_px[:, 2]))
@@ -565,30 +565,28 @@ jobs:
               a_t = float(np.mean(t_px[:, 1]))
               b_t = float(np.mean(t_px[:, 2]))
 
-              # Separate hair into overall tone/density (low-freq) and individual real hair strands (high-freq)
               hair_low_L = cv2.GaussianBlur(tgt_lab[..., 0], (0, 0), 2.8)
               hair_strands = tgt_lab[..., 0] - hair_low_L
 
-              scale_L = float(np.clip(L_ref_std / L_t_std, 0.55, 1.15))
+              scale_L = float(np.clip(L_ref_std / L_t_std, 0.50, 1.10))
               new_low_L = (hair_low_L - L_t_mean) * scale_L + L_ref_med
-              # Densify: pull bright/gray/thin patches down toward Reference hair density
-              new_low_L = np.where(new_low_L > L_ref_p80, L_ref_p80 + 0.30 * (new_low_L - L_ref_p80), new_low_L)
+              new_low_L = np.where(new_low_L > L_ref_p80, L_ref_p80 + 0.15 * (new_low_L - L_ref_p80), new_low_L)
 
               recolored_lab = tgt_lab.copy()
-              recolored_lab[..., 0] = np.clip(new_low_L + 0.85 * hair_strands, 0.0, 255.0)
-              recolored_lab[..., 1] = np.clip(tgt_lab[..., 1] + 0.85 * (a_ref - a_t), 0.0, 255.0)
-              recolored_lab[..., 2] = np.clip(tgt_lab[..., 2] + 0.85 * (b_ref - b_t), 0.0, 255.0)
+              recolored_lab[..., 0] = np.clip(new_low_L + 0.80 * hair_strands, 0.0, 255.0)
+              recolored_lab[..., 1] = np.clip(tgt_lab[..., 1] + 0.90 * (a_ref - a_t), 0.0, 255.0)
+              recolored_lab[..., 2] = np.clip(tgt_lab[..., 2] + 0.90 * (b_ref - b_t), 0.0, 255.0)
 
               hair_bgr = cv2.cvtColor(recolored_lab.astype(np.uint8), cv2.COLOR_LAB2BGR).astype(np.float32)
 
               hair_mk = tgt_h_bool.astype(np.float32)
-              hair_mk = cv2.morphologyEx(hair_mk, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
-              # Exclude swapped skin/forehead so hairline transition stays natural
+              hair_mk = cv2.morphologyEx(hair_mk, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
+              hair_mk = cv2.dilate(hair_mk, np.ones((3, 3), np.uint8), iterations=1)
               if seg_sw is not None:
                   sw_skin = np.isin(seg_sw, [1, 2, 3, 4, 5]).astype(np.float32)
                   hair_mk = hair_mk * (1.0 - cv2.GaussianBlur(sw_skin, (7, 7), 0))
 
-              hair_mk_blur = np.clip(cv2.GaussianBlur(hair_mk, (7, 7), 0), 0.0, 1.0)
+              hair_mk_blur = np.clip(cv2.GaussianBlur(hair_mk, (5, 5), 0), 0.0, 1.0)
               out_bgr = np.clip(sw_crop_bgr.astype(np.float32) * (1.0 - hair_mk_blur[..., None]) + hair_bgr * hair_mk_blur[..., None], 0, 255).astype(np.uint8)
               print(f"Transferred Image-1 Hair Color & Density onto Image-2 Hairstyle (L_ref={L_ref_med:.1f}, L_tgt={L_t_mean:.1f}).")
               return out_bgr, hair_mk_blur
@@ -1128,19 +1126,21 @@ jobs:
                   sw_eyes = np.isin(seg_sw, [4, 5]).astype(np.float32)
                   sw_hair = np.isin(seg_sw, [17]).astype(np.float32)
                   if np.any(sw_hair > 0):
-                      sw_hair = cv2.morphologyEx(sw_hair, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+                      # Close & gently dilate hair mask so 100% of Person 1's dense hair stays solid opaque
+                      sw_hair = cv2.morphologyEx(sw_hair, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
+                      sw_hair = cv2.dilate(sw_hair, np.ones((3, 3), np.uint8), iterations=1)
                   skin_mask = sw_skin.copy()
 
                   if face_only_mode:
                       blend_mask = cv2.GaussianBlur(np.clip(sw_skin + sw_eyes, 0.0, 1.0), (15, 15), 0)
                   else:
-                      skin_soft = cv2.GaussianBlur(np.clip(sw_skin + sw_eyes, 0.0, 1.0), (15, 15), 0)
-                      hair_solid = cv2.GaussianBlur(sw_hair, (7, 7), 0)
+                      skin_soft = cv2.GaussianBlur(np.clip(sw_skin + sw_eyes, 0.0, 1.0), (13, 13), 0)
+                      hair_solid = cv2.GaussianBlur(sw_hair, (5, 5), 0)
                       blend_mask = np.maximum(skin_soft, hair_solid)
                       if seg_tgt is not None:
                           tgt_cloth = np.isin(seg_tgt, [16]).astype(np.float32)
                           blend_mask = blend_mask * (1.0 - cv2.GaussianBlur(tgt_cloth, (7, 7), 0))
-                  print("Built Pixel-Accurate BiSeNet Mask.")
+                  print("Built Solid-Hair BiSeNet Semantic Mask.")
               else:
                   ref_face = f_sw_crop or f_tgt_crop
                   if ref_face is not None:
@@ -1174,9 +1174,8 @@ jobs:
 
               if use_gpen:
                   pore_mask = np.clip(skin_mask + (np.isin(seg_sw, [4, 5]).astype(np.float32) if seg_sw is not None else 0.0), 0.0, 1.0)
-                  sw_crop_bgr = gpen_pore_restore(sw_crop_bgr, f_sw_crop, pore_mask, detail_weight=0.22)
+                  sw_crop_bgr = gpen_pore_restore(sw_crop_bgr, f_sw_crop, pore_mask, detail_weight=0.20)
 
-              # Transfer Image-1 hair color & density onto Image-2's exact hairstyle/length when in expressive_face_swap
               if transfer_hair_style:
                   sw_crop_bgr, hair_mk_blur = transfer_hair_color_and_density(ref_crop_bgr, tgt_crop_bgr, sw_crop_bgr, seg_ref, seg_tgt, seg_sw)
                   if hair_mk_blur is not None:
@@ -1235,7 +1234,6 @@ jobs:
                       0, 255
                   ).astype(np.uint8)
 
-                  # Warp Reference face once for both Iris Color Lock and Real-Camera Pore Injection
                   warped_ref = None
                   if f_ref_crop is not None:
                       M_iris, _ = cv2.estimateAffinePartial2D(
@@ -1257,24 +1255,26 @@ jobs:
                           sw_l[..., 1:3] = sw_l[..., 1:3] * (1.0 - 0.88 * iris_mask) + rf_l[..., 1:3] * (0.88 * iris_mask)
                           sw_crop_bgr = cv2.cvtColor(np.clip(sw_l, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR)
 
-                  # Real-Camera Skin Pore & Sensor Texture Injection (eliminates smooth plastic skin!)
+                  # Inject ONLY Person 1's OWN clean skin pores (NEVER Person 2's blemishes!) + subtle natural luma grain
                   pure_skin = (seg_sw == 1).astype(np.float32) if (seg_sw is not None and np.any(seg_sw == 1)) else skin_mask
                   pure_skin_mk = np.clip(cv2.GaussianBlur(pure_skin, (7, 7), 0), 0.0, 1.0)[..., None]
 
                   sw_f = sw_crop_bgr.astype(np.float32)
-                  tgt_f = tgt_crop_bgr.astype(np.float32)
-                  tgt_pores = tgt_f - cv2.GaussianBlur(tgt_f, (0, 0), 1.6)
-                  orig_pores = (warped_ref.astype(np.float32) - cv2.GaussianBlur(warped_ref.astype(np.float32), (0, 0), 1.5)) if warped_ref is not None else 0.0
+                  if warped_ref is not None:
+                      wr_f = warped_ref.astype(np.float32)
+                      orig_pores = np.clip(wr_f - cv2.GaussianBlur(wr_f, (0, 0), 1.3), -10.0, 10.0)
+                  else:
+                      orig_pores = 0.0
 
                   t_gray = cv2.cvtColor(tgt_crop_bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
                   t_hp = t_gray - cv2.GaussianBlur(t_gray, (0, 0), 1.0)
-                  t_noise = float(np.clip(np.median(np.abs(t_hp)) * 1.4826, 0.8, 3.0))
+                  t_noise = float(np.clip(np.median(np.abs(t_hp)) * 1.4826, 0.6, 2.2))
                   rng = np.random.default_rng(2026)
-                  cam_grain = rng.normal(0.0, t_noise * 0.65, (ch, cw, 1)).astype(np.float32) + rng.normal(0.0, t_noise * 0.20, (ch, cw, 3)).astype(np.float32)
+                  cam_grain = rng.normal(0.0, t_noise * 0.42, (ch, cw, 1)).astype(np.float32)
 
-                  sw_pores_injected = np.clip(sw_f + 0.55 * tgt_pores + 0.22 * orig_pores + cam_grain, 0.0, 255.0)
+                  sw_pores_injected = np.clip(sw_f + 0.35 * orig_pores + cam_grain, 0.0, 255.0)
                   sw_crop_bgr = np.clip(sw_f * (1.0 - pure_skin_mk) + sw_pores_injected * pure_skin_mk, 0, 255).astype(np.uint8)
-                  print(f"Injected Real-Camera Skin Pores & Grain (t_noise={t_noise:.2f}).")
+                  print(f"Applied Clean Own-Skin Pores & Natural Grain (t_noise={t_noise:.2f}).")
 
               border_fade = np.ones((ch, cw), dtype=np.float32)
               pad_x = max(8, int(cw * 0.07))
@@ -1326,14 +1326,14 @@ jobs:
                       break
 
               if swapped_crop_pil is None:
-                  return None
+                  return None, None
 
               sw_crop_bgr = cv2.cvtColor(np.array(swapped_crop_pil), cv2.COLOR_RGB2BGR)
               blended_crop = studio_photometric_composite(ref_crop_bgr, tgt_crop_bgr, sw_crop_bgr, face_only_mode=False, use_gpen=False, transfer_hair_style=False)
               out_bgr = target_bgr.copy()
               out_bgr[ty1:ty2, tx1:tx2] = blended_crop
-              print(f"Applied BiSeNet Solid-Hair + Real-Pore Pyramid HeadSwap via {used_space}!")
-              return Image.fromarray(cv2.cvtColor(out_bgr, cv2.COLOR_BGR2RGB))
+              print(f"Applied BiSeNet Solid-Hair + Clean Own-Skin Pores HeadSwap via {used_space}!")
+              return Image.fromarray(cv2.cvtColor(out_bgr, cv2.COLOR_BGR2RGB)), used_space
 
           def studio_expressive_face_swap(orig_bgr, target_bgr, token_list):
               H_t, W_t = target_bgr.shape[:2]
@@ -1361,13 +1361,13 @@ jobs:
               sw_crop_bgr, used_engine = call_cloud_hyperswap_once("studio_ref_crop.jpg", "studio_tgt_crop.jpg", cw, ch, tok)
               need_gpen = False
               if sw_crop_bgr is None:
-                  print("Running unlimited local ONNX Inswapper_128 + Real Pore Injection...")
+                  print("Running unlimited local ONNX Inswapper_128 + Own-Skin Pores...")
                   sw_crop_bgr = local_onnx_inswapper(ref_send, tgt_send, cw, ch)
-                  used_engine = "Local-ONNX-Inswapper+Pores"
+                  used_engine = "Local-ONNX-Inswapper"
                   need_gpen = True
 
               if sw_crop_bgr is None:
-                  return None
+                  return None, None
 
               blended_crop = studio_photometric_composite(
                   ref_crop_bgr, tgt_crop_bgr, sw_crop_bgr,
@@ -1375,33 +1375,36 @@ jobs:
               )
               out_bgr = target_bgr.copy()
               out_bgr[ty1:ty2, tx1:tx2] = blended_crop
-              print(f"Applied Expressive Face + Hair Color/Density + Real Pores via {used_engine}!")
-              return Image.fromarray(cv2.cvtColor(out_bgr, cv2.COLOR_BGR2RGB))
+              print(f"Applied Expressive Face + Hair Color/Density via {used_engine}!")
+              return Image.fromarray(cv2.cvtColor(out_bgr, cv2.COLOR_BGR2RGB)), used_engine
 
           orig_bgr = cv2.cvtColor(np.array(orig_pil), cv2.COLOR_RGB2BGR)
           candidates = []
           working_token_idx = 0
+          used_engine_name = op_mode
 
           if op_mode == "expressive_face_swap":
               if second_pil is None:
                   raise RuntimeError("expressive_face_swap requires second_image (the target scene photo)!")
               tgt_bgr = cv2.cvtColor(np.array(second_pil), cv2.COLOR_RGB2BGR)
-              got = studio_expressive_face_swap(orig_bgr, tgt_bgr, tokens)
+              got, eng = studio_expressive_face_swap(orig_bgr, tgt_bgr, tokens)
               if got is None:
                   print("Expressive FaceSwap failed; falling back to Studio HeadSwap...")
-                  got = studio_vfx_head_swap(orig_bgr, tgt_bgr, tokens, seed=42)
+                  got, eng = studio_vfx_head_swap(orig_bgr, tgt_bgr, tokens, seed=42)
               if got is None:
                   raise RuntimeError("Both Expressive FaceSwap and HeadSwap failed.")
               candidates = [got]
+              used_engine_name = f"{op_mode} | {eng}"
               face_lock = "edit_only"
           elif op_mode == "direct_head_swap":
               if second_pil is None:
                   raise RuntimeError("direct_head_swap requires second_image (the target scene photo)!")
               tgt_bgr = cv2.cvtColor(np.array(second_pil), cv2.COLOR_RGB2BGR)
-              got = studio_vfx_head_swap(orig_bgr, tgt_bgr, tokens, seed=42)
+              got, eng = studio_vfx_head_swap(orig_bgr, tgt_bgr, tokens, seed=42)
               if got is None:
                   raise RuntimeError("Direct HeadSwap failed or hit ZeroGPU quota on all tokens.")
               candidates = [got]
+              used_engine_name = f"{op_mode} | {eng}"
               face_lock = "edit_only"
           else:
               if second_pil is not None:
@@ -1436,6 +1439,7 @@ jobs:
                               print(f"Candidate {idx+1}: trying {space_id}{tag} with HF token #{tok_i+1}...")
                               got = call_edit_space(space_id, tok, seed, prefer_distilled=use_dist)
                               working_token_idx = tok_i
+                              used_engine_name = f"{op_mode} | {space_id}{tag}"
                               print(f"Candidate {idx+1} generated successfully via {space_id}{tag}!")
                               break
                           except Exception as e:
@@ -1471,9 +1475,10 @@ jobs:
           if face_lock == "head_and_face":
               rotated_tokens = tokens[working_token_idx:] + tokens[:working_token_idx]
               st_bgr = cv2.cvtColor(np.array(best_pil), cv2.COLOR_RGB2BGR)
-              swapped_pil = studio_vfx_head_swap(orig_bgr, st_bgr, rotated_tokens, seed=42)
+              swapped_pil, eng2 = studio_vfx_head_swap(orig_bgr, st_bgr, rotated_tokens, seed=42)
               if swapped_pil is not None:
                   best_pil = swapped_pil
+                  used_engine_name = f"{used_engine_name} + {eng2}"
                   if f_orig is not None:
                       sw_bgr = cv2.cvtColor(np.array(best_pil), cv2.COLOR_RGB2BGR)
                       f_sw = main_face(sw_bgr)
@@ -1490,7 +1495,7 @@ jobs:
                   if f_gen is not None:
                       if seg_gen is not None and np.any(seg_gen == 1):
                           pore_mk = np.isin(seg_gen, [1, 2, 3, 4, 5, 10, 11, 12, 13]).astype(np.float32)
-                          gen_bgr = gpen_pore_restore(gen_bgr, f_gen, pore_mk, detail_weight=0.20)
+                          gen_bgr = gpen_pore_restore(gen_bgr, f_gen, pore_mk, detail_weight=0.18)
                       M, _ = cv2.estimateAffinePartial2D(f_orig.kps[:5].astype(np.float32), f_gen.kps[:5].astype(np.float32), method=cv2.LMEDS)
                       if M is not None:
                           scale = float(np.hypot(M[0, 0], M[0, 1]))
@@ -1516,6 +1521,8 @@ jobs:
           best_pil.save("kaggle_out/edited_result.png")
           with open("kaggle_out/meta.txt", "w") as mf:
               mf.write(f"{best_sim*100:.1f}" if best_sim > 0 else "N/A")
+          with open("kaggle_out/engine.txt", "w") as ef:
+              ef.write(used_engine_name)
           print("PRO_PIPELINE_DONE")
           EOF
 
@@ -1673,6 +1680,11 @@ jobs:
             SIM_SCORE=$(cat kaggle_out/meta.txt | tr -d '[:space:]')
           fi
 
+          ENG_NAME="pro"
+          if [ -f kaggle_out/engine.txt ]; then
+            ENG_NAME=$(cat kaggle_out/engine.txt | tr -d '\r\n')
+          fi
+
           mkdir -p assets/outputs
           OUT_NAME="assets/outputs/edited_$(date +%Y%m%d_%H%M%S).png"
           cp kaggle_out/edited_result.png "$OUT_NAME"
@@ -1694,7 +1706,7 @@ jobs:
           if [ -n "$TG_TOKEN" ] && [ -n "$TARGET_CHAT" ]; then
             TG_RESP=$(curl -s -F chat_id="$TARGET_CHAT" \
                  -F photo=@"$OUT_NAME" \
-                 -F caption="✅ تعديل احترافي: ${SRC_LABEL} | تطابق الملامح: ${SIM_SCORE}%" \
+                 -F caption="✅ تعديل احترافي (${ENG_NAME}): ${SRC_LABEL} | تطابق الملامح: ${SIM_SCORE}%" \
                  "https://api.telegram.org/bot${TG_TOKEN}/sendPhoto")
             echo "Telegram response: $TG_RESP"
             if ! echo "$TG_RESP" | grep -q '"ok":true'; then
