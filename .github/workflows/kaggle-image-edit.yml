@@ -313,8 +313,14 @@ jobs:
                   raise FileNotFoundError(f"Image not found: {src}")
               return ImageOps.exif_transpose(Image.open(src)).convert("RGB")
 
-          def safe_scale_dims(w, h, max_side=1024, mult=16):
-              scale = min(1.0, float(max_side) / float(max(w, h)))
+          def safe_scale_dims(w, h, max_side=1024, min_long_side=0, mult=16):
+              long_side = float(max(w, h))
+              target_long = long_side
+              if min_long_side > 0 and long_side < min_long_side:
+                  target_long = float(min_long_side)
+              if long_side > max_side:
+                  target_long = float(max_side)
+              scale = target_long / long_side
               nw = max(256, int(round((w * scale) / mult)) * mult)
               nh = max(256, int(round((h * scale) / mult)) * mult)
               return nw, nh
@@ -579,7 +585,9 @@ jobs:
                   raise RuntimeError(f"No face-swap endpoint found on {space_id}: {list(endpoints.keys())}")
 
               params = endpoints[ep_name].get("parameters", [])
-              sw, sh = safe_scale_dims(tw, th, max_side=1024, mult=16)
+              # Upscale small crops proportionally to ~896px so Flux2 gets 3-4x higher face detail & preserves exact aspect ratio
+              sw, sh = safe_scale_dims(tw, th, max_side=1024, min_long_side=896, mult=16)
+              print(f"Flux2 HeadSwap dims: {sw}x{sh} (for target crop {tw}x{th})")
 
               call_kwargs = {}
               for p in params:
@@ -610,7 +618,6 @@ jobs:
 
               res = client.predict(**call_kwargs, api_name=ep_name)
               pil_out = None
-              # Compare both ImageSlider outputs against target_path so we NEVER accidentally return the "before" image
               if isinstance(res, (list, tuple)) and len(res) >= 1 and isinstance(res[0], (list, tuple)) and len(res[0]) >= 2:
                   cand0 = extract_pil_image(res[0][0], hf_token)
                   cand1 = extract_pil_image(res[0][1], hf_token)
@@ -626,7 +633,7 @@ jobs:
                   pil_out = extract_pil_image(res, hf_token, prefer_last=True)
               if pil_out is None:
                   raise RuntimeError(f"Empty output from {space_id}")
-              return safe_resize_match(pil_out, tw, th)
+              return pil_out.resize((tw, th), Image.LANCZOS)
 
           fa = None
           def main_face(bgr):
@@ -654,10 +661,10 @@ jobs:
               fh = max(20.0, float(y2 - y1))
               cx = 0.5 * (x1 + x2)
               cy = 0.5 * (y1 + y2)
-              cx1 = max(0, int(round(cx - 1.45 * fw)))
-              cx2 = min(W, int(round(cx + 1.45 * fw)))
-              cy1 = max(0, int(round(cy - 1.30 * fh)))
-              cy2 = min(H, int(round(cy + 1.60 * fh)))
+              cx1 = max(0, int(round(cx - 1.55 * fw)))
+              cx2 = min(W, int(round(cx + 1.55 * fw)))
+              cy1 = max(0, int(round(cy - 1.35 * fh)))
+              cy2 = min(H, int(round(cy + 1.65 * fh)))
               if (cx2 - cx1) * (cy2 - cy1) >= 0.72 * (W * H):
                   return 0, 0, W, H
               return cx1, cy1, cx2, cy2
@@ -708,8 +715,14 @@ jobs:
               tgt_crop_bgr = target_bgr[ty1:ty2, tx1:tx2]
               ch, cw = tgt_crop_bgr.shape[:2]
 
-              Image.fromarray(cv2.cvtColor(ref_crop_bgr, cv2.COLOR_BGR2RGB)).save("studio_ref_crop.jpg", quality=96)
-              Image.fromarray(cv2.cvtColor(tgt_crop_bgr, cv2.COLOR_BGR2RGB)).save("studio_tgt_crop.jpg", quality=96)
+              # Save high-res upscaled target crop when small so Flux2 generates crisp 896px head details
+              sw, sh = safe_scale_dims(cw, ch, max_side=1024, min_long_side=896, mult=16)
+              tgt_send = cv2.resize(tgt_crop_bgr, (sw, sh), interpolation=cv2.INTER_LANCZOS4) if max(cw, ch) < 768 else tgt_crop_bgr
+              rw, rh = safe_scale_dims(ref_crop_bgr.shape[1], ref_crop_bgr.shape[0], max_side=1024, min_long_side=768, mult=16)
+              ref_send = cv2.resize(ref_crop_bgr, (rw, rh), interpolation=cv2.INTER_LANCZOS4) if max(ref_crop_bgr.shape[:2]) < 768 else ref_crop_bgr
+
+              Image.fromarray(cv2.cvtColor(ref_send, cv2.COLOR_BGR2RGB)).save("studio_ref_crop.jpg", quality=96)
+              Image.fromarray(cv2.cvtColor(tgt_send, cv2.COLOR_BGR2RGB)).save("studio_tgt_crop.jpg", quality=96)
 
               print(f"Studio Crop Calibration -> ref_crop={ref_crop_bgr.shape[1]}x{ref_crop_bgr.shape[0]}, tgt_crop={cw}x{ch} inside {W_t}x{H_t}")
 
@@ -733,13 +746,14 @@ jobs:
                   return None
 
               sw_crop_bgr = cv2.cvtColor(np.array(swapped_crop_pil), cv2.COLOR_RGB2BGR)
+              if sw_crop_bgr.shape[0] != ch or sw_crop_bgr.shape[1] != cw:
+                  sw_crop_bgr = cv2.resize(sw_crop_bgr, (cw, ch), interpolation=cv2.INTER_AREA)
 
               f_tgt_crop = main_face(tgt_crop_bgr)
               f_sw_crop = main_face(sw_crop_bgr)
               f_ref_crop = main_face(ref_crop_bgr)
 
               if f_tgt_crop is not None and f_sw_crop is not None:
-                  # 2. Sub-Pixel Anatomical Snap (safe because we ALWAYS composite ONLY the head mask onto untouched target_bgr)
                   M_snap, _ = cv2.estimateAffinePartial2D(
                       f_sw_crop.kps[:5].astype(np.float32),
                       f_tgt_crop.kps[:5].astype(np.float32),
@@ -757,7 +771,6 @@ jobs:
                           f_sw_crop = main_face(sw_crop_bgr) or f_tgt_crop
                           print(f"Studio Geometric Snap -> scale_adj={snap_scale:.3f}, angle_adj={snap_angle:.2f}deg")
 
-                  # 3. Studio Photometric Calibration
                   bx1, by1, bx2, by2 = [int(round(v)) for v in f_tgt_crop.bbox[:4]]
                   bx1, by1 = max(0, bx1), max(0, by1)
                   bx2, by2 = min(cw, bx2), min(ch, by2)
@@ -785,7 +798,6 @@ jobs:
 
                   sw_crop_bgr = cv2.cvtColor(sw_lab.astype(np.uint8), cv2.COLOR_LAB2BGR)
 
-                  # 4. Adaptive Studio Sharpness Matching
                   if bx2 > bx1 + 10 and by2 > by1 + 10:
                       t_gray = cv2.cvtColor(tgt_crop_bgr[by1:by2, bx1:bx2], cv2.COLOR_BGR2GRAY)
                       s_gray = cv2.cvtColor(sw_crop_bgr[by1:by2, bx1:bx2], cv2.COLOR_BGR2GRAY)
@@ -797,7 +809,6 @@ jobs:
                           sw_crop_bgr = np.clip(sw_crop_bgr.astype(np.float32) * (1.0 + usm_amt) - blur_sw * usm_amt, 0.0, 255.0).astype(np.uint8)
                           print(f"Studio Sharpness Match -> target={sh_tgt:.1f}, swap={sh_sw:.1f}, USM={usm_amt:.2f}")
 
-                  # 5. Iris-Only Lab Color Lock from Original Person
                   if f_ref_crop is not None:
                       M_iris, _ = cv2.estimateAffinePartial2D(
                           f_ref_crop.kps[:5].astype(np.float32),
@@ -818,7 +829,6 @@ jobs:
                           sw_l[..., 1:3] = sw_l[..., 1:3] * (1.0 - 0.88 * iris_mask) + rf_l[..., 1:3] * (0.88 * iris_mask)
                           sw_crop_bgr = cv2.cvtColor(np.clip(sw_l, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR)
 
-              # 6. ALWAYS blend strictly inside the anatomical Head/Face Mask onto untouched target_bgr (NEVER warp borders/background!)
               mask = np.zeros((ch, cw), dtype=np.float32)
               if f_sw_crop is not None:
                   lmk = getattr(f_sw_crop, "landmark_2d_106", None)
