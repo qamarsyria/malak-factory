@@ -585,7 +585,6 @@ jobs:
                   raise RuntimeError(f"No face-swap endpoint found on {space_id}: {list(endpoints.keys())}")
 
               params = endpoints[ep_name].get("parameters", [])
-              # Upscale small crops proportionally to ~896px so Flux2 gets 3-4x higher face detail & preserves exact aspect ratio
               sw, sh = safe_scale_dims(tw, th, max_side=1024, min_long_side=896, mult=16)
               print(f"Flux2 HeadSwap dims: {sw}x{sh} (for target crop {tw}x{th})")
 
@@ -612,7 +611,7 @@ jobs:
                   elif pname == "guidance_scale":
                       call_kwargs[pname] = 1.0
                   elif pname == "lora_scale":
-                      call_kwargs[pname] = 1.0
+                      call_kwargs[pname] = 0.95
                   elif p.get("parameter_has_default"):
                       call_kwargs[pname] = p.get("parameter_default")
 
@@ -661,13 +660,52 @@ jobs:
               fh = max(20.0, float(y2 - y1))
               cx = 0.5 * (x1 + x2)
               cy = 0.5 * (y1 + y2)
-              cx1 = max(0, int(round(cx - 1.55 * fw)))
-              cx2 = min(W, int(round(cx + 1.55 * fw)))
-              cy1 = max(0, int(round(cy - 1.35 * fh)))
-              cy2 = min(H, int(round(cy + 1.65 * fh)))
+              cx1 = max(0, int(round(cx - 1.90 * fw)))
+              cx2 = min(W, int(round(cx + 1.90 * fw)))
+              cy1 = max(0, int(round(cy - 1.60 * fh)))
+              cy2 = min(H, int(round(cy + 1.90 * fh)))
               if (cx2 - cx1) * (cy2 - cy1) >= 0.72 * (W * H):
                   return 0, 0, W, H
               return cx1, cy1, cx2, cy2
+
+          def build_matched_ref_crop(orig_bgr, f_orig, cw, ch, f_tgt_crop):
+              H_o, W_o = orig_bgr.shape[:2]
+              if f_orig is None or f_tgt_crop is None:
+                  return orig_bgr
+              ox1, oy1, ox2, oy2 = f_orig.bbox[:4]
+              ofh = max(20.0, float(oy2 - oy1))
+              ocx, ocy = 0.5 * (ox1 + ox2), 0.5 * (oy1 + oy2)
+
+              tx1, ty1, tx2, ty2 = f_tgt_crop.bbox[:4]
+              tfh = max(20.0, float(ty2 - ty1))
+              tcx, tcy = 0.5 * (tx1 + tx2), 0.5 * (ty1 + ty2)
+
+              rel_fh = tfh / float(ch)
+              rel_cx = tcx / float(cw)
+              rel_cy = tcy / float(ch)
+
+              rc_h = max(64, int(round(ofh / max(0.05, rel_fh))))
+              rc_w = max(64, int(round(rc_h * (float(cw) / float(ch)))))
+
+              rx1 = int(round(ocx - rel_cx * rc_w))
+              ry1 = int(round(ocy - rel_cy * rc_h))
+              rx2 = rx1 + rc_w
+              ry2 = ry1 + rc_h
+
+              pad_l = max(0, -rx1)
+              pad_t = max(0, -ry1)
+              pad_r = max(0, rx2 - W_o)
+              pad_b = max(0, ry2 - H_o)
+
+              if pad_l or pad_t or pad_r or pad_b:
+                  padded = cv2.copyMakeBorder(orig_bgr, pad_t, pad_b, pad_l, pad_r, cv2.BORDER_REPLICATE)
+                  blurred = cv2.GaussianBlur(padded, (0, 0), 18.0)
+                  bmask = np.zeros(padded.shape[:2], dtype=np.float32)
+                  bmask[pad_t:pad_t+H_o, pad_l:pad_l+W_o] = 1.0
+                  bmask = cv2.GaussianBlur(bmask, (31, 31), 0)[..., None]
+                  padded = np.clip(padded.astype(np.float32) * bmask + blurred.astype(np.float32) * (1.0 - bmask), 0, 255).astype(np.uint8)
+                  return padded[ry1 + pad_t : ry2 + pad_t, rx1 + pad_l : rx2 + pad_l]
+              return orig_bgr[ry1:ry2, rx1:rx2]
 
           def laplacian_pyramid_blend(bg_bgr, fg_bgr, mask_1ch, levels=5):
               bg = bg_bgr.astype(np.float32)
@@ -708,23 +746,22 @@ jobs:
               f_orig_full = main_face(orig_bgr)
               f_tgt_full = main_face(target_bgr)
 
-              ox1, oy1, ox2, oy2 = compute_head_crop_box(orig_bgr, f_orig_full)
               tx1, ty1, tx2, ty2 = compute_head_crop_box(target_bgr, f_tgt_full)
-
-              ref_crop_bgr = orig_bgr[oy1:oy2, ox1:ox2]
               tgt_crop_bgr = target_bgr[ty1:ty2, tx1:tx2]
               ch, cw = tgt_crop_bgr.shape[:2]
+              f_tgt_crop = main_face(tgt_crop_bgr)
 
-              # Save high-res upscaled target crop when small so Flux2 generates crisp 896px head details
+              # Match Reference head scale & position to Target crop BEFORE calling Flux2-Klein-Face-Swap
+              ref_crop_bgr = build_matched_ref_crop(orig_bgr, f_orig_full, cw, ch, f_tgt_crop)
+
               sw, sh = safe_scale_dims(cw, ch, max_side=1024, min_long_side=896, mult=16)
               tgt_send = cv2.resize(tgt_crop_bgr, (sw, sh), interpolation=cv2.INTER_LANCZOS4) if max(cw, ch) < 768 else tgt_crop_bgr
-              rw, rh = safe_scale_dims(ref_crop_bgr.shape[1], ref_crop_bgr.shape[0], max_side=1024, min_long_side=768, mult=16)
-              ref_send = cv2.resize(ref_crop_bgr, (rw, rh), interpolation=cv2.INTER_LANCZOS4) if max(ref_crop_bgr.shape[:2]) < 768 else ref_crop_bgr
+              ref_send = cv2.resize(ref_crop_bgr, (sw, sh), interpolation=cv2.INTER_LANCZOS4)
 
               Image.fromarray(cv2.cvtColor(ref_send, cv2.COLOR_BGR2RGB)).save("studio_ref_crop.jpg", quality=96)
               Image.fromarray(cv2.cvtColor(tgt_send, cv2.COLOR_BGR2RGB)).save("studio_tgt_crop.jpg", quality=96)
 
-              print(f"Studio Crop Calibration -> ref_crop={ref_crop_bgr.shape[1]}x{ref_crop_bgr.shape[0]}, tgt_crop={cw}x{ch} inside {W_t}x{H_t}")
+              print(f"Studio Crop Calibration -> matched ref_crop={ref_crop_bgr.shape[1]}x{ref_crop_bgr.shape[0]}, tgt_crop={cw}x{ch} inside {W_t}x{H_t}")
 
               swapped_crop_pil = None
               used_space = None
@@ -749,28 +786,40 @@ jobs:
               if sw_crop_bgr.shape[0] != ch or sw_crop_bgr.shape[1] != cw:
                   sw_crop_bgr = cv2.resize(sw_crop_bgr, (cw, ch), interpolation=cv2.INTER_AREA)
 
-              f_tgt_crop = main_face(tgt_crop_bgr)
               f_sw_crop = main_face(sw_crop_bgr)
               f_ref_crop = main_face(ref_crop_bgr)
 
-              if f_tgt_crop is not None and f_sw_crop is not None:
-                  M_snap, _ = cv2.estimateAffinePartial2D(
-                      f_sw_crop.kps[:5].astype(np.float32),
-                      f_tgt_crop.kps[:5].astype(np.float32),
-                      method=cv2.LMEDS
-                  )
-                  if M_snap is not None:
-                      snap_scale = float(np.hypot(M_snap[0, 0], M_snap[0, 1]))
-                      snap_angle = float(np.degrees(np.arctan2(M_snap[1, 0], M_snap[0, 0])))
-                      if 0.88 <= snap_scale <= 1.14 and abs(snap_angle) < 10.0:
-                          sw_crop_bgr = cv2.warpAffine(
-                              sw_crop_bgr, M_snap, (cw, ch),
-                              flags=cv2.INTER_LANCZOS4,
-                              borderMode=cv2.BORDER_REFLECT_101
-                          )
-                          f_sw_crop = main_face(sw_crop_bgr) or f_tgt_crop
-                          print(f"Studio Geometric Snap -> scale_adj={snap_scale:.3f}, angle_adj={snap_angle:.2f}deg")
+              # Build tight face+hair mask (never touches background solar-panel lines, tapers cleanly above collar)
+              head_mask = np.zeros((ch, cw), dtype=np.float32)
+              face_core_mask = np.zeros((ch, cw), dtype=np.float32)
 
+              ref_face = f_sw_crop or f_tgt_crop
+              if ref_face is not None:
+                  lmk = getattr(ref_face, "landmark_2d_106", None)
+                  if lmk is not None and len(lmk) >= 33:
+                      hull = cv2.convexHull(lmk.astype(np.int32))
+                      cv2.fillConvexPoly(face_core_mask, hull, 1.0)
+                      cv2.fillConvexPoly(head_mask, hull, 1.0)
+                  bx1, by1, bx2, by2 = ref_face.bbox[:4]
+                  fw = max(16.0, float(bx2 - bx1))
+                  fh = max(16.0, float(by2 - by1))
+                  fcx = int(round(0.5 * (bx1 + bx2)))
+                  fcy = int(round(0.5 * (by1 + by2)))
+                  # Face core ellipse
+                  cv2.ellipse(face_core_mask, (fcx, fcy), (max(8, int(round(0.52 * fw))), max(8, int(round(0.56 * fh)))), 0, 0, 360, 1.0, -1)
+                  # Head + hair crown (expanded upward for hair, tighter on sides/bottom to preserve background & collar)
+                  cv2.ellipse(head_mask, (fcx, int(round(fcy - 0.16 * fh))), (max(10, int(round(0.66 * fw))), max(10, int(round(0.76 * fh)))), 0, 0, 360, 1.0, -1)
+                  # Taper cleanly before collar so original lower neck & jacket collar stay 100% intact
+                  collar_cut = min(ch, int(round(by2 + 0.24 * fh)))
+                  if collar_cut < ch:
+                      head_mask[collar_cut:, :] = 0.0
+                      face_core_mask[collar_cut:, :] = 0.0
+              else:
+                  cv2.ellipse(head_mask, (cw // 2, int(ch * 0.44)), (int(cw * 0.28), int(ch * 0.34)), 0, 0, 360, 1.0, -1)
+                  face_core_mask = head_mask.copy()
+
+              # Photometric & Color Calibration strictly inside face_core_mask (background stays 100% original color!)
+              if f_tgt_crop is not None and f_sw_crop is not None:
                   bx1, by1, bx2, by2 = [int(round(v)) for v in f_tgt_crop.bbox[:4]]
                   bx1, by1 = max(0, bx1), max(0, by1)
                   bx2, by2 = min(cw, bx2), min(ch, by2)
@@ -779,7 +828,7 @@ jobs:
                   tgt_lab = cv2.cvtColor(tgt_crop_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
                   sw_lab = cv2.cvtColor(sw_crop_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
 
-                  sigma_illum = max(16.0, 0.42 * face_w)
+                  sigma_illum = max(12.0, 0.40 * face_w)
                   L_tgt_env = cv2.GaussianBlur(tgt_lab[..., 0], (0, 0), sigma_illum)
                   L_sw_env = cv2.GaussianBlur(sw_lab[..., 0], (0, 0), sigma_illum)
                   raw_gain = (L_tgt_env + 14.0) / (L_sw_env + 14.0)
@@ -794,21 +843,30 @@ jobs:
                           sm, ss = float(np.mean(s_roi[..., ch_i])), max(1.0, float(np.std(s_roi[..., ch_i])))
                           normed = (sw_lab[..., ch_i] - sm) * (1.0 + w_std * (ts / ss - 1.0)) + sm + w_mean * (tm - sm)
                           sw_lab[..., ch_i] = np.clip(normed, 0.0, 255.0)
-                      print(f"Studio Photometry -> gain=[{gain.min():.2f}, {gain.max():.2f}], Lab matched to target.")
+                      print(f"Studio Photometry (face-only) -> gain=[{gain.min():.2f}, {gain.max():.2f}]")
 
-                  sw_crop_bgr = cv2.cvtColor(sw_lab.astype(np.uint8), cv2.COLOR_LAB2BGR)
+                  sw_matched_bgr = cv2.cvtColor(sw_lab.astype(np.uint8), cv2.COLOR_LAB2BGR)
+                  k_fc = max(9, int(face_w * 0.16) // 2 * 2 + 1)
+                  fc_mk = np.clip(cv2.GaussianBlur(face_core_mask, (k_fc, k_fc), 0), 0.0, 1.0)[..., None]
+                  sw_crop_bgr = np.clip(
+                      sw_crop_bgr.astype(np.float32) * (1.0 - fc_mk) + sw_matched_bgr.astype(np.float32) * fc_mk,
+                      0, 255
+                  ).astype(np.uint8)
 
+                  # Adaptive Studio Sharpness Matching inside face
                   if bx2 > bx1 + 10 and by2 > by1 + 10:
                       t_gray = cv2.cvtColor(tgt_crop_bgr[by1:by2, bx1:bx2], cv2.COLOR_BGR2GRAY)
                       s_gray = cv2.cvtColor(sw_crop_bgr[by1:by2, bx1:bx2], cv2.COLOR_BGR2GRAY)
                       sh_tgt = float(np.std(cv2.Laplacian(t_gray, cv2.CV_32F)))
                       sh_sw = max(0.5, float(np.std(cv2.Laplacian(s_gray, cv2.CV_32F))))
                       if sh_tgt > sh_sw * 1.04:
-                          usm_amt = float(np.clip((sh_tgt / sh_sw - 1.0) * 0.75, 0.05, 0.85))
-                          blur_sw = cv2.GaussianBlur(sw_crop_bgr.astype(np.float32), (0, 0), 1.1)
-                          sw_crop_bgr = np.clip(sw_crop_bgr.astype(np.float32) * (1.0 + usm_amt) - blur_sw * usm_amt, 0.0, 255.0).astype(np.uint8)
+                          usm_amt = float(np.clip((sh_tgt / sh_sw - 1.0) * 0.70, 0.05, 0.80))
+                          blur_sw = cv2.GaussianBlur(sw_crop_bgr.astype(np.float32), (0, 0), 1.0)
+                          sw_sharp = np.clip(sw_crop_bgr.astype(np.float32) * (1.0 + usm_amt) - blur_sw * usm_amt, 0.0, 255.0)
+                          sw_crop_bgr = np.clip(sw_crop_bgr.astype(np.float32) * (1.0 - fc_mk) + sw_sharp * fc_mk, 0, 255).astype(np.uint8)
                           print(f"Studio Sharpness Match -> target={sh_tgt:.1f}, swap={sh_sw:.1f}, USM={usm_amt:.2f}")
 
+                  # Iris-Only Lab Color Lock from Original Person
                   if f_ref_crop is not None:
                       M_iris, _ = cv2.estimateAffinePartial2D(
                           f_ref_crop.kps[:5].astype(np.float32),
@@ -829,21 +887,6 @@ jobs:
                           sw_l[..., 1:3] = sw_l[..., 1:3] * (1.0 - 0.88 * iris_mask) + rf_l[..., 1:3] * (0.88 * iris_mask)
                           sw_crop_bgr = cv2.cvtColor(np.clip(sw_l, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR)
 
-              mask = np.zeros((ch, cw), dtype=np.float32)
-              if f_sw_crop is not None:
-                  lmk = getattr(f_sw_crop, "landmark_2d_106", None)
-                  if lmk is not None and len(lmk) >= 33:
-                      hull = cv2.convexHull(lmk.astype(np.int32))
-                      cv2.fillConvexPoly(mask, hull, 1.0)
-                  bx1, by1, bx2, by2 = f_sw_crop.bbox[:4]
-                  fcx = int(round(0.5 * (bx1 + bx2)))
-                  fcy = int(round(0.5 * (by1 + by2) - 0.14 * (by2 - by1)))
-                  ax_w = max(12, int(round(0.76 * (bx2 - bx1))))
-                  ax_h = max(12, int(round(0.88 * (by2 - by1))))
-                  cv2.ellipse(mask, (fcx, fcy), (ax_w, ax_h), 0, 0, 360, 1.0, -1)
-              else:
-                  cv2.ellipse(mask, (cw // 2, int(ch * 0.44)), (int(cw * 0.34), int(ch * 0.38)), 0, 0, 360, 1.0, -1)
-
               border_fade = np.ones((ch, cw), dtype=np.float32)
               pad_x = max(8, int(cw * 0.08))
               pad_y = max(8, int(ch * 0.08))
@@ -852,13 +895,13 @@ jobs:
               border_fade[:, :pad_x] *= np.linspace(0.0, 1.0, pad_x)[None, :]
               border_fade[:, -pad_x:] *= np.linspace(1.0, 0.0, pad_x)[None, :]
 
-              kblur = max(15, int(min(cw, ch) * 0.11) // 2 * 2 + 1)
-              mask = np.clip(cv2.GaussianBlur(mask * border_fade, (kblur, kblur), 0), 0.0, 1.0)
+              kblur = max(13, int(min(cw, ch) * 0.08) // 2 * 2 + 1)
+              final_mask = np.clip(cv2.GaussianBlur(head_mask * border_fade, (kblur, kblur), 0), 0.0, 1.0)
 
-              blended_crop = laplacian_pyramid_blend(tgt_crop_bgr, sw_crop_bgr, mask, levels=5)
+              blended_crop = laplacian_pyramid_blend(tgt_crop_bgr, sw_crop_bgr, final_mask, levels=5)
               out_bgr = target_bgr.copy()
               out_bgr[ty1:ty2, tx1:tx2] = blended_crop
-              print(f"Applied 5-Level Laplacian Pyramid Studio Composite via {used_space}!")
+              print(f"Applied Unwarped 5-Level Laplacian Pyramid Studio Composite via {used_space}!")
               return Image.fromarray(cv2.cvtColor(out_bgr, cv2.COLOR_BGR2RGB))
 
           orig_bgr = cv2.cvtColor(np.array(orig_pil), cv2.COLOR_RGB2BGR)
