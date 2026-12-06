@@ -171,7 +171,7 @@ jobs:
               f.write(final_prompt)
           EOF
 
-      - name: Run Real Photographic Composite (No AI Generation)
+      - name: Run Real Photographic Composite (Studio DSLR Composite - No AI)
         if: ${{ github.event.inputs.operation_mode == 'real_composite' }}
         env:
           IMG_PATH: ${{ github.event.inputs.image_path }}
@@ -179,7 +179,7 @@ jobs:
           SECOND_IMG: ${{ github.event.inputs.second_image }}
         run: |
           python - << 'EOF'
-          import os, re, io, requests
+          import os, re, io, hashlib, requests
           import cv2
           import numpy as np
           from PIL import Image, ImageOps
@@ -214,12 +214,15 @@ jobs:
           if bg_pil is None:
               raise RuntimeError("real_composite mode requires second_image (path or URL to your real background photo)!")
 
-          fg_pil.thumbnail((1600, 1600), Image.LANCZOS)
-          bg_pil.thumbnail((1600, 1600), Image.LANCZOS)
+          if hashlib.md5(fg_pil.tobytes()).hexdigest() == hashlib.md5(bg_pil.tobytes()).hexdigest():
+              raise RuntimeError("Same image provided in both primary and second_image! Please choose a different background image.")
+
+          fg_pil.thumbnail((1800, 1800), Image.LANCZOS)
+          bg_pil.thumbnail((1800, 1800), Image.LANCZOS)
           bw, bh = bg_pil.size
 
           try:
-              print("Loading birefnet-portrait segmentation model...")
+              print("Loading BiRefNet-Portrait segmentation model...")
               session = new_session("birefnet-portrait")
           except Exception as e:
               print(f"Fallback to isnet-general-use: {e}")
@@ -240,34 +243,67 @@ jobs:
           crop_rgba = fg_np[y1:y2, x1:x2]
           ch, cw = crop_rgba.shape[:2]
 
-          target_h_ratio = 0.84 if touches_bottom else 0.78
+          target_h_ratio = 0.85 if touches_bottom else 0.78
           scale = min((bw * 0.85) / cw, (bh * target_h_ratio) / ch)
           new_w = max(1, int(round(cw * scale)))
           new_h = max(1, int(round(ch * scale)))
 
           resized_fg = cv2.resize(crop_rgba, (new_w, new_h), interpolation=cv2.INTER_LANCZOS4)
-
           a_f = resized_fg[..., 3].astype(np.float32) / 255.0
           a_eroded = cv2.erode(a_f, np.ones((3, 3), np.uint8), iterations=1)
-          a_smooth = cv2.GaussianBlur(a_eroded, (3, 3), 0)
-          a_final = np.clip(a_smooth, 0.0, 1.0)[..., None]
+          a_final = np.clip(cv2.GaussianBlur(a_eroded, (3, 3), 0), 0.0, 1.0)[..., None]
 
           bg_bgr = cv2.cvtColor(np.array(bg_pil), cv2.COLOR_RGB2BGR).astype(np.float32)
-          bg_bokeh = cv2.GaussianBlur(bg_bgr, (0, 0), 1.6)
+          # Gentle optical lens bokeh on background
+          bg_bokeh = cv2.GaussianBlur(bg_bgr, (0, 0), 1.5)
 
           fg_bgr = cv2.cvtColor(resized_fg[..., :3], cv2.COLOR_RGB2BGR).astype(np.float32)
-          fg_mask_bool = a_final[..., 0] > 0.5
-          if np.any(fg_mask_bool):
-              bg_mean = np.mean(bg_bokeh, axis=(0, 1))
-              fg_mean = np.mean(fg_bgr[fg_mask_bool], axis=0)
-              fg_bgr = np.clip(fg_bgr + 0.15 * (bg_mean - fg_mean), 0.0, 255.0)
 
+          # 1. Color Spill Suppression on semi-transparent boundary pixels (removes old background edge halo)
+          edge_band = ((a_final[..., 0] > 0.04) & (a_final[..., 0] < 0.90)).astype(np.float32)[..., None]
+          edge_band = cv2.GaussianBlur(edge_band, (5, 5), 0)[..., None] if edge_band.ndim == 3 else edge_band
+          bg_edge_ref = cv2.GaussianBlur(bg_bokeh, (0, 0), 9.0)
           paste_x = max(0, (bw - new_w) // 2)
           paste_y = (bh - new_h) if touches_bottom else max(0, int(bh * 0.90) - new_h)
+          bg_patch_ref = bg_edge_ref[paste_y:paste_y+new_h, paste_x:paste_x+new_w]
+
+          fg_lab = cv2.cvtColor(np.clip(fg_bgr, 0, 255).astype(np.uint8), cv2.COLOR_BGR2LAB).astype(np.float32)
+          bg_lab_patch = cv2.cvtColor(np.clip(bg_patch_ref, 0, 255).astype(np.uint8), cv2.COLOR_BGR2LAB).astype(np.float32)
+
+          # 2. Reinhard luminance & ambient color balance onto foreground
+          fg_mask_bool = a_final[..., 0] > 0.5
+          if np.any(fg_mask_bool):
+              for ch_i, w_m, w_s in ((0, 0.25, 0.30), (1, 0.22, 0.20), (2, 0.22, 0.20)):
+                  bm, bs = float(np.mean(bg_lab_patch[..., ch_i])), max(1.0, float(np.std(bg_lab_patch[..., ch_i])))
+                  fm, fs = float(np.mean(fg_lab[fg_mask_bool][..., ch_i])), max(1.0, float(np.std(fg_lab[fg_mask_bool][..., ch_i])))
+                  fg_lab[..., ch_i] = np.clip((fg_lab[..., ch_i] - fm) * (1.0 + w_s * (bs / fs - 1.0)) + fm + w_m * (bm - fm), 0.0, 255.0)
+          fg_bgr = cv2.cvtColor(fg_lab.astype(np.uint8), cv2.COLOR_LAB2BGR).astype(np.float32)
+
+          # Apply edge spill blend
+          fg_bgr = fg_bgr * (1.0 - 0.35 * edge_band) + bg_patch_ref * (0.35 * edge_band)
+
+          # 3. Sensor Noise Matching (match camera high-freq grain of background onto foreground)
+          bg_gray = cv2.cvtColor(np.clip(bg_bgr, 0, 255).astype(np.uint8), cv2.COLOR_BGR2GRAY).astype(np.float32)
+          fg_gray = cv2.cvtColor(np.clip(fg_bgr, 0, 255).astype(np.uint8), cv2.COLOR_BGR2GRAY).astype(np.float32)
+          bg_sigma = float(np.median(np.abs(bg_gray - cv2.GaussianBlur(bg_gray, (0, 0), 1.0))) * 1.4826)
+          fg_sigma = float(np.median(np.abs(fg_gray - cv2.GaussianBlur(fg_gray, (0, 0), 1.0))) * 1.4826)
+          if bg_sigma > fg_sigma + 0.4:
+              add_sigma = float(np.clip((bg_sigma - fg_sigma) * 0.55, 0.3, 2.2))
+              rng = np.random.default_rng(42)
+              grain = rng.normal(0.0, add_sigma, (new_h, new_w, 1)).astype(np.float32)
+              fg_bgr = np.clip(fg_bgr + grain, 0.0, 255.0)
+
+          # 4. Soft Contact Shadow underneath feet if full-body (not cropped at bottom)
+          if not touches_bottom:
+              sh_cx = paste_x + new_w // 2
+              sh_cy = min(bh - 1, paste_y + new_h)
+              sh_mask = np.zeros((bh, bw), dtype=np.float32)
+              cv2.ellipse(sh_mask, (sh_cx, sh_cy), (max(12, int(new_w * 0.32)), max(6, int(new_h * 0.035))), 0, 0, 360, 0.42, -1)
+              sh_mask = cv2.GaussianBlur(sh_mask, (31, 31), 0)[..., None]
+              bg_bokeh = bg_bokeh * (1.0 - sh_mask)
 
           roi = bg_bokeh[paste_y:paste_y+new_h, paste_x:paste_x+new_w]
-          comp_roi = roi * (1.0 - a_final) + fg_bgr * a_final
-          bg_bokeh[paste_y:paste_y+new_h, paste_x:paste_x+new_w] = comp_roi
+          bg_bokeh[paste_y:paste_y+new_h, paste_x:paste_x+new_w] = roi * (1.0 - a_final) + fg_bgr * a_final
 
           out_rgb = cv2.cvtColor(np.clip(bg_bokeh, 0, 255).astype(np.uint8), cv2.COLOR_BGR2RGB)
           os.makedirs("kaggle_out", exist_ok=True)
@@ -277,7 +313,7 @@ jobs:
           print("REAL_COMPOSITE_DONE")
           EOF
 
-      - name: Run Fast Pro Pipeline (Studio VFX Precision Engine)
+      - name: Run Fast Pro Pipeline (Super Studio VFX + ONNX Parsing + GPEN-512 + CIEDE2000 Gate)
         if: ${{ github.event.inputs.operation_mode != 'real_composite' && github.event.inputs.engine == 'fast_hf' }}
         env:
           HF_TOKENS: ${{ secrets.HF_TOKENS }}
@@ -289,11 +325,35 @@ jobs:
           CANDIDATES: ${{ github.event.inputs.candidates }}
         run: |
           python - << 'EOF'
-          import os, re, io, json, base64, inspect, contextlib, requests
+          import os, re, io, json, base64, inspect, hashlib, contextlib, requests
           import cv2
           import numpy as np
+          import onnxruntime as ort
           from PIL import Image, ImageOps
           from gradio_client import Client, handle_file
+
+          MODEL_DIR = "/tmp/studio_models"
+          os.makedirs(MODEL_DIR, exist_ok=True)
+
+          def download_cached(urls, fname):
+              fpath = os.path.join(MODEL_DIR, fname)
+              if os.path.exists(fpath) and os.path.getsize(fpath) > 1024 * 1024:
+                  return fpath
+              for u in urls:
+                  try:
+                      print(f"Downloading {fname}...")
+                      r = requests.get(u, headers={"User-Agent": "Mozilla/5.0"}, timeout=120, stream=True)
+                      if r.status_code == 200:
+                          with open(fpath + ".tmp", "wb") as f:
+                              for chunk in r.iter_content(chunk_size=1024 * 1024):
+                                  if chunk:
+                                      f.write(chunk)
+                          os.replace(fpath + ".tmp", fpath)
+                          if os.path.getsize(fpath) > 1024 * 1024:
+                              return fpath
+                  except Exception as e:
+                      print(f"Download warning ({u}): {e}")
+              return None
 
           def load_image_source(src):
               src = (src or "").strip()
@@ -355,10 +415,12 @@ jobs:
           if second_pil is not None:
               second_pil.thumbnail((max_keep, max_keep), Image.LANCZOS)
               target_w, target_h = second_pil.size
+              if hashlib.md5(orig_pil.tobytes()).hexdigest() == hashlib.md5(second_pil.tobytes()).hexdigest():
+                  raise RuntimeError(f"Same image provided in both image_path ({primary_src}) and second_image ({second_src})! Please select a different second_image.")
           else:
               target_w, target_h = orig_pil.size
 
-          print(f"Primary size: {orig_pil.size}, Target size: {target_w}x{target_h}, Mode: {op_mode}")
+          print(f"Sources -> img1='{primary_src}' ({orig_pil.size}), img2='{second_src or 'None'}' ({target_w}x{target_h}), Mode={op_mode}")
 
           final_prompt = ""
           if os.path.exists("final_prompt.txt"):
@@ -387,6 +449,155 @@ jobs:
               input_files.append("qwen_second.jpg")
               b64_list.append(q2_b64)
               qw, qh = qw2, qh2
+
+          # --- Initialize Local ONNX Studio Models (InsightFace + BiSeNet 19-Class Parser + GPEN-BFR-512) ---
+          fa = None
+          def main_face(bgr):
+              if fa is None:
+                  return None
+              fs = fa.get(bgr)
+              if not fs:
+                  return None
+              return max(fs, key=lambda f: (f.bbox[2]-f.bbox[0])*(f.bbox[3]-f.bbox[1]))
+
+          try:
+              from insightface.app import FaceAnalysis
+              os.makedirs("/tmp/insightface", exist_ok=True)
+              fa = FaceAnalysis(name="buffalo_l", root="/tmp/insightface", providers=["CPUExecutionProvider"])
+              fa.prepare(ctx_id=-1, det_size=(640, 640))
+          except Exception as e:
+              print("InsightFace init warning:", e)
+
+          bisenet_sess = None
+          bisenet_path = download_cached([
+              "https://github.com/yakhyo/face-parsing/releases/download/weights/resnet34.onnx",
+              "https://github.com/yakhyo/face-parsing/releases/download/weights/resnet18.onnx",
+          ], "face_parsing.onnx")
+          if bisenet_path:
+              try:
+                  bisenet_sess = ort.InferenceSession(bisenet_path, providers=["CPUExecutionProvider"])
+                  print("Loaded local BiSeNet 19-class Face Parser ONNX.")
+              except Exception as e:
+                  print("BiSeNet init warning:", e)
+
+          gpen_sess = None
+          gpen_path = download_cached([
+              "https://huggingface.co/facefusion/facefusion-assets/resolve/main/models-3.0.0/gpen_bfr_512.onnx",
+              "https://huggingface.co/Jonny001/Models-Pack-01/resolve/main/gpen_bfr_512.onnx",
+          ], "gpen_bfr_512.onnx")
+          if gpen_path:
+              try:
+                  gpen_sess = ort.InferenceSession(gpen_path, providers=["CPUExecutionProvider"])
+                  print("Loaded local GPEN-BFR-512 Pore/Detail Restorer ONNX.")
+              except Exception as e:
+                  print("GPEN init warning:", e)
+
+          def parse_face_19(bgr):
+              # CelebAMask-HQ 19 classes: 0=bg, 1=skin, 2=l_brow, 3=r_brow, 4=l_eye, 5=r_eye, 6=glasses,
+              # 7=l_ear, 8=r_ear, 9=ear_r, 10=nose, 11=mouth, 12=u_lip, 13=l_lip, 14=neck, 15=neck_l, 16=cloth, 17=hair, 18=hat
+              if bisenet_sess is None:
+                  return None
+              H, W = bgr.shape[:2]
+              rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+              inp_im = cv2.resize(rgb, (512, 512), interpolation=cv2.INTER_LINEAR).astype(np.float32) / 255.0
+              mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+              std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+              inp = ((inp_im - mean) / std).transpose(2, 0, 1)[None, ...]
+              inp_name = bisenet_sess.get_inputs()[0].name
+              logits = bisenet_sess.run(None, {inp_name: inp})[0][0]
+              seg = np.argmax(logits, axis=0).astype(np.uint8)
+              return cv2.resize(seg, (W, H), interpolation=cv2.INTER_NEAREST)
+
+          def gpen_pore_restore(bgr, face, skin_mask, detail_weight=0.55):
+              if gpen_sess is None or face is None:
+                  return bgr
+              try:
+                  H, W = bgr.shape[:2]
+                  le, re = face.kps[0], face.kps[1]
+                  ec = (le + re) * 0.5
+                  dx, dy = float(re[0] - le[0]), float(re[1] - le[1])
+                  dist = max(12.0, float(np.hypot(dx, dy)))
+                  angle = float(np.degrees(np.arctan2(dy, dx)))
+                  scale = 164.0 / dist
+                  M = cv2.getRotationMatrix2D((float(ec[0]), float(ec[1])), angle, scale)
+                  M[0, 2] += 256.0 - float(ec[0])
+                  M[1, 2] += 212.0 - float(ec[1])
+
+                  aligned = cv2.warpAffine(bgr, M, (512, 512), flags=cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REFLECT_101)
+                  rgb = cv2.cvtColor(aligned, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
+                  inp = ((rgb - 0.5) / 0.5).transpose(2, 0, 1)[None, ...]
+                  inp_name = gpen_sess.get_inputs()[0].name
+                  out = gpen_sess.run(None, {inp_name: inp})[0][0]
+                  out_rgb = np.clip((out.transpose(1, 2, 0) * 0.5 + 0.5) * 255.0, 0.0, 255.0).astype(np.uint8)
+                  out_bgr = cv2.cvtColor(out_rgb, cv2.COLOR_RGB2BGR)
+
+                  M_inv = cv2.invertAffineTransform(M)
+                  restored = cv2.warpAffine(out_bgr, M_inv, (W, H), flags=cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REFLECT_101).astype(np.float32)
+
+                  # Extract high-frequency micro-pores + gentle texture (avoids plastic skin & preserves lighting/colors)
+                  base_f = bgr.astype(np.float32)
+                  rest_low = cv2.GaussianBlur(restored, (0, 0), 4.0)
+                  base_low = cv2.GaussianBlur(base_f, (0, 0), 4.0)
+                  rest_high = restored - rest_low
+                  base_high = base_f - base_low
+                  enhanced = np.clip(base_low + (1.0 - detail_weight) * base_high + (detail_weight * 1.15) * rest_high + 0.25 * (rest_low - base_low), 0.0, 255.0)
+
+                  mk = np.clip(cv2.GaussianBlur(skin_mask.astype(np.float32), (11, 11), 0), 0.0, 1.0)[..., None]
+                  print(f"Applied local GPEN-BFR-512 pore restoration (detail_weight={detail_weight:.2f}).")
+                  return np.clip(base_f * (1.0 - mk) + enhanced * mk, 0.0, 255.0).astype(np.uint8)
+              except Exception as e:
+                  print("GPEN restore skipped:", e)
+                  return bgr
+
+          def ciede2000_mean_de(lab1_cv, lab2_cv):
+              # Convert OpenCV Lab [0..255] to true CIE L*a*b* and compute mean CIEDE2000 Delta-E
+              L1 = float(np.mean(lab1_cv[..., 0])) * (100.0 / 255.0)
+              a1 = float(np.mean(lab1_cv[..., 1])) - 128.0
+              b1 = float(np.mean(lab1_cv[..., 2])) - 128.0
+              L2 = float(np.mean(lab2_cv[..., 0])) * (100.0 / 255.0)
+              a2 = float(np.mean(lab2_cv[..., 1])) - 128.0
+              b2 = float(np.mean(lab2_cv[..., 2])) - 128.0
+
+              C1, C2 = np.hypot(a1, b1), np.hypot(a2, b2)
+              Cb = 0.5 * (C1 + C2)
+              G = 0.5 * (1.0 - np.sqrt((Cb**7) / (Cb**7 + 25.0**7)))
+              ap1, ap2 = (1.0 + G) * a1, (1.0 + G) * a2
+              Cp1, Cp2 = np.hypot(ap1, b1), np.hypot(ap2, b2)
+              hp1 = np.degrees(np.arctan2(b1, ap1)) % 360.0
+              hp2 = np.degrees(np.arctan2(b2, ap2)) % 360.0
+
+              dLp = L2 - L1
+              dCp = Cp2 - Cp1
+              if Cp1 * Cp2 == 0:
+                  dhp = 0.0
+              elif abs(hp2 - hp1) <= 180.0:
+                  dhp = hp2 - hp1
+              elif hp2 - hp1 > 180.0:
+                  dhp = hp2 - hp1 - 360.0
+              else:
+                  dhp = hp2 - hp1 + 360.0
+              dHp = 2.0 * np.sqrt(Cp1 * Cp2) * np.sin(np.radians(0.5 * dhp))
+
+              Lbp = 0.5 * (L1 + L2)
+              Cbp = 0.5 * (Cp1 + Cp2)
+              if Cp1 * Cp2 == 0:
+                  hbp = hp1 + hp2
+              elif abs(hp1 - hp2) <= 180.0:
+                  hbp = 0.5 * (hp1 + hp2)
+              elif hp1 + hp2 < 360.0:
+                  hbp = 0.5 * (hp1 + hp2 + 360.0)
+              else:
+                  hbp = 0.5 * (hp1 + hp2 - 360.0)
+
+              T = (1.0 - 0.17 * np.cos(np.radians(hbp - 30.0)) + 0.24 * np.cos(np.radians(2.0 * hbp))
+                   + 0.32 * np.cos(np.radians(3.0 * hbp + 6.0)) - 0.20 * np.cos(np.radians(4.0 * hbp - 63.0)))
+              dTh = 30.0 * np.exp(-(((hbp - 275.0) / 25.0) ** 2))
+              RC = 2.0 * np.sqrt((Cbp**7) / (Cbp**7 + 25.0**7))
+              SL = 1.0 + (0.015 * ((Lbp - 50.0) ** 2)) / np.sqrt(20.0 + (Lbp - 50.0) ** 2)
+              SC = 1.0 + 0.045 * Cbp
+              SH = 1.0 + 0.015 * Cbp * T
+              RT = -np.sin(np.radians(2.0 * dTh)) * RC
+              return float(np.sqrt((dLp / SL)**2 + (dCp / SC)**2 + (dHp / SH)**2 + RT * (dCp / SC) * (dHp / SH)))
 
           def extract_pil_image(obj, hf_token=None, prefer_last=False):
               if isinstance(obj, str):
@@ -436,9 +647,9 @@ jobs:
                       return name
               return None
 
-          def make_client(space_id, hf_token=None):
+          def make_client(space_id, hf_token=None, timeout=180):
               sig = inspect.signature(Client.__init__).parameters
-              kw = {"httpx_kwargs": {"timeout": 300}}
+              kw = {"httpx_kwargs": {"timeout": timeout}}
               if hf_token:
                   if "token" in sig:
                       kw["token"] = hf_token
@@ -454,7 +665,7 @@ jobs:
                   return client.view_api(all_endpoints=True, return_format="dict")
 
           def call_edit_space(space_id, hf_token, seed, prefer_distilled=False):
-              client = make_client(space_id, hf_token)
+              client = make_client(space_id, hf_token, timeout=300)
               api_info = get_api_dict(client)
               endpoints = api_info.get("named_endpoints", {})
 
@@ -566,8 +777,67 @@ jobs:
 
               raise last_err if last_err is not None else RuntimeError(f"Empty output from {space_id}")
 
+          def try_liveportrait_retarget(ref_crop_bgr, f_ref, f_tgt, token_list):
+              # Align head pitch/yaw and smile subtly to match Target before HeadSwap
+              if f_ref is None or f_tgt is None:
+                  return ref_crop_bgr
+              p_ref = getattr(f_ref, "pose", None)
+              p_tgt = getattr(f_tgt, "pose", None)
+              if p_ref is None or p_tgt is None:
+                  return ref_crop_bgr
+
+              dpitch = float(np.clip(p_tgt[0] - p_ref[0], -15.0, 15.0))
+              dyaw = float(np.clip(p_tgt[1] - p_ref[1], -18.0, 18.0))
+              ed_ref = max(10.0, float(np.linalg.norm(f_ref.kps[1] - f_ref.kps[0])))
+              ed_tgt = max(10.0, float(np.linalg.norm(f_tgt.kps[1] - f_tgt.kps[0])))
+              mw_ref = float(np.linalg.norm(f_ref.kps[4] - f_ref.kps[3])) / ed_ref
+              mw_tgt = float(np.linalg.norm(f_tgt.kps[4] - f_tgt.kps[3])) / ed_tgt
+              dsmile = float(np.clip((mw_tgt - mw_ref) * 4.0, -0.5, 0.7))
+
+              if abs(dyaw) < 7.0 and abs(dpitch) < 7.0 and abs(dsmile) < 0.22:
+                  return ref_crop_bgr
+
+              cv2.imwrite("lp_ref_in.jpg", ref_crop_bgr)
+              for tok in token_list[:3]:
+                  try:
+                      client = make_client("fffiloni/expression-editor", tok, timeout=90)
+                      api_info = get_api_dict(client)
+                      endpoints = api_info.get("named_endpoints", {})
+                      ep_name = None
+                      for name, ep in endpoints.items():
+                          pnames = {p.get("parameter_name", "").lower() for p in ep.get("parameters", [])}
+                          if any("pitch" in n or "yaw" in n for n in pnames):
+                              ep_name = name
+                              break
+                      if ep_name is None:
+                          break
+                      call_kwargs = {}
+                      for p in endpoints[ep_name].get("parameters", []):
+                          pname = p.get("parameter_name")
+                          if not pname:
+                              continue
+                          low = pname.lower()
+                          if "image" in low or "img" in low or "src" in low:
+                              call_kwargs[pname] = handle_file("lp_ref_in.jpg")
+                          elif "pitch" in low:
+                              call_kwargs[pname] = round(dpitch, 1)
+                          elif "yaw" in low:
+                              call_kwargs[pname] = round(dyaw, 1)
+                          elif "smile" in low:
+                              call_kwargs[pname] = round(dsmile, 2)
+                          elif p.get("parameter_has_default"):
+                              call_kwargs[pname] = p.get("parameter_default")
+                      print(f"LivePortrait Expression Retargeting -> yaw={dyaw:.1f}, pitch={dpitch:.1f}, smile={dsmile:.2f}")
+                      res = client.predict(**call_kwargs, api_name=ep_name)
+                      pil_lp = extract_pil_image(res, tok)
+                      if pil_lp is not None:
+                          return cv2.cvtColor(np.array(pil_lp.resize((ref_crop_bgr.shape[1], ref_crop_bgr.shape[0]), Image.LANCZOS)), cv2.COLOR_RGB2BGR)
+                  except Exception as e:
+                      print(f"Expression retargeting skipped: {e}")
+              return ref_crop_bgr
+
           def call_head_swap_space(ref_path, target_path, tw, th, hf_token, seed=42, space_id="hugging-apps/bfs-best-face-swap"):
-              client = make_client(space_id, hf_token)
+              client = make_client(space_id, hf_token, timeout=240)
               api_info = get_api_dict(client)
               endpoints = api_info.get("named_endpoints", {})
 
@@ -643,102 +913,68 @@ jobs:
                   raise RuntimeError(f"Empty output from {space_id}")
               return pil_out.resize((tw, th), Image.LANCZOS)
 
-          def call_reactor_expressive_swap(ref_path, target_path, tw, th, hf_token=None):
-              spaces_cpu = [
-                  "V0pr0S/ComfyUI-Reactor-Fast-Face-Swap-CPU",
-                  "mattringer1977/ComfyUI-Reactor-Fast-Face-Swap-CPU",
-              ]
-              model_attempts = [
-                  ("hyperswap_1b_256", "None", 0.0),
-                  ("hyperswap_1c_256", "None", 0.0),
-                  ("hyperswap_1a_256", "None", 0.0),
-                  ("inswapper_128", "GPEN-BFR-512", 0.78),
-              ]
+          def local_onnx_inswapper(ref_bgr, tgt_bgr, tw, th):
+              import insightface
+              inswapper_path = download_cached([
+                  "https://github.com/facefusion/facefusion-assets/releases/download/models/inswapper_128.onnx",
+                  "https://huggingface.co/Jonny001/Models-Pack-01/resolve/main/inswapper_128.onnx",
+              ], "inswapper_128.onnx")
+              if not inswapper_path:
+                  return None
+              f_ref = main_face(ref_bgr)
+              f_tgt = main_face(tgt_bgr)
+              if f_ref is None or f_tgt is None:
+                  return None
+              swapper = insightface.model_zoo.get_model(inswapper_path, providers=["CPUExecutionProvider"])
+              res_bgr = swapper.get(tgt_bgr.copy(), f_tgt, f_ref, paste_back=True)
+              if res_bgr is None:
+                  return None
+              return cv2.resize(res_bgr, (tw, th), interpolation=cv2.INTER_AREA if res_bgr.shape[1] > tw else cv2.INTER_LANCZOS4)
+
+          def call_cloud_hyperswap_once(ref_path, target_path, tw, th, hf_token=None):
               tgt_cmp = np.array(Image.open(target_path).convert("RGB").resize((256, 256), Image.BILINEAR), dtype=np.float32)
-
-              for sp_id in spaces_cpu:
-                  try:
-                      client = make_client(sp_id, hf_token)
-                      api_info = get_api_dict(client)
-                      endpoints = api_info.get("named_endpoints", {})
-                      if not endpoints:
+              try:
+                  client = make_client("V0pr0S/ComfyUI-Reactor-Fast-Face-Swap-CPU", hf_token, timeout=55)
+                  api_info = get_api_dict(client)
+                  endpoints = api_info.get("named_endpoints", {})
+                  if not endpoints:
+                      return None, None
+                  ep_name = list(endpoints.keys())[0]
+                  params = endpoints[ep_name].get("parameters", [])
+                  call_kwargs = {}
+                  for p in params:
+                      pname = p.get("parameter_name")
+                      if not pname:
                           continue
-                      ep_name = list(endpoints.keys())[0]
-                      params = endpoints[ep_name].get("parameters", [])
+                      low = pname.lower()
+                      enum_vals = p.get("type", {}).get("enum") or p.get("python_type", {}).get("enum") or []
+                      if "index" in low:
+                          call_kwargs[pname] = 0
+                      elif "source" in low or "ref" in low:
+                          call_kwargs[pname] = handle_file(ref_path)
+                      elif "target" in low or "dest" in low:
+                          call_kwargs[pname] = handle_file(target_path)
+                      elif "swap" in low and "model" in low:
+                          call_kwargs[pname] = next((ev for ev in enum_vals if "hyperswap_1b" in str(ev).lower()), enum_vals[0] if enum_vals else "hyperswap_1b_256.onnx")
+                      elif "restore" in low and "model" in low:
+                          call_kwargs[pname] = next((ev for ev in enum_vals if "none" in str(ev).lower()), "None")
+                      elif "strength" in low:
+                          call_kwargs[pname] = 0.0
+                      elif p.get("parameter_has_default"):
+                          call_kwargs[pname] = p.get("parameter_default")
 
-                      for m_key, rest_key, rest_str in model_attempts:
-                          call_kwargs = {}
-                          for p in params:
-                              pname = p.get("parameter_name")
-                              if not pname:
-                                  continue
-                              low = pname.lower()
-                              enum_vals = p.get("type", {}).get("enum") or p.get("python_type", {}).get("enum") or []
-                              if "index" in low:
-                                  call_kwargs[pname] = 0
-                              elif "source" in low or "ref" in low:
-                                  call_kwargs[pname] = handle_file(ref_path)
-                              elif "target" in low or "dest" in low:
-                                  call_kwargs[pname] = handle_file(target_path)
-                              elif "swap" in low and "model" in low:
-                                  picked = None
-                                  for ev in enum_vals:
-                                      if m_key.lower() in str(ev).lower():
-                                          picked = ev
-                                          break
-                                  if picked is None and enum_vals:
-                                      picked = enum_vals[0]
-                                  call_kwargs[pname] = picked
-                              elif "restore" in low and "model" in low:
-                                  picked = None
-                                  for ev in enum_vals:
-                                      if rest_key.lower() in str(ev).lower():
-                                          picked = ev
-                                          break
-                                  if picked is None:
-                                      picked = "None"
-                                  call_kwargs[pname] = picked
-                              elif "strength" in low:
-                                  call_kwargs[pname] = rest_str
-                              elif p.get("parameter_has_default"):
-                                  call_kwargs[pname] = p.get("parameter_default")
-
-                          try:
-                              print(f"Expressive Swap: trying {sp_id} with {m_key} (restore={rest_key})...")
-                              res = client.predict(**call_kwargs, api_name=ep_name)
-                              pil_out = extract_pil_image(res, hf_token)
-                              if pil_out is None:
-                                  continue
-                              # Verify Hyperswap did not trigger its known no-op fail-swap bug
-                              out_cmp = np.array(pil_out.resize((256, 256), Image.BILINEAR), dtype=np.float32)
-                              diff_val = float(np.mean(np.abs(out_cmp - tgt_cmp)))
-                              print(f"Expressive Swap ({m_key}) pixel diff vs target={diff_val:.2f}")
-                              if diff_val < 1.2:
-                                  print(f"{m_key} produced no-op swap, trying next model...")
-                                  continue
-                              return pil_out.resize((tw, th), Image.LANCZOS), f"{sp_id}:{m_key}"
-                          except Exception as me:
-                              print(f"Model {m_key} on {sp_id} warning: {me}")
-                  except Exception as se:
-                      print(f"Space {sp_id} skipped: {se}")
+                  print("Trying fast cloud Hyperswap_1b_256...")
+                  res = client.predict(**call_kwargs, api_name=ep_name)
+                  pil_out = extract_pil_image(res, hf_token)
+                  if pil_out is not None:
+                      out_cmp = np.array(pil_out.resize((256, 256), Image.BILINEAR), dtype=np.float32)
+                      diff_val = float(np.mean(np.abs(out_cmp - tgt_cmp)))
+                      print(f"Cloud Hyperswap_1b diff vs target={diff_val:.2f}")
+                      if diff_val >= 1.5:
+                          return cv2.cvtColor(np.array(pil_out.resize((tw, th), Image.LANCZOS)), cv2.COLOR_RGB2BGR), "Hyperswap_1b_256"
+              except Exception as e:
+                  print(f"Cloud Hyperswap skipped (using instant local engine): {e}")
               return None, None
-
-          fa = None
-          def main_face(bgr):
-              if fa is None:
-                  return None
-              fs = fa.get(bgr)
-              if not fs:
-                  return None
-              return max(fs, key=lambda f: (f.bbox[2]-f.bbox[0])*(f.bbox[3]-f.bbox[1]))
-
-          try:
-              from insightface.app import FaceAnalysis
-              os.makedirs("/tmp/insightface", exist_ok=True)
-              fa = FaceAnalysis(name="buffalo_l", root="/tmp/insightface", providers=["CPUExecutionProvider"])
-              fa.prepare(ctx_id=-1, det_size=(640, 640))
-          except Exception as e:
-              print("InsightFace init warning:", e)
 
           def compute_head_crop_box(bgr, face):
               H, W = bgr.shape[:2]
@@ -839,92 +1075,136 @@ jobs:
               f_sw_crop = main_face(sw_crop_bgr)
               f_ref_crop = main_face(ref_crop_bgr)
 
-              head_mask = np.zeros((ch, cw), dtype=np.float32)
-              face_core_mask = np.zeros((ch, cw), dtype=np.float32)
+              # 1. Pixel-Level 19-Class BiSeNet Semantic Parsing (fallback gracefully to geometric hull)
+              seg_tgt = parse_face_19(tgt_crop_bgr)
+              seg_sw = parse_face_19(sw_crop_bgr)
 
-              ref_face = f_sw_crop or f_tgt_crop
-              if ref_face is not None:
-                  lmk = getattr(ref_face, "landmark_2d_106", None)
-                  if lmk is not None and len(lmk) >= 33:
-                      hull = cv2.convexHull(lmk.astype(np.int32))
-                      cv2.fillConvexPoly(face_core_mask, hull, 1.0)
-                      cv2.fillConvexPoly(head_mask, hull, 1.0)
-                  bx1, by1, bx2, by2 = ref_face.bbox[:4]
-                  fw = max(16.0, float(bx2 - bx1))
-                  fh = max(16.0, float(by2 - by1))
-                  fcx = int(round(0.5 * (bx1 + bx2)))
-                  fcy = int(round(0.5 * (by1 + by2)))
-                  cv2.ellipse(face_core_mask, (fcx, fcy), (max(8, int(round(0.50 * fw))), max(8, int(round(0.52 * fh)))), 0, 0, 360, 1.0, -1)
+              skin_mask = np.zeros((ch, cw), dtype=np.float32)
+              blend_mask = np.zeros((ch, cw), dtype=np.float32)
+
+              if seg_sw is not None and np.any(seg_sw == 1):
+                  # Pure skin + brows + nose + lips (excludes background, neck, clothes, hair)
+                  sw_skin = np.isin(seg_sw, [1, 2, 3, 10, 11, 12, 13]).astype(np.float32)
+                  sw_eyes = np.isin(seg_sw, [4, 5]).astype(np.float32)
+                  sw_hair = np.isin(seg_sw, [17]).astype(np.float32)
+                  skin_mask = sw_skin.copy()
 
                   if face_only_mode:
-                      # Strict inner-face + jawline mask (zero hair/ears/neck alteration)
-                      cv2.ellipse(head_mask, (fcx, fcy), (max(8, int(round(0.50 * fw))), max(8, int(round(0.54 * fh)))), 0, 0, 360, 1.0, -1)
-                      neck_top = max(0, int(round(by2 - 0.12 * fh)))
-                      neck_bot = min(ch, int(round(by2 + 0.01 * fh)))
+                      blend_mask = np.clip(sw_skin + sw_eyes, 0.0, 1.0)
                   else:
-                      cv2.ellipse(head_mask, (fcx, int(round(fcy - 0.16 * fh))), (max(10, int(round(0.65 * fw))), max(10, int(round(0.75 * fh)))), 0, 0, 360, 1.0, -1)
-                      # Tight cutoff right along bottom chin line so no under-chin shadow bleeds onto target's neck
-                      neck_top = max(0, int(round(by2 - 0.10 * fh)))
-                      neck_bot = min(ch, int(round(by2 + 0.03 * fh)))
+                      blend_mask = np.clip(sw_skin + sw_eyes + sw_hair, 0.0, 1.0)
+                      # Strictly protect Target's shirt collar & clothes (class 16) and lower neck
+                      if seg_tgt is not None:
+                          tgt_cloth = np.isin(seg_tgt, [16]).astype(np.float32)
+                          blend_mask = blend_mask * (1.0 - tgt_cloth)
+                  print("Built Pixel-Accurate BiSeNet Semantic Mask.")
+              else:
+                  ref_face = f_sw_crop or f_tgt_crop
+                  if ref_face is not None:
+                      lmk = getattr(ref_face, "landmark_2d_106", None)
+                      if lmk is not None and len(lmk) >= 33:
+                          hull = cv2.convexHull(lmk.astype(np.int32))
+                          cv2.fillConvexPoly(skin_mask, hull, 1.0)
+                          cv2.fillConvexPoly(blend_mask, hull, 1.0)
+                      bx1, by1, bx2, by2 = ref_face.bbox[:4]
+                      fw, fh = max(16.0, float(bx2 - bx1)), max(16.0, float(by2 - by1))
+                      fcx, fcy = int(round(0.5 * (bx1 + bx2))), int(round(0.5 * (by1 + by2)))
+                      cv2.ellipse(skin_mask, (fcx, fcy), (max(8, int(round(0.48 * fw))), max(8, int(round(0.50 * fh)))), 0, 0, 360, 1.0, -1)
+                      if face_only_mode:
+                          blend_mask = skin_mask.copy()
+                      else:
+                          cv2.ellipse(blend_mask, (fcx, int(round(fcy - 0.16 * fh))), (max(10, int(round(0.64 * fw))), max(10, int(round(0.74 * fh)))), 0, 0, 360, 1.0, -1)
 
+              # Ensure zero under-chin shadow bleed onto Target's neck
+              ref_face = f_sw_crop or f_tgt_crop
+              if ref_face is not None:
+                  bx1, by1, bx2, by2 = ref_face.bbox[:4]
+                  fh = max(16.0, float(by2 - by1))
+                  neck_top = max(0, int(round(by2 - 0.08 * fh)))
+                  neck_bot = min(ch, int(round(by2 + 0.03 * fh)))
                   if neck_bot > neck_top:
                       ramp = np.linspace(1.0, 0.0, neck_bot - neck_top, dtype=np.float32)[:, None]
-                      head_mask[neck_top:neck_bot, :] *= ramp
+                      blend_mask[neck_top:neck_bot, :] *= ramp
+                      skin_mask[neck_top:neck_bot, :] *= ramp
                   if neck_bot < ch:
-                      head_mask[neck_bot:, :] = 0.0
+                      blend_mask[neck_bot:, :] = 0.0
+                      skin_mask[neck_bot:, :] = 0.0
 
-                  chin_y = max(0, min(ch, fcy))
-                  face_core_mask[chin_y:, :] = np.maximum(face_core_mask[chin_y:, :], head_mask[chin_y:, :])
-              else:
-                  cv2.ellipse(head_mask, (cw // 2, int(ch * 0.44)), (int(cw * 0.28), int(ch * 0.34)), 0, 0, 360, 1.0, -1)
-                  face_core_mask = head_mask.copy()
+              # 2. Local GPEN-BFR-512 Micro-Pore Restoration (high-frequency blend inside skin+eyes)
+              pore_mask = np.clip(skin_mask + (np.isin(seg_sw, [4, 5]).astype(np.float32) if seg_sw is not None else 0.0), 0.0, 1.0)
+              sw_crop_bgr = gpen_pore_restore(sw_crop_bgr, f_sw_crop, pore_mask, detail_weight=0.55)
 
+              # 3. Photometric Light Ratio + Skin-Pixel Color Transfer + Self-Healing CIEDE2000 Gate
               if f_tgt_crop is not None and f_sw_crop is not None:
                   bx1, by1, bx2, by2 = [int(round(v)) for v in f_tgt_crop.bbox[:4]]
-                  bx1, by1 = max(0, bx1), max(0, by1)
-                  bx2, by2 = min(cw, bx2), min(ch, by2)
+                  bx1, by1, bx2, by2 = max(0, bx1), max(0, by1), min(cw, bx2), min(ch, by2)
                   face_w = max(24.0, float(bx2 - bx1))
 
                   tgt_lab = cv2.cvtColor(tgt_crop_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
                   sw_lab = cv2.cvtColor(sw_crop_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
 
+                  # Multiplicative directional illumination & refraction field
                   sigma_illum = max(12.0, 0.40 * face_w)
                   L_tgt_env = cv2.GaussianBlur(tgt_lab[..., 0], (0, 0), sigma_illum)
                   L_sw_env = cv2.GaussianBlur(sw_lab[..., 0], (0, 0), sigma_illum)
                   raw_gain = (L_tgt_env + 14.0) / (L_sw_env + 14.0)
-                  gain = 1.0 + 0.70 * (np.clip(raw_gain, 0.70, 1.40) - 1.0)
+                  gain = 1.0 + 0.72 * (np.clip(raw_gain, 0.70, 1.40) - 1.0)
                   sw_lab[..., 0] = np.clip(sw_lab[..., 0] * gain, 0.0, 255.0)
 
-                  if bx2 > bx1 + 10 and by2 > by1 + 10:
-                      t_roi = tgt_lab[by1:by2, bx1:bx2]
-                      s_roi = sw_lab[by1:by2, bx1:bx2]
-                      for ch_i, w_mean, w_std in ((0, 0.40, 0.45), (1, 0.75, 0.65), (2, 0.75, 0.65)):
-                          tm, ts = float(np.mean(t_roi[..., ch_i])), max(1.0, float(np.std(t_roi[..., ch_i])))
-                          sm, ss = float(np.mean(s_roi[..., ch_i])), max(1.0, float(np.std(s_roi[..., ch_i])))
+                  # Measure ONLY true skin pixels (class 1) if BiSeNet succeeded!
+                  tgt_skin_bool = (seg_tgt == 1) if (seg_tgt is not None and np.sum(seg_tgt == 1) > 80) else None
+                  sw_skin_bool = (seg_sw == 1) if (seg_sw is not None and np.sum(seg_sw == 1) > 80) else None
+
+                  if tgt_skin_bool is not None and sw_skin_bool is not None:
+                      t_px = tgt_lab[tgt_skin_bool]
+                      s_px = sw_lab[sw_skin_bool]
+                  elif bx2 > bx1 + 10 and by2 > by1 + 10:
+                      t_px = tgt_lab[by1:by2, bx1:bx2].reshape(-1, 3)
+                      s_px = sw_lab[by1:by2, bx1:bx2].reshape(-1, 3)
+                  else:
+                      t_px = s_px = None
+
+                  if t_px is not None and s_px is not None:
+                      for ch_i, w_mean, w_std in ((0, 0.45, 0.50), (1, 0.80, 0.70), (2, 0.80, 0.70)):
+                          tm, ts = float(np.mean(t_px[:, ch_i])), max(1.0, float(np.std(t_px[:, ch_i])))
+                          sm, ss = float(np.mean(s_px[:, ch_i])), max(1.0, float(np.std(s_px[:, ch_i])))
                           normed = (sw_lab[..., ch_i] - sm) * (1.0 + w_std * (ts / ss - 1.0)) + sm + w_mean * (tm - sm)
                           sw_lab[..., ch_i] = np.clip(normed, 0.0, 255.0)
-                      print(f"Studio Photometry -> gain=[{gain.min():.2f}, {gain.max():.2f}]")
+
+                      # Self-Healing CIEDE2000 Quality Gate (auto-refines skin Delta-E if > 4.0)
+                      s_px_after = sw_lab[sw_skin_bool] if sw_skin_bool is not None else sw_lab[by1:by2, bx1:bx2].reshape(-1, 3)
+                      de = ciede2000_mean_de(t_px, s_px_after)
+                      if de > 4.0:
+                          for ch_i in (0, 1, 2):
+                              tm = float(np.mean(t_px[:, ch_i]))
+                              sm = float(np.mean(sw_lab[sw_skin_bool][:, ch_i] if sw_skin_bool is not None else sw_lab[by1:by2, bx1:bx2, ch_i]))
+                              sw_lab[..., ch_i] = np.clip(sw_lab[..., ch_i] + 0.75 * (tm - sm), 0.0, 255.0)
+                          s_px_after = sw_lab[sw_skin_bool] if sw_skin_bool is not None else sw_lab[by1:by2, bx1:bx2].reshape(-1, 3)
+                          de = ciede2000_mean_de(t_px, s_px_after)
+                      print(f"Studio Quality Gate -> gain=[{gain.min():.2f}, {gain.max():.2f}], Skin CIEDE2000_dE={de:.2f}")
 
                   sw_matched_bgr = cv2.cvtColor(sw_lab.astype(np.uint8), cv2.COLOR_LAB2BGR)
-                  k_fc = max(9, int(face_w * 0.14) // 2 * 2 + 1)
-                  fc_mk = np.clip(cv2.GaussianBlur(face_core_mask, (k_fc, k_fc), 0), 0.0, 1.0)[..., None]
+                  k_fc = max(7, int(face_w * 0.12) // 2 * 2 + 1)
+                  fc_mk = np.clip(cv2.GaussianBlur(skin_mask, (k_fc, k_fc), 0), 0.0, 1.0)[..., None]
                   sw_crop_bgr = np.clip(
                       sw_crop_bgr.astype(np.float32) * (1.0 - fc_mk) + sw_matched_bgr.astype(np.float32) * fc_mk,
                       0, 255
                   ).astype(np.uint8)
 
+                  # 4. Adaptive Studio Sharpness Matching
                   if bx2 > bx1 + 10 and by2 > by1 + 10:
                       t_gray = cv2.cvtColor(tgt_crop_bgr[by1:by2, bx1:bx2], cv2.COLOR_BGR2GRAY)
                       s_gray = cv2.cvtColor(sw_crop_bgr[by1:by2, bx1:bx2], cv2.COLOR_BGR2GRAY)
                       sh_tgt = float(np.std(cv2.Laplacian(t_gray, cv2.CV_32F)))
                       sh_sw = max(0.5, float(np.std(cv2.Laplacian(s_gray, cv2.CV_32F))))
                       if sh_tgt > sh_sw * 1.04:
-                          usm_amt = float(np.clip((sh_tgt / sh_sw - 1.0) * 0.70, 0.05, 0.80))
+                          usm_amt = float(np.clip((sh_tgt / sh_sw - 1.0) * 0.65, 0.05, 0.75))
                           blur_sw = cv2.GaussianBlur(sw_crop_bgr.astype(np.float32), (0, 0), 1.0)
                           sw_sharp = np.clip(sw_crop_bgr.astype(np.float32) * (1.0 + usm_amt) - blur_sw * usm_amt, 0.0, 255.0)
                           sw_crop_bgr = np.clip(sw_crop_bgr.astype(np.float32) * (1.0 - fc_mk) + sw_sharp * fc_mk, 0, 255).astype(np.uint8)
                           print(f"Studio Sharpness Match -> target={sh_tgt:.1f}, swap={sh_sw:.1f}, USM={usm_amt:.2f}")
 
+                  # 5. Iris-Only Lab Color Lock from Original Person
                   if f_ref_crop is not None:
                       M_iris, _ = cv2.estimateAffinePartial2D(
                           f_ref_crop.kps[:5].astype(np.float32),
@@ -946,15 +1226,15 @@ jobs:
                           sw_crop_bgr = cv2.cvtColor(np.clip(sw_l, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR)
 
               border_fade = np.ones((ch, cw), dtype=np.float32)
-              pad_x = max(8, int(cw * 0.08))
-              pad_y = max(8, int(ch * 0.08))
+              pad_x = max(8, int(cw * 0.07))
+              pad_y = max(8, int(ch * 0.07))
               border_fade[:pad_y, :] *= np.linspace(0.0, 1.0, pad_y)[:, None]
               border_fade[-pad_y:, :] *= np.linspace(1.0, 0.0, pad_y)[:, None]
               border_fade[:, :pad_x] *= np.linspace(0.0, 1.0, pad_x)[None, :]
               border_fade[:, -pad_x:] *= np.linspace(1.0, 0.0, pad_x)[None, :]
 
-              kblur = max(11, int(min(cw, ch) * 0.06) // 2 * 2 + 1)
-              final_mask = np.clip(cv2.GaussianBlur(head_mask * border_fade, (kblur, kblur), 0), 0.0, 1.0)
+              kblur = max(9, int(min(cw, ch) * 0.045) // 2 * 2 + 1)
+              final_mask = np.clip(cv2.GaussianBlur(blend_mask * border_fade, (kblur, kblur), 0), 0.0, 1.0)
               return laplacian_pyramid_blend(tgt_crop_bgr, sw_crop_bgr, final_mask, levels=5)
 
           def studio_vfx_head_swap(orig_bgr, target_bgr, token_list, seed=42):
@@ -968,6 +1248,8 @@ jobs:
               f_tgt_crop = main_face(tgt_crop_bgr)
 
               ref_crop_bgr = build_matched_ref_crop(orig_bgr, f_orig_full, cw, ch, f_tgt_crop)
+              # Auto-retarget smile & head angle via LivePortrait if pose/expression differs significantly
+              ref_crop_bgr = try_liveportrait_retarget(ref_crop_bgr, main_face(ref_crop_bgr), f_tgt_crop, token_list)
 
               sw, sh = safe_scale_dims(cw, ch, max_side=1024, min_long_side=896, mult=16)
               tgt_send = cv2.resize(tgt_crop_bgr, (sw, sh), interpolation=cv2.INTER_LANCZOS4) if max(cw, ch) < 768 else tgt_crop_bgr
@@ -1001,7 +1283,7 @@ jobs:
               blended_crop = studio_photometric_composite(ref_crop_bgr, tgt_crop_bgr, sw_crop_bgr, face_only_mode=False)
               out_bgr = target_bgr.copy()
               out_bgr[ty1:ty2, tx1:tx2] = blended_crop
-              print(f"Applied Studio HeadSwap + Tight-Chin Composite via {used_space}!")
+              print(f"Applied BiSeNet + GPEN-512 + Pyramid HeadSwap via {used_space}!")
               return Image.fromarray(cv2.cvtColor(out_bgr, cv2.COLOR_BGR2RGB))
 
           def studio_expressive_face_swap(orig_bgr, target_bgr, token_list):
@@ -1026,16 +1308,21 @@ jobs:
 
               print(f"Expressive FaceSwap Crop -> ref={ref_send.shape[1]}x{ref_send.shape[0]}, tgt_crop={cw}x{ch} inside {W_t}x{H_t}")
 
+              # 1. Try fast cloud Hyperswap_1b_256 once; if slow/unavailable, fall back instantly to local ONNX Inswapper_128 + GPEN-512!
               tok = token_list[0] if token_list else None
-              swapped_pil, used_model = call_reactor_expressive_swap("studio_ref_crop.jpg", "studio_tgt_crop.jpg", cw, ch, tok)
-              if swapped_pil is None:
+              sw_crop_bgr, used_engine = call_cloud_hyperswap_once("studio_ref_crop.jpg", "studio_tgt_crop.jpg", cw, ch, tok)
+              if sw_crop_bgr is None:
+                  print("Running unlimited local ONNX Inswapper_128 + GPEN-BFR-512...")
+                  sw_crop_bgr = local_onnx_inswapper(ref_send, tgt_send, cw, ch)
+                  used_engine = "Local-ONNX-Inswapper+GPEN512"
+
+              if sw_crop_bgr is None:
                   return None
 
-              sw_crop_bgr = cv2.cvtColor(np.array(swapped_pil), cv2.COLOR_RGB2BGR)
               blended_crop = studio_photometric_composite(ref_crop_bgr, tgt_crop_bgr, sw_crop_bgr, face_only_mode=True)
               out_bgr = target_bgr.copy()
               out_bgr[ty1:ty2, tx1:tx2] = blended_crop
-              print(f"Applied Expressive Smile/Pose-Preserving FaceSwap via {used_model}!")
+              print(f"Applied Expressive BiSeNet + GPEN-512 + Pyramid FaceSwap via {used_engine}!")
               return Image.fromarray(cv2.cvtColor(out_bgr, cv2.COLOR_BGR2RGB))
 
           orig_bgr = cv2.cvtColor(np.array(orig_pil), cv2.COLOR_RGB2BGR)
@@ -1048,7 +1335,7 @@ jobs:
               tgt_bgr = cv2.cvtColor(np.array(second_pil), cv2.COLOR_RGB2BGR)
               got = studio_expressive_face_swap(orig_bgr, tgt_bgr, tokens)
               if got is None:
-                  print("Expressive FaceSwap CPU spaces busy; falling back to Studio HeadSwap...")
+                  print("Expressive FaceSwap failed; falling back to Studio HeadSwap...")
                   got = studio_vfx_head_swap(orig_bgr, tgt_bgr, tokens, seed=42)
               if got is None:
                   raise RuntimeError("Both Expressive FaceSwap and HeadSwap failed.")
@@ -1146,7 +1433,11 @@ jobs:
               try:
                   gen_bgr = cv2.cvtColor(np.array(best_pil), cv2.COLOR_RGB2BGR)
                   f_gen = main_face(gen_bgr)
+                  seg_gen = parse_face_19(gen_bgr)
                   if f_gen is not None:
+                      if seg_gen is not None and np.any(seg_gen == 1):
+                          pore_mk = np.isin(seg_gen, [1, 2, 3, 4, 5, 10, 11, 12, 13]).astype(np.float32)
+                          gen_bgr = gpen_pore_restore(gen_bgr, f_gen, pore_mk, detail_weight=0.45)
                       M, _ = cv2.estimateAffinePartial2D(f_orig.kps[:5].astype(np.float32), f_gen.kps[:5].astype(np.float32), method=cv2.LMEDS)
                       if M is not None:
                           scale = float(np.hypot(M[0, 0], M[0, 1]))
@@ -1166,7 +1457,7 @@ jobs:
                               gen_lab[..., 1:3] = gen_lab[..., 1:3] * (1.0 - 0.88 * iris_mask) + orig_lab[..., 1:3] * (0.88 * iris_mask)
                               best_pil = Image.fromarray(cv2.cvtColor(cv2.cvtColor(np.clip(gen_lab, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR), cv2.COLOR_BGR2RGB))
               except Exception as e:
-                  print("Iris color lock skipped:", e)
+                  print("Edit-only Studio polish skipped:", e)
 
           os.makedirs("kaggle_out", exist_ok=True)
           best_pil.save("kaggle_out/edited_result.png")
@@ -1333,7 +1624,7 @@ jobs:
           OUT_NAME="assets/outputs/edited_$(date +%Y%m%d_%H%M%S).png"
           cp kaggle_out/edited_result.png "$OUT_NAME"
 
-          rm -f orig_clean.jpg qwen_input.jpg qwen_second.jpg stage1_best.jpg studio_ref_crop.jpg studio_tgt_crop.jpg final_prompt.txt
+          rm -f orig_clean.jpg qwen_input.jpg qwen_second.jpg stage1_best.jpg studio_ref_crop.jpg studio_tgt_crop.jpg lp_ref_in.jpg final_prompt.txt
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git pull --rebase origin "${GITHUB_REF_NAME:-main}" || true
