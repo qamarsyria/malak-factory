@@ -4,15 +4,16 @@ on:
   workflow_dispatch:
     inputs:
       operation_mode:
-        description: "نوع العملية (تعديل صورة | تركيب على خلفية | استبدال كامل | تبديل الرأس فقط | تركيب حقيقي بدون AI)"
+        description: "نوع العملية (expressive_face_swap يحاكي الابتسامة والزاوية | direct_head_swap يبدل الرأس والشعر | real_composite تركيب حقيقي)"
         required: true
         type: choice
-        default: "edit_person"
+        default: "expressive_face_swap"
         options:
+          - expressive_face_swap
+          - direct_head_swap
           - edit_person
           - place_in_background
           - replace_person_in_scene
-          - direct_head_swap
           - real_composite
       image_path:
         description: "مسار الصورة الأساسية (الشخص) داخل المستودع"
@@ -23,11 +24,11 @@ on:
         required: false
         default: ""
       second_image:
-        description: "مسار أو رابط الصورة الثانية (المشهد/الخلفية - مطلوب في direct_head_swap و real_composite)"
+        description: "مسار أو رابط الصورة الثانية (المشهد/الخلفية - مطلوب في expressive_face_swap و direct_head_swap و real_composite)"
         required: false
         default: ""
       prompt:
-        description: "اكتب التعديل المطلوب بالعربي أو الإنجليزي (لا يُستخدم في direct_head_swap و real_composite)"
+        description: "اكتب التعديل المطلوب بالعربي أو الإنجليزي (لأوضاع edit_person و place_in_background و replace_person_in_scene)"
         required: true
         default: "حافظ على الملامح والشعر مع تساقط مطر وملابس شتوية وأرض مبللة بالمطر"
       face_lock:
@@ -75,7 +76,7 @@ jobs:
           fi
 
       - name: Translate Prompt via Gemini
-        if: ${{ github.event.inputs.operation_mode != 'real_composite' && github.event.inputs.operation_mode != 'direct_head_swap' }}
+        if: ${{ github.event.inputs.operation_mode != 'real_composite' && github.event.inputs.operation_mode != 'direct_head_swap' && github.event.inputs.operation_mode != 'expressive_face_swap' }}
         id: translate
         env:
           GEMINI_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -337,7 +338,7 @@ jobs:
               scale = float(max(target_w, target_h)) / float(max(ow, oh))
               return pil_out.resize((max(1, int(round(ow * scale))), max(1, int(round(oh * scale)))), Image.LANCZOS)
 
-          op_mode = os.environ.get("OP_MODE", "edit_person").strip()
+          op_mode = os.environ.get("OP_MODE", "expressive_face_swap").strip()
           face_lock = os.environ.get("FACE_LOCK", "head_and_face").strip()
 
           primary_src = os.environ.get("CUSTOM_URL", "").strip() or os.environ.get("IMG_PATH", "").strip()
@@ -345,7 +346,7 @@ jobs:
           if orig_pil is None:
               raise RuntimeError("No primary image provided (image_path or custom_image_url)!")
 
-          max_keep = 2048 if op_mode == "direct_head_swap" else 1440
+          max_keep = 2048 if op_mode in ("direct_head_swap", "expressive_face_swap") else 1440
           orig_pil.thumbnail((max_keep, max_keep), Image.LANCZOS)
           orig_pil.save("orig_clean.jpg", quality=96)
 
@@ -357,7 +358,7 @@ jobs:
           else:
               target_w, target_h = orig_pil.size
 
-          print(f"Primary size: {orig_pil.size}, Target size: {target_w}x{target_h}")
+          print(f"Primary size: {orig_pil.size}, Target size: {target_w}x{target_h}, Mode: {op_mode}")
 
           final_prompt = ""
           if os.path.exists("final_prompt.txt"):
@@ -365,7 +366,7 @@ jobs:
                   final_prompt = f.read().strip()
 
           tokens = [t for t in re.split(r"[\s,;]+", os.environ.get("HF_TOKENS", "").strip()) if t]
-          if not tokens:
+          if not tokens and op_mode != "expressive_face_swap":
               raise RuntimeError("HF_TOKENS secret is empty!")
 
           def prep_img(pil_im, out_name):
@@ -435,13 +436,14 @@ jobs:
                       return name
               return None
 
-          def make_client(space_id, hf_token):
+          def make_client(space_id, hf_token=None):
               sig = inspect.signature(Client.__init__).parameters
               kw = {"httpx_kwargs": {"timeout": 300}}
-              if "token" in sig:
-                  kw["token"] = hf_token
-              elif "hf_token" in sig:
-                  kw["hf_token"] = hf_token
+              if hf_token:
+                  if "token" in sig:
+                      kw["token"] = hf_token
+                  elif "hf_token" in sig:
+                      kw["hf_token"] = hf_token
               if "verbose" in sig:
                   kw["verbose"] = False
               with contextlib.redirect_stdout(io.StringIO()):
@@ -564,7 +566,7 @@ jobs:
 
               raise last_err if last_err is not None else RuntimeError(f"Empty output from {space_id}")
 
-          def call_flux2_head_swap(ref_path, target_path, tw, th, hf_token, seed=42, space_id="linoyts/Flux2-Klein-Face-Swap"):
+          def call_head_swap_space(ref_path, target_path, tw, th, hf_token, seed=42, space_id="hugging-apps/bfs-best-face-swap"):
               client = make_client(space_id, hf_token)
               api_info = get_api_dict(client)
               endpoints = api_info.get("named_endpoints", {})
@@ -572,7 +574,7 @@ jobs:
               ep_name = None
               for name, ep in endpoints.items():
                   pnames = [p.get("parameter_name", "") for p in ep.get("parameters", [])]
-                  if len(pnames) >= 2 and any("ref" in n or "source" in n for n in pnames):
+                  if len(pnames) >= 2 and any(k in n.lower() for n in pnames for k in ("ref", "source", "head", "face")) and any(k in n.lower() for n in pnames for k in ("target", "dest", "scene", "body")):
                       ep_name = name
                       break
               if ep_name is None:
@@ -586,7 +588,6 @@ jobs:
 
               params = endpoints[ep_name].get("parameters", [])
               sw, sh = safe_scale_dims(tw, th, max_side=1024, min_long_side=896, mult=16)
-              print(f"Flux2 HeadSwap dims: {sw}x{sh} (for target crop {tw}x{th})")
 
               call_kwargs = {}
               for p in params:
@@ -594,10 +595,18 @@ jobs:
                   if not pname:
                       continue
                   low = pname.lower()
-                  if "ref" in low or "source" in low:
+                  if any(k in low for k in ("ref", "source", "head")) and "target" not in low:
                       call_kwargs[pname] = handle_file(ref_path)
-                  elif "target" in low or "dest" in low:
+                  elif any(k in low for k in ("target", "dest", "scene", "body")):
                       call_kwargs[pname] = handle_file(target_path)
+                  elif "mode" in low:
+                      enum_vals = p.get("type", {}).get("enum") or p.get("python_type", {}).get("enum") or []
+                      chosen = None
+                      for ev in enum_vals:
+                          if any(k in str(ev).lower() for k in ("quality", "base", "30")):
+                              chosen = ev
+                              break
+                      call_kwargs[pname] = chosen if chosen is not None else (p.get("parameter_default") if p.get("parameter_has_default") else None)
                   elif pname == "seed":
                       call_kwargs[pname] = seed
                   elif pname == "randomize_seed":
@@ -606,9 +615,9 @@ jobs:
                       call_kwargs[pname] = sw
                   elif pname == "height":
                       call_kwargs[pname] = sh
-                  elif pname == "num_inference_steps":
+                  elif pname == "num_inference_steps" and "flux2" in space_id.lower():
                       call_kwargs[pname] = 6
-                  elif pname == "guidance_scale":
+                  elif pname == "guidance_scale" and "flux2" in space_id.lower():
                       call_kwargs[pname] = 1.0
                   elif pname == "lora_scale":
                       call_kwargs[pname] = 0.95
@@ -624,7 +633,7 @@ jobs:
                       tgt_cmp = np.array(Image.open(target_path).convert("RGB").resize((256, 256), Image.BILINEAR), dtype=np.float32)
                       d0 = float(np.mean(np.abs(np.array(cand0.resize((256, 256), Image.BILINEAR), dtype=np.float32) - tgt_cmp)))
                       d1 = float(np.mean(np.abs(np.array(cand1.resize((256, 256), Image.BILINEAR), dtype=np.float32) - tgt_cmp)))
-                      print(f"Slider check -> [0] diff={d0:.2f}, [1] diff={d1:.2f}")
+                      print(f"Slider check ({space_id}) -> [0] diff={d0:.2f}, [1] diff={d1:.2f}")
                       pil_out = cand1 if d1 >= d0 else cand0
                   else:
                       pil_out = cand1 or cand0
@@ -633,6 +642,86 @@ jobs:
               if pil_out is None:
                   raise RuntimeError(f"Empty output from {space_id}")
               return pil_out.resize((tw, th), Image.LANCZOS)
+
+          def call_reactor_expressive_swap(ref_path, target_path, tw, th, hf_token=None):
+              spaces_cpu = [
+                  "V0pr0S/ComfyUI-Reactor-Fast-Face-Swap-CPU",
+                  "mattringer1977/ComfyUI-Reactor-Fast-Face-Swap-CPU",
+              ]
+              model_attempts = [
+                  ("hyperswap_1b_256", "None", 0.0),
+                  ("hyperswap_1c_256", "None", 0.0),
+                  ("hyperswap_1a_256", "None", 0.0),
+                  ("inswapper_128", "GPEN-BFR-512", 0.78),
+              ]
+              tgt_cmp = np.array(Image.open(target_path).convert("RGB").resize((256, 256), Image.BILINEAR), dtype=np.float32)
+
+              for sp_id in spaces_cpu:
+                  try:
+                      client = make_client(sp_id, hf_token)
+                      api_info = get_api_dict(client)
+                      endpoints = api_info.get("named_endpoints", {})
+                      if not endpoints:
+                          continue
+                      ep_name = list(endpoints.keys())[0]
+                      params = endpoints[ep_name].get("parameters", [])
+
+                      for m_key, rest_key, rest_str in model_attempts:
+                          call_kwargs = {}
+                          for p in params:
+                              pname = p.get("parameter_name")
+                              if not pname:
+                                  continue
+                              low = pname.lower()
+                              enum_vals = p.get("type", {}).get("enum") or p.get("python_type", {}).get("enum") or []
+                              if "index" in low:
+                                  call_kwargs[pname] = 0
+                              elif "source" in low or "ref" in low:
+                                  call_kwargs[pname] = handle_file(ref_path)
+                              elif "target" in low or "dest" in low:
+                                  call_kwargs[pname] = handle_file(target_path)
+                              elif "swap" in low and "model" in low:
+                                  picked = None
+                                  for ev in enum_vals:
+                                      if m_key.lower() in str(ev).lower():
+                                          picked = ev
+                                          break
+                                  if picked is None and enum_vals:
+                                      picked = enum_vals[0]
+                                  call_kwargs[pname] = picked
+                              elif "restore" in low and "model" in low:
+                                  picked = None
+                                  for ev in enum_vals:
+                                      if rest_key.lower() in str(ev).lower():
+                                          picked = ev
+                                          break
+                                  if picked is None:
+                                      picked = "None"
+                                  call_kwargs[pname] = picked
+                              elif "strength" in low:
+                                  call_kwargs[pname] = rest_str
+                              elif p.get("parameter_has_default"):
+                                  call_kwargs[pname] = p.get("parameter_default")
+
+                          try:
+                              print(f"Expressive Swap: trying {sp_id} with {m_key} (restore={rest_key})...")
+                              res = client.predict(**call_kwargs, api_name=ep_name)
+                              pil_out = extract_pil_image(res, hf_token)
+                              if pil_out is None:
+                                  continue
+                              # Verify Hyperswap did not trigger its known no-op fail-swap bug
+                              out_cmp = np.array(pil_out.resize((256, 256), Image.BILINEAR), dtype=np.float32)
+                              diff_val = float(np.mean(np.abs(out_cmp - tgt_cmp)))
+                              print(f"Expressive Swap ({m_key}) pixel diff vs target={diff_val:.2f}")
+                              if diff_val < 1.2:
+                                  print(f"{m_key} produced no-op swap, trying next model...")
+                                  continue
+                              return pil_out.resize((tw, th), Image.LANCZOS), f"{sp_id}:{m_key}"
+                          except Exception as me:
+                              print(f"Model {m_key} on {sp_id} warning: {me}")
+                  except Exception as se:
+                      print(f"Space {sp_id} skipped: {se}")
+              return None, None
 
           fa = None
           def main_face(bgr):
@@ -741,50 +830,12 @@ jobs:
                   out = cv2.pyrUp(out, dstsize=(w, h)) + LS[i]
               return np.clip(out, 0.0, 255.0).astype(np.uint8)
 
-          def studio_vfx_head_swap(orig_bgr, target_bgr, token_list, seed=42):
-              H_t, W_t = target_bgr.shape[:2]
-              f_orig_full = main_face(orig_bgr)
-              f_tgt_full = main_face(target_bgr)
-
-              tx1, ty1, tx2, ty2 = compute_head_crop_box(target_bgr, f_tgt_full)
-              tgt_crop_bgr = target_bgr[ty1:ty2, tx1:tx2]
+          def studio_photometric_composite(ref_crop_bgr, tgt_crop_bgr, sw_crop_bgr, face_only_mode=False):
               ch, cw = tgt_crop_bgr.shape[:2]
-              f_tgt_crop = main_face(tgt_crop_bgr)
-
-              ref_crop_bgr = build_matched_ref_crop(orig_bgr, f_orig_full, cw, ch, f_tgt_crop)
-
-              sw, sh = safe_scale_dims(cw, ch, max_side=1024, min_long_side=896, mult=16)
-              tgt_send = cv2.resize(tgt_crop_bgr, (sw, sh), interpolation=cv2.INTER_LANCZOS4) if max(cw, ch) < 768 else tgt_crop_bgr
-              ref_send = cv2.resize(ref_crop_bgr, (sw, sh), interpolation=cv2.INTER_LANCZOS4)
-
-              Image.fromarray(cv2.cvtColor(ref_send, cv2.COLOR_BGR2RGB)).save("studio_ref_crop.jpg", quality=96)
-              Image.fromarray(cv2.cvtColor(tgt_send, cv2.COLOR_BGR2RGB)).save("studio_tgt_crop.jpg", quality=96)
-
-              print(f"Studio Crop Calibration -> matched ref_crop={ref_crop_bgr.shape[1]}x{ref_crop_bgr.shape[0]}, tgt_crop={cw}x{ch} inside {W_t}x{H_t}")
-
-              swapped_crop_pil = None
-              used_space = None
-              for swap_space in ("linoyts/Flux2-Klein-Face-Swap", "laruss5/Flux2-Klein-Face-Swap"):
-                  for tok_i, tok in enumerate(token_list):
-                      try:
-                          print(f"Studio Swap: trying {swap_space} (token #{tok_i+1})...")
-                          swapped_crop_pil = call_flux2_head_swap(
-                              "studio_ref_crop.jpg", "studio_tgt_crop.jpg", cw, ch, tok, seed=seed, space_id=swap_space
-                          )
-                          used_space = swap_space
-                          break
-                      except Exception as e:
-                          print(f"Skipped {swap_space} (token #{tok_i+1}): {e}")
-                  if swapped_crop_pil is not None:
-                      break
-
-              if swapped_crop_pil is None:
-                  return None
-
-              sw_crop_bgr = cv2.cvtColor(np.array(swapped_crop_pil), cv2.COLOR_RGB2BGR)
               if sw_crop_bgr.shape[0] != ch or sw_crop_bgr.shape[1] != cw:
                   sw_crop_bgr = cv2.resize(sw_crop_bgr, (cw, ch), interpolation=cv2.INTER_AREA)
 
+              f_tgt_crop = main_face(tgt_crop_bgr)
               f_sw_crop = main_face(sw_crop_bgr)
               f_ref_crop = main_face(ref_crop_bgr)
 
@@ -803,19 +854,25 @@ jobs:
                   fh = max(16.0, float(by2 - by1))
                   fcx = int(round(0.5 * (bx1 + bx2)))
                   fcy = int(round(0.5 * (by1 + by2)))
-                  cv2.ellipse(face_core_mask, (fcx, fcy), (max(8, int(round(0.52 * fw))), max(8, int(round(0.56 * fh)))), 0, 0, 360, 1.0, -1)
-                  cv2.ellipse(head_mask, (fcx, int(round(fcy - 0.16 * fh))), (max(10, int(round(0.66 * fw))), max(10, int(round(0.76 * fh)))), 0, 0, 360, 1.0, -1)
+                  cv2.ellipse(face_core_mask, (fcx, fcy), (max(8, int(round(0.50 * fw))), max(8, int(round(0.52 * fh)))), 0, 0, 360, 1.0, -1)
 
-                  # Smooth vertical ramp just under chin/beard so chin meets target's real neck with zero dark patch
-                  neck_top = max(0, int(round(by2 - 0.02 * fh)))
-                  neck_bot = min(ch, int(round(by2 + 0.16 * fh)))
+                  if face_only_mode:
+                      # Strict inner-face + jawline mask (zero hair/ears/neck alteration)
+                      cv2.ellipse(head_mask, (fcx, fcy), (max(8, int(round(0.50 * fw))), max(8, int(round(0.54 * fh)))), 0, 0, 360, 1.0, -1)
+                      neck_top = max(0, int(round(by2 - 0.12 * fh)))
+                      neck_bot = min(ch, int(round(by2 + 0.01 * fh)))
+                  else:
+                      cv2.ellipse(head_mask, (fcx, int(round(fcy - 0.16 * fh))), (max(10, int(round(0.65 * fw))), max(10, int(round(0.75 * fh)))), 0, 0, 360, 1.0, -1)
+                      # Tight cutoff right along bottom chin line so no under-chin shadow bleeds onto target's neck
+                      neck_top = max(0, int(round(by2 - 0.10 * fh)))
+                      neck_bot = min(ch, int(round(by2 + 0.03 * fh)))
+
                   if neck_bot > neck_top:
                       ramp = np.linspace(1.0, 0.0, neck_bot - neck_top, dtype=np.float32)[:, None]
                       head_mask[neck_top:neck_bot, :] *= ramp
                   if neck_bot < ch:
                       head_mask[neck_bot:, :] = 0.0
 
-                  # Ensure photometry covers 100% of lower chin & neck transition (leaves upper hair untouched)
                   chin_y = max(0, min(ch, fcy))
                   face_core_mask[chin_y:, :] = np.maximum(face_core_mask[chin_y:, :], head_mask[chin_y:, :])
               else:
@@ -835,21 +892,21 @@ jobs:
                   L_tgt_env = cv2.GaussianBlur(tgt_lab[..., 0], (0, 0), sigma_illum)
                   L_sw_env = cv2.GaussianBlur(sw_lab[..., 0], (0, 0), sigma_illum)
                   raw_gain = (L_tgt_env + 14.0) / (L_sw_env + 14.0)
-                  gain = 1.0 + 0.65 * (np.clip(raw_gain, 0.72, 1.38) - 1.0)
+                  gain = 1.0 + 0.70 * (np.clip(raw_gain, 0.70, 1.40) - 1.0)
                   sw_lab[..., 0] = np.clip(sw_lab[..., 0] * gain, 0.0, 255.0)
 
                   if bx2 > bx1 + 10 and by2 > by1 + 10:
                       t_roi = tgt_lab[by1:by2, bx1:bx2]
                       s_roi = sw_lab[by1:by2, bx1:bx2]
-                      for ch_i, w_mean, w_std in ((0, 0.35, 0.45), (1, 0.70, 0.65), (2, 0.70, 0.65)):
+                      for ch_i, w_mean, w_std in ((0, 0.40, 0.45), (1, 0.75, 0.65), (2, 0.75, 0.65)):
                           tm, ts = float(np.mean(t_roi[..., ch_i])), max(1.0, float(np.std(t_roi[..., ch_i])))
                           sm, ss = float(np.mean(s_roi[..., ch_i])), max(1.0, float(np.std(s_roi[..., ch_i])))
                           normed = (sw_lab[..., ch_i] - sm) * (1.0 + w_std * (ts / ss - 1.0)) + sm + w_mean * (tm - sm)
                           sw_lab[..., ch_i] = np.clip(normed, 0.0, 255.0)
-                      print(f"Studio Photometry (face-only) -> gain=[{gain.min():.2f}, {gain.max():.2f}]")
+                      print(f"Studio Photometry -> gain=[{gain.min():.2f}, {gain.max():.2f}]")
 
                   sw_matched_bgr = cv2.cvtColor(sw_lab.astype(np.uint8), cv2.COLOR_LAB2BGR)
-                  k_fc = max(9, int(face_w * 0.16) // 2 * 2 + 1)
+                  k_fc = max(9, int(face_w * 0.14) // 2 * 2 + 1)
                   fc_mk = np.clip(cv2.GaussianBlur(face_core_mask, (k_fc, k_fc), 0), 0.0, 1.0)[..., None]
                   sw_crop_bgr = np.clip(
                       sw_crop_bgr.astype(np.float32) * (1.0 - fc_mk) + sw_matched_bgr.astype(np.float32) * fc_mk,
@@ -896,20 +953,108 @@ jobs:
               border_fade[:, :pad_x] *= np.linspace(0.0, 1.0, pad_x)[None, :]
               border_fade[:, -pad_x:] *= np.linspace(1.0, 0.0, pad_x)[None, :]
 
-              kblur = max(13, int(min(cw, ch) * 0.08) // 2 * 2 + 1)
+              kblur = max(11, int(min(cw, ch) * 0.06) // 2 * 2 + 1)
               final_mask = np.clip(cv2.GaussianBlur(head_mask * border_fade, (kblur, kblur), 0), 0.0, 1.0)
+              return laplacian_pyramid_blend(tgt_crop_bgr, sw_crop_bgr, final_mask, levels=5)
 
-              blended_crop = laplacian_pyramid_blend(tgt_crop_bgr, sw_crop_bgr, final_mask, levels=5)
+          def studio_vfx_head_swap(orig_bgr, target_bgr, token_list, seed=42):
+              H_t, W_t = target_bgr.shape[:2]
+              f_orig_full = main_face(orig_bgr)
+              f_tgt_full = main_face(target_bgr)
+
+              tx1, ty1, tx2, ty2 = compute_head_crop_box(target_bgr, f_tgt_full)
+              tgt_crop_bgr = target_bgr[ty1:ty2, tx1:tx2]
+              ch, cw = tgt_crop_bgr.shape[:2]
+              f_tgt_crop = main_face(tgt_crop_bgr)
+
+              ref_crop_bgr = build_matched_ref_crop(orig_bgr, f_orig_full, cw, ch, f_tgt_crop)
+
+              sw, sh = safe_scale_dims(cw, ch, max_side=1024, min_long_side=896, mult=16)
+              tgt_send = cv2.resize(tgt_crop_bgr, (sw, sh), interpolation=cv2.INTER_LANCZOS4) if max(cw, ch) < 768 else tgt_crop_bgr
+              ref_send = cv2.resize(ref_crop_bgr, (sw, sh), interpolation=cv2.INTER_LANCZOS4)
+
+              Image.fromarray(cv2.cvtColor(ref_send, cv2.COLOR_BGR2RGB)).save("studio_ref_crop.jpg", quality=96)
+              Image.fromarray(cv2.cvtColor(tgt_send, cv2.COLOR_BGR2RGB)).save("studio_tgt_crop.jpg", quality=96)
+
+              print(f"Studio Crop Calibration -> matched ref_crop={ref_crop_bgr.shape[1]}x{ref_crop_bgr.shape[0]}, tgt_crop={cw}x{ch} inside {W_t}x{H_t}")
+
+              swapped_crop_pil = None
+              used_space = None
+              for swap_space in ("hugging-apps/bfs-best-face-swap", "linoyts/Flux2-Klein-Face-Swap", "laruss5/Flux2-Klein-Face-Swap"):
+                  for tok_i, tok in enumerate(token_list):
+                      try:
+                          print(f"Studio HeadSwap: trying {swap_space} (token #{tok_i+1})...")
+                          swapped_crop_pil = call_head_swap_space(
+                              "studio_ref_crop.jpg", "studio_tgt_crop.jpg", cw, ch, tok, seed=seed, space_id=swap_space
+                          )
+                          used_space = swap_space
+                          break
+                      except Exception as e:
+                          print(f"Skipped {swap_space} (token #{tok_i+1}): {e}")
+                  if swapped_crop_pil is not None:
+                      break
+
+              if swapped_crop_pil is None:
+                  return None
+
+              sw_crop_bgr = cv2.cvtColor(np.array(swapped_crop_pil), cv2.COLOR_RGB2BGR)
+              blended_crop = studio_photometric_composite(ref_crop_bgr, tgt_crop_bgr, sw_crop_bgr, face_only_mode=False)
               out_bgr = target_bgr.copy()
               out_bgr[ty1:ty2, tx1:tx2] = blended_crop
-              print(f"Applied Unwarped 5-Level Laplacian Pyramid Studio Composite via {used_space}!")
+              print(f"Applied Studio HeadSwap + Tight-Chin Composite via {used_space}!")
+              return Image.fromarray(cv2.cvtColor(out_bgr, cv2.COLOR_BGR2RGB))
+
+          def studio_expressive_face_swap(orig_bgr, target_bgr, token_list):
+              H_t, W_t = target_bgr.shape[:2]
+              f_orig_full = main_face(orig_bgr)
+              f_tgt_full = main_face(target_bgr)
+
+              ox1, oy1, ox2, oy2 = compute_head_crop_box(orig_bgr, f_orig_full)
+              tx1, ty1, tx2, ty2 = compute_head_crop_box(target_bgr, f_tgt_full)
+
+              ref_crop_bgr = orig_bgr[oy1:oy2, ox1:ox2]
+              tgt_crop_bgr = target_bgr[ty1:ty2, tx1:tx2]
+              ch, cw = tgt_crop_bgr.shape[:2]
+
+              sw, sh = safe_scale_dims(cw, ch, max_side=1024, min_long_side=896, mult=16)
+              tgt_send = cv2.resize(tgt_crop_bgr, (sw, sh), interpolation=cv2.INTER_LANCZOS4) if max(cw, ch) < 768 else tgt_crop_bgr
+              rw, rh = safe_scale_dims(ref_crop_bgr.shape[1], ref_crop_bgr.shape[0], max_side=1024, min_long_side=768, mult=16)
+              ref_send = cv2.resize(ref_crop_bgr, (rw, rh), interpolation=cv2.INTER_LANCZOS4) if max(ref_crop_bgr.shape[:2]) < 768 else ref_crop_bgr
+
+              Image.fromarray(cv2.cvtColor(ref_send, cv2.COLOR_BGR2RGB)).save("studio_ref_crop.jpg", quality=96)
+              Image.fromarray(cv2.cvtColor(tgt_send, cv2.COLOR_BGR2RGB)).save("studio_tgt_crop.jpg", quality=96)
+
+              print(f"Expressive FaceSwap Crop -> ref={ref_send.shape[1]}x{ref_send.shape[0]}, tgt_crop={cw}x{ch} inside {W_t}x{H_t}")
+
+              tok = token_list[0] if token_list else None
+              swapped_pil, used_model = call_reactor_expressive_swap("studio_ref_crop.jpg", "studio_tgt_crop.jpg", cw, ch, tok)
+              if swapped_pil is None:
+                  return None
+
+              sw_crop_bgr = cv2.cvtColor(np.array(swapped_pil), cv2.COLOR_RGB2BGR)
+              blended_crop = studio_photometric_composite(ref_crop_bgr, tgt_crop_bgr, sw_crop_bgr, face_only_mode=True)
+              out_bgr = target_bgr.copy()
+              out_bgr[ty1:ty2, tx1:tx2] = blended_crop
+              print(f"Applied Expressive Smile/Pose-Preserving FaceSwap via {used_model}!")
               return Image.fromarray(cv2.cvtColor(out_bgr, cv2.COLOR_BGR2RGB))
 
           orig_bgr = cv2.cvtColor(np.array(orig_pil), cv2.COLOR_RGB2BGR)
           candidates = []
           working_token_idx = 0
 
-          if op_mode == "direct_head_swap":
+          if op_mode == "expressive_face_swap":
+              if second_pil is None:
+                  raise RuntimeError("expressive_face_swap requires second_image (the target scene photo)!")
+              tgt_bgr = cv2.cvtColor(np.array(second_pil), cv2.COLOR_RGB2BGR)
+              got = studio_expressive_face_swap(orig_bgr, tgt_bgr, tokens)
+              if got is None:
+                  print("Expressive FaceSwap CPU spaces busy; falling back to Studio HeadSwap...")
+                  got = studio_vfx_head_swap(orig_bgr, tgt_bgr, tokens, seed=42)
+              if got is None:
+                  raise RuntimeError("Both Expressive FaceSwap and HeadSwap failed.")
+              candidates = [got]
+              face_lock = "edit_only"
+          elif op_mode == "direct_head_swap":
               if second_pil is None:
                   raise RuntimeError("direct_head_swap requires second_image (the target scene photo)!")
               tgt_bgr = cv2.cvtColor(np.array(second_pil), cv2.COLOR_RGB2BGR)
@@ -997,7 +1142,7 @@ jobs:
                           print(f"Final identity similarity after Studio VFX Swap: {sim_sw*100:.2f}%")
                           best_sim = sim_sw
 
-          if face_lock == "edit_only" and op_mode != "direct_head_swap" and f_orig is not None:
+          if face_lock == "edit_only" and op_mode not in ("direct_head_swap", "expressive_face_swap") and f_orig is not None:
               try:
                   gen_bgr = cv2.cvtColor(np.array(best_pil), cv2.COLOR_RGB2BGR)
                   f_gen = main_face(gen_bgr)
