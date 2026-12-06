@@ -69,7 +69,7 @@ jobs:
 
       - name: Install Dependencies
         run: |
-          pip install -q -U pillow requests numpy opencv-python-headless gradio_client kaggle six
+          pip install -q -U pillow requests numpy opencv-python-headless gradio_client huggingface_hub kaggle six
           pip install -q -U cython insightface onnxruntime || echo "InsightFace optional fallback"
           if [ "${{ github.event.inputs.operation_mode }}" = "real_composite" ]; then
             pip install -q -U rembg
@@ -258,8 +258,8 @@ jobs:
 
           fg_bgr = cv2.cvtColor(resized_fg[..., :3], cv2.COLOR_RGB2BGR).astype(np.float32)
 
-          edge_band = ((a_final[..., 0] > 0.04) & (a_final[..., 0] < 0.90)).astype(np.float32)[..., None]
-          edge_band = cv2.GaussianBlur(edge_band, (5, 5), 0)[..., None] if edge_band.ndim == 3 else edge_band
+          edge_band = ((a_final[..., 0] > 0.04) & (a_final[..., 0] < 0.90)).astype(np.float32)
+          edge_band = cv2.GaussianBlur(edge_band, (5, 5), 0)[..., None]
           bg_edge_ref = cv2.GaussianBlur(bg_bokeh, (0, 0), 9.0)
           paste_x = max(0, (bw - new_w) // 2)
           paste_y = (bh - new_h) if touches_bottom else max(0, int(bh * 0.90) - new_h)
@@ -307,7 +307,7 @@ jobs:
           print("REAL_COMPOSITE_DONE")
           EOF
 
-      - name: Run Fast Pro Pipeline (Super Studio VFX + Solid Dense Hair + Clean Own-Skin Pores)
+      - name: Run Fast Pro Pipeline (Super Studio VFX + Solid Dense Hair + Clean Own-Skin Pores + Anti-Drift Gate)
         if: ${{ github.event.inputs.operation_mode != 'real_composite' && github.event.inputs.engine == 'fast_hf' }}
         env:
           HF_TOKENS: ${{ secrets.HF_TOKENS }}
@@ -326,17 +326,21 @@ jobs:
           from PIL import Image, ImageOps
           from gradio_client import Client, handle_file
 
+          MIN_SIMILARITY = 0.45
           MODEL_DIR = "/tmp/studio_models"
           os.makedirs(MODEL_DIR, exist_ok=True)
 
-          def download_cached(urls, fname):
+          def download_cached(urls, fname, hf_token=None):
               fpath = os.path.join(MODEL_DIR, fname)
               if os.path.exists(fpath) and os.path.getsize(fpath) > 1024 * 1024:
                   return fpath
               for u in urls:
                   try:
                       print(f"Downloading {fname}...")
-                      r = requests.get(u, headers={"User-Agent": "Mozilla/5.0"}, timeout=120, stream=True)
+                      headers = {"User-Agent": "Mozilla/5.0"}
+                      if hf_token and "huggingface.co" in u:
+                          headers["Authorization"] = f"Bearer {hf_token}"
+                      r = requests.get(u, headers=headers, timeout=120, stream=True)
                       if r.status_code == 200:
                           with open(fpath + ".tmp", "wb") as f:
                               for chunk in r.iter_content(chunk_size=1024 * 1024):
@@ -424,6 +428,7 @@ jobs:
           tokens = [t for t in re.split(r"[\s,;]+", os.environ.get("HF_TOKENS", "").strip()) if t]
           if not tokens and op_mode != "expressive_face_swap":
               raise RuntimeError("HF_TOKENS secret is empty!")
+          primary_tok = tokens[0] if tokens else None
 
           def prep_img(pil_im, out_name):
               w, h = safe_scale_dims(pil_im.width, pil_im.height, max_side=1024, mult=16)
@@ -465,7 +470,7 @@ jobs:
           bisenet_path = download_cached([
               "https://github.com/yakhyo/face-parsing/releases/download/weights/resnet34.onnx",
               "https://github.com/yakhyo/face-parsing/releases/download/weights/resnet18.onnx",
-          ], "face_parsing.onnx")
+          ], "face_parsing.onnx", primary_tok)
           if bisenet_path:
               try:
                   bisenet_sess = ort.InferenceSession(bisenet_path, providers=["CPUExecutionProvider"])
@@ -481,7 +486,7 @@ jobs:
               gpen_path = download_cached([
                   "https://huggingface.co/facefusion/facefusion-assets/resolve/main/models-3.0.0/gpen_bfr_512.onnx",
                   "https://huggingface.co/Jonny001/Models-Pack-01/resolve/main/gpen_bfr_512.onnx",
-              ], "gpen_bfr_512.onnx")
+              ], "gpen_bfr_512.onnx", primary_tok)
               if gpen_path:
                   try:
                       gpen_sess = ort.InferenceSession(gpen_path, providers=["CPUExecutionProvider"])
@@ -504,7 +509,7 @@ jobs:
               seg = np.argmax(logits, axis=0).astype(np.uint8)
               return cv2.resize(seg, (W, H), interpolation=cv2.INTER_NEAREST)
 
-          def gpen_pore_restore(bgr, face, skin_mask, detail_weight=0.20):
+          def gpen_pore_restore(bgr, face, skin_mask, detail_weight=0.52):
               sess = ensure_gpen()
               if sess is None or face is None:
                   return bgr
@@ -534,7 +539,7 @@ jobs:
                   base_f = bgr.astype(np.float32)
                   enhanced = base_f * (1.0 - detail_weight) + restored * detail_weight
                   mk = np.clip(cv2.GaussianBlur(skin_mask.astype(np.float32), (11, 11), 0), 0.0, 1.0)[..., None]
-                  print(f"Applied light GPEN-512 anti-pixelation (weight={detail_weight:.2f}).")
+                  print(f"Applied GPEN-512 restoration (weight={detail_weight:.2f}).")
                   return np.clip(base_f * (1.0 - mk) + enhanced * mk, 0.0, 255.0).astype(np.uint8)
               except Exception as e:
                   print("GPEN restore skipped:", e)
@@ -882,8 +887,8 @@ jobs:
 
               ep_name = None
               for name, ep in endpoints.items():
-                  pnames = [p.get("parameter_name", "") for p in ep.get("parameters", [])]
-                  if len(pnames) >= 2 and any(k in n.lower() for n in pnames for k in ("ref", "source", "head", "face")) and any(k in n.lower() for n in pnames for k in ("target", "dest", "scene", "body")):
+                  pnames = [f"{p.get('parameter_name', '')} {p.get('label', '')}".lower() for p in ep.get("parameters", [])]
+                  if len(pnames) >= 2 and any(k in n for n in pnames for k in ("ref", "source", "head", "face")) and any(k in n for n in pnames for k in ("target", "dest", "scene", "body", "base")):
                       ep_name = name
                       break
               if ep_name is None:
@@ -896,25 +901,31 @@ jobs:
                   raise RuntimeError(f"No face-swap endpoint found on {space_id}: {list(endpoints.keys())}")
 
               params = endpoints[ep_name].get("parameters", [])
+              print(f"Space {space_id} ({ep_name}) params -> {[(p.get('parameter_name'), p.get('label')) for p in params]}")
               sw, sh = safe_scale_dims(tw, th, max_side=1024, min_long_side=896, mult=16)
 
               call_kwargs = {}
+              used_ref, used_tgt = False, False
+              unmatched_img_params = []
+
               for p in params:
                   pname = p.get("parameter_name")
                   if not pname:
                       continue
-                  low = pname.lower()
-                  if any(k in low for k in ("ref", "source", "head")) and "target" not in low:
+                  meta_low = f"{pname} {p.get('label', '')} {p.get('description', '')}".lower()
+                  comp_type = f"{p.get('component', '')} {p.get('python_type', '')}".lower()
+
+                  if any(k in meta_low for k in ("ref", "source", "head", "face", "src")) and not any(k in meta_low for k in ("target", "dest", "scene", "body", "base", "restore")):
                       call_kwargs[pname] = handle_file(ref_path)
-                  elif any(k in low for k in ("target", "dest", "scene", "body")):
+                      used_ref = True
+                  elif any(k in meta_low for k in ("target", "dest", "scene", "body", "base", "dst")):
                       call_kwargs[pname] = handle_file(target_path)
-                  elif "mode" in low:
+                      used_tgt = True
+                  elif "image" in comp_type or "filepath" in comp_type or "imagedata" in comp_type:
+                      unmatched_img_params.append(pname)
+                  elif "mode" in meta_low:
                       enum_vals = p.get("type", {}).get("enum") or p.get("python_type", {}).get("enum") or []
-                      chosen = None
-                      for ev in enum_vals:
-                          if any(k in str(ev).lower() for k in ("quality", "base", "30")):
-                              chosen = ev
-                              break
+                      chosen = next((ev for ev in enum_vals if any(k in str(ev).lower() for k in ("quality", "base", "30"))), None)
                       call_kwargs[pname] = chosen if chosen is not None else (p.get("parameter_default") if p.get("parameter_has_default") else None)
                   elif pname == "seed":
                       call_kwargs[pname] = seed
@@ -932,6 +943,17 @@ jobs:
                       call_kwargs[pname] = 0.95
                   elif p.get("parameter_has_default"):
                       call_kwargs[pname] = p.get("parameter_default")
+
+              for pname in unmatched_img_params:
+                  if not used_tgt:
+                      call_kwargs[pname] = handle_file(target_path)
+                      used_tgt = True
+                  elif not used_ref:
+                      call_kwargs[pname] = handle_file(ref_path)
+                      used_ref = True
+
+              if not (used_ref and used_tgt):
+                  raise RuntimeError(f"Could not map both ref and target image params on {space_id}")
 
               res = client.predict(**call_kwargs, api_name=ep_name)
               pil_out = None
@@ -955,16 +977,18 @@ jobs:
           def local_onnx_inswapper(ref_bgr, tgt_bgr, tw, th):
               import insightface
               inswapper_path = download_cached([
-                  "https://github.com/facefusion/facefusion-assets/releases/download/models/inswapper_128.onnx",
+                  "https://huggingface.co/ezioruan/inswapper_128.onnx/resolve/main/inswapper_128.onnx",
+                  "https://huggingface.co/thebiglaskowski/inswapper_128.onnx/resolve/main/inswapper_128.onnx",
                   "https://huggingface.co/Jonny001/Models-Pack-01/resolve/main/inswapper_128.onnx",
-              ], "inswapper_128.onnx")
+                  "https://github.com/facefusion/facefusion-assets/releases/download/models/inswapper_128.onnx",
+              ], "inswapper_128.onnx", primary_tok)
               if not inswapper_path:
                   return None
               f_ref = main_face(ref_bgr)
               f_tgt = main_face(tgt_bgr)
               if f_ref is None or f_tgt is None:
                   return None
-              swapper = insightface.model_zoo.get_model(inswapper_path, providers=["CPUExecutionProvider"])
+              swapper = insightface.model_zoo.get_model(inswapper_path, download=False, download_zip=False, providers=["CPUExecutionProvider"])
               res_bgr = swapper.get(tgt_bgr.copy(), f_tgt, f_ref, paste_back=True)
               if res_bgr is None:
                   return None
@@ -1126,7 +1150,6 @@ jobs:
                   sw_eyes = np.isin(seg_sw, [4, 5]).astype(np.float32)
                   sw_hair = np.isin(seg_sw, [17]).astype(np.float32)
                   if np.any(sw_hair > 0):
-                      # Close & gently dilate hair mask so 100% of Person 1's dense hair stays solid opaque
                       sw_hair = cv2.morphologyEx(sw_hair, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
                       sw_hair = cv2.dilate(sw_hair, np.ones((3, 3), np.uint8), iterations=1)
                   skin_mask = sw_skin.copy()
@@ -1174,7 +1197,7 @@ jobs:
 
               if use_gpen:
                   pore_mask = np.clip(skin_mask + (np.isin(seg_sw, [4, 5]).astype(np.float32) if seg_sw is not None else 0.0), 0.0, 1.0)
-                  sw_crop_bgr = gpen_pore_restore(sw_crop_bgr, f_sw_crop, pore_mask, detail_weight=0.20)
+                  sw_crop_bgr = gpen_pore_restore(sw_crop_bgr, f_sw_crop, pore_mask, detail_weight=0.52)
 
               if transfer_hair_style:
                   sw_crop_bgr, hair_mk_blur = transfer_hair_color_and_density(ref_crop_bgr, tgt_crop_bgr, sw_crop_bgr, seg_ref, seg_tgt, seg_sw)
@@ -1255,7 +1278,6 @@ jobs:
                           sw_l[..., 1:3] = sw_l[..., 1:3] * (1.0 - 0.88 * iris_mask) + rf_l[..., 1:3] * (0.88 * iris_mask)
                           sw_crop_bgr = cv2.cvtColor(np.clip(sw_l, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR)
 
-                  # Inject ONLY Person 1's OWN clean skin pores (NEVER Person 2's blemishes!) + subtle natural luma grain
                   pure_skin = (seg_sw == 1).astype(np.float32) if (seg_sw is not None and np.any(seg_sw == 1)) else skin_mask
                   pure_skin_mk = np.clip(cv2.GaussianBlur(pure_skin, (7, 7), 0), 0.0, 1.0)[..., None]
 
@@ -1315,9 +1337,21 @@ jobs:
                   for tok_i, tok in enumerate(token_list):
                       try:
                           print(f"Studio HeadSwap: trying {swap_space} (token #{tok_i+1})...")
-                          swapped_crop_pil = call_head_swap_space(
+                          cand_swap_pil = call_head_swap_space(
                               "studio_ref_crop.jpg", "studio_tgt_crop.jpg", cw, ch, tok, seed=seed, space_id=swap_space
                           )
+                          if f_orig_full is not None and cand_swap_pil is not None:
+                              chk_bgr = cv2.cvtColor(np.array(cand_swap_pil), cv2.COLOR_RGB2BGR)
+                              f_chk = main_face(chk_bgr)
+                              if f_chk is None:
+                                  print(f"Rejected {swap_space} (no face detected in swap output), trying next...")
+                                  continue
+                              sim_chk = float(np.dot(f_orig_full.normed_embedding, f_chk.normed_embedding))
+                              print(f"Identity check for {swap_space}: {sim_chk*100:.1f}%")
+                              if sim_chk < 0.40:
+                                  print(f"Rejected {swap_space} (too low: {sim_chk*100:.1f}%), trying next...")
+                                  continue
+                          swapped_crop_pil = cand_swap_pil
                           used_space = swap_space
                           break
                       except Exception as e:
@@ -1361,7 +1395,7 @@ jobs:
               sw_crop_bgr, used_engine = call_cloud_hyperswap_once("studio_ref_crop.jpg", "studio_tgt_crop.jpg", cw, ch, tok)
               need_gpen = False
               if sw_crop_bgr is None:
-                  print("Running unlimited local ONNX Inswapper_128 + Own-Skin Pores...")
+                  print("Running unlimited local ONNX Inswapper_128 + GPEN-512 + Own-Skin Pores...")
                   sw_crop_bgr = local_onnx_inswapper(ref_send, tgt_send, cw, ch)
                   used_engine = "Local-ONNX-Inswapper"
                   need_gpen = True
@@ -1402,7 +1436,10 @@ jobs:
               tgt_bgr = cv2.cvtColor(np.array(second_pil), cv2.COLOR_RGB2BGR)
               got, eng = studio_vfx_head_swap(orig_bgr, tgt_bgr, tokens, seed=42)
               if got is None:
-                  raise RuntimeError("Direct HeadSwap failed or hit ZeroGPU quota on all tokens.")
+                  print("Studio HeadSwap rejected/unavailable; auto-falling back to Expressive FaceSwap (Hyperswap / Local Inswapper + GPEN-512)...")
+                  got, eng = studio_expressive_face_swap(orig_bgr, tgt_bgr, tokens)
+              if got is None:
+                  raise RuntimeError("Both Direct HeadSwap and Expressive FaceSwap failed.")
               candidates = [got]
               used_engine_name = f"{op_mode} | {eng}"
               face_lock = "edit_only"
@@ -1476,16 +1513,21 @@ jobs:
               rotated_tokens = tokens[working_token_idx:] + tokens[:working_token_idx]
               st_bgr = cv2.cvtColor(np.array(best_pil), cv2.COLOR_RGB2BGR)
               swapped_pil, eng2 = studio_vfx_head_swap(orig_bgr, st_bgr, rotated_tokens, seed=42)
-              if swapped_pil is not None:
+              if swapped_pil is not None and f_orig is not None:
+                  sw_bgr = cv2.cvtColor(np.array(swapped_pil), cv2.COLOR_RGB2BGR)
+                  f_sw = main_face(sw_bgr)
+                  if f_sw is not None:
+                      sim_sw = float(np.dot(f_orig.normed_embedding, f_sw.normed_embedding))
+                      print(f"Identity similarity after Studio VFX Swap: {sim_sw*100:.2f}%")
+                      if sim_sw >= best_sim - 0.08 or best_sim < 0.75:
+                          best_pil = swapped_pil
+                          used_engine_name = f"{used_engine_name} + {eng2}"
+                          best_sim = sim_sw
+                      else:
+                          print(f"Kept Stage-1 image ({best_sim*100:.1f}%) because HeadSwap scored significantly lower ({sim_sw*100:.1f}%).")
+              elif swapped_pil is not None:
                   best_pil = swapped_pil
                   used_engine_name = f"{used_engine_name} + {eng2}"
-                  if f_orig is not None:
-                      sw_bgr = cv2.cvtColor(np.array(best_pil), cv2.COLOR_RGB2BGR)
-                      f_sw = main_face(sw_bgr)
-                      if f_sw is not None:
-                          sim_sw = float(np.dot(f_orig.normed_embedding, f_sw.normed_embedding))
-                          print(f"Final identity similarity after Studio VFX Swap: {sim_sw*100:.2f}%")
-                          best_sim = sim_sw
 
           if face_lock == "edit_only" and op_mode not in ("direct_head_swap", "expressive_face_swap") and f_orig is not None:
               try:
@@ -1495,7 +1537,7 @@ jobs:
                   if f_gen is not None:
                       if seg_gen is not None and np.any(seg_gen == 1):
                           pore_mk = np.isin(seg_gen, [1, 2, 3, 4, 5, 10, 11, 12, 13]).astype(np.float32)
-                          gen_bgr = gpen_pore_restore(gen_bgr, f_gen, pore_mk, detail_weight=0.18)
+                          gen_bgr = gpen_pore_restore(gen_bgr, f_gen, pore_mk, detail_weight=0.22)
                       M, _ = cv2.estimateAffinePartial2D(f_orig.kps[:5].astype(np.float32), f_gen.kps[:5].astype(np.float32), method=cv2.LMEDS)
                       if M is not None:
                           scale = float(np.hypot(M[0, 0], M[0, 1]))
@@ -1516,6 +1558,12 @@ jobs:
                               best_pil = Image.fromarray(cv2.cvtColor(cv2.cvtColor(np.clip(gen_lab, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR), cv2.COLOR_BGR2RGB))
               except Exception as e:
                   print("Edit-only Studio polish skipped:", e)
+
+          if best_sim >= 0 and best_sim < MIN_SIMILARITY:
+              raise RuntimeError(
+                  f"QUALITY GATE REJECTED OUTPUT! Final identity match {best_sim*100:.1f}% is below {MIN_SIMILARITY*100:.0f}%. "
+                  f"Refusing to commit/send a mismatched face to Telegram."
+              )
 
           os.makedirs("kaggle_out", exist_ok=True)
           best_pil.save("kaggle_out/edited_result.png")
