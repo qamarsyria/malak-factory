@@ -751,7 +751,6 @@ jobs:
               ch, cw = tgt_crop_bgr.shape[:2]
               f_tgt_crop = main_face(tgt_crop_bgr)
 
-              # Match Reference head scale & position to Target crop BEFORE calling Flux2-Klein-Face-Swap
               ref_crop_bgr = build_matched_ref_crop(orig_bgr, f_orig_full, cw, ch, f_tgt_crop)
 
               sw, sh = safe_scale_dims(cw, ch, max_side=1024, min_long_side=896, mult=16)
@@ -789,7 +788,6 @@ jobs:
               f_sw_crop = main_face(sw_crop_bgr)
               f_ref_crop = main_face(ref_crop_bgr)
 
-              # Build tight face+hair mask (never touches background solar-panel lines, tapers cleanly above collar)
               head_mask = np.zeros((ch, cw), dtype=np.float32)
               face_core_mask = np.zeros((ch, cw), dtype=np.float32)
 
@@ -805,20 +803,25 @@ jobs:
                   fh = max(16.0, float(by2 - by1))
                   fcx = int(round(0.5 * (bx1 + bx2)))
                   fcy = int(round(0.5 * (by1 + by2)))
-                  # Face core ellipse
                   cv2.ellipse(face_core_mask, (fcx, fcy), (max(8, int(round(0.52 * fw))), max(8, int(round(0.56 * fh)))), 0, 0, 360, 1.0, -1)
-                  # Head + hair crown (expanded upward for hair, tighter on sides/bottom to preserve background & collar)
                   cv2.ellipse(head_mask, (fcx, int(round(fcy - 0.16 * fh))), (max(10, int(round(0.66 * fw))), max(10, int(round(0.76 * fh)))), 0, 0, 360, 1.0, -1)
-                  # Taper cleanly before collar so original lower neck & jacket collar stay 100% intact
-                  collar_cut = min(ch, int(round(by2 + 0.24 * fh)))
-                  if collar_cut < ch:
-                      head_mask[collar_cut:, :] = 0.0
-                      face_core_mask[collar_cut:, :] = 0.0
+
+                  # Smooth vertical ramp just under chin/beard so chin meets target's real neck with zero dark patch
+                  neck_top = max(0, int(round(by2 - 0.02 * fh)))
+                  neck_bot = min(ch, int(round(by2 + 0.16 * fh)))
+                  if neck_bot > neck_top:
+                      ramp = np.linspace(1.0, 0.0, neck_bot - neck_top, dtype=np.float32)[:, None]
+                      head_mask[neck_top:neck_bot, :] *= ramp
+                  if neck_bot < ch:
+                      head_mask[neck_bot:, :] = 0.0
+
+                  # Ensure photometry covers 100% of lower chin & neck transition (leaves upper hair untouched)
+                  chin_y = max(0, min(ch, fcy))
+                  face_core_mask[chin_y:, :] = np.maximum(face_core_mask[chin_y:, :], head_mask[chin_y:, :])
               else:
                   cv2.ellipse(head_mask, (cw // 2, int(ch * 0.44)), (int(cw * 0.28), int(ch * 0.34)), 0, 0, 360, 1.0, -1)
                   face_core_mask = head_mask.copy()
 
-              # Photometric & Color Calibration strictly inside face_core_mask (background stays 100% original color!)
               if f_tgt_crop is not None and f_sw_crop is not None:
                   bx1, by1, bx2, by2 = [int(round(v)) for v in f_tgt_crop.bbox[:4]]
                   bx1, by1 = max(0, bx1), max(0, by1)
@@ -853,7 +856,6 @@ jobs:
                       0, 255
                   ).astype(np.uint8)
 
-                  # Adaptive Studio Sharpness Matching inside face
                   if bx2 > bx1 + 10 and by2 > by1 + 10:
                       t_gray = cv2.cvtColor(tgt_crop_bgr[by1:by2, bx1:bx2], cv2.COLOR_BGR2GRAY)
                       s_gray = cv2.cvtColor(sw_crop_bgr[by1:by2, bx1:bx2], cv2.COLOR_BGR2GRAY)
@@ -866,7 +868,6 @@ jobs:
                           sw_crop_bgr = np.clip(sw_crop_bgr.astype(np.float32) * (1.0 - fc_mk) + sw_sharp * fc_mk, 0, 255).astype(np.uint8)
                           print(f"Studio Sharpness Match -> target={sh_tgt:.1f}, swap={sh_sw:.1f}, USM={usm_amt:.2f}")
 
-                  # Iris-Only Lab Color Lock from Original Person
                   if f_ref_crop is not None:
                       M_iris, _ = cv2.estimateAffinePartial2D(
                           f_ref_crop.kps[:5].astype(np.float32),
