@@ -276,7 +276,7 @@ jobs:
           print("REAL_COMPOSITE_DONE")
           EOF
 
-      - name: Run Fast Pro Pipeline (FLUX.2 / Kontext + FLUX.2 HeadSwap)
+      - name: Run Fast Pro Pipeline (Studio VFX Precision Engine)
         if: ${{ github.event.inputs.operation_mode != 'real_composite' && github.event.inputs.engine == 'fast_hf' }}
         env:
           HF_TOKENS: ${{ secrets.HF_TOKENS }}
@@ -331,22 +331,27 @@ jobs:
               scale = float(max(target_w, target_h)) / float(max(ow, oh))
               return pil_out.resize((max(1, int(round(ow * scale))), max(1, int(round(oh * scale)))), Image.LANCZOS)
 
+          op_mode = os.environ.get("OP_MODE", "edit_person").strip()
+          face_lock = os.environ.get("FACE_LOCK", "head_and_face").strip()
+
           primary_src = os.environ.get("CUSTOM_URL", "").strip() or os.environ.get("IMG_PATH", "").strip()
           orig_pil = load_image_source(primary_src)
           if orig_pil is None:
               raise RuntimeError("No primary image provided (image_path or custom_image_url)!")
-          orig_pil.thumbnail((1280, 1280), Image.LANCZOS)
-          orig_pil.save("orig_clean.jpg", quality=95)
+
+          max_keep = 2048 if op_mode == "direct_head_swap" else 1440
+          orig_pil.thumbnail((max_keep, max_keep), Image.LANCZOS)
+          orig_pil.save("orig_clean.jpg", quality=96)
 
           second_src = os.environ.get("SECOND_IMG", "").strip()
           second_pil = load_image_source(second_src) if second_src else None
           if second_pil is not None:
-              second_pil.thumbnail((1280, 1280), Image.LANCZOS)
+              second_pil.thumbnail((max_keep, max_keep), Image.LANCZOS)
               target_w, target_h = second_pil.size
           else:
               target_w, target_h = orig_pil.size
 
-          print(f"Primary image size: {orig_pil.size}, Target size: {target_w}x{target_h}")
+          print(f"Primary size: {orig_pil.size}, Target size: {target_w}x{target_h}")
 
           final_prompt = ""
           if os.path.exists("final_prompt.txt"):
@@ -360,9 +365,9 @@ jobs:
           def prep_img(pil_im, out_name):
               w, h = safe_scale_dims(pil_im.width, pil_im.height, max_side=1024, mult=16)
               qr = pil_im.resize((w, h), Image.LANCZOS)
-              qr.save(out_name, quality=95)
+              qr.save(out_name, quality=96)
               b = io.BytesIO()
-              qr.save(b, format="JPEG", quality=95)
+              qr.save(b, format="JPEG", quality=96)
               return w, h, "data:image/jpeg;base64," + base64.b64encode(b.getvalue()).decode("utf-8")
 
           qw1, qh1, q1_b64 = prep_img(orig_pil, "qwen_input.jpg")
@@ -375,8 +380,6 @@ jobs:
               input_files.append("qwen_second.jpg")
               b64_list.append(q2_b64)
               qw, qh = qw2, qh2
-
-          print(f"Prepared model dims: {qw}x{qh}")
 
           def extract_pil_image(obj, hf_token=None, prefer_last=False):
               if isinstance(obj, str):
@@ -542,7 +545,6 @@ jobs:
                           res = client.predict(**call_kwargs, api_name=ep_name)
                           pil_out = extract_pil_image(res, hf_token)
                           if pil_out is not None:
-                              print(f"Stage 1 raw output size from {space_id}: {pil_out.size}")
                               return safe_resize_match(pil_out, target_w, target_h)
                           last_err = RuntimeError(f"Empty output from {space_id} ({ep_name})")
                       except Exception as e:
@@ -578,7 +580,6 @@ jobs:
 
               params = endpoints[ep_name].get("parameters", [])
               sw, sh = safe_scale_dims(tw, th, max_side=1024, mult=16)
-              print(f"HeadSwap ({space_id}) target={tw}x{th}, proportional swap dims={sw}x{sh}")
 
               call_kwargs = {}
               for p in params:
@@ -599,7 +600,7 @@ jobs:
                   elif pname == "height":
                       call_kwargs[pname] = sh
                   elif pname == "lora_scale":
-                      call_kwargs[pname] = 0.9
+                      call_kwargs[pname] = 0.92
                   elif p.get("parameter_has_default"):
                       call_kwargs[pname] = p.get("parameter_default")
 
@@ -611,31 +612,251 @@ jobs:
                   pil_out = extract_pil_image(res, hf_token, prefer_last=True)
               if pil_out is None:
                   raise RuntimeError(f"Empty output from {space_id}")
-              print(f"HeadSwap raw output size: {pil_out.size}")
               return safe_resize_match(pil_out, tw, th)
 
-          op_mode = os.environ.get("OP_MODE", "edit_person").strip()
-          face_lock = os.environ.get("FACE_LOCK", "head_and_face").strip()
+          # Initialize InsightFace (includes 106-point anatomical landmarks + ArcFace)
+          fa = None
+          def main_face(bgr):
+              if fa is None:
+                  return None
+              fs = fa.get(bgr)
+              if not fs:
+                  return None
+              return max(fs, key=lambda f: (f.bbox[2]-f.bbox[0])*(f.bbox[3]-f.bbox[1]))
 
+          try:
+              from insightface.app import FaceAnalysis
+              os.makedirs("/tmp/insightface", exist_ok=True)
+              fa = FaceAnalysis(name="buffalo_l", root="/tmp/insightface", providers=["CPUExecutionProvider"])
+              fa.prepare(ctx_id=-1, det_size=(640, 640))
+          except Exception as e:
+              print("InsightFace init warning:", e)
+
+          def compute_head_crop_box(bgr, face):
+              H, W = bgr.shape[:2]
+              if face is None:
+                  return 0, 0, W, H
+              x1, y1, x2, y2 = face.bbox[:4]
+              fw = max(20.0, float(x2 - x1))
+              fh = max(20.0, float(y2 - y1))
+              cx = 0.5 * (x1 + x2)
+              cy = 0.5 * (y1 + y2)
+              cx1 = max(0, int(round(cx - 1.45 * fw)))
+              cx2 = min(W, int(round(cx + 1.45 * fw)))
+              cy1 = max(0, int(round(cy - 1.30 * fh)))
+              cy2 = min(H, int(round(cy + 1.60 * fh)))
+              if (cx2 - cx1) * (cy2 - cy1) >= 0.72 * (W * H):
+                  return 0, 0, W, H
+              return cx1, cy1, cx2, cy2
+
+          def laplacian_pyramid_blend(bg_bgr, fg_bgr, mask_1ch, levels=5):
+              bg = bg_bgr.astype(np.float32)
+              fg = fg_bgr.astype(np.float32)
+              mk = np.clip(mask_1ch.astype(np.float32), 0.0, 1.0)
+              if mk.ndim == 2:
+                  mk = mk[..., None]
+              mk3 = np.repeat(mk, 3, axis=2)
+
+              G_bg, G_fg, G_mk = [bg], [fg], [mk3]
+              for _ in range(levels):
+                  if min(G_bg[-1].shape[:2]) < 16:
+                      break
+                  G_bg.append(cv2.pyrDown(G_bg[-1]))
+                  G_fg.append(cv2.pyrDown(G_fg[-1]))
+                  G_mk.append(cv2.pyrDown(G_mk[-1]))
+
+              L_bg, L_fg = [G_bg[-1]], [G_fg[-1]]
+              for i in range(len(G_bg) - 1, 0, -1):
+                  h, w = G_bg[i - 1].shape[:2]
+                  L_bg.append(G_bg[i - 1] - cv2.pyrUp(G_bg[i], dstsize=(w, h)))
+                  L_fg.append(G_fg[i - 1] - cv2.pyrUp(G_fg[i], dstsize=(w, h)))
+
+              LS = []
+              n_lvls = len(L_bg)
+              for idx in range(n_lvls):
+                  gm = G_mk[n_lvls - 1 - idx]
+                  LS.append(L_bg[idx] * (1.0 - gm) + L_fg[idx] * gm)
+
+              out = LS[0]
+              for i in range(1, n_lvls):
+                  h, w = LS[i].shape[:2]
+                  out = cv2.pyrUp(out, dstsize=(w, h)) + LS[i]
+              return np.clip(out, 0.0, 255.0).astype(np.uint8)
+
+          def studio_vfx_head_swap(orig_bgr, target_bgr, token_list, seed=42):
+              H_t, W_t = target_bgr.shape[:2]
+              f_orig_full = main_face(orig_bgr)
+              f_tgt_full = main_face(target_bgr)
+
+              # 1. Proportion-Matched High-Res Head Crops
+              ox1, oy1, ox2, oy2 = compute_head_crop_box(orig_bgr, f_orig_full)
+              tx1, ty1, tx2, ty2 = compute_head_crop_box(target_bgr, f_tgt_full)
+
+              ref_crop_bgr = orig_bgr[oy1:oy2, ox1:ox2]
+              tgt_crop_bgr = target_bgr[ty1:ty2, tx1:tx2]
+              ch, cw = tgt_crop_bgr.shape[:2]
+
+              Image.fromarray(cv2.cvtColor(ref_crop_bgr, cv2.COLOR_BGR2RGB)).save("studio_ref_crop.jpg", quality=96)
+              Image.fromarray(cv2.cvtColor(tgt_crop_bgr, cv2.COLOR_BGR2RGB)).save("studio_tgt_crop.jpg", quality=96)
+
+              print(f"Studio Crop Calibration -> ref_crop={ref_crop_bgr.shape[1]}x{ref_crop_bgr.shape[0]}, tgt_crop={cw}x{ch} inside {W_t}x{H_t}")
+
+              swapped_crop_pil = None
+              used_space = None
+              for swap_space in ("linoyts/Flux2-Klein-Face-Swap", "laruss5/Flux2-Klein-Face-Swap"):
+                  for tok_i, tok in enumerate(token_list):
+                      try:
+                          print(f"Studio Swap: trying {swap_space} (token #{tok_i+1})...")
+                          swapped_crop_pil = call_flux2_head_swap(
+                              "studio_ref_crop.jpg", "studio_tgt_crop.jpg", cw, ch, tok, seed=seed, space_id=swap_space
+                          )
+                          used_space = swap_space
+                          break
+                      except Exception as e:
+                          print(f"Skipped {swap_space} (token #{tok_i+1}): {e}")
+                  if swapped_crop_pil is not None:
+                      break
+
+              if swapped_crop_pil is None:
+                  return None
+
+              sw_crop_bgr = cv2.cvtColor(np.array(swapped_crop_pil), cv2.COLOR_BGR2RGB)
+              sw_crop_bgr = cv2.cvtColor(np.array(swapped_crop_pil), cv2.COLOR_RGB2BGR)
+
+              f_tgt_crop = main_face(tgt_crop_bgr)
+              f_sw_crop = main_face(sw_crop_bgr)
+              f_ref_crop = main_face(ref_crop_bgr)
+
+              if f_tgt_crop is not None and f_sw_crop is not None:
+                  # 2. Sub-Pixel Anatomical Snap (ensures micron alignment of head scale & position)
+                  M_snap, _ = cv2.estimateAffinePartial2D(
+                      f_sw_crop.kps[:5].astype(np.float32),
+                      f_tgt_crop.kps[:5].astype(np.float32),
+                      method=cv2.LMEDS
+                  )
+                  if M_snap is not None:
+                      snap_scale = float(np.hypot(M_snap[0, 0], M_snap[0, 1]))
+                      snap_angle = float(np.degrees(np.arctan2(M_snap[1, 0], M_snap[0, 0])))
+                      if 0.84 <= snap_scale <= 1.20 and abs(snap_angle) < 12.0:
+                          sw_crop_bgr = cv2.warpAffine(
+                              sw_crop_bgr, M_snap, (cw, ch),
+                              flags=cv2.INTER_LANCZOS4,
+                              borderMode=cv2.BORDER_REFLECT_101
+                          )
+                          f_sw_crop = main_face(sw_crop_bgr) or f_tgt_crop
+                          print(f"Studio Geometric Snap -> scale_adj={snap_scale:.3f}, angle_adj={snap_angle:.2f}deg")
+
+                  # 3. Studio Photometric Calibration (Multiplicative Light Ratio + Chromatic Balance)
+                  bx1, by1, bx2, by2 = [int(round(v)) for v in f_tgt_crop.bbox[:4]]
+                  bx1, by1 = max(0, bx1), max(0, by1)
+                  bx2, by2 = min(cw, bx2), min(ch, by2)
+                  face_w = max(24.0, float(bx2 - bx1))
+                  face_h = max(24.0, float(by2 - by1))
+
+                  tgt_lab = cv2.cvtColor(tgt_crop_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
+                  sw_lab = cv2.cvtColor(sw_crop_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
+
+                  # 3A. Multiplicative Spatial Light & Refraction Field
+                  sigma_illum = max(16.0, 0.42 * face_w)
+                  L_tgt_env = cv2.GaussianBlur(tgt_lab[..., 0], (0, 0), sigma_illum)
+                  L_sw_env = cv2.GaussianBlur(sw_lab[..., 0], (0, 0), sigma_illum)
+                  raw_gain = (L_tgt_env + 14.0) / (L_sw_env + 14.0)
+                  gain = 1.0 + 0.65 * (np.clip(raw_gain, 0.72, 1.38) - 1.0)
+                  sw_lab[..., 0] = np.clip(sw_lab[..., 0] * gain, 0.0, 255.0)
+
+                  # 3B. Reinhard Chromatic & Contrast Transfer inside face box
+                  if bx2 > bx1 + 10 and by2 > by1 + 10:
+                      t_roi = tgt_lab[by1:by2, bx1:bx2]
+                      s_roi = sw_lab[by1:by2, bx1:bx2]
+                      for ch_i, w_mean, w_std in ((0, 0.35, 0.45), (1, 0.70, 0.65), (2, 0.70, 0.65)):
+                          tm, ts = float(np.mean(t_roi[..., ch_i])), max(1.0, float(np.std(t_roi[..., ch_i])))
+                          sm, ss = float(np.mean(s_roi[..., ch_i])), max(1.0, float(np.std(s_roi[..., ch_i])))
+                          normed = (sw_lab[..., ch_i] - sm) * (1.0 + w_std * (ts / ss - 1.0)) + sm + w_mean * (tm - sm)
+                          sw_lab[..., ch_i] = np.clip(normed, 0.0, 255.0)
+                      print(f"Studio Photometry -> gain=[{gain.min():.2f}, {gain.max():.2f}], Lab matched to target.")
+
+                  sw_crop_bgr = cv2.cvtColor(sw_lab.astype(np.uint8), cv2.COLOR_LAB2BGR)
+
+                  # 4. Adaptive Studio Sharpness Matching
+                  if bx2 > bx1 + 10 and by2 > by1 + 10:
+                      t_gray = cv2.cvtColor(tgt_crop_bgr[by1:by2, bx1:bx2], cv2.COLOR_BGR2GRAY)
+                      s_gray = cv2.cvtColor(sw_crop_bgr[by1:by2, bx1:bx2], cv2.COLOR_BGR2GRAY)
+                      sh_tgt = float(np.std(cv2.Laplacian(t_gray, cv2.CV_32F)))
+                      sh_sw = max(0.5, float(np.std(cv2.Laplacian(s_gray, cv2.CV_32F))))
+                      if sh_tgt > sh_sw * 1.04:
+                          usm_amt = float(np.clip((sh_tgt / sh_sw - 1.0) * 0.75, 0.05, 0.85))
+                          blur_sw = cv2.GaussianBlur(sw_crop_bgr.astype(np.float32), (0, 0), 1.1)
+                          sw_crop_bgr = np.clip(sw_crop_bgr.astype(np.float32) * (1.0 + usm_amt) - blur_sw * usm_amt, 0.0, 255.0).astype(np.uint8)
+                          print(f"Studio Sharpness Match -> target={sh_tgt:.1f}, swap={sh_sw:.1f}, USM={usm_amt:.2f}")
+
+                  # 5. Iris-Only Lab Color Lock from Original Person
+                  if f_ref_crop is not None:
+                      M_iris, _ = cv2.estimateAffinePartial2D(
+                          f_ref_crop.kps[:5].astype(np.float32),
+                          f_sw_crop.kps[:5].astype(np.float32),
+                          method=cv2.LMEDS
+                      )
+                      if M_iris is not None:
+                          eye_dist = float(np.linalg.norm(f_sw_crop.kps[1] - f_sw_crop.kps[0]))
+                          warped_ref = cv2.warpAffine(ref_crop_bgr, M_iris, (cw, ch), flags=cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REFLECT_101)
+                          r_iris = max(3, int(round(0.085 * eye_dist)))
+                          iris_mask = np.zeros((ch, cw), dtype=np.float32)
+                          for pt in (f_sw_crop.kps[0], f_sw_crop.kps[1]):
+                              cv2.circle(iris_mask, (int(round(pt[0])), int(round(pt[1]))), r_iris, 1.0, -1)
+                          k_iris = max(3, (r_iris // 2) * 2 + 1)
+                          iris_mask = np.clip(cv2.GaussianBlur(iris_mask, (k_iris, k_iris), 0), 0.0, 1.0)[..., None]
+                          sw_l = cv2.cvtColor(sw_crop_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
+                          rf_l = cv2.cvtColor(warped_ref, cv2.COLOR_BGR2LAB).astype(np.float32)
+                          sw_l[..., 1:3] = sw_l[..., 1:3] * (1.0 - 0.88 * iris_mask) + rf_l[..., 1:3] * (0.88 * iris_mask)
+                          sw_crop_bgr = cv2.cvtColor(np.clip(sw_l, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR)
+
+              # 6. If crop is whole image, return calibrated result directly; otherwise 5-Level Laplacian Pyramid Blend onto full-res target!
+              if (tx1, ty1, tx2, ty2) == (0, 0, W_t, H_t):
+                  return Image.fromarray(cv2.cvtColor(sw_crop_bgr, cv2.COLOR_BGR2RGB))
+
+              mask = np.zeros((ch, cw), dtype=np.float32)
+              if f_sw_crop is not None:
+                  lmk = getattr(f_sw_crop, "landmark_2d_106", None)
+                  if lmk is not None and len(lmk) >= 33:
+                      pts = lmk.astype(np.int32)
+                      hull = cv2.convexHull(pts)
+                      cv2.fillConvexPoly(mask, hull, 1.0)
+                  bx1, by1, bx2, by2 = f_sw_crop.bbox[:4]
+                  fcx = int(round(0.5 * (bx1 + bx2)))
+                  fcy = int(round(0.5 * (by1 + by2) - 0.12 * (by2 - by1)))
+                  ax_w = max(12, int(round(0.75 * (bx2 - bx1))))
+                  ax_h = max(12, int(round(0.85 * (by2 - by1))))
+                  cv2.ellipse(mask, (fcx, fcy), (ax_w, ax_h), 0, 0, 360, 1.0, -1)
+              else:
+                  cv2.ellipse(mask, (cw // 2, ch // 2), (int(cw * 0.36), int(ch * 0.40)), 0, 0, 360, 1.0, -1)
+
+              # Smooth falloff inside crop border so edges are 100% invisible
+              border_fade = np.ones((ch, cw), dtype=np.float32)
+              pad_x = max(8, int(cw * 0.09))
+              pad_y = max(8, int(ch * 0.09))
+              border_fade[:pad_y, :] *= np.linspace(0.0, 1.0, pad_y)[:, None]
+              border_fade[-pad_y:, :] *= np.linspace(1.0, 0.0, pad_y)[:, None]
+              border_fade[:, :pad_x] *= np.linspace(0.0, 1.0, pad_x)[None, :]
+              border_fade[:, -pad_x:] *= np.linspace(1.0, 0.0, pad_x)[None, :]
+
+              kblur = max(15, int(min(cw, ch) * 0.12) // 2 * 2 + 1)
+              mask = np.clip(cv2.GaussianBlur(mask * border_fade, (kblur, kblur), 0), 0.0, 1.0)
+
+              blended_crop = laplacian_pyramid_blend(tgt_crop_bgr, sw_crop_bgr, mask, levels=5)
+              out_bgr = target_bgr.copy()
+              out_bgr[ty1:ty2, tx1:tx2] = blended_crop
+              print(f"Applied 5-Level Laplacian Pyramid Studio Composite via {used_space}!")
+              return Image.fromarray(cv2.cvtColor(out_bgr, cv2.COLOR_BGR2RGB))
+
+          orig_bgr = cv2.cvtColor(np.array(orig_pil), cv2.COLOR_RGB2BGR)
           candidates = []
           working_token_idx = 0
 
           if op_mode == "direct_head_swap":
               if second_pil is None:
                   raise RuntimeError("direct_head_swap requires second_image (the target scene photo)!")
-              got = None
-              for swap_space in ("linoyts/Flux2-Klein-Face-Swap", "laruss5/Flux2-Klein-Face-Swap"):
-                  for tok_i, tok in enumerate(tokens):
-                      try:
-                          print(f"Direct HeadSwap: trying {swap_space} with HF token #{tok_i+1}...")
-                          got = call_flux2_head_swap("qwen_input.jpg", "qwen_second.jpg", target_w, target_h, tok, seed=42, space_id=swap_space)
-                          working_token_idx = tok_i
-                          print(f"Direct HeadSwap succeeded via {swap_space}!")
-                          break
-                      except Exception as e:
-                          print(f"Skipped {swap_space} (token #{tok_i+1}): {e}")
-                  if got is not None:
-                      break
+              tgt_bgr = cv2.cvtColor(np.array(second_pil), cv2.COLOR_RGB2BGR)
+              got = studio_vfx_head_swap(orig_bgr, tgt_bgr, tokens, seed=42)
               if got is None:
                   raise RuntimeError("Direct HeadSwap failed or hit ZeroGPU quota on all tokens.")
               candidates = [got]
@@ -692,106 +913,58 @@ jobs:
 
           best_pil = candidates[0]
           best_sim = -1.0
-          orig_bgr = cv2.cvtColor(np.array(orig_pil), cv2.COLOR_RGB2BGR)
 
-          # Stage 2A: Rank candidates / verify identity via InsightFace ArcFace
-          fa = None
-          f_orig = None
-          def main_face(bgr):
-              fs = fa.get(bgr)
-              if not fs:
-                  return None
-              return max(fs, key=lambda f: (f.bbox[2]-f.bbox[0])*(f.bbox[3]-f.bbox[1]))
+          f_orig = main_face(orig_bgr)
+          if f_orig is not None:
+              for i, c_pil in enumerate(candidates):
+                  c_bgr = cv2.cvtColor(np.array(c_pil), cv2.COLOR_RGB2BGR)
+                  f_c = main_face(c_bgr)
+                  if f_c is not None:
+                      sim = float(np.dot(f_orig.normed_embedding, f_c.normed_embedding))
+                      print(f"Candidate {i+1} identity similarity: {sim*100:.2f}%")
+                      if sim > best_sim:
+                          best_sim = sim
+                          best_pil = c_pil
 
-          try:
-              from insightface.app import FaceAnalysis
-              os.makedirs("/tmp/insightface", exist_ok=True)
-              fa = FaceAnalysis(name="buffalo_l", root="/tmp/insightface", providers=["CPUExecutionProvider"])
-              fa.prepare(ctx_id=-1, det_size=(640, 640))
-
-              f_orig = main_face(orig_bgr)
-              if f_orig is not None:
-                  for i, c_pil in enumerate(candidates):
-                      c_bgr = cv2.cvtColor(np.array(c_pil), cv2.COLOR_RGB2BGR)
-                      f_c = main_face(c_bgr)
-                      if f_c is not None:
-                          sim = float(np.dot(f_orig.normed_embedding, f_c.normed_embedding))
-                          print(f"Candidate {i+1} identity similarity: {sim*100:.2f}%")
-                          if sim > best_sim:
-                              best_sim = sim
-                              best_pil = c_pil
-          except Exception as e:
-              print("InsightFace ranking skipped:", e)
-
-          # Stage 2B: Neural Head & Hair Lock via FLUX.2 Klein HeadSwap
+          # Apply Studio VFX HeadSwap + Photometric Calibration for head_and_face mode
           if face_lock == "head_and_face":
-              s1_w, s1_h = best_pil.size
-              best_pil.save("stage1_best.jpg", quality=95)
               rotated_tokens = tokens[working_token_idx:] + tokens[:working_token_idx]
-              swapped_pil = None
-              for swap_space in ("linoyts/Flux2-Klein-Face-Swap", "laruss5/Flux2-Klein-Face-Swap"):
-                  for tok_i, tok in enumerate(rotated_tokens):
-                      try:
-                          print(f"Stage 2B: locking exact face & hair via {swap_space} (token #{tok_i+1})...")
-                          swapped_pil = call_flux2_head_swap("qwen_input.jpg", "stage1_best.jpg", s1_w, s1_h, tok, seed=42, space_id=swap_space)
-                          print(f"Stage 2B Head & Hair Swap completed via {swap_space}!")
-                          break
-                      except Exception as e:
-                          print(f"Stage 2B skipped ({swap_space} token #{tok_i+1}): {e}")
-                  if swapped_pil is not None:
-                      break
-
+              st_bgr = cv2.cvtColor(np.array(best_pil), cv2.COLOR_RGB2BGR)
+              swapped_pil = studio_vfx_head_swap(orig_bgr, st_bgr, rotated_tokens, seed=42)
               if swapped_pil is not None:
                   best_pil = swapped_pil
-                  if fa is not None and f_orig is not None:
-                      try:
-                          sw_bgr = cv2.cvtColor(np.array(best_pil), cv2.COLOR_RGB2BGR)
-                          f_sw = main_face(sw_bgr)
-                          if f_sw is not None:
-                              sim_sw = float(np.dot(f_orig.normed_embedding, f_sw.normed_embedding))
-                              print(f"Final identity similarity after HeadSwap: {sim_sw*100:.2f}%")
-                              best_sim = sim_sw
-                      except Exception:
-                          pass
+                  if f_orig is not None:
+                      sw_bgr = cv2.cvtColor(np.array(best_pil), cv2.COLOR_RGB2BGR)
+                      f_sw = main_face(sw_bgr)
+                      if f_sw is not None:
+                          sim_sw = float(np.dot(f_orig.normed_embedding, f_sw.normed_embedding))
+                          print(f"Final identity similarity after Studio VFX Swap: {sim_sw*100:.2f}%")
+                          best_sim = sim_sw
 
-          # Stage 2C: Iris-Only Lab Color Lock
-          if fa is not None and f_orig is not None:
+          # Iris-Only Lab Color Lock for edit_only mode too
+          if face_lock == "edit_only" and op_mode != "direct_head_swap" and f_orig is not None:
               try:
                   gen_bgr = cv2.cvtColor(np.array(best_pil), cv2.COLOR_RGB2BGR)
                   f_gen = main_face(gen_bgr)
                   if f_gen is not None:
-                      M, _ = cv2.estimateAffinePartial2D(
-                          f_orig.kps[:5].astype(np.float32),
-                          f_gen.kps[:5].astype(np.float32),
-                          method=cv2.LMEDS
-                      )
+                      M, _ = cv2.estimateAffinePartial2D(f_orig.kps[:5].astype(np.float32), f_gen.kps[:5].astype(np.float32), method=cv2.LMEDS)
                       if M is not None:
                           scale = float(np.hypot(M[0, 0], M[0, 1]))
                           angle = float(np.degrees(np.arctan2(M[1, 0], M[0, 0])))
                           eye_dist = float(np.linalg.norm(f_gen.kps[1] - f_gen.kps[0]))
-                          pts_proj = (f_orig.kps[:5] @ M[:, :2].T) + M[:, 2]
-                          align_err = float(np.mean(np.linalg.norm(pts_proj - f_gen.kps[:5], axis=1))) / max(1.0, eye_dist)
-
-                          if abs(angle) < 16.0 and 0.65 < scale < 1.45 and align_err < 0.14:
+                          if abs(angle) < 16.0 and 0.65 < scale < 1.45:
                               H, W = gen_bgr.shape[:2]
-                              warped_orig = cv2.warpAffine(
-                                  orig_bgr, M, (W, H),
-                                  flags=cv2.INTER_LANCZOS4,
-                                  borderMode=cv2.BORDER_REFLECT_101
-                              )
-                              r_iris = max(3, int(round(0.09 * eye_dist)))
+                              warped_orig = cv2.warpAffine(orig_bgr, M, (W, H), flags=cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REFLECT_101)
+                              r_iris = max(3, int(round(0.085 * eye_dist)))
                               iris_mask = np.zeros((H, W), dtype=np.float32)
                               for pt in (f_gen.kps[0], f_gen.kps[1]):
                                   cv2.circle(iris_mask, (int(round(pt[0])), int(round(pt[1]))), r_iris, 1.0, -1)
                               k_iris = max(3, (r_iris // 2) * 2 + 1)
                               iris_mask = np.clip(cv2.GaussianBlur(iris_mask, (k_iris, k_iris), 0), 0.0, 1.0)[..., None]
-
                               gen_lab = cv2.cvtColor(gen_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
                               orig_lab = cv2.cvtColor(warped_orig, cv2.COLOR_BGR2LAB).astype(np.float32)
-                              gen_lab[..., 1:3] = gen_lab[..., 1:3] * (1.0 - 0.85 * iris_mask) + orig_lab[..., 1:3] * (0.85 * iris_mask)
-                              locked_bgr = cv2.cvtColor(np.clip(gen_lab, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR)
-                              best_pil = Image.fromarray(cv2.cvtColor(locked_bgr, cv2.COLOR_BGR2RGB))
-                              print("Applied Iris-Only Lab Color Lock successfully.")
+                              gen_lab[..., 1:3] = gen_lab[..., 1:3] * (1.0 - 0.88 * iris_mask) + orig_lab[..., 1:3] * (0.88 * iris_mask)
+                              best_pil = Image.fromarray(cv2.cvtColor(cv2.cvtColor(np.clip(gen_lab, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR), cv2.COLOR_BGR2RGB))
               except Exception as e:
                   print("Iris color lock skipped:", e)
 
@@ -960,7 +1133,7 @@ jobs:
           OUT_NAME="assets/outputs/edited_$(date +%Y%m%d_%H%M%S).png"
           cp kaggle_out/edited_result.png "$OUT_NAME"
 
-          rm -f orig_clean.jpg qwen_input.jpg qwen_second.jpg stage1_best.jpg final_prompt.txt
+          rm -f orig_clean.jpg qwen_input.jpg qwen_second.jpg stage1_best.jpg studio_ref_crop.jpg studio_tgt_crop.jpg final_prompt.txt
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git pull --rebase origin "${GITHUB_REF_NAME:-main}" || true
