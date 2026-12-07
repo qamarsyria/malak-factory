@@ -87,6 +87,70 @@
         "duration": 4.0,
         "source": "kaggle"
       }
+    ],
+    "asma_allah_ghafur_dawn": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADTmsWl8YMjdQLJstjjVuueukWAAFsqAACHB8AArN4uFBbNDNXnc5leT0E",
+        "msg_id": 78,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
+    ],
+    "asma_allah_hakim_astrolabe": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADUWsWmB9B3Yj3H5suH1E3MncRabC6AAIeHwACs3i4UJ23kCpGNNehPQQ",
+        "msg_id": 81,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
+    ],
+    "asma_allah_latif_sublimity": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADVGsWmH43YDbPalY76tTDm6JVFN7cAAIgHwACs3i4UEfj0rJojQI0PQQ",
+        "msg_id": 84,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
+    ],
+    "asma_allah_malik_sovereignty": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADV2sWmMFdQeELAAEXpWGvIFrnXEhylwACIh8AArN4uFAomViP0d8BJj0E",
+        "msg_id": 87,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
+    ],
+    "asma_allah_muizz_kiswah": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADWmsWmQWssDdt7c-twPVd8Z9ZC7hPAAIkHwACs3i4UCLLFjYRredDPQQ",
+        "msg_id": 90,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
+    ],
+    "asma_allah_qayyum_eternal": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADXWsWmVGzzVvjamS0qXEJVCRWmoOpAAImHwACs3i4UHW5MD-cgOzKPQQ",
+        "msg_id": 93,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
+    ],
+    "asma_allah_rahman_mercy": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADYGsWmajjH5SlfbkYfHA3agmk56UEAAIoHwACs3i4UJT6gIP5hrjqPQQ",
+        "msg_id": 96,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
+    ],
+    "asma_allah_razzaq_bounty": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADY2sWmfD_2lYbGVMozNFiNe8ogb8LAAIqHwACs3i4UFFeP-CABY5IPQQ",
+        "msg_id": 99,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
     ]
   },
   "last_update_id": 268978890
