@@ -623,4 +623,183 @@ def _run_ltx_i2v_batch(
 
     neg_char = (
         "Pixar, Disney, 3D cartoon, plastic toy, anime, 2D illustration, beard, mustache, stubble, "
-        "uncovered fema
+        "uncovered female hair, short sleeves, deformed face, extra fingers, text, watermark"
+    )
+    keyframes: list[tuple[dict, Path]] = []
+    for task in tasks:
+        if (time.time() - start_ts) > SAFE_MAX_RUNTIME_SEC:
+            break
+        tag = task["tag"]
+        try:
+            gen = torch.Generator(device="cpu").manual_seed(5000 + abs(hash(tag)) % 90000)
+            with torch.inference_mode():
+                img = sdxl(
+                    prompt=task["prompt_en"],
+                    negative_prompt=neg_char,
+                    width=768,
+                    height=1344,
+                    num_inference_steps=8,
+                    guidance_scale=1.8,
+                    generator=gen,
+                ).images[0]
+            kf_path = WORK_DIR / f"kf_{tag}.jpg"
+            img.resize((vid_w, vid_h)).save(kf_path, "JPEG", quality=95)
+            keyframes.append((task, kf_path))
+        except Exception as e:
+            stats["failed"].append(f"#{tag} (صورة): {str(e)[:120]}")
+
+    del sdxl
+    _clear_hf_cache()
+    if not keyframes:
+        return
+
+    major, _ = torch.cuda.get_device_capability(0)
+    ltx_dtype = torch.bfloat16 if major >= 8 else torch.float16
+    ltx = LTXImageToVideoPipeline.from_pretrained("Lightricks/LTX-Video", torch_dtype=ltx_dtype)
+    _enable_smart_offload(ltx, True)
+
+    for i, (task, kf_path) in enumerate(keyframes, 1):
+        if (time.time() - start_ts) > SAFE_MAX_RUNTIME_SEC:
+            break
+        tag = task["tag"]
+        clip_t0 = time.time()
+        motion_p = (
+            f"A live-action film scene with natural continuous movement: the character blinks, smiles gently, breathes naturally, "
+            f"clothes and surroundings move softly in warm breeze while the camera pushes in smoothly. {task['prompt_en'][:180]}"
+        )
+        neg_m = "static, frozen frame, still image, worst quality, blurry, jittery, distorted face, beard, uncovered hair, cartoon"
+
+        frames = None
+        motion_ok = False
+        mad_score = 0.0
+        last_err = ""
+        try:
+            img_in = load_image(str(kf_path)).resize((vid_w, vid_h))
+            gen = torch.Generator(device="cpu").manual_seed(7000 + abs(hash(tag)) % 90000)
+            call_kwargs = _filter_call_kwargs(
+                ltx.__call__,
+                {
+                    "image": img_in,
+                    "prompt": motion_p,
+                    "negative_prompt": neg_m,
+                    "width": vid_w,
+                    "height": vid_h,
+                    "num_frames": num_frames,
+                    "num_inference_steps": 38,
+                    "guidance_scale": 5.0,
+                    "decode_timestep": 0.05,
+                    "decode_noise_scale": 0.025,
+                    "image_cond_noise_scale": 0.16,
+                    "generator": gen,
+                },
+            )
+            with torch.inference_mode():
+                frames = ltx(**call_kwargs).frames[0]
+            motion_ok, mad_score = _verify_frames_motion(frames, is_overlay=False)
+        except Exception as e:
+            last_err = f"{type(e).__name__}: {str(e)}"
+
+        if frames is not None and motion_ok:
+            raw_mp4 = WORK_DIR / f"raw_{tag}.mp4"
+            hd_mp4 = WORK_DIR / f"{tag}.mp4"
+            target_dur = round(max(3.0, (len(frames) - 1) / float(OUT_FPS)), 1)
+            export_to_video(frames, str(raw_mp4), fps=OUT_FPS)
+            del frames
+            _trim_memory()
+            if _upscale_to_hd_24fps(raw_mp4, hd_mp4, target_dur=target_dur):
+                rec = _upload_to_telegram(hd_mp4, task, bot_token, bank_chat_id, target_dur)
+                if rec:
+                    _record_local(rec, all_records)
+                    _publish_pinned_index(all_records, bot_token, bank_chat_id)
+                    stats["ok"].append(tag)
+                    _send_report(
+                        bot_token,
+                        report_chat_id,
+                        f"✅ [LTX I2V {i}/{len(keyframes)}] #{tag} (حركة={mad_score} | {(time.time()-clip_t0)/60:.1f} د)",
+                    )
+                else:
+                    stats["failed"].append(f"#{tag} (فشل الرفع)")
+            raw_mp4.unlink(missing_ok=True)
+            hd_mp4.unlink(missing_ok=True)
+        else:
+            stats["failed"].append(f"#{tag}: {last_err[:120] or f'ثابت mad={mad_score}'}")
+
+        kf_path.unlink(missing_ok=True)
+        _trim_memory()
+
+    del ltx
+    _clear_hf_cache()
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--batch", type=int, default=0, help="تشغيل مباشر من Colab/Notebook لعدد N شرائح غير مرفوعة")
+    args, _ = parser.parse_known_args()
+
+    start_ts = time.time()
+    cfg = _load_runtime_config()
+    bot_token = cfg.get("TELEGRAM_BOT_TOKEN", "")
+    bank_chat_id = cfg.get("TELEGRAM_BANK_CHAT_ID") or cfg.get("TELEGRAM_CHAT_ID", "")
+    report_chat_id = cfg.get("TELEGRAM_REPORT_CHAT_ID") or cfg.get("TELEGRAM_CHAT_ID") or bank_chat_id
+    adaptive = cfg.get("adaptive") or {"num_frames": 81, "num_inference_steps": 26, "sequential_offload": False}
+
+    stats: dict = {"ok": [], "failed": []}
+    crash_err = ""
+
+    _send_report(bot_token, report_chat_id, f"⚙️ [Worker] بدء الجلسة ({_get_sys_health()})...")
+
+    try:
+        _ensure_deps()
+        import torch
+        if not torch.cuda.is_available():
+            raise RuntimeError("No CUDA GPU detected! تم تشغيل الجلسة بدون GPU.")
+
+        gpu_name = torch.cuda.get_device_name(0)
+        vram_gb = torch.cuda.get_device_properties(0).total_memory / (1024**3)
+
+        tasks = cfg.get("tasks", [])
+        if not tasks and args.batch > 0:
+            manifest_p = Path("state/bank_manifest.json")
+            if not manifest_p.exists():
+                subprocess.run([sys.executable, "scripts/bank_manifest.py"], check=False)
+            if manifest_p.exists():
+                items = json.loads(manifest_p.read_text(encoding="utf-8")).get("items", [])
+                existing = {r.get("tag") for r in _load_existing_pinned_records(bot_token, bank_chat_id)}
+                pending = [it for it in items if it.get("tag") not in existing]
+                t2v = [it for it in pending if it.get("kind") not in ("char_portrait", "char_action")]
+                tasks = (t2v or pending)[: args.batch]
+
+        if not tasks:
+            _send_report(bot_token, report_chat_id, "ℹ️ [Worker] لا توجد مهام توليد جديدة.")
+            return
+
+        tags_str = " ، ".join(f"#{t['tag']}" for t in tasks)
+        _send_report(bot_token, report_chat_id, f"🚀 [{gpu_name} | {vram_gb:.1f}GB] تنفيذ {len(tasks)} شريحة: {tags_str}")
+
+        all_records = _load_existing_pinned_records(bot_token, bank_chat_id)
+        i2v_tasks = [t for t in tasks if t.get("kind") in ("char_portrait", "char_action")]
+        wan_tasks = [t for t in tasks if t.get("kind") not in ("char_portrait", "char_action")]
+
+        _run_wan_t2v_batch(wan_tasks, all_records, bot_token, bank_chat_id, report_chat_id, stats, start_ts, adaptive)
+        _run_ltx_i2v_batch(i2v_tasks, all_records, bot_token, bank_chat_id, report_chat_id, stats, start_ts, adaptive)
+
+    except Exception as e:
+        crash_err = f"{type(e).__name__}: {str(e)}\n{traceback.format_exc()[-600:]}"
+        _write_debug(f"CRASH: {crash_err}")
+        raise
+    finally:
+        mins = (time.time() - start_ts) / 60.0
+        summary = (
+            f"🏁 تقرير انتهاء الدفعة ({mins:.1f} د)\n"
+            f"✅ نجح: {len(stats['ok'])} ({', '.join(stats['ok']) or 'لا يوجد'})\n"
+            f"❌ فشل: {len(stats['failed'])}"
+        )
+        if stats["failed"]:
+            summary += "\nتفاصيل الفشل:\n" + "\n".join(stats["failed"][:5])
+        if crash_err:
+            summary += f"\n🚨 توقف غير متوقع:\n{crash_err[:700]}"
+        _send_report(bot_token, report_chat_id, summary)
+
+
+if __name__ == "__main__":
+    main()
