@@ -1,13 +1,10 @@
 {
   "active_slug": "malak-factory-bank-worker",
-  "pushed_at": 1796627890,
-  "first_seen_at": 1796627890,
+  "pushed_at": 1796636526,
+  "first_seen_at": 1796636526,
   "rotation_count": 0,
   "last_tags": [
-    "nabawi_isra_miraj_sky",
-    "nabawi_madinah_palms_breeze",
-    "nabawi_makkah_kaaba_night",
-    "nabawi_medina_lanterns"
+    "nabawi_isra_miraj_sky"
   ],
   "fail_counts": {
     "asma_allah_ghafur_dawn": 3,
@@ -26,10 +23,10 @@
   "adaptive": {
     "width": 480,
     "height": 832,
-    "num_frames": 97,
-    "num_inference_steps": 20,
+    "num_frames": 81,
+    "num_inference_steps": 26,
     "sequential_offload": false,
     "consecutive_ok": 0,
-    "last_diagnosis": "كاجل ألغى/علّق الجلسة في الطابور؛ سيتم إعادة الدفع بنسخة نظيفة | تأجيل #nabawi_hira_cave_light مؤقتاً لآخر القائمة بعد 3 إخفاقات"
+    "last_diagnosis": "كاجل ألغى/أوقف الجلسة في الطابور؛ سيتم إعادة الدفع"
   }
 }
