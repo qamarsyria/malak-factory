@@ -1,40 +1,38 @@
-name: "⚡ مصنع شرائح بنك تلجرام التلقائي (Lightning AI GPU)"
+name: "🏭 مصنع شرائح بنك تلجرام (Kaggle GPU)"
 
 on:
   workflow_dispatch:
     inputs:
       batch_size:
-        description: "عدد الشرائح في هذه الدفعة التلقائية (افتراضي 6)"
+        description: "عدد الشرائح في هذه الدفعة (افتراضي 4)"
         required: false
-        default: "6"
-      machine:
-        description: "كرت الشاشة (T4 أو L4)"
+        default: "4"
+      batch_mode:
+        description: "نوع الدفعة (auto / islamic_sacred / miracles / overlay)"
         required: false
-        default: "T4"
+        default: "auto"
         type: choice
         options:
-          - T4
-          - L4
-      include_chars:
-        description: "تضمين مشاهد الشخصيات البشرية"
+          - auto
+          - islamic_sacred
+          - miracles
+          - overlay
+      force_reset:
+        description: "إجبار إيقاف/حذف الجلسة الحالية في كاجل وإعادة الدفع فوراً"
         required: false
         default: false
         type: boolean
   schedule:
-    # يعمل تلقائياً كل ساعة بدون طابور حتى يمتلئ البنك بالكامل
-    - cron: "0 * * * *"
-
-concurrency:
-  group: lightning-bank-factory
-  cancel-in-progress: false
+    # يعمل كل ساعتين (24/7) بدفعة 4 شرائح متجانسة مع معالجة ذاتية كاملة للأخطاء والتعليق
+    - cron: "0 */2 * * *"
 
 permissions:
   contents: write
 
 jobs:
-  fill_telegram_bank_lightning:
+  fill_telegram_bank:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 15
 
     steps:
       - name: "📥 سحب المستودع"
@@ -45,38 +43,36 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: "📦 تثبيت Lightning SDK"
+      - name: "📦 تثبيت الأدوات"
         run: |
           pip install --upgrade -q pip
-          pip install -q requests lightning-sdk six
+          pip install -q requests kaggle six
 
-      - name: "⚡ تشغيل الاستوديو وتوليد الشرائح تلقائياً بدون طابور"
+      - name: "🏭 مزامنة النتائج والتشخيص الذاتي ودفع دفعة Kaggle"
         env:
-          LIGHTNING_AI_USERNAME: ${{ secrets.LIGHTNING_AI_USERNAME }}
-          LIGHTNING_USER_ID: ${{ secrets.LIGHTNING_USER_ID }}
-          LIGHTNING_API_KEY: ${{ secrets.LIGHTNING_API_KEY }}
-          LIGHTNING_TEAMSPACE: ${{ secrets.LIGHTNING_TEAMSPACE }}
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_BANK_CHAT_ID: ${{ secrets.TELEGRAM_BANK_CHAT_ID }}
           TELEGRAM_REPORT_CHAT_ID: ${{ secrets.TELEGRAM_REPORT_CHAT_ID }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          LIGHTNING_BATCH_SIZE: ${{ inputs.batch_size || '6' }}
-          LIGHTNING_MACHINE: ${{ inputs.machine || 'T4' }}
-          LIGHTNING_INCLUDE_CHARS: ${{ (inputs.include_chars == true || github.event.inputs.include_chars == 'true') && '1' || '0' }}
+          KAGGLE_BANK_BATCH_SIZE: ${{ inputs.batch_size || '4' }}
+          KAGGLE_BATCH_MODE: ${{ inputs.batch_mode || 'auto' }}
+          KAGGLE_FORCE_RESET: ${{ (inputs.force_reset == true || github.event.inputs.force_reset == 'true') && '1' || '0' }}
         run: |
-          python -u scripts/trigger_lightning_bank.py
+          python -u scripts/trigger_kaggle_bank.py
           python -u scripts/telegram_bank.py status
 
-      - name: "💾 حفظ فهرس بنك تلجرام المحدّث"
+      - name: "💾 حفظ فهرس البنك والتشخيص وحالة الدفع"
         run: |
           git config --global http.version HTTP/1.1
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f state/bank_manifest.json state/telegram_bank.json || true
+          git add -f state/bank_manifest.json state/telegram_bank.json state/kaggle_dispatch.json || true
           if ! git diff --staged --quiet; then
-            git commit -m "chore(bank): sync lightning bank index [skip ci]"
+            git commit -m "chore(bank): update telegram bank index [skip ci]"
             for attempt in 1 2 3; do
               echo "🔄 محاولة حفظ الفهرس ($attempt/3)..."
               git pull --rebase --autostash || true
