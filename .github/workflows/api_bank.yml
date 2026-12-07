@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       batch_size:
-        description: "عدد الشرائح في هذه الدفعة (افتراضي 8)"
+        description: "عدد الشرائح في هذه الدفعة (افتراضي 12)"
         required: false
-        default: "8"
+        default: "12"
       batch_mode:
         description: "نوع الدفعة (auto / islamic_sacred / miracles / overlay)"
         required: false
@@ -17,8 +17,13 @@ on:
           - islamic_sacred
           - miracles
           - overlay
+      rebuild_sacred:
+        description: "إعادة بناء شرائح الأسماء والسيرة السابقة بالخط القرآني المذهّب المتحرك"
+        required: false
+        default: false
+        type: boolean
   schedule:
-    # يعمل تلقائياً كل 4 ساعات لاستغلال حصة ZeroGPU اليومية المجانية حتى يمتلئ البنك
+    # يعمل تلقائياً كل 4 ساعات لتكملة البنك دون توقف
     - cron: "0 */4 * * *"
 
 concurrency:
@@ -31,7 +36,7 @@ permissions:
 jobs:
   fill_telegram_bank_direct:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 55
 
     steps:
       - name: "📥 سحب المستودع"
@@ -42,13 +47,15 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: "📦 تثبيت مكتبات التشغيل المباشر"
+      - name: "📦 تثبيت مكتبات التشغيل والخط العربي القرآني (Amiri + Pango)"
         run: |
           pip install --upgrade -q pip
           pip install -q requests gradio_client huggingface_hub pillow numpy
-          ffmpeg -version >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg pango1.0-tools fonts-hosny-amiri
+          fc-cache -f
 
-      - name: "🎬 توليد الشرائح مباشرة بدون طابور ورفعها لتلجرام"
+      - name: "🎬 توليد الشرائح الخيالية والخط القرآني المذهّب ورفعها لتلجرام"
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_BANK_CHAT_ID: ${{ secrets.TELEGRAM_BANK_CHAT_ID }}
@@ -57,8 +64,9 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_TOKENS: ${{ secrets.HF_TOKENS }}
           DEAPI_API_KEY: ${{ secrets.DEAPI_API_KEY }}
-          API_BANK_BATCH_SIZE: ${{ inputs.batch_size || '8' }}
+          API_BANK_BATCH_SIZE: ${{ inputs.batch_size || '12' }}
           API_BATCH_MODE: ${{ inputs.batch_mode || 'auto' }}
+          API_REBUILD_SACRED: ${{ (inputs.rebuild_sacred == true || github.event.inputs.rebuild_sacred == 'true') && '1' || '0' }}
         run: |
           python -u scripts/api_bank_worker.py
           python -u scripts/telegram_bank.py status
