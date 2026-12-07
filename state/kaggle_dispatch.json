@@ -1,7 +1,7 @@
 {
   "active_slug": "malak-factory-bank-worker",
-  "pushed_at": 1796576067,
-  "first_seen_at": 1796576067,
+  "pushed_at": 1796601634,
+  "first_seen_at": 1796601634,
   "rotation_count": 0,
   "last_tags": [
     "nabawi_green_dome_dawn"
@@ -15,7 +15,8 @@
     "asma_allah_qayyum_eternal": 3,
     "asma_allah_rahman_mercy": 3,
     "asma_allah_razzaq_bounty": 3,
-    "asma_allah_wadud_warmth": 3
+    "asma_allah_wadud_warmth": 3,
+    "nabawi_green_dome_dawn": 1
   },
   "adaptive": {
     "width": 480,
@@ -24,6 +25,6 @@
     "num_inference_steps": 20,
     "sequential_offload": false,
     "consecutive_ok": 0,
-    "last_diagnosis": "كاجل ألغى/علّق الجلسة في الطابور؛ سيتم إعادة الدفع بنسخة نظيفة | تأجيل #asma_allah_wadud_warmth مؤقتاً لآخر القائمة بعد 3 إخفاقات"
+    "last_diagnosis": "كاجل ألغى/علّق الجلسة في الطابور؛ سيتم إعادة الدفع بنسخة نظيفة"
   }
 }
