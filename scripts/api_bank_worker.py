@@ -2,14 +2,16 @@
 """
 scripts/api_bank_worker.py
 ==========================
-مصنع الشرائح الخارق (HF ZeroGPU 11 توكن + deAPI):
-- عوالم سحرية من الخيال بتصوير واقعي سينمائي (IMAX 65mm Photorealistic Magical Realism).
-- محرك خط عربي قرآني أصيل (Amiri + Pango/HarfBuzz) لأسماء الله الحسنى واسم النبي ﷺ:
-  يرسم الاسم بتشكيل قرآني سليم 100% بمعدن ذهبي 3D + زخرفة إسلامية + بريق ضوئي متحرك فوق خلفية نورانية فخمة.
+مصنع الشرائح الخارق:
+- تنوع لوني وبصري هائل (خيال سحري واقعي مثل صور المرجع: أزرق ياقوتي، أسود وذهب سائل، زمردي، قرمزي مزهر).
+- حركة فيزيائية حقيقية للعناصر (طيور، فراشات، شلالات، شرائط نور ذهبية) مع منع اهتزاز الكاميرا.
+- شعار قناة «ملاك المعرفة» مدمج بأناقة في كل شريحة.
+- خط قرآني مذهّب 3D (Amiri + Pango/HarfBuzz) لأسماء الله الحسنى والنبي ﷺ مع ميدالية إسلامية وبريق متحرك.
 """
 
 from __future__ import annotations
 
+import hashlib
 import inspect
 import json
 import math
@@ -40,6 +42,7 @@ DEAPI_MODEL = os.getenv("DEAPI_VIDEO_MODEL", "Ltx2_5_22B_Dist_INT8").strip()
 BATCH_SIZE = max(1, min(30, int(os.getenv("API_BANK_BATCH_SIZE", "8"))))
 BATCH_MODE = os.getenv("API_BATCH_MODE", "auto").strip().lower()
 REBUILD_SACRED = os.getenv("API_REBUILD_SACRED", "0").strip().lower() in ("1", "true", "yes")
+CHANNEL_NAME_AR = os.getenv("CHANNEL_BRAND_AR", "ملاك المعرفة").strip()
 
 WORK_DIR = Path(tempfile.mkdtemp(prefix="api_bank_"))
 BANK_INDEX_FILE = WORK_DIR / "bank_index.json"
@@ -55,7 +58,34 @@ HF_T2V_SPACES = [
     "vaibhavpandeyvpz/wan2.2-text-image-to-video",
 ]
 
-# قاموس أسماء الله الحسنى بالتشكيل القرآني الكامل الدقيق
+# باليتات سحرية متنوعة تضمن عدم تكرار نفس اللون أو الجو أبداً
+MAGICAL_PALETTES = [
+    (
+        "deep sapphire midnight sky with glowing golden crescent moon, reflective turquoise water, "
+        "ornate glowing golden brass lanterns and swirling spirals of radiant golden stardust"
+    ),
+    (
+        "obsidian pitch-black velvet atmosphere with swirling ribbons of liquid metallic gold and silver silk, "
+        "luminous crystal white blossoms and glittering golden fairy dust"
+    ),
+    (
+        "lush sun-drenched ancient emerald forest stream with cascading crystal-clear waterfalls, "
+        "radiant golden sunbeams piercing mossy trees and vivid iridescent electric-blue Morpho butterflies"
+    ),
+    (
+        "vibrant fairytale botanical sanctuary exploding with magenta, coral-pink, amber and ivory blossoms, "
+        "warm glowing cottage lanterns, cascading turquoise fountain and colorful flying songbirds"
+    ),
+    (
+        "luminous golden-hour sunlit arched sanctuary with warm amber brass lantern, "
+        "whirling magical ribbon of crimson-gold flower petals and glowing sunbeams"
+    ),
+    (
+        "iridescent turquoise crystal lagoon beneath shimmering emerald and violet aurora curtains, "
+        "bioluminescent glowing water ripples and floating luminous lotus blossoms"
+    ),
+]
+
 ASMA_AR_MAP = {
     "allah": "ٱللَّهُ",
     "rahman": "ٱلرَّحْمَـٰنُ",
@@ -157,6 +187,11 @@ ASMA_AR_MAP = {
 }
 
 
+def _stable_idx(tag: str, modulo: int) -> int:
+    h = int(hashlib.md5(tag.encode("utf-8")).hexdigest()[:8], 16)
+    return h % modulo
+
+
 def _mask_secrets(text: str) -> str:
     return re.sub(r"hf_[A-Za-z0-9]+", "hf_***", str(text or ""))
 
@@ -235,25 +270,24 @@ def _publish_pinned_index():
         print(f"⚠️ تعذر تثبيت الفهرس: {str(e)[:80]}", flush=True)
 
 
-def _resolve_sacred_calligraphy(task: dict) -> tuple[str, str] | None:
-    """يرجع (الاسم العربي بالتشكيل القرآني، العبارة التكميلية) إذا كانت الشريحة من أسماء الله أو السيرة النبوية."""
+def _resolve_sacred_calligraphy(task: dict) -> tuple[str, str, bool] | None:
+    """يرجع (الاسم العربي، العبارة التكميلية، هل يوضع داخل ميدالية مركزية أم في السماء العلوية)."""
     tag = str(task.get("tag", "")).lower()
     if tag.startswith("asma_"):
         parts = [p for p in tag.split("_") if p not in ("asma", "allah", "al", "ar", "as", "ash", "az", "ad", "an", "at")]
         for p in parts:
             if p in ASMA_AR_MAP:
-                return ASMA_AR_MAP[p], "جَلَّ جَلَالُهُ"
-        # احتياط: قراءة أول كلمة عربية من keywords_ar
+                return ASMA_AR_MAP[p], "جَلَّ جَلَالُهُ", True
         kws = [k.strip() for k in re.split(r"[،,]+", str(task.get("keywords_ar", ""))) if k.strip()]
         for kw in kws:
             if kw.startswith("ال") and len(kw) <= 16:
-                return kw, "جَلَّ جَلَالُهُ"
-        return "ٱللَّهُ جَلَّ جَلَالُهُ", "لَهُ ٱلْأَسْمَاءُ ٱلْحُسْنَىٰ"
+                return kw, "جَلَّ جَلَالُهُ", True
+        return "ٱللَّهُ جَلَّ جَلَالُهُ", "لَهُ ٱلْأَسْمَاءُ ٱلْحُسْنَىٰ", True
 
     if tag.startswith("nabawi_"):
         if "isra" in tag or "miraj" in tag:
-            return "مُحَمَّدٌ ﷺ", "رَحْمَةً لِّلْعَالَمِينَ"
-        return "مُحَمَّدٌ رَسُولُ ٱللَّهِ", "صَلَّى ٱللَّهُ عَلَيْهِ وَسَلَّمَ"
+            return "مُحَمَّدٌ ﷺ", "رَحْمَةً لِّلْعَالَمِينَ", False
+        return "مُحَمَّدٌ رَسُولُ ٱللَّهِ", "صَلَّى ٱللَّهُ عَلَيْهِ وَسَلَّمَ", False
 
     return None
 
@@ -280,27 +314,109 @@ def _render_mask_with_pango(text: str, font_desc: str, width_px: int, out_png: P
         return False
 
 
-def _draw_islamic_star_frame(draw, cx: int, cy: int, radius: int):
-    """يرسم زخرفة نجمة ثمانية وهالة إسلامية ذهبية فخمة حول الخط العربي."""
-    for rot_deg, col, w in [(0, (255, 224, 145, 130), 2), (22.5, (218, 165, 55, 90), 2)]:
+def _build_channel_logo_png(is_overlay: bool = False) -> Path | None:
+    """يبني شعار قناة «ملاك المعرفة» الذهبي الأنيق للزاوية العلوية اليسرى لكل شريحة."""
+    logo_path = WORK_DIR / f"brand_logo_{'ov' if is_overlay else 'std'}.png"
+    if logo_path.exists():
+        return logo_path
+
+    try:
+        import numpy as np
+        from PIL import Image, ImageDraw, ImageFilter
+
+        txt_mask = WORK_DIR / "brand_txt_mask.png"
+        ok = _render_mask_with_pango(CHANNEL_NAME_AR, "Amiri Bold 25", 220, txt_mask)
+        if not ok:
+            return None
+
+        m = Image.open(txt_mask).convert("RGBA")
+        tw, th = m.size
+        pad_x, pad_y = 18, 8
+        badge_w = tw + pad_x * 2 + 28
+        badge_h = max(46, th + pad_y * 2)
+
+        canvas = Image.new("RGBA", (badge_w, badge_h), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(canvas, "RGBA")
+
+        if not is_overlay:
+            # خلفية زجاجية داكنة أنيقة بإطار ذهبي رفيع
+            draw.rounded_rectangle(
+                (1, 1, badge_w - 2, badge_h - 2),
+                radius=badge_h // 2,
+                fill=(12, 10, 8, 155),
+                outline=(255, 212, 115, 200),
+                width=2,
+            )
+
+        # أيقونة نجمة إسلامية 8 رؤوس مصغرة يمين الاسم
+        icx = badge_w - 22
+        icy = badge_h // 2
+        r_star = 9
+        for rot in (0, 45):
+            pts = []
+            for k in range(4):
+                ang = math.radians(rot + k * 90)
+                pts.append((icx + r_star * math.cos(ang), icy + r_star * math.sin(ang)))
+            draw.polygon(pts, outline=(255, 224, 140, 230), fill=(255, 200, 85, 160))
+
+        # تلوين نص «ملاك المعرفة» بتدرج ذهبي ناصع
+        alpha_m = m.split()[3]
+        g_arr = np.zeros((th, tw, 4), dtype=np.uint8)
+        y_g = np.linspace(0.0, 1.0, th)[:, None]
+        g_arr[:, :, 0] = 255
+        g_arr[:, :, 1] = (242 - 42 * y_g).astype(np.uint8)
+        g_arr[:, :, 2] = (180 - 95 * y_g).astype(np.uint8)
+        g_arr[:, :, 3] = np.asarray(alpha_m, dtype=np.uint8)
+        gold_name = Image.fromarray(g_arr, "RGBA")
+
+        # توهج خفيف حول الاسم
+        glow = alpha_m.filter(ImageFilter.GaussianBlur(radius=3))
+        glow_img = Image.new("RGBA", (tw, th), (255, 195, 70, 0))
+        glow_img.putalpha(glow.point(lambda p: int(p * 0.5)))
+
+        tx = pad_x
+        ty = (badge_h - th) // 2 - 1
+        canvas.paste(glow_img, (tx, ty), glow_img)
+        canvas.paste(gold_name, (tx, ty), gold_name)
+
+        canvas.save(logo_path, "PNG")
+        return logo_path
+    except Exception as e:
+        print(f"⚠️ تعذر بناء شعار القناة: {e}", flush=True)
+        return None
+
+
+def _draw_sacred_medallion(draw, cx: int, cy: int, radius: int, use_medallion: bool):
+    if use_medallion:
+        # ميدالية زجاجية داكنة فاخرة مثل الصورة المرجعية (الله جل جلاله)
+        draw.ellipse(
+            (cx - radius, cy - radius, cx + radius, cy + radius),
+            fill=(8, 8, 12, 185),
+            outline=(255, 215, 115, 240),
+            width=4,
+        )
+        r_in = radius - 10
+        draw.ellipse(
+            (cx - r_in, cy - r_in, cx + r_in, cy + r_in),
+            outline=(212, 165, 55, 150),
+            width=2,
+        )
+    # نجمة ثمانية ذهبية خفيفة خلف الإطار
+    r_star = int(radius * 1.16)
+    for rot_deg, col in [(0, (255, 224, 145, 120)), (22.5, (218, 165, 55, 85))]:
         pts = []
         for i in range(4):
             ang = math.radians(rot_deg + i * 90)
-            pts.append((cx + radius * math.cos(ang), cy + radius * math.sin(ang)))
+            pts.append((cx + r_star * math.cos(ang), cy + r_star * math.sin(ang)))
         pts.append(pts[0])
-        draw.line(pts, fill=col, width=w)
-    # دوائر هالة رقيقة متداخلة
-    for r, col in [(int(radius * 1.05), (255, 215, 120, 80)), (int(radius * 0.86), (255, 236, 170, 65))]:
-        draw.ellipse((cx - r, cy - r, cx + r, cy + r), outline=col, width=2)
+        draw.line(pts, fill=col, width=2)
 
 
-def _build_luxury_calligraphy_assets(title_ar: str, subtitle_ar: str) -> tuple[Path, Path, Path] | None:
-    """
-    ينتج 3 ملفات PNG بدقة 720x1280:
-    1) callig.png: الخط العربي الذهبي 3D + الزخرفة الإسلامية + الهالة النورانية
-    2) text_stencil.png: قناع أسود يترك حروف الخط فقط شفافة لتمرير البريق الذهبي داخلها
-    3) glint.png: شريط ضوء ذهبي مائل ناعم
-    """
+def _build_luxury_calligraphy_assets(
+    title_ar: str,
+    subtitle_ar: str,
+    use_medallion: bool,
+) -> tuple[Path, Path, Path] | None:
     try:
         import numpy as np
         from PIL import Image, ImageDraw, ImageFilter
@@ -309,69 +425,60 @@ def _build_luxury_calligraphy_assets(title_ar: str, subtitle_ar: str) -> tuple[P
         m1_path = WORK_DIR / "mask_title.png"
         m2_path = WORK_DIR / "mask_sub.png"
 
-        # خط قرآن كريم / أميري عريض
-        title_size = 116 if len(title_ar) <= 14 else 88
-        ok1 = _render_mask_with_pango(title_ar, f"Amiri Bold {title_size}", 640, m1_path)
-        if not ok1:
+        title_size = 112 if len(title_ar) <= 13 else 80
+        if not _render_mask_with_pango(title_ar, f"Amiri Bold {title_size}", 630, m1_path):
             return None
-
-        _render_mask_with_pango(subtitle_ar, "Amiri 44", 620, m2_path)
+        _render_mask_with_pango(subtitle_ar, "Amiri Bold 40", 600, m2_path)
 
         m1 = Image.open(m1_path).convert("RGBA")
-        # تجميع قناع النص الأبيض الكامل في منتصف الشاشة
+        # في وضع الميدالية يكون في المنتصف؛ في وضع السيرة النبوية يكون في الثلث العلوي ليترك المسجد والفانوس ظاهرين
+        center_y = (H // 2 - 20) if use_medallion else int(H * 0.34)
+
         alpha_canvas = Image.new("L", (W, H), 0)
         t_x = (W - m1.width) // 2
-        t_y = (H // 2) - (m1.height // 2) - 45
+        t_y = center_y - (m1.height // 2) - 24
         alpha_canvas.paste(m1.split()[3], (t_x, t_y))
 
         if m2_path.exists():
             m2 = Image.open(m2_path).convert("RGBA")
             s_x = (W - m2.width) // 2
-            s_y = t_y + m1.height + 24
+            s_y = t_y + m1.height + 14
             alpha_canvas.paste(m2.split()[3], (s_x, s_y))
 
-        # 1) تدرج ذهبي معدني فاخر على النص
+        # تدرج ذهبي لامع ثلاثي الأبعاد
         grad_arr = np.zeros((H, W, 4), dtype=np.uint8)
         y_idx = np.linspace(0.0, 1.0, H)[:, None]
-        # لمعة ذهبية علوية -> ذهب ملكي -> برونز عميق
-        r_ch = (255 * (1 - 0.18 * np.sin(y_idx * math.pi * 6))).clip(185, 255)
-        g_ch = (232 - 55 * np.abs(np.sin(y_idx * math.pi * 5))).clip(145, 245)
-        b_ch = (155 - 95 * np.abs(np.sin(y_idx * math.pi * 5))).clip(35, 185)
-        grad_arr[:, :, 0] = r_ch.astype(np.uint8)
-        grad_arr[:, :, 1] = g_ch.astype(np.uint8)
-        grad_arr[:, :, 2] = b_ch.astype(np.uint8)
+        grad_arr[:, :, 0] = (255 * (1 - 0.14 * np.sin(y_idx * math.pi * 6))).clip(200, 255).astype(np.uint8)
+        grad_arr[:, :, 1] = (236 - 58 * np.abs(np.sin(y_idx * math.pi * 5))).clip(150, 248).astype(np.uint8)
+        grad_arr[:, :, 2] = (165 - 105 * np.abs(np.sin(y_idx * math.pi * 5))).clip(40, 195).astype(np.uint8)
         grad_arr[:, :, 3] = np.asarray(alpha_canvas, dtype=np.uint8)
         gold_text = Image.fromarray(grad_arr, "RGBA")
 
-        # 2) ظل عميق ثلاثي الأبعاد + هالة نورانية دافئة خلف الحروف
-        shadow_mask = alpha_canvas.filter(ImageFilter.GaussianBlur(radius=4))
-        shadow_layer = Image.new("RGBA", (W, H), (35, 18, 2, 0))
-        shadow_layer.putalpha(shadow_mask.point(lambda p: int(p * 0.85)))
+        shadow_mask = alpha_canvas.filter(ImageFilter.GaussianBlur(radius=5))
+        shadow_layer = Image.new("RGBA", (W, H), (25, 12, 0, 0))
+        shadow_layer.putalpha(shadow_mask.point(lambda p: int(p * 0.9)))
 
-        glow_mask = alpha_canvas.filter(ImageFilter.GaussianBlur(radius=22))
-        glow_layer = Image.new("RGBA", (W, H), (255, 195, 70, 0))
-        glow_layer.putalpha(glow_mask.point(lambda p: int(p * 0.72)))
+        glow_mask = alpha_canvas.filter(ImageFilter.GaussianBlur(radius=24))
+        glow_layer = Image.new("RGBA", (W, H), (255, 200, 75, 0))
+        glow_layer.putalpha(glow_mask.point(lambda p: int(p * 0.8)))
 
-        # 3) دمج الزخرفة والهالة والظل والذهب في لوحة callig.png
         callig = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         frame_draw = ImageDraw.Draw(callig, "RGBA")
-        _draw_islamic_star_frame(frame_draw, W // 2, H // 2 - 15, 315)
+        _draw_sacred_medallion(frame_draw, W // 2, center_y, 235, use_medallion=use_medallion)
         callig = Image.alpha_composite(callig, glow_layer)
-        shadow_shifted = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        shadow_shifted.paste(shadow_layer, (0, 5))
-        callig = Image.alpha_composite(callig, shadow_shifted)
+        sh_shift = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        sh_shift.paste(shadow_layer, (0, 5))
+        callig = Image.alpha_composite(callig, sh_shift)
         callig = Image.alpha_composite(callig, gold_text)
 
         callig_png = WORK_DIR / "callig.png"
         callig.save(callig_png, "PNG")
 
-        # 4) text_stencil.png: قناع أسود يفتح الحروف فقط لتمرير البريق داخلها
         stencil_arr = np.zeros((H, W, 4), dtype=np.uint8)
         stencil_arr[:, :, 3] = 255 - np.asarray(alpha_canvas, dtype=np.uint8)
         stencil_png = WORK_DIR / "text_stencil.png"
         Image.fromarray(stencil_arr, "RGBA").save(stencil_png, "PNG")
 
-        # 5) glint.png: شريط بريق ذهبي أبيض مائل بعرض 300px
         gw, gh = 300, H
         gx = np.linspace(-1.0, 1.0, gw)[None, :]
         gy = np.linspace(-0.35, 0.35, gh)[:, None]
@@ -379,8 +486,8 @@ def _build_luxury_calligraphy_assets(title_ar: str, subtitle_ar: str) -> tuple[P
         glint_arr = np.zeros((gh, gw, 4), dtype=np.uint8)
         glint_arr[:, :, 0] = 255
         glint_arr[:, :, 1] = 248
-        glint_arr[:, :, 2] = 210
-        glint_arr[:, :, 3] = (diag * 215).clip(0, 215).astype(np.uint8)
+        glint_arr[:, :, 2] = 215
+        glint_arr[:, :, 3] = (diag * 225).clip(0, 225).astype(np.uint8)
         glint_png = WORK_DIR / "glint.png"
         Image.fromarray(glint_arr, "RGBA").save(glint_png, "PNG")
 
@@ -390,26 +497,59 @@ def _build_luxury_calligraphy_assets(title_ar: str, subtitle_ar: str) -> tuple[P
         return None
 
 
-def _compose_sacred_calligraphy_video(bg_mp4: Path, title_ar: str, subtitle_ar: str, out_mp4: Path) -> bool:
-    assets = _build_luxury_calligraphy_assets(title_ar, subtitle_ar)
+def _compose_sacred_calligraphy_video(
+    bg_mp4: Path,
+    title_ar: str,
+    subtitle_ar: str,
+    use_medallion: bool,
+    out_mp4: Path,
+) -> bool:
+    assets = _build_luxury_calligraphy_assets(title_ar, subtitle_ar, use_medallion)
+    logo_png = _build_channel_logo_png(is_overlay=False)
     if not assets:
-        return _encode_vertical_hd(bg_mp4, out_mp4)
+        return _encode_vertical_hd(bg_mp4, out_mp4, is_overlay=False)
 
     callig_png, stencil_png, glint_png = assets
     try:
-        fc = (
-            "[0:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=24,"
-            "eq=brightness=-0.06:contrast=1.08,format=rgba[bg];"
-            "[1:v]format=rgba,fade=t=in:st=0:d=0.8:alpha=1[cal];"
-            "[bg][cal]overlay=x=0:y='8*sin(2*PI*t/4.5)':shortest=1[with_cal];"
-            "color=c=black:s=720x1280:r=24:d=5.0,format=rgba[blk];"
-            "[blk][2:v]overlay=x='-300+(1020)*clip((t-0.5)/3.2,0,1)':y=0:shortest=1[mv_glint];"
-            "[mv_glint][3:v]overlay=x=0:y='8*sin(2*PI*t/4.5)':shortest=1,format=rgb24[sheen];"
-            "[with_cal]format=rgb24[base_rgb];"
-            "[base_rgb][sheen]blend=all_mode=screen:shortest=1,format=yuv420p,setsar=1[v]"
-        )
-        subprocess.run(
-            [
+        if logo_png and logo_png.exists():
+            fc = (
+                "[0:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=24,"
+                "eq=saturation=1.18:contrast=1.06:brightness=-0.04,format=rgba[bg];"
+                "[1:v]format=rgba,fade=t=in:st=0:d=0.75:alpha=1[cal];"
+                "[bg][cal]overlay=x=0:y='8*sin(2*PI*t/4.5)':shortest=1[with_cal];"
+                "color=c=black:s=720x1280:r=24:d=5.0,format=rgba[blk];"
+                "[blk][2:v]overlay=x='-300+(1020)*clip((t-0.5)/3.2,0,1)':y=0:shortest=1[mv_glint];"
+                "[mv_glint][3:v]overlay=x=0:y='8*sin(2*PI*t/4.5)':shortest=1,format=rgb24[sheen];"
+                "[with_cal]format=rgb24[base_rgb];"
+                "[base_rgb][sheen]blend=all_mode=screen:shortest=1,format=rgba[shined];"
+                "[4:v]format=rgba[lg];"
+                "[shined][lg]overlay=x=26:y=40:shortest=1,format=yuv420p,setsar=1[v]"
+            )
+            cmd = [
+                "ffmpeg", "-y", "-loglevel", "error",
+                "-i", str(bg_mp4),
+                "-loop", "1", "-t", "5.0", "-i", str(callig_png),
+                "-loop", "1", "-t", "5.0", "-i", str(glint_png),
+                "-loop", "1", "-t", "5.0", "-i", str(stencil_png),
+                "-loop", "1", "-t", "5.0", "-i", str(logo_png),
+                "-filter_complex", fc,
+                "-map", "[v]", "-t", "5.0",
+                "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-fps_mode", "cfr", "-an",
+                str(out_mp4),
+            ]
+        else:
+            fc = (
+                "[0:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=24,"
+                "eq=saturation=1.18:contrast=1.06:brightness=-0.04,format=rgba[bg];"
+                "[1:v]format=rgba,fade=t=in:st=0:d=0.75:alpha=1[cal];"
+                "[bg][cal]overlay=x=0:y='8*sin(2*PI*t/4.5)':shortest=1[with_cal];"
+                "color=c=black:s=720x1280:r=24:d=5.0,format=rgba[blk];"
+                "[blk][2:v]overlay=x='-300+(1020)*clip((t-0.5)/3.2,0,1)':y=0:shortest=1[mv_glint];"
+                "[mv_glint][3:v]overlay=x=0:y='8*sin(2*PI*t/4.5)':shortest=1,format=rgb24[sheen];"
+                "[with_cal]format=rgb24[base_rgb];"
+                "[base_rgb][sheen]blend=all_mode=screen:shortest=1,format=yuv420p,setsar=1[v]"
+            )
+            cmd = [
                 "ffmpeg", "-y", "-loglevel", "error",
                 "-i", str(bg_mp4),
                 "-loop", "1", "-t", "5.0", "-i", str(callig_png),
@@ -419,13 +559,12 @@ def _compose_sacred_calligraphy_video(bg_mp4: Path, title_ar: str, subtitle_ar: 
                 "-map", "[v]", "-t", "5.0",
                 "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-fps_mode", "cfr", "-an",
                 str(out_mp4),
-            ],
-            check=True, timeout=150,
-        )
+            ]
+        subprocess.run(cmd, check=True, timeout=150)
         return out_mp4.exists() and out_mp4.stat().st_size > 30000
     except Exception as e:
-        print(f"⚠️ فشل دمج الخط الفخم ({e})، fallback للخلفية الصافية...", flush=True)
-        return _encode_vertical_hd(bg_mp4, out_mp4)
+        print(f"⚠️ فشل دمج الخط الفخم ({e})، fallback...", flush=True)
+        return _encode_vertical_hd(bg_mp4, out_mp4, is_overlay=False)
 
 
 def _clean_positive_prompt(task: dict) -> str:
@@ -433,7 +572,7 @@ def _clean_positive_prompt(task: dict) -> str:
     raw = re.sub(r",?\s*\bno\s+[a-zA-Z0-9_\-\s]+(?=,|$)", "", raw, flags=re.I)
     raw = re.sub(
         r"raw real-life 35mm National Geographic documentary film footage|epic fantasy atmosphere|ultra-detailed epic fantasy",
-        "breathtaking magical photorealistic IMAX 65mm live-action cinema",
+        "breathtaking hyper-detailed magical realism IMAX 65mm film",
         raw,
         flags=re.I,
     )
@@ -441,41 +580,84 @@ def _clean_positive_prompt(task: dict) -> str:
 
     kind = task.get("kind", "world")
     tag = str(task.get("tag", ""))
+    palette = MAGICAL_PALETTES[_stable_idx(tag, len(MAGICAL_PALETTES))]
     is_sacred_name = tag.startswith(("asma_", "nabawi_"))
     is_sacred_world = bool(task.get("strict_islamic") or task.get("scope") == "islamic" or tag.startswith("world_miracle_"))
 
     if is_sacred_name:
-        # خلفية نورانية سحرية فخمة صافية بدون حروف حتى نركب عليها خط القرآن المذهّب بدقة 100%
+        # الحفاظ على موضوع الشريحة الخاص مع إضافة باليت ألوان متنوعة ومبهرة بدون كتابة AI
+        if tag.startswith("nabawi_"):
+            return (
+                f"Magical luxury photorealistic scene inspired by: {raw}. "
+                "Deep royal sapphire night sky with glowing golden crescent moon, shimmering mosque dome reflected on serene blue water, "
+                "ornate golden Islamic lantern emitting a swirling ribbon of sparkling golden stardust rising upward into open starry sky, "
+                "lush cream roses and emerald prayer beads in foreground, completely free of text or letters."
+            )
         return (
-            "Pure majestic ethereal celestial sanctuary background, swirling golden stardust nebula and warm emerald-gold divine volumetric light beams "
-            "drifting through luminous cosmic mist, peaceful sacred atmosphere, smooth continuous camera drift, photorealistic IMAX 65mm optics, "
-            "pure empty light composition with clean central space and zero text or letters."
+            f"Magical luxury photorealistic background inspired by: {raw}. "
+            f"Color atmosphere: {palette}. "
+            "Swirling luminous silk-like ribbons of light, glowing crystals and shimmering stardust, "
+            "clean open composition in center, zero text, zero Arabic or English letters."
         )
+
     if kind == "overlay":
         return (
-            f"Pure solid pitch-black void background with continuous smooth magical glowing particle motion: {raw}. "
-            "Shimmering luminous crystals, iridescent light trails and slow-motion magic dust drifting in darkness."
+            f"Pure solid pitch-black void background with vibrant colorful luminous magical particles: {raw}. "
+            "Glowing golden stardust ribbons, iridescent butterflies and shimmering petals drifting gracefully across pitch black."
         )
     if kind in ("char_portrait", "char_action"):
         return (
-            f"Magical photorealistic IMAX live-action cinema footage, natural gentle breathing and blinking, warm glowing fairy-dust sunbeams in enchanted atmosphere: {raw}. "
-            "Real skin and fabric textures infused with dreamy golden cinematic luminescence."
+            f"Breathtaking magical realism cinema film: {raw}. "
+            "Sunlit arched conservatory or fairytale garden with vibrant colorful flowers, swirling golden light arc and floating petals, "
+            "100% realistic human features and modest fabric textures."
         )
     if is_sacred_world:
         return (
-            f"Otherworldly breathtaking magical paradise landscape filmed as real IMAX 65mm live-action cinema, completely uninhabited: {raw}. "
-            "Glowing bioluminescent flowers, shimmering crystal waterfalls, swirling golden mist and radiant volumetric god rays."
+            f"Otherworldly breathtaking magical paradise landscape: {raw}. "
+            f"Rich vibrant color atmosphere: {palette}. "
+            "Hyper-detailed photorealistic magic realism, cascading crystal water, glowing flowers, drifting golden light ribbons, completely uninhabited."
         )
     return (
-        f"Surreal enchanted fantasy world filmed with photorealistic IMAX 65mm live-action optics, smooth sweeping cinema gimbal camera: {raw}. "
-        "Luminous bioluminescent glow, floating golden magic dust motes, shimmering mist and breathtaking dreamlike cinema lighting."
+        f"Breathtaking vibrant fairytale magic realism world filmed in hyper-detailed IMAX 65mm: {raw}. "
+        f"Vibrant luminous atmosphere: {palette}. "
+        "Lush jewel-tone flowers, iridescent butterflies, cascading crystal water and swirling golden light particles."
+    )
+
+
+def _motion_prompt_for_i2v(task: dict) -> str:
+    """وصف حركة فيزيائية صريحة للعناصر (وليس ارتجاج الكاميرا) لتوليد حركة ناعمة ساحرة."""
+    tag = str(task.get("tag", ""))
+    kind = task.get("kind", "world")
+    if kind == "overlay":
+        return (
+            "Smooth continuous fluid motion in slow-motion: glowing butterflies flap their wings and fly gracefully, "
+            "sparkling golden dust particles swirl smoothly upward across solid pitch-black void, steady stabilized frame."
+        )
+    if tag.startswith("asma_"):
+        return (
+            "Smooth continuous fluid magic motion: swirling ribbons of golden stardust and light spiral gracefully upward, "
+            "glowing petals and water ripples drift smoothly in slow-motion, ultra-steady stabilized cinema lens."
+        )
+    if tag.startswith("nabawi_"):
+        return (
+            "Smooth continuous fluid magic motion: glowing golden stardust rises smoothly from the ornate lantern swirling into the starry night, "
+            "gentle ripples shimmer on the water reflecting the mosque, palm fronds sway softly, steady stabilized cinema shot."
+        )
+    if kind in ("char_portrait", "char_action"):
+        return (
+            "Smooth natural live-action motion: character blinks and breathes gently while flower petals swirl in a golden arc around them, "
+            "butterflies flutter their wings softly, warm sunlight beams shimmer, ultra-steady stabilized camera."
+        )
+    return (
+        "Smooth fluid continuous cinema motion: crystal waterfalls rush downward with drifting mist, colorful birds and iridescent butterflies "
+        "flap their wings and fly smoothly through sunbeams, flowers sway gently in breeze, glowing particles swirl upward, steady stabilized dolly-in."
     )
 
 
 def _negative_prompt(task: dict) -> str:
     base = (
-        "static, frozen frame, still picture, slideshow, motionless, blurred details, paintings, "
-        "illustrations, 3D render, CGI, plastic toy, cartoon, anime, ugly, deformed, text, letters, calligraphy, watermark"
+        "camera shake, shaky camera, jitter, trembling, flickering, strobe, static frozen frame, still image, "
+        "blurred details, muddy gray colors, plastic toy, flat 2D cartoon, ugly, deformed, text, watermark"
     )
     tag = str(task.get("tag", ""))
     is_sacred = bool(
@@ -484,12 +666,12 @@ def _negative_prompt(task: dict) -> str:
         or tag.startswith(("asma_", "nabawi_", "world_miracle_"))
     )
     if task.get("kind") == "overlay":
-        return "white background, gray background, daytime sky, landscape, room, people, static, frozen, text"
+        return "camera shake, white background, gray background, landscape, static, frozen, text"
     if task.get("kind") in ("char_portrait", "char_action"):
         return base + ", beard, mustache, uncovered female hair, extra fingers"
     if is_sacred:
         return base + ", human, person, man, woman, child, statue, idol, alcohol, musical instrument, Arabic letters, gibberish text"
-    return base + ", people, human faces"
+    return base + ", modern cars, ugly face"
 
 
 def _verify_video_motion(mp4_path: Path, is_overlay: bool = False) -> tuple[bool, float]:
@@ -520,17 +702,33 @@ def _verify_video_motion(mp4_path: Path, is_overlay: bool = False) -> tuple[bool
         return True, 99.0
 
 
-def _encode_vertical_hd(src_mp4: Path, out_mp4: Path) -> bool:
+def _encode_vertical_hd(src_mp4: Path, out_mp4: Path, is_overlay: bool = False) -> bool:
+    logo_png = _build_channel_logo_png(is_overlay=is_overlay)
     try:
-        subprocess.run(
-            [
-                "ffmpeg", "-y", "-loglevel", "error", "-i", str(src_mp4),
-                "-vf", "scale=720:1280:flags=lanczos,fps=24,format=yuv420p,setsar=1",
-                "-c:v", "libx264", "-preset", "medium", "-crf", "17", "-fps_mode", "cfr", "-an",
+        if logo_png and logo_png.exists():
+            color_fx = "format=rgba" if is_overlay else "eq=saturation=1.18:contrast=1.06,format=rgba"
+            fc = (
+                f"[0:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=24,{color_fx}[bg];"
+                "[1:v]format=rgba[lg];"
+                "[bg][lg]overlay=x=26:y=40:shortest=1,format=yuv420p,setsar=1[v]"
+            )
+            cmd = [
+                "ffmpeg", "-y", "-loglevel", "error",
+                "-i", str(src_mp4),
+                "-loop", "1", "-t", "5.5", "-i", str(logo_png),
+                "-filter_complex", fc, "-map", "[v]",
+                "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-fps_mode", "cfr", "-an",
                 str(out_mp4),
-            ],
-            check=True, timeout=120,
-        )
+            ]
+        else:
+            color_fx = "format=yuv420p" if is_overlay else "eq=saturation=1.18:contrast=1.06,format=yuv420p"
+            cmd = [
+                "ffmpeg", "-y", "-loglevel", "error", "-i", str(src_mp4),
+                "-vf", f"scale=720:1280:flags=lanczos,fps=24,{color_fx},setsar=1",
+                "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-fps_mode", "cfr", "-an",
+                str(out_mp4),
+            ]
+        subprocess.run(cmd, check=True, timeout=120)
         return out_mp4.exists() and out_mp4.stat().st_size > 20000
     except Exception as e:
         print(f"⚠️ خطأ ffmpeg: {e}", flush=True)
@@ -589,7 +787,7 @@ def _make_keyframe_image(task: dict, hf_token: str, out_jpg: Path) -> bool:
         c = _new_gradio_client("black-forest-labs/FLUX.1-schnell", hf_token)
         res = c.predict(
             prompt=prompt,
-            seed=1000 + abs(hash(task["tag"])) % 90000,
+            seed=1000 + _stable_idx(task["tag"], 90000),
             randomize_seed=False,
             width=576,
             height=1024,
@@ -661,7 +859,7 @@ def _call_hf_space_dynamic(
                 call_kw[pname] = 832
             elif "step" in low:
                 default_s = p.get("parameter_default")
-                call_kw[pname] = default_s if isinstance(default_s, (int, float)) else 6
+                call_kw[pname] = max(6, min(10, int(default_s))) if isinstance(default_s, (int, float)) else 8
             elif "randomize" in low:
                 call_kw[pname] = True
             elif p.get("parameter_has_default"):
@@ -688,6 +886,7 @@ def _generate_via_hf_zerogpu(
     out_raw: Path,
 ) -> tuple[bool, str]:
     prompt = _clean_positive_prompt(task)
+    motion_p = _motion_prompt_for_i2v(task)
     neg = _negative_prompt(task)
     kf_jpg = WORK_DIR / f"kf_{task['tag']}.jpg"
 
@@ -699,7 +898,6 @@ def _generate_via_hf_zerogpu(
     for tok_idx, tok in enumerate(active_tokens, 1):
         has_kf = _make_keyframe_image(task, tok, kf_jpg)
         if has_kf:
-            motion_p = f"Smooth continuous magical cinema camera movement and vivid ethereal physical motion: {prompt[:260]}"
             for sp in HF_I2V_SPACES:
                 if sp in dead_spaces:
                     continue
@@ -749,7 +947,7 @@ def _generate_via_deapi(task: dict, api_key: str, out_raw: Path) -> tuple[bool, 
         "height": 1344,
         "frames": 121,
         "fps": 24,
-        "seed": 1000 + abs(hash(task["tag"])) % 900000,
+        "seed": 1000 + _stable_idx(task["tag"], 900000),
     }
 
     req_id = ""
@@ -872,7 +1070,7 @@ def main():
 
         engine_name = f"HF ZeroGPU ×{len(hf_tokens)} توكن" if not deapi_key else f"deAPI + HF ×{len(hf_tokens)}"
         _send_report(
-            f"🚀 [GitHub Direct -> {engine_name}] بدء توليد {len(batch)} شريحة خيالية سحرية (المتبقي: {total_pending}/{total_items})..."
+            f"🚀 [{CHANNEL_NAME_AR} | {engine_name}] بدء توليد {len(batch)} شريحة متنوعة سحرية (المتبقي: {total_pending}/{total_items})..."
         )
 
         ok_tags = []
@@ -924,12 +1122,12 @@ def main():
 
             sacred_txt = _resolve_sacred_calligraphy(task)
             if sacred_txt:
-                title_ar, sub_ar = sacred_txt
-                encoded_ok = _compose_sacred_calligraphy_video(raw_mp4, title_ar, sub_ar, hd_mp4)
-                style_tag = "خط قرآني مذهّب"
+                title_ar, sub_ar, use_med = sacred_txt
+                encoded_ok = _compose_sacred_calligraphy_video(raw_mp4, title_ar, sub_ar, use_med, hd_mp4)
+                style_tag = "خط قرآني مذهّب + شعار القناة"
             else:
-                encoded_ok = _encode_vertical_hd(raw_mp4, hd_mp4)
-                style_tag = "خيال سحري واقعي 720p"
+                encoded_ok = _encode_vertical_hd(raw_mp4, hd_mp4, is_overlay=is_overlay)
+                style_tag = "خيال سحري + شعار القناة"
 
             if encoded_ok:
                 rec = telegram_bank.upload_clip_to_bank(
