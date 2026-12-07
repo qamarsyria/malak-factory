@@ -3,11 +3,10 @@
 scripts/trigger_kaggle_bank.py
 ==============================
 المشغل الذكي ذاتي التشخيص والإصلاح على Kaggle GPU:
-- يدفع دفعة متجانسة من 4 شرائح في كل تشغيل (لأن الموديل يتحمّل مرة واحدة فقط فتصبح الشريحة ~4-5 دقائق).
-- يقرأ worker_debug.log و __results__.html و kaggle logs عند أي فشل أو غياب للنتيجة (لا فشل صامت أبداً).
-- يصنّف الخطأ تلقائياً (OOM / Timeout / API / Telegram / Queue) ويعدّل إعدادات adaptive للدفعة التالية.
-- يحذف الجلسات العالقة (> 55 دقيقة) تلقائياً عبر kaggle kernels delete --yes ويدوّر الـ slug عند اللزوم.
-- يضع الشريحة التي تفشل 3 مرات متتالية في ذيل الأولوية كي لا يتعطل باقي المصنع.
+- يفصل مهلة الطابور QUEUED (6 ساعات لحفظ الدور) عن مهلة التنفيذ المتجمد RUNNING (60 دقيقة).
+- يدفع دفعة متجانسة من 4 شرائح في كل تشغيل (الموديل يتحمّل مرة واحدة فقط).
+- يقرأ worker_debug.log و __results__.html و kaggle logs عند أي فشل أو غياب للنتيجة.
+- يصنّف الخطأ تلقائياً ويصحح إعدادات adaptive للدفعة التالية.
 """
 
 from __future__ import annotations
@@ -47,8 +46,8 @@ POLL_INTERVAL_SEC = 30
 MAX_WAIT_SEC = int(os.getenv("KAGGLE_BANK_MAX_WAIT_SEC", "2700"))
 BASE_KERNEL_SLUG = os.getenv("KAGGLE_KERNEL_SLUG", "malak-factory-bank-worker").strip().lower()
 
-# لدفعة 4 شرائح: حذف تلقائي للعالق بعد 55 دقيقة (3300 ث)
-STALE_ACTIVE_SEC = int(os.getenv("KAGGLE_STALE_SEC", "3300"))
+STALE_RUNNING_SEC = int(os.getenv("KAGGLE_STALE_RUNNING_SEC", "3600"))
+STALE_QUEUED_SEC = int(os.getenv("KAGGLE_STALE_QUEUED_SEC", "21600"))
 MAX_ROTATIONS = 2
 
 DISPATCH_FILE = _REPO_ROOT / "state" / "kaggle_dispatch.json"
@@ -102,6 +101,11 @@ def _load_dispatch() -> dict:
                 base.update(d)
                 adap = dict(DEFAULT_ADAPTIVE)
                 adap.update(d.get("adaptive") or {})
+                if int(adap.get("num_frames", 81)) > 81:
+                    adap["num_frames"] = 81
+                    adap["num_inference_steps"] = 26
+                    adap["width"] = 480
+                    adap["height"] = 832
                 base["adaptive"] = adap
                 base["fail_counts"] = dict(d.get("fail_counts") or {})
         except Exception:
@@ -265,15 +269,16 @@ def _auto_adapt_from_failure(dispatch: dict, status_text: str, log_text: str) ->
     elif "tg http" in low or "tg error" in low or "tg skipped" in low:
         actions.append("رُصدت مشكلة إرسال تلجرام داخل كاجل")
     elif "cancel" in low or "queued" in low:
-        actions.append("كاجل ألغى/علّق الجلسة في الطابور؛ سيتم إعادة الدفع بنسخة نظيفة")
+        actions.append("كاجل ألغى/أوقف الجلسة في الطابور؛ سيتم إعادة الدفع")
     else:
         actions.append("تسجيل الخطأ وإعادة المحاولة بإعدادات آمنة")
 
-    for tg in dispatch.get("last_tags") or []:
-        fc = dispatch["fail_counts"]
-        fc[tg] = int(fc.get(tg, 0)) + 1
-        if fc[tg] >= 3:
-            actions.append(f"تأجيل #{tg} مؤقتاً لآخر القائمة بعد {fc[tg]} إخفاقات")
+    if "queued" not in low:
+        for tg in dispatch.get("last_tags") or []:
+            fc = dispatch["fail_counts"]
+            fc[tg] = int(fc.get(tg, 0)) + 1
+            if fc[tg] >= 3:
+                actions.append(f"تأجيل #{tg} مؤقتاً لآخر القائمة بعد {fc[tg]} إخفاقات")
 
     diag = " | ".join(actions)
     adap["last_diagnosis"] = diag
@@ -304,7 +309,7 @@ def _verify_last_batch_delivery(dispatch: dict, status_text: str, log_text: str)
 
     if missing:
         diag = _auto_adapt_from_failure(dispatch, status_text, log_text)
-        snippet = log_text[-900:] if log_text else "(لم يُنتج كاجل سجل أخطاء — أُلغيت قبل التنفيذ غالباً)"
+        snippet = log_text[-900:] if log_text else "(لم يُنتج كاجل سجل أخطاء — لم تبدأ الجلسة بعد)"
         _send_tg_report(
             f"🩺 [تشخيص تلقائي]\n"
             f"✅ وصل: {len(succeeded)} | ❌ لم يصل: {', '.join('#'+t for t in missing)}\n"
@@ -379,8 +384,9 @@ def _inspect_and_heal_kaggle(kernel_ref: str, dispatch: dict) -> tuple[str, floa
 
         age_sec = max(0.0, now - pushed_at)
         age_mins = age_sec / 60.0
+        stale_limit = STALE_RUNNING_SEC if is_running else STALE_QUEUED_SEC
 
-        if FORCE_RESET_STUCK or age_sec >= STALE_ACTIVE_SEC:
+        if FORCE_RESET_STUCK or age_sec >= stale_limit:
             reason = "Force Reset يدوي" if FORCE_RESET_STUCK else f"عالقة منذ {age_mins:.0f} دقيقة"
             _send_tg_report(f"🛠️ [المعالج الذاتي] الجلسة {kernel_ref} في {'RUNNING' if is_running else 'QUEUED'} ({reason}). جاري الإنقاذ والإزالة...")
             log_txt = _rescue_kernel_artifacts(kernel_ref)
@@ -556,15 +562,23 @@ def main():
 
     if kaggle_state in ("running", "queued"):
         age_mins = int(age_sec / 60)
-        rem_mins = max(1, int((STALE_ACTIVE_SEC - age_sec) / 60))
+        stale_limit = STALE_RUNNING_SEC if kaggle_state == "running" else STALE_QUEUED_SEC
+        rem_mins = max(1, int((stale_limit - age_sec) / 60))
         quota_txt = _get_kaggle_quota_text()
-        label = "التنفيذ الفعلي (RUNNING)" if kaggle_state == "running" else "الطابور (QUEUED)"
-        _send_tg_report(
-            f"⏳ [GitHub -> Kaggle] الدفعة في {label} منذ {age_mins} دقيقة.\n"
-            f"🛡 سيتم إيقافها واستبدالها تلقائياً بعد {rem_mins} دقيقة إن لم تنتهِ.\n"
-            f"📊 الرصيد: {quota_txt}\n"
-            f"🔗 https://www.kaggle.com/code/{kernel_ref}"
-        )
+        if kaggle_state == "queued":
+            _send_tg_report(
+                f"⏳ [GitHub -> Kaggle] الدفعة تحفظ دورها في طابور كاجل (QUEUED) منذ {age_mins} دقيقة.\n"
+                f"🛡 لن تُحذف كي لا نخسر الدور (إعادة تعيين فقط بعد {rem_mins} دقيقة إن علق نهائياً).\n"
+                f"💡 لتجاوز الطابور فوراً: افتح Edit في كاجل وشغّل الخلية يدوياً أو استخدم Colab.\n"
+                f"📊 الرصيد: {quota_txt}\n"
+                f"🔗 https://www.kaggle.com/code/{kernel_ref}"
+            )
+        else:
+            _send_tg_report(
+                f"🎬 [GitHub -> Kaggle] الدفعة قيد التنفيذ الفعلي (RUNNING) منذ {age_mins} دقيقة.\n"
+                f"📊 الرصيد: {quota_txt}\n"
+                f"🔗 https://www.kaggle.com/code/{kernel_ref}"
+            )
         return
 
     if kaggle_state == "stale_delete_failed":
