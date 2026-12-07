@@ -1,0 +1,84 @@
+name: "🚀 مصنع الشرائح المباشر (HF ZeroGPU / deAPI)"
+
+on:
+  workflow_dispatch:
+    inputs:
+      batch_size:
+        description: "عدد الشرائح في هذه الدفعة (افتراضي 8)"
+        required: false
+        default: "8"
+      batch_mode:
+        description: "نوع الدفعة (auto / islamic_sacred / miracles / overlay)"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - islamic_sacred
+          - miracles
+          - overlay
+  schedule:
+    # يعمل تلقائياً كل 4 ساعات لاستغلال حصة ZeroGPU اليومية المجانية حتى يمتلئ البنك
+    - cron: "0 */4 * * *"
+
+concurrency:
+  group: api-bank-factory
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  fill_telegram_bank_direct:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: "📥 سحب المستودع"
+        uses: actions/checkout@v4
+
+      - name: "🐍 إعداد Python"
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: "📦 تثبيت مكتبات التشغيل المباشر"
+        run: |
+          pip install --upgrade -q pip
+          pip install -q requests gradio_client huggingface_hub pillow numpy
+          ffmpeg -version >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+
+      - name: "🎬 توليد الشرائح مباشرة بدون طابور ورفعها لتلجرام"
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_BANK_CHAT_ID: ${{ secrets.TELEGRAM_BANK_CHAT_ID }}
+          TELEGRAM_REPORT_CHAT_ID: ${{ secrets.TELEGRAM_REPORT_CHAT_ID }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_TOKENS: ${{ secrets.HF_TOKENS }}
+          DEAPI_API_KEY: ${{ secrets.DEAPI_API_KEY }}
+          API_BANK_BATCH_SIZE: ${{ inputs.batch_size || '8' }}
+          API_BATCH_MODE: ${{ inputs.batch_mode || 'auto' }}
+        run: |
+          python -u scripts/api_bank_worker.py
+          python -u scripts/telegram_bank.py status
+
+      - name: "💾 حفظ فهرس بنك تلجرام المحدّث"
+        run: |
+          git config --global http.version HTTP/1.1
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f state/bank_manifest.json state/telegram_bank.json || true
+          if ! git diff --staged --quiet; then
+            git commit -m "chore(bank): update bank index from direct api [skip ci]"
+            for attempt in 1 2 3; do
+              echo "🔄 محاولة حفظ الفهرس ($attempt/3)..."
+              git pull --rebase --autostash || true
+              if git push; then
+                echo "✅ تم حفظ فهرس بنك تلجرام بنجاح"
+                exit 0
+              fi
+              sleep $((attempt * 10))
+            done
+            echo "⚠️ تعذر git push بعد 3 محاولات"
+          fi
