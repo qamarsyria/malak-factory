@@ -3,14 +3,15 @@
 scripts/api_bank_worker.py
 ==========================
 مصنع الشرائح التلقائي المباشر من GitHub Actions (بدون كاجل وبدون بطاقة):
-1) يدعم HF_TOKEN / HF_TOKENS (الموجود عندك أصلاً) لتشغيل Wan2.2-14B / Wan2.2-5B عبر ZeroGPU خلال ~35 ثانية للشريحة.
-2) ويدعم DEAPI_API_KEY تلقائياً إن وُجد (Ltx2_5_22B_Dist_INT8).
-3) يفحص حركة الفيديو فعلياً قبل الرفع لتلجرام (يرفض أي فيديو ثابت).
-4) يرفع لتلجرام ويثبّت الفهرس فوراً بعد كل شريحة.
+- يقرأ عدة توكنات Hugging Face تلقائياً (مفصولة بسطر جديد أو فاصلة أو مسافة) من HF_TOKENS / HF_TOKEN.
+- يدور بين التوكنات والمساحات تلقائياً عند انتهاء حصة ZeroGPU لأي توكن.
+- يستخدم FLUX.1 + Wan2.2-14B (~30-45 ثانية للشريحة) مع T2V كاحتياط، أو deAPI إن وُجد.
+- يفحص حركة الفيديو فعلياً قبل الرفع لتلجرام، ويرفع الشرائح ويثبت الفهرس فوراً.
 """
 
 from __future__ import annotations
 
+import inspect
 import json
 import os
 import re
@@ -36,24 +37,41 @@ except Exception:
 
 DEAPI_BASE = "https://api.deapi.ai"
 DEAPI_MODEL = os.getenv("DEAPI_VIDEO_MODEL", "Ltx2_5_22B_Dist_INT8").strip()
-BATCH_SIZE = max(1, min(15, int(os.getenv("API_BANK_BATCH_SIZE", "8"))))
+BATCH_SIZE = max(1, min(20, int(os.getenv("API_BANK_BATCH_SIZE", "8"))))
 BATCH_MODE = os.getenv("API_BATCH_MODE", "auto").strip().lower()
 
 WORK_DIR = Path(tempfile.mkdtemp(prefix="api_bank_"))
 BANK_INDEX_FILE = WORK_DIR / "bank_index.json"
 
-# مساحات ZeroGPU المجانية مرتبة من الأقوى والأسرع
-HF_T2V_SPACES = [
-    "OpenKing/wan2-video-generation",
-]
+# مساحات ZeroGPU السريعة (Wan2.2 14B I2V أولاً لأنها ~30 ثانية، ثم 5B T2V كاحتياط)
 HF_I2V_SPACES = [
     "zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+    "dream2589632147/Dream-wan2-2-faster-Pro",
     "multimodalart/wan2-1-fast",
-    "r3gm/wan2-2-fp8da-aoti-preview",
+    "KingNish/wan2-2-fast",
 ]
+HF_T2V_SPACES = [
+    "OpenKing/wan2-video-generation",
+    "vaibhavpandeyvpz/wan2.2-text-image-to-video",
+]
+
+
+def _mask_secrets(text: str) -> str:
+    return re.sub(r"hf_[A-Za-z0-9]+", "hf_***", str(text or ""))
+
+
+def _parse_hf_tokens() -> list[str]:
+    combined = "\n".join([
+        os.getenv("HF_TOKENS", ""),
+        os.getenv("HF_TOKEN", ""),
+    ])
+    found = re.findall(r"hf_[A-Za-z0-9]+", combined)
+    # إزالة التكرار مع الحفاظ على الترتيب
+    return list(dict.fromkeys(found))
 
 
 def _send_report(text: str):
+    safe_txt = _mask_secrets(text)
     bot_tok = (os.getenv("TELEGRAM_BANK_BOT_TOKEN") or os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
     rep_cid = (
         os.getenv("TELEGRAM_REPORT_CHAT_ID")
@@ -61,13 +79,13 @@ def _send_report(text: str):
         or os.getenv("TELEGRAM_BANK_CHAT_ID")
         or ""
     ).strip()
-    print(f"📣 {text}", flush=True)
+    print(f"📣 {safe_txt}", flush=True)
     if not bot_tok or not rep_cid:
         return
     try:
         requests.post(
             f"https://api.telegram.org/bot{bot_tok}/sendMessage",
-            json={"chat_id": rep_cid, "text": text[:3900], "disable_web_page_preview": True},
+            json={"chat_id": rep_cid, "text": safe_txt[:3900], "disable_web_page_preview": True},
             timeout=15,
         )
     except Exception:
@@ -217,6 +235,20 @@ def _encode_vertical_hd(src_mp4: Path, out_mp4: Path) -> bool:
         return False
 
 
+def _new_gradio_client(space_id: str, hf_token: str):
+    from gradio_client import Client
+
+    sig = inspect.signature(Client.__init__)
+    kw = {}
+    if "token" in sig.parameters:
+        kw["token"] = hf_token or None
+    elif "hf_token" in sig.parameters:
+        kw["hf_token"] = hf_token or None
+    if "verbose" in sig.parameters:
+        kw["verbose"] = False
+    return Client(space_id, **kw)
+
+
 def _extract_video_from_gradio_result(res) -> str | None:
     if isinstance(res, str) and Path(res).exists():
         return res
@@ -236,7 +268,6 @@ def _extract_video_from_gradio_result(res) -> str | None:
 
 
 def _make_keyframe_image(task: dict, hf_token: str, out_jpg: Path) -> bool:
-    """يرسم صورة مرجعية عالية الدقة عبر HuggingFace Inference أو FLUX.1-schnell Space."""
     prompt = _clean_positive_prompt(task)
     try:
         from huggingface_hub import InferenceClient
@@ -250,11 +281,10 @@ def _make_keyframe_image(task: dict, hf_token: str, out_jpg: Path) -> bool:
         img.save(out_jpg, "JPEG", quality=95)
         return out_jpg.exists() and out_jpg.stat().st_size > 10000
     except Exception as e:
-        print(f"⚠️ FLUX Inference fallback failed ({str(e)[:120]}), trying FLUX Space...", flush=True)
+        print(f"⚠️ FLUX Inference ({_mask_secrets(str(e)[:100])})، تجربة FLUX Space...", flush=True)
 
     try:
-        from gradio_client import Client
-        c = Client("black-forest-labs/FLUX.1-schnell", token=hf_token or None)
+        c = _new_gradio_client("black-forest-labs/FLUX.1-schnell", hf_token)
         res = c.predict(
             prompt=prompt,
             seed=1000 + abs(hash(task["tag"])) % 90000,
@@ -269,19 +299,29 @@ def _make_keyframe_image(task: dict, hf_token: str, out_jpg: Path) -> bool:
             shutil.copy2(str(img_path), out_jpg)
             return True
     except Exception as e:
-        print(f"⚠️ FLUX Space failed: {str(e)[:120]}", flush=True)
+        print(f"⚠️ FLUX Space failed: {_mask_secrets(str(e)[:120])}", flush=True)
     return False
 
 
-def _call_hf_space_dynamic(space_id: str, hf_token: str, prompt: str, neg_prompt: str, img_path: Path | None, out_raw: Path) -> tuple[bool, str]:
-    from gradio_client import Client, handle_file
+def _call_hf_space_dynamic(
+    space_id: str,
+    hf_token: str,
+    prompt: str,
+    neg_prompt: str,
+    img_path: Path | None,
+    out_raw: Path,
+) -> tuple[bool, str, bool]:
+    """
+    يرجع: (نجاح، رسالة، هل الخطأ هو نفاد حصة التوكن/صلاحيته)
+    """
+    from gradio_client import handle_file
 
     try:
-        client = Client(space_id, token=hf_token or None)
+        client = _new_gradio_client(space_id, hf_token)
         api_dict = client.view_api(return_format="dict")
         endpoints = api_dict.get("named_endpoints") or {}
         if not endpoints:
-            return False, f"no named endpoints in {space_id}"
+            return False, f"no endpoints in {space_id}", False
 
         chosen_ep = None
         chosen_spec = None
@@ -295,7 +335,7 @@ def _call_hf_space_dynamic(space_id: str, hf_token: str, prompt: str, neg_prompt
                     break
 
         if not chosen_ep or not chosen_spec:
-            return False, f"no prompt endpoint in {space_id}"
+            return False, f"no prompt endpoint in {space_id}", False
 
         call_kw = {}
         for p in chosen_spec.get("parameters") or []:
@@ -332,39 +372,70 @@ def _call_hf_space_dynamic(space_id: str, hf_token: str, prompt: str, neg_prompt
         vid_file = _extract_video_from_gradio_result(res)
         if vid_file and Path(vid_file).exists():
             shutil.copy2(vid_file, out_raw)
-            return True, f"hf:{space_id}"
-        return False, f"no video returned from {space_id}"
+            return True, f"hf:{space_id}", False
+        return False, f"no video returned from {space_id}", False
     except Exception as e:
-        return False, f"{space_id}: {str(e)[:220]}"
+        err = _mask_secrets(str(e))
+        low_e = err.lower()
+        is_token_issue = any(k in low_e for k in ("quota", "exceeded", "zerogpu", "429", "401", "unauthorized", "invalid token"))
+        return False, f"{space_id}: {err[:200]}", is_token_issue
 
 
-def _generate_via_hf_zerogpu(task: dict, hf_tokens: list[str], out_raw: Path) -> tuple[bool, str]:
+def _generate_via_hf_zerogpu(
+    task: dict,
+    hf_tokens: list[str],
+    exhausted_tokens: set[str],
+    dead_spaces: set[str],
+    out_raw: Path,
+) -> tuple[bool, str]:
     prompt = _clean_positive_prompt(task)
     neg = _negative_prompt(task)
     kf_jpg = WORK_DIR / f"kf_{task['tag']}.jpg"
 
-    last_err = "no HF token available"
-    for tok in (hf_tokens or [""]):
-        # 1) تجربة مساحات T2V المباشرة أولاً (Wan2.2-5B)
-        for sp in HF_T2V_SPACES:
-            ok, msg = _call_hf_space_dynamic(sp, tok, prompt, neg, None, out_raw)
-            if ok:
-                return True, msg
-            last_err = msg
-            if "quota" in msg.lower():
-                continue
+    active_tokens = [t for t in hf_tokens if t not in exhausted_tokens]
+    if not active_tokens:
+        return False, "ZeroGPU quota exceeded on all HF tokens"
 
-        # 2) مساحات I2V الأقوى (Wan2.2-14B FP8 AOTI): نرسم صورة مرجعية ثم نحركها
-        if _make_keyframe_image(task, tok, kf_jpg):
+    last_err = "no active HF token"
+    for tok_idx, tok in enumerate(active_tokens, 1):
+        # 1) رسم صورة مرجعية وتشغيل Wan2.2-14B السريع (~30 ثانية)
+        has_kf = _make_keyframe_image(task, tok, kf_jpg)
+        if has_kf:
             motion_p = f"Smooth continuous live-action camera movement and vivid natural motion: {prompt[:260]}"
             for sp in HF_I2V_SPACES:
-                ok, msg = _call_hf_space_dynamic(sp, tok, motion_p, neg, kf_jpg, out_raw)
+                if sp in dead_spaces:
+                    continue
+                ok, msg, is_tok_err = _call_hf_space_dynamic(sp, tok, motion_p, neg, kf_jpg, out_raw)
                 if ok:
                     kf_jpg.unlink(missing_ok=True)
                     return True, msg
                 last_err = msg
-        kf_jpg.unlink(missing_ok=True)
+                if is_tok_err:
+                    print(f"🔄 التوكن #{tok_idx} وصل للحد أو غير صالح ({msg[:90]})، التبديل للتوكن التالي...", flush=True)
+                    exhausted_tokens.add(tok)
+                    break
+                if any(k in msg.lower() for k in ("not found", "404", "sleep", "runtime error", "build error", "no endpoints")):
+                    dead_spaces.add(sp)
 
+        if tok in exhausted_tokens:
+            continue
+
+        # 2) احتياط T2V مباشر إذا تعثرت مساحات I2V
+        for sp in HF_T2V_SPACES:
+            if sp in dead_spaces:
+                continue
+            ok, msg, is_tok_err = _call_hf_space_dynamic(sp, tok, prompt, neg, None, out_raw)
+            if ok:
+                kf_jpg.unlink(missing_ok=True)
+                return True, msg
+            last_err = msg
+            if is_tok_err:
+                exhausted_tokens.add(tok)
+                break
+            if any(k in msg.lower() for k in ("not found", "404", "sleep", "runtime error", "build error", "no endpoints")):
+                dead_spaces.add(sp)
+
+    kf_jpg.unlink(missing_ok=True)
     return False, last_err
 
 
@@ -485,11 +556,10 @@ def _pick_batch(limit: int, mode: str) -> tuple[list[dict], int, int]:
 def main():
     try:
         deapi_key = (os.getenv("DEAPI_API_KEY") or os.getenv("DEAPI_KEY") or "").strip()
-        raw_hf_tokens = os.getenv("HF_TOKENS", "").strip() or os.getenv("HF_TOKEN", "").strip()
-        hf_tokens = [t.strip() for t in raw_hf_tokens.split(",") if t.strip()]
+        hf_tokens = _parse_hf_tokens()
 
         if not deapi_key and not hf_tokens:
-            raise RuntimeError("❌ يجب توفر HF_TOKEN (موجود لديك) أو DEAPI_API_KEY في GitHub Secrets.")
+            raise RuntimeError("❌ يجب توفر HF_TOKEN (أو HF_TOKENS) أو DEAPI_API_KEY في GitHub Secrets.")
 
         sync_added = telegram_bank.sync_from_bot_updates()
         if sync_added:
@@ -500,13 +570,15 @@ def main():
             _send_report("🎉 [البنك] كل شرائح الكتالوج مكتملة ومرفوعة بالفعل في تلجرام!")
             return
 
-        engine_name = "deAPI 22B + HF ZeroGPU" if deapi_key else "HuggingFace ZeroGPU (Wan2.2)"
+        engine_name = f"HF ZeroGPU ×{len(hf_tokens)} توكن" if not deapi_key else f"deAPI + HF ×{len(hf_tokens)}"
         _send_report(
             f"🚀 [GitHub Direct -> {engine_name}] بدء توليد {len(batch)} شريحة فوراً بدون طابور (المتبقي: {total_pending}/{total_items})..."
         )
 
         ok_tags = []
         failed = []
+        exhausted_tokens: set[str] = set()
+        dead_spaces: set[str] = set()
 
         for idx, task in enumerate(batch, 1):
             tag = task["tag"]
@@ -529,7 +601,7 @@ def main():
                         deapi_key = ""
 
             if not ok and hf_tokens:
-                ok, res_msg = _generate_via_hf_zerogpu(task, hf_tokens, raw_mp4)
+                ok, res_msg = _generate_via_hf_zerogpu(task, hf_tokens, exhausted_tokens, dead_spaces, raw_mp4)
                 if ok:
                     src_used = res_msg
                 else:
@@ -538,8 +610,8 @@ def main():
             if not ok:
                 failed.append(f"#{tag}: {err_msg}")
                 _send_report(f"❌ [{idx}/{len(batch)}] فشل #{tag}: {err_msg[:260]}")
-                if "quota" in err_msg.lower() and not deapi_key:
-                    _send_report("⏳ انتهت الحصة اليومية المجانية لـ ZeroGPU — سيتم استكمال الباقي تلقائياً في الدورة القادمة.")
+                if hf_tokens and len(exhausted_tokens) >= len(hf_tokens) and not deapi_key:
+                    _send_report("⏳ استُهلكت حصة ZeroGPU لجميع التوكنات اليوم — سيتم استكمال الباقي تلقائياً في الدورة القادمة.")
                     break
                 continue
 
