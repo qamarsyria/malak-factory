@@ -287,7 +287,63 @@
         "duration": 6.0,
         "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
       }
+    ],
+    "world_miracle_aurora_waterfall": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADomsWp2s0nvbybhAoA_u9_HHXscG6AAJsHwACs3i4UAdE-UkR0ZapPQQ",
+        "msg_id": 162,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
+    ],
+    "world_miracle_bioluminescent_canyon": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADpWsWp8s2p9QvKLG1So0iyBhJTGY6AAJuHwACs3i4UDMowTfNGcTsPQQ",
+        "msg_id": 165,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
+    ],
+    "world_miracle_crystal_lotus_lake": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADqGsWqDEbo9Jz5WQT4tyZz1Q2brhzAAJwHwACs3i4UJdSvjxO7kI8PQQ",
+        "msg_id": 168,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
+    ],
+    "world_miracle_floating_emerald_sanctuary": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADq2sWqJCBfGdlw927M0oE0I8INau9AAJyHwACs3i4UKlplz7q1yQ3PQQ",
+        "msg_id": 171,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
+    ],
+    "world_miracle_golden_desert_galaxy": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADrmsWqP4NexVw-S8mvvow7sMwBpZAAAJ0HwACs3i4UO8oxy2zG94QPQQ",
+        "msg_id": 174,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
+    ],
+    "world_miracle_golden_peacock_feather_prism": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADsWsWqVwUfQ2jJ8J5k80Y0-F4UCE6AAJ4HwACs3i4UAzXdulIzQ62PQQ",
+        "msg_id": 177,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
+    ],
+    "world_miracle_pearl_ocean_sky": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADtGsWqcBInmzrsdVXWGW35n4SNP97AAJ6HwACs3i4UJkJzCigYcTWPQQ",
+        "msg_id": 180,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
     ]
   },
-  "last_update_id": 268978910
+  "last_update_id": 268978925
 }
