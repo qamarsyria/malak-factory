@@ -343,6 +343,38 @@
         "duration": 6.0,
         "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
       }
+    ],
+    "asma_allah_wadud_warmth": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADt2sXBcyUIfsSf_vU8_bqzcT25GmlAAIIIQACz625UH-DscVltL6YPQQ",
+        "msg_id": 183,
+        "duration": 5.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
+    ],
+    "nabawi_green_dome_dawn": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADumsXBh60hBpL9VQyDdSUIXgROYP-AAIMIQACz625UPrKLHdok4m6PQQ",
+        "msg_id": 186,
+        "duration": 5.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
+    ],
+    "nabawi_hijrah_moonlight": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADvWsXBnbotsaH285e9lN3aJ_r8Ux2AAIPIQACz625UKAU2Jgv8iAgPQQ",
+        "msg_id": 189,
+        "duration": 5.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
+    ],
+    "nabawi_hira_cave_light": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADwGsXBsTCCJyG2eHLkwqqLYHV-Du-AAIRIQACz625UEJo-0vk3IlOPQQ",
+        "msg_id": 192,
+        "duration": 5.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
     ]
   },
   "last_update_id": 268978925
