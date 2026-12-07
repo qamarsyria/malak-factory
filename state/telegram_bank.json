@@ -223,7 +223,71 @@
         "duration": 5.0,
         "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
       }
+    ],
+    "fx_butterflies_colorful": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADimsWpAN71sDeeHU1Nx8KNwPV9kMQAAJXHwACs3i4UCay4c0iqkwoPQQ",
+        "msg_id": 138,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
+    ],
+    "fx_fairy_lights_dance": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADjWsWpF-RNHdOWlZIokIPgixxYzBCAAJaHwACs3i4UN9IORPc9q1CPQQ",
+        "msg_id": 141,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
+    ],
+    "fx_fire_embers_sparks": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADkGsWpLa3KXGlwdC_VvZvVSek46hSAAJcHwACs3i4UJOg43sWKpxoPQQ",
+        "msg_id": 144,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
+    ],
+    "fx_islamic_golden_noor_dust": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADk2sWpRj44vedsMXvEfPI6nCHaliMAAJfHwACs3i4UCdf2yCilYhHPQQ",
+        "msg_id": 147,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
+    ],
+    "fx_miracle_aurora_sparkles": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADlmsWpXU1GKRBEiV4ntyh1aAF55vZAAJhHwACs3i4UEeZ2vhQ84mEPQQ",
+        "msg_id": 150,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
+    ],
+    "fx_romantic_rain_bokeh": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADmWsWpdVhLlaB0OAexCzZKIwLo7CwAAJkHwACs3i4UFqFvuAP0LZJPQQ",
+        "msg_id": 153,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
+    ],
+    "fx_soft_mist": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADnGsWplbvoqO9tBDzfBrNb2_tUUTvAAJnHwACs3i4UEPBahf6tF9CPQQ",
+        "msg_id": 156,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
+    ],
+    "fx_sparkling_hearts": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADn2sWprbmUcZRcjRGHxFudhT12qs3AAJpHwACs3i4UEOpio0LTWsxPQQ",
+        "msg_id": 159,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
     ]
   },
-  "last_update_id": 268978898
+  "last_update_id": 268978910
 }
