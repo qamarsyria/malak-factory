@@ -3,10 +3,10 @@
 scripts/trigger_kaggle_bank.py
 ==============================
 المشغل الذكي ذاتي التشخيص والإصلاح على Kaggle GPU:
-- يدفع شريحة واحدة في كل تشغيل (كل ساعتين) بمراقبة دقيقة.
+- يدفع دفعة متجانسة من 4 شرائح في كل تشغيل (لأن الموديل يتحمّل مرة واحدة فقط فتصبح الشريحة ~4-5 دقائق).
 - يقرأ worker_debug.log و __results__.html و kaggle logs عند أي فشل أو غياب للنتيجة (لا فشل صامت أبداً).
 - يصنّف الخطأ تلقائياً (OOM / Timeout / API / Telegram / Queue) ويعدّل إعدادات adaptive للدفعة التالية.
-- يحذف الجلسات العالقة (> 50 دقيقة) تلقائياً عبر kaggle kernels delete --yes ويدوّر الـ slug عند اللزوم.
+- يحذف الجلسات العالقة (> 55 دقيقة) تلقائياً عبر kaggle kernels delete --yes ويدوّر الـ slug عند اللزوم.
 - يضع الشريحة التي تفشل 3 مرات متتالية في ذيل الأولوية كي لا يتعطل باقي المصنع.
 """
 
@@ -39,17 +39,16 @@ try:
 except Exception:
     bank_extra_catalog = None
 
-BATCH_SIZE = max(1, min(6, int(os.getenv("KAGGLE_BANK_BATCH_SIZE", "1"))))
+BATCH_SIZE = max(1, min(8, int(os.getenv("KAGGLE_BANK_BATCH_SIZE", "4"))))
 BATCH_MODE = os.getenv("KAGGLE_BATCH_MODE", "auto").strip().lower()
 FORCE_RESET_STUCK = os.getenv("KAGGLE_FORCE_RESET", "0").strip().lower() in ("1", "true", "yes")
 WAIT_FOR_COMPLETION = os.getenv("KAGGLE_WAIT", "0") == "1"
 POLL_INTERVAL_SEC = 30
-MAX_WAIT_SEC = int(os.getenv("KAGGLE_BANK_MAX_WAIT_SEC", "2400"))
+MAX_WAIT_SEC = int(os.getenv("KAGGLE_BANK_MAX_WAIT_SEC", "2700"))
 BASE_KERNEL_SLUG = os.getenv("KAGGLE_KERNEL_SLUG", "malak-factory-bank-worker").strip().lower()
 
-# للشريحة الواحدة: مهلة كاجل 45 دقيقة (2700 ث)، وحذف تلقائي للعالق بعد 50 دقيقة (3000 ث)
-STALE_ACTIVE_SEC = int(os.getenv("KAGGLE_STALE_SEC", "3000"))
-KERNEL_TIMEOUT_SEC = int(os.getenv("KAGGLE_KERNEL_TIMEOUT_SEC", "2700"))
+# لدفعة 4 شرائح: حذف تلقائي للعالق بعد 55 دقيقة (3300 ث)
+STALE_ACTIVE_SEC = int(os.getenv("KAGGLE_STALE_SEC", "3300"))
 MAX_ROTATIONS = 2
 
 DISPATCH_FILE = _REPO_ROOT / "state" / "kaggle_dispatch.json"
@@ -57,8 +56,8 @@ DISPATCH_FILE = _REPO_ROOT / "state" / "kaggle_dispatch.json"
 DEFAULT_ADAPTIVE = {
     "width": 480,
     "height": 832,
-    "num_frames": 97,
-    "num_inference_steps": 20,
+    "num_frames": 81,
+    "num_inference_steps": 26,
     "sequential_offload": False,
     "consecutive_ok": 0,
     "last_diagnosis": "",
@@ -218,7 +217,6 @@ def _build_merged_manifest() -> dict:
 
 
 def _extract_error_text(tmp_out: Path, kernel_ref: str) -> str:
-    """يستخرج النص المفيد من worker_debug.log أو .log أو __results__.html أو kaggle logs."""
     dbg = tmp_out / "worker_debug.log"
     if dbg.exists():
         txt = dbg.read_text(encoding="utf-8", errors="ignore").strip()
@@ -250,7 +248,6 @@ def _extract_error_text(tmp_out: Path, kernel_ref: str) -> str:
 
 
 def _auto_adapt_from_failure(dispatch: dict, status_text: str, log_text: str) -> str:
-    """يقرأ الخطأ ويعدّل إعدادات الجلسة القادمة تلقائياً، ويسجل فشل الشرائح."""
     adap = dispatch["adaptive"]
     adap["consecutive_ok"] = 0
     low = (status_text + "\n" + log_text).lower()
@@ -258,16 +255,15 @@ def _auto_adapt_from_failure(dispatch: dict, status_text: str, log_text: str) ->
 
     if any(k in low for k in ("out of memory", "oom", "killed", "exit 137", "cannot allocate", "cuda error")):
         adap["sequential_offload"] = True
-        adap["width"] = 384
-        adap["height"] = 672
-        adap["num_frames"] = 73
-        actions.append("تخفيف الذاكرة تلقائياً إلى 384x672 و 73 فريم + sequential_offload")
-    elif any(k in low for k in ("timeout", "time limit", "45 دقيقة", "الوقت الآمن")):
-        adap["num_inference_steps"] = 16
-        adap["num_frames"] = 73
-        actions.append("تسريع التوليد تلقائياً إلى 16 خطوة و 73 فريم")
+        adap["num_frames"] = 65
+        adap["num_inference_steps"] = 22
+        actions.append("تخفيف الذاكرة تلقائياً إلى 65 فريم + 22 خطوة + sequential_offload")
+    elif any(k in low for k in ("timeout", "time limit", "الوقت الآمن", "إيقاف آمن")):
+        adap["num_inference_steps"] = 20
+        adap["num_frames"] = 65
+        actions.append("تسريع التوليد تلقائياً إلى 20 خطوة و 65 فريم")
     elif "tg http" in low or "tg error" in low or "tg skipped" in low:
-        actions.append("رُصدت مشكلة إرسال تلجرام داخل كاجل (تم تثبيتها في worker_debug.log)")
+        actions.append("رُصدت مشكلة إرسال تلجرام داخل كاجل")
     elif "cancel" in low or "queued" in low:
         actions.append("كاجل ألغى/علّق الجلسة في الطابور؛ سيتم إعادة الدفع بنسخة نظيفة")
     else:
@@ -285,7 +281,6 @@ def _auto_adapt_from_failure(dispatch: dict, status_text: str, log_text: str) ->
 
 
 def _verify_last_batch_delivery(dispatch: dict, status_text: str, log_text: str):
-    """يتأكد أن الشرائح المدفوعة وصلت فعلاً لبنك تلجرام؛ وإلا يمنع الفشل الصامت ويُشخّصه فوراً."""
     last_tags = dispatch.get("last_tags") or []
     if not last_tags:
         return
@@ -301,19 +296,18 @@ def _verify_last_batch_delivery(dispatch: dict, status_text: str, log_text: str)
         adap = dispatch["adaptive"]
         adap["consecutive_ok"] = int(adap.get("consecutive_ok", 0)) + 1
         if adap["consecutive_ok"] >= 2:
-            # تعافي تدريجي للجودة بعد نجاحين متتاليين
             adap["width"] = 480
             adap["height"] = 832
-            adap["num_frames"] = 97
-            adap["num_inference_steps"] = 20
+            adap["num_frames"] = 81
+            adap["num_inference_steps"] = 26
             adap["sequential_offload"] = False
 
     if missing:
         diag = _auto_adapt_from_failure(dispatch, status_text, log_text)
         snippet = log_text[-900:] if log_text else "(لم يُنتج كاجل سجل أخطاء — أُلغيت قبل التنفيذ غالباً)"
         _send_tg_report(
-            f"🩺 [تشخيص تلقائي - لا فشل صامت]\n"
-            f"❌ الشريحة لم تصل للبنك: {', '.join('#'+t for t in missing)}\n"
+            f"🩺 [تشخيص تلقائي]\n"
+            f"✅ وصل: {len(succeeded)} | ❌ لم يصل: {', '.join('#'+t for t in missing)}\n"
             f"📌 حالة كاجل: {status_text}\n"
             f"🔧 التصحيح التلقائي للدفعة القادمة: {diag}\n"
             f"📄 المقتطف:\n{snippet}"
@@ -451,17 +445,17 @@ def _pick_batch(manifest: dict, bank_state: dict, dispatch: dict, limit: int, mo
             rank = 1
         elif tg.startswith("world_miracle_"):
             rank = 2
-        elif kd == "char_portrait":
-            rank = 3
         elif sc == "shared" and kd == "world":
-            rank = 4
-        elif kd == "char_action":
-            rank = 5
+            rank = 3
         elif sc == "islamic":
-            rank = 6
+            rank = 4
         elif sc == "romance" and kd != "overlay":
-            rank = 7
+            rank = 5
         elif kd == "story_elem":
+            rank = 6
+        elif kd == "overlay":
+            rank = 7
+        elif kd == "char_portrait":
             rank = 8
         else:
             rank = 9
@@ -469,11 +463,11 @@ def _pick_batch(manifest: dict, bank_state: dict, dispatch: dict, limit: int, mo
 
     pending.sort(key=_priority)
 
-    first_is_overlay = pending[0].get("kind") == "overlay"
-    if first_is_overlay:
-        homogeneous = [it for it in pending if it.get("kind") == "overlay"]
+    first_is_i2v = pending[0].get("kind") in ("char_portrait", "char_action")
+    if first_is_i2v:
+        homogeneous = [it for it in pending if it.get("kind") in ("char_portrait", "char_action")]
     else:
-        homogeneous = [it for it in pending if it.get("kind") != "overlay"]
+        homogeneous = [it for it in pending if it.get("kind") not in ("char_portrait", "char_action")]
 
     return (homogeneous or pending)[:limit]
 
@@ -529,9 +523,7 @@ def _build_kernel_dir(work: Path, username: str, slug: str, batch: list[dict], a
 
 def _push_kernel(kdir: Path) -> subprocess.CompletedProcess:
     attempts = [
-        ["kaggle", "kernels", "push", "-p", str(kdir), "--accelerator", "NvidiaTeslaT4", "-t", str(KERNEL_TIMEOUT_SEC)],
         ["kaggle", "kernels", "push", "-p", str(kdir), "--accelerator", "NvidiaTeslaT4"],
-        ["kaggle", "kernels", "push", "-p", str(kdir), "-t", str(KERNEL_TIMEOUT_SEC)],
         ["kaggle", "kernels", "push", "-p", str(kdir)],
     ]
     last_res = None
@@ -541,7 +533,7 @@ def _push_kernel(kdir: Path) -> subprocess.CompletedProcess:
         if res.returncode == 0:
             return res
         err_low = (res.stderr or "").lower()
-        if not any(flag in err_low for flag in ("unrecognized arguments", "no such option", "accelerator", "timeout")):
+        if not any(flag in err_low for flag in ("unrecognized arguments", "no such option", "accelerator")):
             return res
     return last_res
 
@@ -636,7 +628,7 @@ def main():
         st_txt = (chk.stdout or chk.stderr).strip()
         quota_txt = _get_kaggle_quota_text()
         _send_tg_report(
-            f"📤 [GitHub -> Kaggle] دفع شريحة واحدة ({adap['width']}x{adap['height']}, {adap['num_frames']}f | مهلة 45 د):\n"
+            f"📤 [GitHub -> Kaggle] دفع {len(batch)} شرائح ({adap['width']}x{adap['height']}, {adap['num_frames']}f):\n"
             f"{tags_str}\n"
             f"📌 الحالة الآن: {st_txt}\n"
             f"📊 المخزّن: {len(bank_state.get('clips', {}))}/{manifest.get('total_clips', 0)} | الرصيد: {quota_txt}\n"
