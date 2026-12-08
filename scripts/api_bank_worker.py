@@ -2,11 +2,10 @@
 """
 scripts/api_bank_worker.py
 ==========================
-مصنع الشرائح المتكامل (فيديو + صوت متزامن إطاراً بإطار) لـ «ملاك المعرفة»:
-- فيديو خيالي واقعي / كوارث وعذاب مهيب / خط قرآني مذهّب ثابت بدون شوائب + شعار «ملاك المعرفة» الشفاف.
-- صوت طبيعي متزامن 100% مع حركة الفيديو (MMAudio / HunyuanVideo-Foley) بدون موسيقى أو كلام.
-- يدعم BATCH_MODE="wrath" لتوليد شرائح الرعد والجحيم والكوارث أولاً.
-- أحجام ملفات خفيفة ومناسبة للإنترنت والرفع السريع (crf 21 + maxrate 2400k).
+المصنع الهجين (مكتبات الفيديو المفتوحة الخالية من النصوص + HF ZeroGPU + صوت متزامن):
+1) يجلب أولاً الشرائح الطبيعية والكوارث والفضاء والحيوانات مجاناً من Pixabay / NASA / Pexels بدون أي نصوص أو شعارات (0 استهلاك من رصيد HF).
+2) يترك HF ZeroGPU (الـ 11 توكن) حصرياً للمشاهد الإعجازية والتخيلية وأسماء الله والنبي ﷺ بالخط القرآني المذهّب.
+3) يضيف صوتاً متزامناً للشرائح الصامتة عبر MMAudio (عند توفر حصة)، ويضغط الشرائح بحجم خفيف (~0.8 MB).
 """
 
 from __future__ import annotations
@@ -16,6 +15,7 @@ import inspect
 import json
 import math
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -37,9 +37,19 @@ try:
 except Exception:
     bank_extra_catalog = None
 
+try:
+    from config import PIXABAY_KEY as _CFG_PIXABAY_KEY
+except Exception:
+    _CFG_PIXABAY_KEY = ""
+
+try:
+    from filters_loader import is_safe_tag as _repo_is_safe_tag
+except Exception:
+    _repo_is_safe_tag = None
+
 DEAPI_BASE = "https://api.deapi.ai"
 DEAPI_MODEL = os.getenv("DEAPI_VIDEO_MODEL", "Ltx2_5_22B_Dist_INT8").strip()
-BATCH_SIZE = max(1, min(30, int(os.getenv("API_BANK_BATCH_SIZE", "12"))))
+BATCH_SIZE = max(1, min(40, int(os.getenv("API_BANK_BATCH_SIZE", "12"))))
 BATCH_MODE = os.getenv("API_BATCH_MODE", "auto").strip().lower()
 REBUILD_SACRED = os.getenv("API_REBUILD_SACRED", "0").strip().lower() in ("1", "true", "yes")
 ENABLE_SYNC_AUDIO = os.getenv("API_ENABLE_SYNC_AUDIO", "1").strip().lower() in ("1", "true", "yes")
@@ -62,6 +72,87 @@ HF_V2A_SPACES = [
     "tencent/HunyuanVideo-Foley",
     "LPDoctor/MMAudio",
 ]
+
+# استعلامات نظيفة للمواقع المفتوحة (بدون نصوص) مصنّفة حسب وسم الشريحة
+STOCK_QUERY_MAP: dict[str, list[str]] = {
+    "islamic_thunderstorm_saiqah": ["thunderstorm lightning dark clouds", "lightning strike storm night", "dark storm clouds rain"],
+    "islamic_volcano_eruption": ["volcano eruption lava", "molten lava flowing dark", "volcanic smoke lava"],
+    "islamic_hellfire_chains_abyss": ["roaring fire flames dark background", "intense bonfire flames sparks dark", "burning embers dark smoke"],
+    "islamic_hellfire_zaqqum_boiling": ["burning embers fire dark smoke", "roaring fire flames night", "lava glowing cracks dark"],
+    "islamic_hellfire_warning": ["dark fire flames sparks", "volcanic lava smoke night", "burning fire dark"],
+    "islamic_okhdood_trench": ["bonfire flames night sparks", "burning fire trench dark", "glowing embers fire"],
+    "islamic_tsunami_boiling_seas": ["giant ocean wave crashing storm", "stormy ocean waves crashing", "rough sea waves dark clouds"],
+    "islamic_saba_gardens_dam": ["rushing river flood water", "waterfall canyon raging water", "dam water flowing"],
+    "islamic_super_tornado_hurricane": ["tornado storm clouds", "hurricane storm swirling clouds", "dark storm wind"],
+    "islamic_sandstorm_sarsar": ["desert sandstorm wind", "dust storm desert dunes", "desert wind blowing sand"],
+    "islamic_hud_wind_columns": ["desert wind sand dunes", "ancient desert canyon rocks", "sandstorm desert"],
+    "islamic_blizzard_hailstorm": ["heavy snow blizzard storm", "winter snowstorm wind mountains", "snow blizzard forest"],
+    "islamic_khandaq_trench_storm": ["winter storm night wind", "campfire sparks night wind", "dark desert night wind"],
+    "islamic_earthquake_earth_split": ["rockslide mountain dust", "canyon rocks cliff", "cracked dry desert earth"],
+    "islamic_mountains_crumbling": ["mountain avalanche rocks", "falling rocks cliff dust", "misty rocky mountains"],
+    "islamic_kingdom_ruins_collapse": ["ancient stone ruins temple", "desert stone ruins", "old stone columns storm"],
+    "islamic_cosmic_explosion": ["galaxy nebula space stars", "cosmos deep space", "stars explosion universe"],
+    "islamic_stars_planets_collision": ["meteor shower space stars", "planets space cosmos", "nebula stars universe"],
+    "islamic_solar_flare_collapse": ["sun solar flare space", "sun surface fire space", "bright sun cosmos"],
+    "islamic_pharaoh_palace": ["ancient egypt temple columns", "nile river desert egypt", "sandstone temple"],
+    "islamic_cave_sleepers": ["rocky cave sunlight entrance", "forest cave nature", "mountain cave moss"],
+    "islamic_desert_spring": ["desert oasis spring water", "flowing stream rocks desert", "crystal water spring"],
+    "islamic_stone_well": ["stone water well oasis", "desert palm trees sunset", "ancient stone well"],
+    "islamic_battle_horizon": ["desert sunset dust wind", "desert horizon dawn clouds", "wind desert plains"],
+    "islamic_uhud_mountain_archers": ["red desert mountains sunrise", "rocky desert mountain dawn"],
+    "islamic_fath_makkah_banners": ["desert mountains night stars", "makkah desert dawn mountains"],
+    "islamic_hudaybiyyah_tree_oath": ["lone acacia tree desert", "desert tree golden sunset"],
+    "islamic_quran_night_qadr": ["starry night sky olive trees", "calm starry night water"],
+    "islamic_yusuf_egypt_granaries": ["golden wheat harvest field", "nile river green reeds"],
+    "islamic_ayyub_healing_spring": ["mountain spring crystal water", "clear stream forest moss"],
+    "islamic_ibrahim_stars_moon_sun": ["moonlight starry sky desert", "sunrise over desert mountains"],
+    "islamic_ababil_elephant": ["flock of birds flying sunset", "birds flying canyon sky"],
+    "world_enchanted_forest": ["sunbeams green forest", "misty emerald forest stream", "forest morning light"],
+    "world_crystal_waterfall": ["waterfall forest mist", "cascading crystal waterfall", "tropical waterfall"],
+    "world_desert_oasis": ["desert oasis palm trees", "palm trees spring water"],
+    "world_desert_sunrise": ["desert sand dunes sunrise", "golden sand dunes wind"],
+    "world_ocean_day": ["turquoise ocean waves beach", "crystal sea waves sand"],
+    "world_ocean_night": ["moonlight ocean night waves", "starry night ocean"],
+    "world_starry_aurora": ["northern lights aurora stars", "milky way night sky mountains"],
+    "world_mosque_courtyard": ["mosque architecture courtyard", "islamic arch sunlight"],
+    "world_tasbih_beads": ["prayer beads tasbih wood", "islamic beads quran"],
+    "world_lantern_courtyard": ["islamic lantern glowing night", "moroccan brass lantern"],
+    "world_fruit_orchard": ["grapevine orchard sunlight", "pomegranate tree garden"],
+    "world_golden_wheat": ["golden wheat field wind", "wheat field sunset"],
+    "world_rainy_mist": ["raindrops leaves forest", "heavy rain forest mist"],
+    "world_calm_river": ["calm river reeds sunrise", "lotus flowers river"],
+    "world_volcano_canyon": ["volcano lava twilight", "lava canyon glowing"],
+    "world_library_sunlit": ["open old book sunlight", "pages fluttering breeze"],
+    "story_ant_leaf": ["ant on green leaf macro", "insects nature leaf dew"],
+    "story_hoopoe_flight": ["bird flying desert oasis", "exotic bird branch nature"],
+    "story_whale_ocean": ["whale swimming underwater ocean", "humpback whale deep sea"],
+    "story_elephants_valley": ["elephant walking savannah", "wild elephant nature"],
+    "story_crow_hillside": ["black crow raven nature", "bird perched mountain rocks"],
+    "story_kitten_fountain": ["cute kitten nature garden", "tabby kitten drinking"],
+    "story_songbirds_garden": ["songbird branch blossoms", "colorful small bird garden"],
+    "story_dog_oasis": ["brown dog drinking water", "loyal dog nature"],
+    "story_sheep_meadow": ["flock of sheep green meadow", "white sheep hills"],
+    "story_camel_canyon": ["camel desert dunes", "camels walking desert"],
+    "story_wooden_boat": ["wooden sailboat turquoise sea", "small wooden boat water"],
+    "story_fruit_picnic": ["fresh dates figs basket", "pomegranates grapes fruit"],
+    "romance_puddle_lanterns": ["raindrops puddle night reflections", "rain street night lights"],
+    "romance_rose_arch_rain": ["red roses raindrops garden", "blooming roses morning dew"],
+}
+
+NASA_QUERY_MAP: dict[str, str] = {
+    "islamic_cosmic_explosion": "supernova nebula",
+    "islamic_stars_planets_collision": "asteroid galaxy collision",
+    "islamic_solar_flare_collapse": "solar flare sdo",
+    "world_starry_aurora": "aurora borealis space",
+}
+
+BAD_STOCK_WORDS = {
+    "text", "title", "intro", "outro", "logo", "subscribe", "watermark", "news",
+    "graphic", "chart", "infographic", "lower third", "banner", "template",
+    "promo", "typography", "letter", "word", "alphabet", "font", "subtitle",
+    "caption", "sign", "neon sign", "billboard", "screen", "laptop", "phone",
+    "animation", "cartoon", "3d", "render", "briefing", "interview", "press",
+}
 
 MAGICAL_PALETTES = [
     "deep sapphire midnight sky with glowing golden crescent moon, reflective turquoise water, ornate golden brass lanterns and swirling golden stardust",
@@ -214,6 +305,14 @@ def _parse_hf_tokens() -> list[str]:
     return list(dict.fromkeys(found))
 
 
+def _get_pixabay_key() -> str:
+    return (os.getenv("PIXABAY_KEY") or os.getenv("PIXABAY_API_KEY") or _CFG_PIXABAY_KEY or "").strip()
+
+
+def _get_pexels_key() -> str:
+    return (os.getenv("PEXELS_API_KEY") or os.getenv("PEXELS_KEY") or "").strip()
+
+
 def _send_report(text: str):
     safe_txt = _mask_secrets(text)
     bot_tok = (os.getenv("TELEGRAM_BANK_BOT_TOKEN") or os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
@@ -277,6 +376,207 @@ def _publish_pinned_index():
             )
     except Exception as e:
         print(f"⚠️ تعذر تثبيت الفهرس: {str(e)[:80]}", flush=True)
+
+
+def _is_clean_stock_metadata(text_blob: str, no_people: bool = True) -> bool:
+    low = (text_blob or "").lower()
+    if _repo_is_safe_tag is not None and text_blob:
+        try:
+            if not _repo_is_safe_tag(text_blob):
+                return False
+        except Exception:
+            pass
+    for bad in BAD_STOCK_WORDS:
+        if bad in low:
+            return False
+    if no_people:
+        for pw in ("woman", "girl", "bikini", "model", "selfie", "party", "beer", "wine", "alcohol", "crowd", "concert", "people", "portrait"):
+            if re.search(rf"\b{pw}\b", low):
+                return False
+    return True
+
+
+def _download_valid_stock_mp4(url: str, out_raw: Path, trim_start: float = 0.5, target_dur: float = 5.2) -> bool:
+    tmp_dl = WORK_DIR / f"dl_{out_raw.stem}.mp4"
+    try:
+        r = requests.get(url, timeout=60, stream=True)
+        if r.status_code != 200:
+            return False
+        with open(tmp_dl, "wb") as f:
+            for ch in r.iter_content(65536):
+                f.write(ch)
+        if not tmp_dl.exists() or tmp_dl.stat().st_size < 50000:
+            return False
+
+        # التأكد من صلاحية الفيديو والمدة، مع قص أول 0.5ث لتجاوز أي تلاشي أو عنوان مبدئي
+        pr = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(tmp_dl)],
+            capture_output=True, text=True, timeout=15,
+        )
+        dur = float((pr.stdout or "").strip() or 0)
+        if dur < 3.5:
+            return False
+        ss = trim_start if dur > (target_dur + trim_start) else 0.0
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-loglevel", "error",
+                "-ss", f"{ss:.2f}", "-i", str(tmp_dl), "-t", f"{target_dur:.2f}",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac",
+                str(out_raw),
+            ],
+            check=True, timeout=60,
+        )
+        return out_raw.exists() and out_raw.stat().st_size > 30000
+    except Exception:
+        return False
+    finally:
+        tmp_dl.unlink(missing_ok=True)
+
+
+def _fetch_stock_from_nasa(task: dict, out_raw: Path) -> tuple[bool, str]:
+    tag = str(task.get("tag", ""))
+    q = NASA_QUERY_MAP.get(tag)
+    if not q:
+        return False, ""
+    try:
+        r = requests.get(
+            "https://images-api.nasa.gov/search",
+            params={"q": q, "media_type": "video"},
+            timeout=20,
+        )
+        if r.status_code != 200:
+            return False, ""
+        items = (r.json().get("collection") or {}).get("items") or []
+        random.shuffle(items)
+        for item in items[:15]:
+            data0 = (item.get("data") or [{}])[0]
+            meta_txt = f"{data0.get('title', '')} {' '.join(data0.get('keywords') or [])}"
+            if not _is_clean_stock_metadata(meta_txt, no_people=True):
+                continue
+            href = item.get("href")
+            if not href:
+                continue
+            asset_r = requests.get(href, timeout=15)
+            if asset_r.status_code != 200:
+                continue
+            urls = asset_r.json() if isinstance(asset_r.json(), list) else []
+            mp4s = [u for u in urls if isinstance(u, str) and u.lower().endswith(".mp4") and ("orig" in u or "medium" in u or "small" in u)]
+            for u in mp4s[:2]:
+                if _download_valid_stock_mp4(u, out_raw, trim_start=1.0, target_dur=5.2):
+                    return True, "stock:nasa"
+    except Exception:
+        pass
+    return False, ""
+
+
+def _fetch_stock_from_pixabay(task: dict, out_raw: Path, used_urls: set[str]) -> tuple[bool, str]:
+    key = _get_pixabay_key()
+    tag = str(task.get("tag", ""))
+    queries = STOCK_QUERY_MAP.get(tag)
+    if not key or not queries:
+        return False, ""
+
+    no_people = task.get("kind") not in ("char_portrait", "char_action")
+    for q in queries:
+        try:
+            r = requests.get(
+                "https://pixabay.com/api/videos/",
+                params={
+                    "key": key,
+                    "q": q,
+                    "video_type": "film",
+                    "safesearch": "true",
+                    "per_page": 30,
+                    "min_width": 640,
+                },
+                timeout=20,
+            )
+            if r.status_code != 200:
+                continue
+            hits = r.json().get("hits", [])
+            random.shuffle(hits)
+            for hit in hits:
+                dur = float(hit.get("duration") or 0)
+                if dur < 4 or dur > 45:
+                    continue
+                if not _is_clean_stock_metadata(hit.get("tags", ""), no_people=no_people):
+                    continue
+                vids = hit.get("videos", {})
+                url = (
+                    vids.get("medium", {}).get("url")
+                    or vids.get("large", {}).get("url")
+                    or vids.get("small", {}).get("url")
+                )
+                if not url or url in used_urls:
+                    continue
+                if _download_valid_stock_mp4(url, out_raw, trim_start=0.5, target_dur=5.2):
+                    used_urls.add(url)
+                    return True, "stock:pixabay"
+        except Exception:
+            continue
+    return False, ""
+
+
+def _fetch_stock_from_pexels(task: dict, out_raw: Path, used_urls: set[str]) -> tuple[bool, str]:
+    key = _get_pexels_key()
+    tag = str(task.get("tag", ""))
+    queries = STOCK_QUERY_MAP.get(tag)
+    if not key or not queries:
+        return False, ""
+
+    no_people = task.get("kind") not in ("char_portrait", "char_action")
+    for q in queries:
+        try:
+            r = requests.get(
+                "https://api.pexels.com/videos/search",
+                headers={"Authorization": key},
+                params={"query": q, "orientation": "portrait", "per_page": 20},
+                timeout=20,
+            )
+            if r.status_code != 200:
+                continue
+            vids = r.json().get("videos", [])
+            random.shuffle(vids)
+            for v in vids:
+                dur = float(v.get("duration") or 0)
+                if dur < 4 or dur > 45:
+                    continue
+                if not _is_clean_stock_metadata(v.get("url", ""), no_people=no_people):
+                    continue
+                files = sorted(v.get("video_files") or [], key=lambda x: abs(int(x.get("width") or 0) - 720))
+                for vf in files:
+                    u = vf.get("link")
+                    if not u or u in used_urls:
+                        continue
+                    if _download_valid_stock_mp4(u, out_raw, trim_start=0.5, target_dur=5.2):
+                        used_urls.add(u)
+                        return True, "stock:pexels"
+                    break
+        except Exception:
+            continue
+    return False, ""
+
+
+def _fetch_open_stock_clip(task: dict, out_raw: Path, used_urls: set[str]) -> tuple[bool, str]:
+    """يحاول استيراد فيديو نظيف خالٍ من الكتابات من NASA / Pixabay / Pexels."""
+    tag = str(task.get("tag", ""))
+    if tag.startswith(("asma_", "nabawi_")) or task.get("kind") in ("overlay", "char_portrait", "char_action"):
+        return False, ""
+
+    if tag in NASA_QUERY_MAP:
+        ok, src = _fetch_stock_from_nasa(task, out_raw)
+        if ok:
+            return True, src
+
+    if tag in STOCK_QUERY_MAP:
+        ok, src = _fetch_stock_from_pixabay(task, out_raw, used_urls)
+        if ok:
+            return True, src
+        ok, src = _fetch_stock_from_pexels(task, out_raw, used_urls)
+        if ok:
+            return True, src
+
+    return False, ""
 
 
 def _resolve_sacred_calligraphy(task: dict) -> tuple[str, str, bool] | None:
@@ -490,8 +790,8 @@ def _compose_sacred_calligraphy_video(
                 "-loop", "1", "-t", "5.0", "-i", str(logo_png),
                 "-filter_complex", fc,
                 "-map", "[v]", "-t", "5.0",
-                "-c:v", "libx264", "-preset", "medium", "-crf", "21",
-                "-maxrate", "2400k", "-bufsize", "4800k", "-movflags", "+faststart", "-fps_mode", "cfr", "-an",
+                "-c:v", "libx264", "-preset", "medium", "-crf", "22",
+                "-maxrate", "1600k", "-bufsize", "3200k", "-movflags", "+faststart", "-fps_mode", "cfr", "-an",
                 str(out_mp4),
             ]
         else:
@@ -514,8 +814,8 @@ def _compose_sacred_calligraphy_video(
                 "-loop", "1", "-t", "5.0", "-i", str(stencil_png),
                 "-filter_complex", fc,
                 "-map", "[v]", "-t", "5.0",
-                "-c:v", "libx264", "-preset", "medium", "-crf", "21",
-                "-maxrate", "2400k", "-bufsize", "4800k", "-movflags", "+faststart", "-fps_mode", "cfr", "-an",
+                "-c:v", "libx264", "-preset", "medium", "-crf", "22",
+                "-maxrate", "1600k", "-bufsize", "3200k", "-movflags", "+faststart", "-fps_mode", "cfr", "-an",
                 str(out_mp4),
             ]
         subprocess.run(cmd, check=True, timeout=150)
@@ -780,6 +1080,17 @@ def _verify_video_motion(mp4_path: Path, is_overlay: bool = False) -> tuple[bool
         return True, 99.0
 
 
+def _has_audio_stream(media_path: Path) -> bool:
+    try:
+        r = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(media_path)],
+            capture_output=True, text=True, timeout=15,
+        )
+        return "audio" in (r.stdout or "").lower()
+    except Exception:
+        return False
+
+
 def _encode_vertical_hd(src_mp4: Path, out_mp4: Path, is_overlay: bool = False, tag: str = "") -> bool:
     logo_png = None if is_overlay else _build_channel_logo_png()
     eq_expr = "format=rgba" if is_overlay else (
@@ -787,6 +1098,9 @@ def _encode_vertical_hd(src_mp4: Path, out_mp4: Path, is_overlay: bool = False, 
         if _is_wrath_or_hellfire(tag)
         else "eq=saturation=1.18:contrast=1.06,format=rgba"
     )
+    has_orig_audio = (not is_overlay) and _has_audio_stream(src_mp4)
+    aud_args = ["-map", "0:a", "-c:a", "aac", "-b:a", "128k", "-ar", "44100"] if has_orig_audio else ["-an"]
+
     try:
         if logo_png and logo_png.exists():
             fc = (
@@ -798,9 +1112,9 @@ def _encode_vertical_hd(src_mp4: Path, out_mp4: Path, is_overlay: bool = False, 
                 "ffmpeg", "-y", "-loglevel", "error",
                 "-i", str(src_mp4),
                 "-loop", "1", "-t", "5.5", "-i", str(logo_png),
-                "-filter_complex", fc, "-map", "[v]",
-                "-c:v", "libx264", "-preset", "medium", "-crf", "21",
-                "-maxrate", "2400k", "-bufsize", "4800k", "-movflags", "+faststart", "-fps_mode", "cfr", "-an",
+                "-filter_complex", fc, "-map", "[v]", *aud_args,
+                "-c:v", "libx264", "-preset", "medium", "-crf", "22",
+                "-maxrate", "1600k", "-bufsize", "3200k", "-movflags", "+faststart", "-fps_mode", "cfr",
                 str(out_mp4),
             ]
         else:
@@ -808,8 +1122,9 @@ def _encode_vertical_hd(src_mp4: Path, out_mp4: Path, is_overlay: bool = False, 
             cmd = [
                 "ffmpeg", "-y", "-loglevel", "error", "-i", str(src_mp4),
                 "-vf", f"scale=720:1280:flags=lanczos,fps=24,{color_fx},setsar=1",
-                "-c:v", "libx264", "-preset", "medium", "-crf", "21",
-                "-maxrate", "2400k", "-bufsize", "4800k", "-movflags", "+faststart", "-fps_mode", "cfr", "-an",
+                "-map", "0:v", *aud_args,
+                "-c:v", "libx264", "-preset", "medium", "-crf", "22",
+                "-maxrate", "1600k", "-bufsize", "3200k", "-movflags", "+faststart", "-fps_mode", "cfr",
                 str(out_mp4),
             ]
         subprocess.run(cmd, check=True, timeout=120)
@@ -849,17 +1164,6 @@ def _extract_media_from_gradio_result(res) -> str | None:
             if found:
                 return found
     return None
-
-
-def _has_audio_stream(media_path: Path) -> bool:
-    try:
-        r = subprocess.run(
-            ["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(media_path)],
-            capture_output=True, text=True, timeout=15,
-        )
-        return "audio" in (r.stdout or "").lower()
-    except Exception:
-        return False
 
 
 def _mux_synced_audio_onto_video(video_mp4: Path, audio_media: Path, final_mp4: Path) -> bool:
@@ -1212,7 +1516,11 @@ def _pick_batch(limit: int, mode: str) -> tuple[list[dict], int, int]:
         pending = [it for it in items if it.get("tag") not in existing]
     total_pending = len(pending)
 
-    if mode == "islamic_sacred":
+    if mode == "stock":
+        flt = [it for it in pending if it.get("tag") in STOCK_QUERY_MAP or it.get("tag") in NASA_QUERY_MAP]
+        if flt:
+            pending = flt
+    elif mode == "islamic_sacred":
         flt = [it for it in pending if str(it.get("tag", "")).startswith(("asma_", "nabawi_"))]
         if flt:
             pending = flt
@@ -1236,47 +1544,44 @@ def _pick_batch(limit: int, mode: str) -> tuple[list[dict], int, int]:
         "islamic_thunderstorm_saiqah",
         "islamic_hellfire_chains_abyss",
         "islamic_hellfire_zaqqum_boiling",
+        "islamic_volcano_eruption",
+        "islamic_tsunami_boiling_seas",
+        "islamic_cosmic_explosion",
+        "islamic_stars_planets_collision",
+        "islamic_solar_flare_collapse",
+        "islamic_super_tornado_hurricane",
+        "islamic_sandstorm_sarsar",
+        "islamic_blizzard_hailstorm",
+        "islamic_earthquake_earth_split",
+        "islamic_mountains_crumbling",
         "islamic_sea_parting",
         "islamic_moon_splitting",
         "islamic_ark_flood",
-        "islamic_cosmic_explosion",
-        "islamic_stars_planets_collision",
-        "islamic_volcano_eruption",
-        "islamic_tsunami_boiling_seas",
-        "islamic_earthquake_earth_split",
-        "islamic_mountains_crumbling",
         "islamic_fire_to_roses",
         "islamic_ababil_elephant",
-        "islamic_super_tornado_hurricane",
-        "islamic_solar_flare_collapse",
-        "islamic_musa_burning_bush_tur",
-        "islamic_badr_angel_aid",
-        "islamic_isra_buraq_jerusalem",
-        "islamic_quran_night_qadr",
-        "story_whale_ocean",
-        "islamic_cave_sleepers",
     ]
-    b_stories, b_wrath, b_sacred, b_worlds, b_other = [], [], [], [], []
+    b_stock_wrath, b_ai_stories, b_sacred, b_worlds, b_other = [], [], [], [], []
     for it in pending:
         tg = str(it.get("tag", ""))
         sc = it.get("scope", "")
         kd = it.get("kind", "")
-        if _is_wrath_or_hellfire(tg):
-            b_wrath.append(it)
+        has_stock = (tg in STOCK_QUERY_MAP or tg in NASA_QUERY_MAP)
+        if has_stock and _is_wrath_or_hellfire(tg):
+            b_stock_wrath.append(it)
         elif tg.startswith(("asma_", "nabawi_")):
             b_sacred.append(it)
-        elif tg in story_iconic_order or (sc == "islamic") or kd == "story_elem":
-            b_stories.append(it)
+        elif tg in story_iconic_order or sc == "islamic" or kd == "story_elem":
+            b_ai_stories.append(it)
         elif kd == "world":
             b_worlds.append(it)
         else:
             b_other.append(it)
 
-    for grp in (b_stories, b_wrath):
+    for grp in (b_stock_wrath, b_ai_stories):
         grp.sort(key=lambda x: (story_iconic_order.index(x["tag"]) if x["tag"] in story_iconic_order else 99, x["tag"]))
 
     chosen = []
-    buckets = [b_wrath, b_stories, b_sacred, b_worlds, b_wrath, b_stories, b_other]
+    buckets = [b_stock_wrath, b_stock_wrath, b_ai_stories, b_sacred, b_worlds, b_other]
     while len(chosen) < limit and any(buckets):
         progressed = False
         for b in buckets:
@@ -1295,9 +1600,10 @@ def main():
     try:
         deapi_key = (os.getenv("DEAPI_API_KEY") or os.getenv("DEAPI_KEY") or "").strip()
         hf_tokens = _parse_hf_tokens()
+        has_stock_sources = bool(_get_pixabay_key() or _get_pexels_key() or NASA_QUERY_MAP)
 
-        if not deapi_key and not hf_tokens:
-            raise RuntimeError("❌ يجب توفر HF_TOKEN (أو HF_TOKENS) أو DEAPI_API_KEY في GitHub Secrets.")
+        if not deapi_key and not hf_tokens and not has_stock_sources:
+            raise RuntimeError("❌ لا توجد مفاتيح مصادر متاحة.")
 
         sync_added = telegram_bank.sync_from_bot_updates()
         if sync_added:
@@ -1308,9 +1614,8 @@ def main():
             _send_report("🎉 [البنك] كل شرائح الكتالوج مكتملة ومرفوعة بالفعل في تلجرام!")
             return
 
-        engine_name = f"HF ZeroGPU ×{len(hf_tokens)} توكن" if not deapi_key else f"deAPI + HF ×{len(hf_tokens)}"
         _send_report(
-            f"🚀 [{CHANNEL_NAME_AR} | {engine_name}] بدء توليد {len(batch)} شريحة (فيديو + صوت متزامن) | المتبقي: {total_pending}/{total_items}"
+            f"🚀 [{CHANNEL_NAME_AR} | المصنع الهجين] استيراد/توليد {len(batch)} شريحة (Pixabay={bool(_get_pixabay_key())}, NASA=True, HF×{len(hf_tokens)}) | المتبقي: {total_pending}/{total_items}"
         )
 
         ok_tags = []
@@ -1318,6 +1623,7 @@ def main():
         exhausted_tokens: set[str] = set()
         dead_spaces: set[str] = set()
         dead_v2a_spaces: set[str] = set()
+        used_stock_urls: set[str] = set()
 
         for idx, task in enumerate(batch, 1):
             tag = task["tag"]
@@ -1331,28 +1637,30 @@ def main():
             src_used = ""
             err_msg = ""
 
-            if deapi_key:
-                ok, res_msg = _generate_via_deapi(task, deapi_key, raw_mp4)
-                if ok:
-                    src_used = "deapi_ltx25"
-                else:
-                    err_msg = res_msg
-                    if any(k in res_msg.lower() for k in ("402", "insufficient", "balance", "daily limit", "quota")):
-                        deapi_key = ""
+            # 1) المحاولة الأولى مجاناً وبلا استهلاك توكن: استيراد فيديو نظيف خالٍ من الكتابات من المواقع المفتوحة
+            ok, src_used = _fetch_open_stock_clip(task, raw_mp4, used_stock_urls)
 
-            if not ok and hf_tokens:
-                ok, res_msg = _generate_via_hf_zerogpu(task, hf_tokens, exhausted_tokens, dead_spaces, raw_mp4)
-                if ok:
-                    src_used = res_msg
-                else:
-                    err_msg = res_msg
+            # 2) إذا كانت الشريحة خيالية/إعجازية أو لم تتوفر بالمكتبات المفتوحة -> التوليد بالذكاء الاصطناعي
+            if not ok and BATCH_MODE != "stock":
+                if deapi_key:
+                    ok, res_msg = _generate_via_deapi(task, deapi_key, raw_mp4)
+                    if ok:
+                        src_used = "deapi_ltx25"
+                    else:
+                        err_msg = res_msg
+                        if any(k in res_msg.lower() for k in ("402", "insufficient", "balance", "daily limit", "quota")):
+                            deapi_key = ""
+
+                if not ok and hf_tokens:
+                    ok, res_msg = _generate_via_hf_zerogpu(task, hf_tokens, exhausted_tokens, dead_spaces, raw_mp4)
+                    if ok:
+                        src_used = res_msg
+                    else:
+                        err_msg = res_msg
 
             if not ok:
-                failed.append(f"#{tag}: {err_msg}")
-                _send_report(f"❌ [{idx}/{len(batch)}] فشل #{tag}: {err_msg[:260]}")
-                if hf_tokens and len(exhausted_tokens) >= len(hf_tokens) and not deapi_key:
-                    _send_report("⏳ استُهلكت حصة ZeroGPU لجميع التوكنات اليوم — سيتم استكمال الباقي تلقائياً عند تجدد الحصة.")
-                    break
+                failed.append(f"#{tag}: {err_msg or 'غير متاح بالبحث المفتوح'}")
+                _send_report(f"❌ [{idx}/{len(batch)}] فشل #{tag}: {(err_msg or 'غير متاح بالمفتوح')[:240]}")
                 continue
 
             motion_ok, mad = _verify_video_motion(raw_mp4, is_overlay=is_overlay)
@@ -1373,10 +1681,10 @@ def main():
 
             if encoded_ok:
                 final_upload = hd_mp4
-                audio_badge = "🔇 صامت"
+                audio_badge = "🔊 صوت أصلي" if _has_audio_stream(hd_mp4) else "🔇 صامت"
                 if is_overlay:
                     audio_badge = "✨ طبقة صامتة"
-                elif ENABLE_SYNC_AUDIO and hf_tokens:
+                elif (not _has_audio_stream(hd_mp4)) and ENABLE_SYNC_AUDIO and hf_tokens and (len(exhausted_tokens) < len(hf_tokens)):
                     if _attach_synced_audio_via_hf(hd_mp4, task, hf_tokens, exhausted_tokens, dead_v2a_spaces, hd_audio_mp4):
                         final_upload = hd_audio_mp4
                         audio_badge = "🔊 صوت متزامن"
@@ -1394,7 +1702,7 @@ def main():
                     ok_tags.append(tag)
                     _publish_pinned_index()
                     _send_report(
-                        f"✅ [{idx}/{len(batch)}] #{tag} ({style_tag} | {audio_badge} | حركة={mad} | {(time.time()-t0):.0f} ث)"
+                        f"✅ [{idx}/{len(batch)}] #{tag} ({style_tag} | {src_used} | {audio_badge} | حركة={mad} | {(time.time()-t0):.0f} ث)"
                     )
                 else:
                     failed.append(f"#{tag}: فشل الرفع لتلجرام")
@@ -1404,11 +1712,6 @@ def main():
             raw_mp4.unlink(missing_ok=True)
             hd_mp4.unlink(missing_ok=True)
             hd_audio_mp4.unlink(missing_ok=True)
-
-            if deapi_key and idx < len(batch):
-                elapsed = time.time() - t0
-                if elapsed < 62:
-                    time.sleep(62 - elapsed)
 
         rem_cnt = max(0, total_pending - len(ok_tags))
         _send_report(
