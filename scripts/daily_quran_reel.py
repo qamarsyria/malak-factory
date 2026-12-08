@@ -5,10 +5,10 @@ scripts/daily_quran_reel.py
 المصنع اليومي الأوتوماتيكي للريلز القرآني المهيب لـ «ملاك المعرفة»:
 - إنتاج يومي تلقائي يدور على 33 مقطعاً قرآنياً مهيباً ومرعباً + 10 قرّاء كبار.
 - مدة ديناميكية بمتوسط دقيقة (~60 ثانية) بدون قطع أي آية مطلقاً.
-- نص القرآن الكريم حصرياً من المصادر الموثوقة (quran-simple-enhanced / text_imlaei) بدون أي تشويه أو أخطاء.
-- بحث دلالي لكل آية على حدة عن أقوى المشاهد الطبيعية والكونية المرعبة المطابقة لمعناها.
+- نص القرآن الكريم حصرياً من المصادر الموثوقة (quran-simple-enhanced / text_imlaei)
+  مع ضبط هوامش الخط تلقائياً لمنع قص أي حرف على أطراف الشاشة.
+- شرائح مرعبة وقوية بدون تكرار نفس الشريحة داخل الفيديو، وبدون أي كتابة مطبوعة أو وجوه.
 - مؤثرات طبيعية متوافقة مع كل آية في مكانها الدقيق (رعد مع الرعد، مطر مع المطر، ريح مع الريح، نار مع النار - بدون موسيقى).
-- ضوابط شرعية صارمة (صفر وجوه/بشر عبر OpenCV + فلترة النصوص) + شعار «ملاك المعرفة».
 """
 
 from __future__ import annotations
@@ -49,7 +49,7 @@ try:
 except Exception:
     _repo_is_safe_tag = None
 
-UA_HEADER = {"User-Agent": "MalakAlMarifa/2.1 (https://github.com/qamarsyria/malak-factory)"}
+UA_HEADER = {"User-Agent": "MalakAlMarifa/2.2 (https://github.com/qamarsyria/malak-factory)"}
 DAILY_STATE_FILE = _REPO_ROOT / "state" / "quran_daily_state.json"
 CHANNEL_NAME_AR = os.getenv("CHANNEL_BRAND_AR", "ملاك المعرفة").strip()
 
@@ -154,7 +154,7 @@ QURAN_PASSAGES: list[dict] = [
 ]
 
 # =====================================================================
-# 3) محرك ربط كل آية بأقوى المشاهد والمؤثرات الطبيعية المطابقة تماماً لمعناها
+# 3) محرك ربط كل آية بأقوى المشاهد والمؤثرات المطابقة تماماً لمعناها
 # =====================================================================
 AYAH_SCENE_PROFILES: dict[str, dict] = {
     "hellfire": {
@@ -169,18 +169,20 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
             "islamic_hellfire_warning", "islamic_okhdood_trench", "islamic_volcano_eruption",
         ],
         "stock_queries": [
-            "roaring inferno fire flames black",
             "volcano molten lava eruption night",
-            "burning fire embers dark smoke",
-            "flowing magma lava cracks dark",
-            "fierce bonfire flames night dark",
+            "exploding volcano magma ash smoke",
+            "wildfire inferno raging flames night",
+            "flowing magma lava dark abyss",
+            "red hot molten lava smoke",
+            "massive forest fire flames night",
         ],
         "nasa_queries": [],
         "allow_uncategorized_pixabay": True,
-        "sfx_queries": ["fire roaring inferno flames", "bonfire crackling fierce flames"],
+        "sfx_queries": ["roaring fire inferno flames", "wildfire crackling fierce flames"],
         "wiki_cats": ["Category:Audio files of fire"],
         "wiki_searches": ["fire roaring flames crackling", "volcano lava fire"],
-        "grade": "eq=contrast=1.28:brightness=-0.10:saturation=1.24,colorbalance=rs=0.08:gs=-0.04:bs=-0.07,vignette=PI/3.8",
+        "grade": "eq=contrast=1.30:brightness=-0.11:saturation=1.25,colorbalance=rs=0.08:gs=-0.04:bs=-0.07,vignette=PI/3.6",
+        "is_wrath": True,
     },
     "thunder": {
         "triggers": [
@@ -192,13 +194,15 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
             "thunderstorm lightning bolt black clouds",
             "deadly lightning storm dark sky",
             "supercell lightning clouds night",
+            "lightning flash storm sky dark",
         ],
         "nasa_queries": [],
         "allow_uncategorized_pixabay": False,
         "sfx_queries": ["thunderclap loud lightning strike", "heavy thunder crack boom"],
         "wiki_cats": ["Category:Audio files of thunder"],
         "wiki_searches": ["thunderclap thunder lightning", "thunder boom storm"],
-        "grade": "eq=contrast=1.28:brightness=-0.11:saturation=1.14,colorbalance=rs=-0.05:gs=0.00:bs=0.07,vignette=PI/3.8",
+        "grade": "eq=contrast=1.30:brightness=-0.12:saturation=1.15,colorbalance=rs=-0.05:gs=0.00:bs=0.07,vignette=PI/3.6",
+        "is_wrath": True,
     },
     "rain": {
         "triggers": [
@@ -209,14 +213,15 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
             "heavy torrential rainstorm dark forest",
             "pouring rain dark storm clouds",
             "violent rainstorm dark sky night",
-            "heavy rain drops storm water",
+            "heavy rain drops storm dark water",
         ],
         "nasa_queries": [],
         "allow_uncategorized_pixabay": False,
         "sfx_queries": ["heavy rainstorm pouring rain", "heavy rain downpour storm"],
         "wiki_cats": ["Category:Sounds of rain"],
         "wiki_searches": ["heavy rain storm downpour", "pouring rain"],
-        "grade": "eq=contrast=1.24:brightness=-0.10:saturation=1.10,colorbalance=rs=-0.04:gs=0.01:bs=0.06,vignette=PI/3.8",
+        "grade": "eq=contrast=1.26:brightness=-0.11:saturation=1.10,colorbalance=rs=-0.04:gs=0.01:bs=0.06,vignette=PI/3.6",
+        "is_wrath": True,
     },
     "wind": {
         "triggers": [
@@ -239,7 +244,8 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         "sfx_queries": ["howling strong wind hurricane", "violent gale wind storm"],
         "wiki_cats": ["Category:Audio files of wind"],
         "wiki_searches": ["strong howling wind gale", "hurricane wind storm"],
-        "grade": "eq=contrast=1.26:brightness=-0.09:saturation=1.12,vignette=PI/3.8",
+        "grade": "eq=contrast=1.28:brightness=-0.10:saturation=1.12,vignette=PI/3.6",
+        "is_wrath": True,
     },
     "earthquake": {
         "triggers": [
@@ -254,15 +260,16 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         "stock_queries": [
             "mountain avalanche rockslide falling rocks",
             "volcano mountain ash explosion smoke",
-            "earthquake cracked earth desert canyon",
             "crumbling cliff rocks dust storm",
+            "earthquake cracked earth canyon",
         ],
         "nasa_queries": [],
         "allow_uncategorized_pixabay": True,
         "sfx_queries": ["earthquake deep rumble avalanche", "rockslide landslide rumble"],
         "wiki_cats": [],
         "wiki_searches": ["earthquake rumble rocks", "avalanche rumble volcano"],
-        "grade": "eq=contrast=1.26:brightness=-0.09:saturation=1.10,colorbalance=rs=0.03:gs=0.00:bs=-0.03,vignette=PI/3.8",
+        "grade": "eq=contrast=1.28:brightness=-0.10:saturation=1.10,colorbalance=rs=0.03:gs=0.00:bs=-0.03,vignette=PI/3.6",
+        "is_wrath": True,
     },
     "flood": {
         "triggers": [
@@ -284,7 +291,8 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         "sfx_queries": ["raging ocean storm giant waves", "crashing sea waves storm"],
         "wiki_cats": ["Category:Sounds of ocean waves", "Category:Audio files of water"],
         "wiki_searches": ["ocean storm waves crashing", "rough sea waves"],
-        "grade": "eq=contrast=1.26:brightness=-0.10:saturation=1.16,colorbalance=rs=-0.06:gs=0.00:bs=0.07,vignette=PI/3.8",
+        "grade": "eq=contrast=1.28:brightness=-0.11:saturation=1.16,colorbalance=rs=-0.06:gs=0.00:bs=0.07,vignette=PI/3.6",
+        "is_wrath": True,
     },
     "cosmos": {
         "triggers": [
@@ -307,7 +315,8 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         "sfx_queries": ["deep space rumble boom", "cosmic thunder wind rumble"],
         "wiki_cats": ["Category:Audio files of thunder"],
         "wiki_searches": ["deep rumble explosion thunder"],
-        "grade": "eq=contrast=1.24:brightness=-0.07:saturation=1.20,vignette=PI/3.8",
+        "grade": "eq=contrast=1.26:brightness=-0.08:saturation=1.20,vignette=PI/3.6",
+        "is_wrath": True,
     },
     "paradise": {
         "triggers": [
@@ -329,6 +338,7 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         "wiki_cats": ["Category:Audio files of water"],
         "wiki_searches": ["waterfall forest stream"],
         "grade": "eq=contrast=1.08:brightness=0.00:saturation=1.18",
+        "is_wrath": False,
     },
 }
 
@@ -341,12 +351,13 @@ BAD_STOCK_WORDS = {
     "soldier", "exercise", "idf", "war", "weapon", "silhouette", "couple", "radar",
     "satellite", "map", "forecast", "reporter", "street", "car", "city", "traffic",
     "dance", "wedding", "fashion", "office", "phone", "laptop", "game", "hand",
+    "bonfire", "campfire", "fireplace", "candle", "bbq", "grill", "toy", "miniature", "model",
 }
 
 BAD_AUDIO_WORDS = {
     "music", "song", "singing", "melody", "guitar", "piano", "synth", "beat",
     "drum", "bass", "chord", "loop", "vocal", "speech", "talking", "voice", "choir",
-    "violin", "flute", "orchestra", "instrumental", "rap", "hiphop", "ambient music",
+    "violin", "flute", "orchestra", "instrumental", "rap", "hiphop",
 }
 
 ARABIC_SURAH_FALLBACK = {
@@ -377,7 +388,6 @@ ARABIC_SURAH_FALLBACK = {
 
 
 def _normalize_for_matching(text: str) -> str:
-    """يُستخدم للبحث الدلالي فقط (لا يُطبَّق أبداً على النص المعروض)."""
     if not text:
         return ""
     text = re.sub(r"[\u064B-\u065F\u0670\u06D6-\u06ED]", "", text)
@@ -444,7 +454,6 @@ def _is_clean_text_meta(blob: str) -> bool:
 
 
 def _contains_human_or_face(mp4_path: Path) -> bool:
-    """كاشف OpenCV الصارم لرفض أي مقطع يظهر فيه إنسان أو وجه."""
     try:
         import cv2
     except Exception:
@@ -488,8 +497,73 @@ def _contains_human_or_face(mp4_path: Path) -> bool:
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
+def _contains_burned_text(mp4_path: Path) -> bool:
+    """يكتشف أي كتابة أو شعار أو علامة مائية مطبوعة داخل إطارات الفيديو."""
+    if not shutil.which("tesseract"):
+        return False
+
+    tmp_dir = mp4_path.parent / f"ocr_{mp4_path.stem}"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-loglevel", "error", "-i", str(mp4_path),
+                "-vf", "fps=0.6,scale=720:-1", "-frames:v", "3",
+                str(tmp_dir / "t_%02d.png"),
+            ],
+            check=True, timeout=20,
+        )
+        for img_p in sorted(tmp_dir.glob("t_*.png")):
+            res = subprocess.run(
+                ["tesseract", str(img_p), "stdout", "-l", "eng", "--psm", "11"],
+                capture_output=True, text=True, timeout=15,
+            )
+            words = re.findall(r"[A-Za-z]{3,}", res.stdout or "")
+            if len(words) >= 2:
+                print(f"   🚫 رُفضت شريحة لوجود كتابة مطبوعة بداخلها ({' '.join(words[:4])}).", flush=True)
+                return True
+        return False
+    except Exception:
+        return False
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+def _is_intense_wrath_clip(mp4_path: Path) -> bool:
+    """يرفض المقاطع المضيئة/اللطيفة أو عديمة التباين عند اختيار مشاهد الغضب والرهبة."""
+    try:
+        import numpy as np
+        from PIL import Image
+
+        tmp_dir = mp4_path.parent / f"dark_{mp4_path.stem}"
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-loglevel", "error", "-i", str(mp4_path),
+                "-vf", "fps=1,scale=160:284", "-frames:v", "3",
+                str(tmp_dir / "d_%02d.png"),
+            ],
+            check=True, timeout=20,
+        )
+        vals, stds = [], []
+        for p in sorted(tmp_dir.glob("d_*.png")):
+            arr = np.asarray(Image.open(p).convert("L"), dtype=np.float32)
+            vals.append(float(np.mean(arr)))
+            stds.append(float(np.std(arr)))
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        if not vals:
+            return True
+        mean_luma = sum(vals) / len(vals)
+        mean_std = sum(stds) / len(stds)
+        if mean_luma > 175.0 or mean_std < 18.0:
+            print(f"   🚫 رُفضت شريحة غضب لضعف الرهبة/التباين (luma={mean_luma:.0f}, std={mean_std:.0f}).", flush=True)
+            return False
+        return True
+    except Exception:
+        return True
+
+
 def _verify_video_motion(mp4_path: Path) -> bool:
-    """يرفض المقاطع الثابتة أو الضعيفة الحركة لتبقى المشاهد قوية ومرعبة."""
     try:
         import numpy as np
         from PIL import Image
@@ -517,7 +591,7 @@ def _verify_video_motion(mp4_path: Path) -> bool:
 
 
 # =====================================================================
-# 4) جلب نص القرآن الكريم الصافي الموثق 100% (بلا رموز تكسر الخط)
+# 4) جلب نص القرآن الكريم الصافي الموثق 100%
 # =====================================================================
 def _fetch_surah_info(surah: int) -> tuple[str, int]:
     try:
@@ -544,12 +618,6 @@ def _fetch_surah_info(surah: int) -> tuple[str, int]:
 
 
 def _fetch_ayah_exact_quran_text(surah: int, ayah: int) -> str:
-    """
-    يجلب النص القرآني الصافي المعتمد (Tanzil quran-simple-enhanced عبر AlQuran Cloud،
-    ومدققاً مقابل quran.com text_imlaei). هذا الإصدار يضمن سلامة كل حرف وتشكيل
-    في خط Amiri بدون رموز عثمانية تالفة أو مربعات أو تقطيع حروف.
-    """
-    # 1) AlQuran Cloud: quran-simple-enhanced (تشكيل قياسي كامل من مشروع تنزيل)
     try:
         r = requests.get(f"https://api.alquran.cloud/v1/ayah/{surah}:{ayah}/quran-simple-enhanced", timeout=20)
         if r.status_code == 200 and r.json().get("code") == 200:
@@ -559,7 +627,6 @@ def _fetch_ayah_exact_quran_text(surah: int, ayah: int) -> str:
     except Exception:
         pass
 
-    # 2) Quran.com API v4: text_imlaei
     try:
         r2 = requests.get(f"https://api.quran.com/api/v4/quran/verses/imlaei?verse_key={surah}:{ayah}", timeout=20)
         verses = (r2.json().get("verses") or []) if r2.status_code == 200 else []
@@ -568,7 +635,6 @@ def _fetch_ayah_exact_quran_text(surah: int, ayah: int) -> str:
     except Exception:
         pass
 
-    # 3) AlQuran Cloud: quran-simple (احتياطي)
     try:
         r3 = requests.get(f"https://api.alquran.cloud/v1/ayah/{surah}:{ayah}/quran-simple", timeout=20)
         if r3.status_code == 200 and r3.json().get("code") == 200:
@@ -616,33 +682,62 @@ def _download_ayah_audio_for_reciter(surah: int, ayah: int, reciter_cfg: dict, o
 
 
 # =====================================================================
-# 5) تصميم الشعار «ملاك المعرفة» وعرض الآيات بدقة خطية تامة
+# 5) تصميم الشعار «ملاك المعرفة» + ضبط هوامش الخط لمنع قص أي حرف نهائياً
 # =====================================================================
+def _render_pango_trimmed(text: str, font_desc: str, wrap_width: int, max_fit_width: int, out_png: Path, margin_px: int = 28) -> bool:
+    """يرسم النص عبر pango-view بهوامش أمان كافية ثم يقص الفراغات ويضمن عدم تجاوز العرض المسموح."""
+    from PIL import Image
+
+    if not shutil.which("pango-view"):
+        return False
+
+    subprocess.run(
+        [
+            "pango-view", "--no-display",
+            "--background=transparent",
+            "--foreground=#FFFFFF",
+            f"--font={font_desc}",
+            "--align=center",
+            f"--width={wrap_width}",
+            f"--margin={margin_px}",
+            f"--text={text}",
+            f"--output={out_png}",
+        ],
+        check=True, capture_output=True, timeout=20,
+    )
+    if not out_png.exists() or out_png.stat().st_size < 150:
+        return False
+
+    im = Image.open(out_png).convert("RGBA")
+    bbox = im.getbbox()
+    if bbox:
+        im = im.crop(bbox)
+
+    if im.width > max_fit_width:
+        scale = max_fit_width / float(im.width)
+        im = im.resize((max_fit_width, max(1, int(im.height * scale))), Image.Resampling.LANCZOS)
+
+    if im.height > 440:
+        scale = 440.0 / float(im.height)
+        im = im.resize((max(1, int(im.width * scale)), 440), Image.Resampling.LANCZOS)
+
+    im.save(out_png, "PNG")
+    return True
+
+
 def _build_channel_logo_png(out_png: Path) -> bool:
     try:
         import numpy as np
         from PIL import Image, ImageDraw, ImageFilter
 
         txt_mask = out_png.with_suffix(".mask.png")
-        if not shutil.which("pango-view"):
+        if not _render_pango_trimmed(CHANNEL_NAME_AR, "Amiri Bold 22", 260, 240, txt_mask, margin_px=18):
             return False
-        subprocess.run(
-            [
-                "pango-view", "--no-display",
-                "--background=transparent",
-                "--foreground=#FFFFFF",
-                "--font=Amiri Bold 25",
-                "--align=right",
-                "--width=260",
-                f"--text={CHANNEL_NAME_AR}",
-                f"--output={txt_mask}",
-            ],
-            check=True, capture_output=True, timeout=20,
-        )
+
         m = Image.open(txt_mask).convert("RGBA")
         tw, th = m.size
-        star_sz = 26
-        pad = 12
+        star_sz = 24
+        pad = 10
         w = tw + star_sz + pad * 3
         h = max(th, star_sz) + pad * 2
 
@@ -698,26 +793,14 @@ def _render_header_png(surah_name: str, reciter_name: str, out_png: Path) -> boo
 
     W, H = 720, 1280
     tmp_mask = out_png.with_suffix(".mask.png")
-    if not shutil.which("pango-view"):
-        return False
     title_txt = f"{surah_name} • القارئ {reciter_name}"
-    subprocess.run(
-        [
-            "pango-view", "--no-display",
-            "--background=transparent",
-            "--foreground=#FFFFFF",
-            "--font=Amiri Bold 25",
-            "--align=center",
-            "--width=650",
-            f"--text={title_txt}",
-            f"--output={tmp_mask}",
-        ],
-        check=True, capture_output=True, timeout=20,
-    )
+    if not _render_pango_trimmed(title_txt, "Amiri Bold 21", 580, 620, tmp_mask, margin_px=22):
+        return False
+
     m = Image.open(tmp_mask).convert("RGBA")
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     tx = (W - m.width) // 2
-    ty = 112
+    ty = 110
 
     glow = m.split()[3].filter(ImageFilter.GaussianBlur(radius=4))
     glow_img = Image.new("RGBA", m.size, (0, 0, 0, 0))
@@ -738,13 +821,12 @@ def _render_header_png(surah_name: str, reciter_name: str, out_png: Path) -> boo
 
 
 def _split_long_ayah_visuals(raw_text: str, ayah_num: int, start_t: float, end_t: float) -> list[dict]:
-    """تقسيم العرض البصري فقط للآيات الطويلة جداً بدون أي تغيير أو زيادة في نص القرآن."""
     ar_num = _to_arabic_digits(ayah_num)
-    if len(raw_text) <= 170:
+    if len(raw_text) <= 155:
         return [{"text": f"﴿ {raw_text} ﴾ ({ar_num})", "start": start_t, "end": end_t}]
 
     words = raw_text.split()
-    n_chunks = 2 if len(raw_text) <= 320 else 3
+    n_chunks = 2 if len(raw_text) <= 290 else 3
     per_chunk = max(1, math.ceil(len(words) / n_chunks))
     chunks = [" ".join(words[i:i + per_chunk]) for i in range(0, len(words), per_chunk)]
     total_chars = max(1, sum(len(c) for c in chunks))
@@ -775,34 +857,23 @@ def _render_ayah_subtitle_png(text: str, out_png: Path) -> bool:
 
     W, H = 720, 1280
     tmp_mask = out_png.with_suffix(".mask.png")
-    if not shutil.which("pango-view"):
-        return False
 
     tlen = len(text)
-    fsize = 38 if tlen <= 85 else (34 if tlen <= 135 else 29)
-    subprocess.run(
-        [
-            "pango-view", "--no-display",
-            "--background=transparent",
-            "--foreground=#FFFFFF",
-            f"--font=Amiri Bold {fsize}",
-            "--align=center",
-            "--width=620",
-            f"--text={text}",
-            f"--output={tmp_mask}",
-        ],
-        check=True, capture_output=True, timeout=20,
-    )
+    fsize = 29 if tlen <= 75 else (26 if tlen <= 130 else 23)
+    # --width=540 و max_fit_width=600 يضمنان هامشاً آمناً لا يقل عن 60px من اليمين واليسار فلا يختفي أي حرف!
+    if not _render_pango_trimmed(text, f"Amiri Bold {fsize}", 540, 600, tmp_mask, margin_px=28):
+        return False
+
     m = Image.open(tmp_mask).convert("RGBA")
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw = ImageDraw.Draw(canvas, "RGBA")
 
     tx = (W - m.width) // 2
-    ty = max(240, H - m.height - 205)
+    ty = max(230, H - m.height - 200)
 
-    pad_x, pad_y = 28, 18
-    box = (max(22, tx - pad_x), ty - pad_y, min(W - 22, tx + m.width + pad_x), ty + m.height + pad_y)
-    draw.rounded_rectangle(box, radius=22, fill=(0, 0, 0, 152), outline=(255, 215, 110, 90), width=2)
+    pad_x, pad_y = 26, 18
+    box = (max(26, tx - pad_x), ty - pad_y, min(W - 26, tx + m.width + pad_x), ty + m.height + pad_y)
+    draw.rounded_rectangle(box, radius=22, fill=(0, 0, 0, 155), outline=(255, 215, 110, 95), width=2)
 
     glow = m.split()[3].filter(ImageFilter.GaussianBlur(radius=4))
     glow_img = Image.new("RGBA", m.size, (0, 0, 0, 0))
@@ -816,7 +887,7 @@ def _render_ayah_subtitle_png(text: str, out_png: Path) -> bool:
 
 
 # =====================================================================
-# 6) تحليل كل آية وجلب مشاهد مرعبة + مؤثرات طبيعية متوافقة مع كل آية
+# 6) تحليل كل آية وجلب مشاهد مرعبة فريدة بدون تكرار ولا كتابات
 # =====================================================================
 def _classify_ayah_theme(ayah_text: str, default_theme: str = "hellfire") -> str:
     norm = _normalize_for_matching(ayah_text)
@@ -835,7 +906,7 @@ def _classify_ayah_theme(ayah_text: str, default_theme: str = "hellfire") -> str
     return max(scores.items(), key=lambda kv: kv[1])[0]
 
 
-def _download_clean_stock_clip(url: str, out_mp4: Path, target_dur: float = 5.0) -> bool:
+def _download_clean_stock_clip(url: str, out_mp4: Path, is_wrath: bool = True, target_dur: float = 5.0) -> bool:
     tmp_dl = out_mp4.with_suffix(".rawdl")
     try:
         r = requests.get(url, headers=UA_HEADER, timeout=60, stream=True)
@@ -844,7 +915,7 @@ def _download_clean_stock_clip(url: str, out_mp4: Path, target_dur: float = 5.0)
         with open(tmp_dl, "wb") as f:
             for ch in r.iter_content(65536):
                 f.write(ch)
-        if not tmp_dl.exists() or tmp_dl.stat().st_size < 45000:
+        if not tmp_dl.exists() or tmp_dl.stat().st_size < 50000:
             return False
         dur = _get_dur(tmp_dl)
         if dur < 3.5:
@@ -852,8 +923,12 @@ def _download_clean_stock_clip(url: str, out_mp4: Path, target_dur: float = 5.0)
         if _contains_human_or_face(tmp_dl):
             print("   🚫 رُفض مقطع لوجود شخص/وجه.", flush=True)
             return False
+        if _contains_burned_text(tmp_dl):
+            return False
         if not _verify_video_motion(tmp_dl):
             print("   🚫 رُفض مقطع لأنه ضعيف الحركة أو ثابت.", flush=True)
+            return False
+        if is_wrath and not _is_intense_wrath_clip(tmp_dl):
             return False
 
         ss = 0.7 if dur > (target_dur + 0.7) else 0.0
@@ -874,33 +949,36 @@ def _download_clean_stock_clip(url: str, out_mp4: Path, target_dur: float = 5.0)
         tmp_dl.unlink(missing_ok=True)
 
 
-def _fetch_stock_clips_for_theme(
+def _fetch_unique_clips_for_theme(
     theme: str,
     needed: int,
     work_dir: Path,
     used_urls: set[str],
     used_bank_fids: set[str],
     bank_available_tags: set[str],
+    use_bank: bool = True,
 ) -> list[tuple[Path, str]]:
+    """يجلب شرائح فريدة 100% (لا تُستخدم أي شريحة مرتين داخل نفس الفيديو)."""
     prof = AYAH_SCENE_PROFILES[theme]
+    is_wrath = bool(prof.get("is_wrath", True))
     found: list[tuple[Path, str]] = []
 
-    # 1) بنك تلجرام أولاً (فقط الوسوم المطابقة لثيم هذه الآية)
-    if telegram_bank is not None:
+    # 1) فحص شرائح البنك المطابقة بشرط نجاحها في فحص الأشخاص والكتابة وقوة الظلام
+    if use_bank and telegram_bank is not None:
         for tg in prof["bank_tags"]:
             if len(found) >= needed:
                 break
             if tg not in bank_available_tags:
                 continue
-            out_p = work_dir / f"bk_{theme}_{len(found)}_{random.randint(100,999)}.mp4"
+            out_p = work_dir / f"bk_{theme}_{len(found)}_{random.randint(1000,9999)}.mp4"
             before = len(used_bank_fids)
             res = telegram_bank.fetch_clip_by_tag(tg, out_p, used_file_ids=used_bank_fids)
             if res and res.exists() and len(used_bank_fids) > before:
-                if not _contains_human_or_face(res):
-                    found.append((res, f"bank:{tg}"))
-                    print(f"   🎞️ [{theme}] شريحة من البنك: #{tg}", flush=True)
-                else:
+                if _contains_human_or_face(res) or _contains_burned_text(res) or (is_wrath and not _is_intense_wrath_clip(res)):
                     res.unlink(missing_ok=True)
+                    continue
+                found.append((res, f"bank:{tg}"))
+                print(f"   🎞️ [{theme}] شريحة موثقة من البنك: #{tg}", flush=True)
 
     # 2) NASA للآيات الكونية
     if len(found) < needed and prof.get("nasa_queries"):
@@ -913,7 +991,7 @@ def _fetch_stock_clips_for_theme(
                     continue
                 items = (r.json().get("collection") or {}).get("items") or []
                 random.shuffle(items)
-                for item in items[:12]:
+                for item in items[:14]:
                     if len(found) >= needed:
                         break
                     d0 = (item.get("data") or [{}])[0]
@@ -931,8 +1009,8 @@ def _fetch_stock_clips_for_theme(
                     for u in mp4s[:2]:
                         if u in used_urls:
                             continue
-                        out_p = work_dir / f"nasa_{theme}_{len(found)}_{random.randint(100,999)}.mp4"
-                        if _download_clean_stock_clip(u, out_p):
+                        out_p = work_dir / f"nasa_{theme}_{len(found)}_{random.randint(1000,9999)}.mp4"
+                        if _download_clean_stock_clip(u, out_p, is_wrath=is_wrath):
                             used_urls.add(u)
                             found.append((out_p, "nasa"))
                             print(f"   🌌 [{theme}] شريحة كونية من NASA", flush=True)
@@ -940,97 +1018,102 @@ def _fetch_stock_clips_for_theme(
             except Exception:
                 continue
 
-    # 3) Pixabay
+    # 3) Pixabay عبر صفحات متعددة لضمان عدم تكرار أي شريحة طوال الفيديو
     pixabay_key = (os.getenv("PIXABAY_API_KEY") or os.getenv("PIXABAY_KEY") or _CFG_PIXABAY_KEY or "").strip()
     if pixabay_key and len(found) < needed:
         cat_modes = ["nature", None] if prof.get("allow_uncategorized_pixabay") else ["nature"]
-        for cat in cat_modes:
-            for q in prof["stock_queries"]:
-                if len(found) >= needed:
-                    break
-                try:
-                    params = {
-                        "key": pixabay_key,
-                        "q": q,
-                        "video_type": "film",
-                        "safesearch": "true",
-                        "per_page": 30,
-                        "min_width": 640,
-                    }
-                    if cat:
-                        params["category"] = cat
-                    r = requests.get("https://pixabay.com/api/videos/", params=params, timeout=20)
-                    if r.status_code != 200:
+        for page in (1, 2):
+            if len(found) >= needed:
+                break
+            for cat in cat_modes:
+                for q in prof["stock_queries"]:
+                    if len(found) >= needed:
+                        break
+                    try:
+                        params = {
+                            "key": pixabay_key,
+                            "q": q,
+                            "video_type": "film",
+                            "safesearch": "true",
+                            "per_page": 30,
+                            "page": page,
+                            "min_width": 640,
+                        }
+                        if cat:
+                            params["category"] = cat
+                        r = requests.get("https://pixabay.com/api/videos/", params=params, timeout=20)
+                        if r.status_code != 200:
+                            continue
+                        hits = r.json().get("hits", [])
+                        random.shuffle(hits)
+                        for hit in hits:
+                            if len(found) >= needed:
+                                break
+                            dur = float(hit.get("duration") or 0)
+                            tags_str = str(hit.get("tags") or "")
+                            if dur < 4 or dur > 45 or not _is_clean_text_meta(tags_str):
+                                continue
+                            vids = hit.get("videos", {})
+                            url = vids.get("medium", {}).get("url") or vids.get("large", {}).get("url")
+                            if not url or url in used_urls:
+                                continue
+                            out_p = work_dir / f"px_{theme}_{len(found)}_{hit['id']}_{random.randint(10,99)}.mp4"
+                            if _download_clean_stock_clip(url, out_p, is_wrath=is_wrath):
+                                used_urls.add(url)
+                                found.append((out_p, f"pixabay:{hit['id']}"))
+                                print(f"   🎥 [{theme}] شريحة جديدة من Pixabay ({tags_str[:38]})", flush=True)
+                    except Exception:
                         continue
-                    hits = r.json().get("hits", [])
-                    random.shuffle(hits)
-                    for hit in hits:
-                        if len(found) >= needed:
-                            break
-                        dur = float(hit.get("duration") or 0)
-                        tags_str = str(hit.get("tags") or "")
-                        if dur < 4 or dur > 45 or not _is_clean_text_meta(tags_str):
-                            continue
-                        vids = hit.get("videos", {})
-                        url = vids.get("medium", {}).get("url") or vids.get("large", {}).get("url")
-                        if not url or url in used_urls:
-                            continue
-                        out_p = work_dir / f"px_{theme}_{len(found)}_{hit['id']}.mp4"
-                        if _download_clean_stock_clip(url, out_p):
-                            used_urls.add(url)
-                            found.append((out_p, f"pixabay:{hit['id']}"))
-                            print(f"   🎥 [{theme}] من Pixabay ({tags_str[:40]})", flush=True)
-                except Exception:
-                    continue
 
     # 4) Pexels احتياطي
     pexels_key = (os.getenv("PEXELS_API_KEY") or os.getenv("PEXELS_KEY") or "").strip()
     if pexels_key and len(found) < needed:
-        for q in prof["stock_queries"]:
+        for page in (1, 2):
             if len(found) >= needed:
                 break
-            try:
-                r = requests.get(
-                    "https://api.pexels.com/videos/search",
-                    headers={"Authorization": pexels_key},
-                    params={"query": q, "orientation": "portrait", "per_page": 20},
-                    timeout=20,
-                )
-                if r.status_code != 200:
-                    continue
-                vids = r.json().get("videos", [])
-                random.shuffle(vids)
-                for v in vids:
-                    if len(found) >= needed:
-                        break
-                    if not _is_clean_text_meta(v.get("url", "")):
+            for q in prof["stock_queries"]:
+                if len(found) >= needed:
+                    break
+                try:
+                    r = requests.get(
+                        "https://api.pexels.com/videos/search",
+                        headers={"Authorization": pexels_key},
+                        params={"query": q, "orientation": "portrait", "per_page": 25, "page": page},
+                        timeout=20,
+                    )
+                    if r.status_code != 200:
                         continue
-                    files = sorted(v.get("video_files") or [], key=lambda x: abs(int(x.get("width") or 0) - 720))
-                    for vf in files:
-                        u = vf.get("link")
-                        if not u or u in used_urls:
+                    vids = r.json().get("videos", [])
+                    random.shuffle(vids)
+                    for v in vids:
+                        if len(found) >= needed:
+                            break
+                        if not _is_clean_text_meta(v.get("url", "")):
                             continue
-                        out_p = work_dir / f"pxl_{theme}_{len(found)}_{v.get('id', 0)}.mp4"
-                        if _download_clean_stock_clip(u, out_p):
-                            used_urls.add(u)
-                            found.append((out_p, f"pexels:{v.get('id')}"))
-                            print(f"   🎥 [{theme}] من Pexels", flush=True)
-                        break
-            except Exception:
-                continue
+                        files = sorted(v.get("video_files") or [], key=lambda x: abs(int(x.get("width") or 0) - 720))
+                        for vf in files:
+                            u = vf.get("link")
+                            if not u or u in used_urls:
+                                continue
+                            out_p = work_dir / f"pxl_{theme}_{len(found)}_{v.get('id', 0)}_{random.randint(10,99)}.mp4"
+                            if _download_clean_stock_clip(u, out_p, is_wrath=is_wrath):
+                                used_urls.add(u)
+                                found.append((out_p, f"pexels:{v.get('id')}"))
+                                print(f"   🎥 [{theme}] شريحة جديدة من Pexels", flush=True)
+                            break
+                except Exception:
+                    continue
 
     return found
 
 
 def _fetch_sfx_sample_for_theme(theme: str, work_dir: Path, cache: dict[str, Path | None]) -> Path | None:
-    """يجلب صوتاً طبيعياً حقيقياً مطابقاً بدقة لموضوع الآية (بدون أي موسيقى أو غناء)."""
     if theme in cache:
         return cache[theme]
 
     prof = AYAH_SCENE_PROFILES[theme]
     fs_key = (os.getenv("FREESOUND_API_KEY") or _CFG_FREESOUND_KEY or "").strip()
 
-    # 1) Freesound API
     if fs_key:
         for q in prof["sfx_queries"]:
             try:
@@ -1079,7 +1162,6 @@ def _fetch_sfx_sample_for_theme(theme: str, work_dir: Path, cache: dict[str, Pat
             except Exception:
                 continue
 
-    # 2) Wikimedia Commons (مجاني تماماً)
     candidates: list[str] = []
     for cat in prof.get("wiki_cats", []):
         try:
@@ -1160,12 +1242,10 @@ def _fetch_sfx_sample_for_theme(theme: str, work_dir: Path, cache: dict[str, Pat
 
 
 def _build_per_ayah_sfx_track(ayah_segments: list[dict], total_dur: float, work_dir: Path) -> Path | None:
-    """يبني مسار مؤثرات طبيعية متغيراً بدقة مع كل آية (رعد مع الرعد، مطر مع المطر، ريح مع الريح...)."""
     sfx_cache: dict[str, Path | None] = {}
     seg_wavs: list[Path] = []
     any_real_sfx = False
 
-    # ترتيب الأولويات البديلة القريبة لكل ثيم فقط في حال لم يُعثر على صوته المخصص
     theme_fallbacks = {
         "thunder": ("thunder", "rain", "wind"),
         "rain": ("rain", "thunder", "flood"),
@@ -1388,6 +1468,7 @@ def main():
     parser.add_argument("--start-ayah", type=int, default=0, help="آية البداية المخصصة (اختياري)")
     parser.add_argument("--target-dur", type=float, default=60.0, help="المدة المستهدفة بالثواني بدون قطع أي آية")
     parser.add_argument("--sfx-vol", type=float, default=0.30, help="مستوى صوت المؤثرات الطبيعية أسفل التلاوة")
+    parser.add_argument("--skip-bank", action="store_true", help="سحب شرائح جديدة مباشرة بدون بنك تلجرام")
     parser.add_argument("--out", default="daily_quran_reel.mp4")
     args = parser.parse_args()
 
@@ -1426,7 +1507,7 @@ def main():
         )
 
         bank_available_tags: set[str] = set()
-        if telegram_bank is not None:
+        if not args.skip_bank and telegram_bank is not None:
             try:
                 telegram_bank.sync_from_bot_updates()
                 bank_available_tags = set(telegram_bank.load_bank_state().get("clips", {}).keys())
@@ -1435,52 +1516,69 @@ def main():
 
         used_urls: set[str] = set()
         used_bank_fids: set[str] = set()
-        theme_pool: dict[str, list[tuple[Path, str]]] = {}
+        used_clip_paths: set[str] = set()
+        theme_unused_queue: dict[str, list[tuple[Path, str]]] = {}
+        fallback_archive: list[tuple[Path, str]] = []
         timeline_segments: list[dict] = []
 
         for s_idx, seg in enumerate(ayah_segments):
             theme = seg["theme"]
             seg_dur = seg["dur"] + (0.7 if s_idx == len(ayah_segments) - 1 else 0.0)
-            # إيقاع سريع ومهيب (~4.0 ثانية لكل شريحة)
-            n_clips = max(1, round(seg_dur / 4.2))
+            n_clips = max(1, round(seg_dur / 4.8))
             sub_dur = seg_dur / n_clips
 
-            pool = theme_pool.setdefault(theme, [])
-            if len(pool) < n_clips:
-                fetched = _fetch_stock_clips_for_theme(
+            queue = theme_unused_queue.setdefault(theme, [])
+            if len(queue) < n_clips:
+                fetched = _fetch_unique_clips_for_theme(
                     theme=theme,
-                    needed=(n_clips - len(pool) + 1),
+                    needed=(n_clips - len(queue) + 2),
                     work_dir=work_dir,
                     used_urls=used_urls,
                     used_bank_fids=used_bank_fids,
                     bank_available_tags=bank_available_tags,
+                    use_bank=(not args.skip_bank),
                 )
-                pool.extend(fetched)
+                queue.extend(fetched)
 
-            if not pool:
-                for fb_t in ("hellfire", "thunder", "rain", "wind", "earthquake", "cosmos"):
+            # إذا احتجنا المزيد لهذا الثيم، نجلب من أقرب ثيمات الرعب بدون تكرار أي شريحة!
+            if len(queue) < n_clips:
+                for fb_t in ("hellfire", "thunder", "rain", "wind", "earthquake", "flood", "cosmos"):
                     if fb_t == theme:
                         continue
-                    fetched = _fetch_stock_clips_for_theme(
+                    more = _fetch_unique_clips_for_theme(
                         theme=fb_t,
-                        needed=max(2, n_clips),
+                        needed=(n_clips - len(queue)),
                         work_dir=work_dir,
                         used_urls=used_urls,
                         used_bank_fids=used_bank_fids,
                         bank_available_tags=bank_available_tags,
+                        use_bank=(not args.skip_bank),
                     )
-                    if fetched:
-                        pool.extend(fetched)
+                    queue.extend(more)
+                    if len(queue) >= n_clips:
                         break
 
-            if not pool:
-                raise RuntimeError("لم تتوفر شرائح فيديو مطابقة من البنك أو Pixabay/Pexels/NASA.")
+            for _ in range(n_clips):
+                chosen_pair = None
+                while queue:
+                    cand = queue.pop(0)
+                    if str(cand[0]) not in used_clip_paths:
+                        chosen_pair = cand
+                        break
 
-            for c_i in range(n_clips):
-                clip_path, _ = pool[(s_idx + c_i) % len(pool)]
-                flip = ((s_idx + c_i) >= len(pool)) and ((c_i % 2) == 1)
+                if chosen_pair is None:
+                    # ملاذ أخير فقط إذا نفدت كل المصادر الخارجية بالكامل
+                    if not fallback_archive:
+                        raise RuntimeError("لم تتوفر أي شرائح فيديو مطابقة من المصادر.")
+                    chosen_pair = fallback_archive[len(timeline_segments) % len(fallback_archive)]
+                    flip = True
+                else:
+                    used_clip_paths.add(str(chosen_pair[0]))
+                    fallback_archive.append(chosen_pair)
+                    flip = False
+
                 timeline_segments.append({
-                    "path": clip_path,
+                    "path": chosen_pair[0],
                     "dur": sub_dur,
                     "theme": theme,
                     "flip": flip,
@@ -1564,7 +1662,7 @@ def main():
         fc_parts.append(f"[{cur_v}]format=yuv420p[vout]")
 
         out_path = Path(args.out)
-        print("🎬 جاري المونتاج النهائي بدقة HD + شعار ملاك المعرفة...", flush=True)
+        print(f"🎬 جاري المونتاج النهائي ({len(used_clip_paths)} شريحة فريدة غير مكررة)...", flush=True)
         subprocess.run(
             [
                 "ffmpeg", "-y", "-loglevel", "error",
@@ -1598,8 +1696,8 @@ def main():
         caption = (
             f"📖 {surah_name} (الآيات {passage['start']}–{end_ayah})\n"
             f"🎙️ بصوت القارئ: {reciter_name_ar}\n"
-            f"⏱ المدة: {total_dur:.1f}ث (آيات مكتملة) | 📦 {mb:.1f} MB | {sfx_badge}\n"
-            f"🔥 المشاهد: {themes_used}\n\n"
+            f"⏱ المدة: {total_dur:.1f}ث (آيات مكتملة) | 🎞️ {len(used_clip_paths)} مشهد فريد | 📦 {mb:.1f} MB\n"
+            f"{sfx_badge} | 🔥 {themes_used}\n\n"
             f"{_CFG_HASHTAGS}"
         )
         print(f"✅ تم إنتاج الريل اليومي ({total_dur:.1f}ث | {mb:.1f} MB): {out_path}", flush=True)
