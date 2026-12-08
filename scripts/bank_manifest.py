@@ -3,9 +3,9 @@
 scripts/bank_manifest.py
 ========================
 الماسح الشامل وباني كتالوج «بنك الشرائح الموحّد» في تلجرام لجميع المشاريع:
-- shared: عوالم طبيعية وسحرية + مؤثرات شفافة على خلفية سوداء تخدم كل المشاريع
-- islamic: قصص الأنبياء والمرسلين كاملة، الصحابة، الملائكة، الغزوات والفتوحات، قصص القرآن، الجنة، عذاب النار المهيب، وغضب الله وآيات الكون والكوارث
-- romance: دمشق القديمة، المطر، الياسمين، اليدينات والفراشات، اللعب مع الطيور، جنيات الحب، القلوب المتلألئة
+- shared: عوالم طبيعية ومشاهد كونية + مؤثرات شفافة على خلفية سوداء تخدم كل المشاريع
+- islamic: قصص الأنبياء والمرسلين، الصحابة، الملائكة، الغزوات والفتوحات، قصص القرآن، الجنة، عذاب النار المهيب، وغضب الله وآيات الكون والكوارث بأسلوب سينمائي واقعي مرعب بدون أي مظهر كرتوني أو طفولي
+- romance: دمشق القديمة، المطر، الياسمين، اليدينات والفراشات، اللعب مع الطيور، القلوب المتلألئة
 - kids: حيوانات قصص الأطفال + شخصيات طبيعية 100% (زيد بدون لحية، ونور وميار بالحجاب الكامل)
 """
 
@@ -35,9 +35,15 @@ NATURAL_MAYAR = (
 )
 
 EPIC_CINEMA_TAIL = (
-    "hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, "
-    "real physical simulation of water, fire, wind, mist and radiant volumetric light rays, "
-    "vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    "shot on IMAX 70mm film ARRI Alexa 65 anamorphic lens, extreme colossal real-world monumental scale, "
+    "dark atmospheric realism, real physical simulation of turbulent water, inferno fire, shockwave wind, pyroclastic ash and volumetric rays, "
+    "vertical 9:16 portrait composition, no miniature, no toy model, no diorama, no plastic, no cartoon, no 3D render look, no static image, no text, no watermark"
+)
+
+WRATH_CINEMA_TAIL = (
+    "shot on IMAX 70mm film ARRI Alexa 65 low-angle perspective looking up at terrifying colossal destruction, "
+    "oppressive pitch-dark chiaroscuro shadows, high-contrast apocalyptic cinematography, choking ash smoke and blazing sparks, "
+    "vertical 9:16 portrait composition, strictly realistic documentary horror scale, no miniature, no toy, no model, no bonfire, no cartoon, no CGI toy look, no bright cheerful colors, no text, no watermark"
 )
 
 CHAR_CINEMA_TAIL = (
@@ -46,77 +52,77 @@ CHAR_CINEMA_TAIL = (
     "vertical 9:16 portrait composition, no cartoon, no CGI, no 3D plastic look, no painting, no text, no watermark"
 )
 
-# 1) العوالم المشتركة (الحديث والفقه وعدول والأنبياء والأطفال — بدون بشر)
+# 1) العوالم المشتركة (الحديث والفقه والقرآن — بدون بشر)
 SHARED_WORLDS = [
     {
         "tag": "world_enchanted_forest",
         "scope": "shared",
         "kind": "world",
         "keywords_ar": "غابة، أشجار، وادي، خضراء، أوراق، زهور، طبيعة، بستان",
-        "prompt_en": f"Colossal ancient enchanted emerald forest valley with towering canopy trees swaying in wind, luminous crystal wildflowers, iridescent blue Morpho butterflies, floating golden pollen motes and volumetric morning sunbeams piercing deep misty woods, uninhabited nature, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Colossal ancient emerald forest valley with towering canopy trees swaying in wind, wild forest blossoms, iridescent blue Morpho butterflies, floating golden pollen motes and volumetric morning sunbeams piercing deep misty woods, uninhabited nature, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "world_crystal_waterfall",
         "scope": "shared",
         "kind": "world",
         "keywords_ar": "شلال، ماء، نهر، جدول، عين، ينبوع، صفاء",
-        "prompt_en": f"Monumental towering crystal-clear waterfalls plunging rapidly from misty emerald cliffs into a glowing turquoise lagoon framed by swaying ferns, drifting rainbow mist spray and golden morning sunrays, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Monumental towering crystal-clear waterfalls plunging forcefully from misty emerald basalt cliffs into a deep turquoise gorge framed by swaying ferns, drifting mist spray and golden morning sunrays, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "world_desert_oasis",
         "scope": "shared",
         "kind": "world",
         "keywords_ar": "واحة، صحراء، نخيل، رمال، تمر، قافلة، مدين، مكة",
-        "prompt_en": f"Expansive golden desert oasis with tall palm trees swaying in desert breeze over shimmering rippling turquoise spring pools, natural sandstone arches and drifting golden horizon mist, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Expansive golden Arabian desert oasis with tall date palm trees swaying in desert wind over rippling clear spring pools, towering natural sandstone cliffs and drifting horizon dust, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "world_desert_sunrise",
         "scope": "shared",
         "kind": "world",
         "keywords_ar": "فجر، شروق، صحراء، جبال، رحلة، سفر، أفق",
-        "prompt_en": f"Vast endless golden desert dunes and majestic towering canyon peaks bathed in fiery sunrise light, fine golden sand blowing across dune ridges in desert wind, sweeping aerial glide, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Vast endless desert sand dunes and majestic towering canyon peaks bathed in dramatic sunrise light, fine sand blowing across sharp dune ridges in desert wind, sweeping aerial glide, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "world_ocean_day",
         "scope": "shared",
         "kind": "world",
         "keywords_ar": "بحر، شاطئ، أمواج، ساحل، قارب، نهار",
-        "prompt_en": f"Vast radiant crystal-turquoise ocean coastline with rolling translucent white-capped waves washing continuously onto pristine sunlit sand, drifting sunlit clouds and sparkling sunlight on water, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Vast radiant deep turquoise ocean coastline with rolling white-capped waves crashing onto pristine wild rocks and sunlit sand, drifting ocean spray, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "world_ocean_night",
         "scope": "shared",
         "kind": "world",
         "keywords_ar": "بحر، ليل، قمر، ظلمات، حوت، أمواج، يونس",
-        "prompt_en": f"Breathtaking deep moonlit ocean horizon under a vast Milky Way starry sky with rolling bioluminescent sapphire waves and shimmering silver moonlight reflections moving across the water, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Breathtaking deep dark moonlit ocean horizon under a vast starry night sky with swelling dark sapphire waves and cold silver moonlight reflections moving across deep sea, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "world_starry_aurora",
         "scope": "shared",
         "kind": "world",
         "keywords_ar": "نجوم، سماء، ليل، قمر، هلال، دعاء، نوم، تفكر",
-        "prompt_en": f"Infinite night cosmos sky filled with millions of sharp stars, glowing crescent moon and rippling emerald-gold aurora curtains flowing above misty mountain peaks, smooth camera pan, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Infinite deep night cosmos sky filled with sharp Milky Way stars, glowing crescent moon and shimmering emerald aurora curtains flowing above dark jagged mountain peaks, smooth camera pan, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "world_mosque_courtyard",
         "scope": "shared",
         "kind": "world",
         "keywords_ar": "مسجد، فقه، حديث، صلاة، وضوء، علم، خشوع، رواق، إسلام",
-        "prompt_en": f"Grand serene historic Islamic marble courtyard with carved stone arches, rippling water fountain and golden morning sunlight streaming across pillars with floating dust motes, smooth camera glide, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Grand serene historic Islamic marble courtyard with carved limestone arches, rippling stone water basin and golden morning sunlight streaming across tall pillars with floating dust motes, smooth camera glide, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "world_tasbih_beads",
         "scope": "shared",
         "kind": "world",
         "keywords_ar": "مسبحة، تسبيح، ذكر، مسبح، دعاء، قرآن، استغفار، فقه",
-        "prompt_en": f"Macro close-up tracking shot of glowing polished amber prayer beads (Tasbih) resting beside an open ornate wooden book stand as pages rustle gently in warm breeze and golden dust motes drift through mosque sunbeams, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Macro close-up tracking shot of polished dark amber prayer beads (Tasbih) resting beside an open carved wooden book stand as pages rustle gently in warm breeze and golden dust motes drift through mosque sunbeams, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "world_lantern_courtyard",
         "scope": "shared",
         "kind": "world",
         "keywords_ar": "فانوس، بيت، ليل، أمانة، بر، إيثار، استئذان، عائلة، عدول",
-        "prompt_en": f"Magical Middle Eastern limestone courtyard veranda at twilight with warm glowing ornate brass lanterns swaying gently, white jasmine vines moving in evening breeze under starry sky, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Historic Middle Eastern limestone courtyard veranda at twilight with warm glowing ornate brass lanterns swaying gently, white jasmine vines moving in evening breeze under starry sky, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "world_fruit_orchard",
@@ -137,28 +143,28 @@ SHARED_WORLDS = [
         "scope": "shared",
         "kind": "world",
         "keywords_ar": "مطر، سحاب، غيث، رحمة، صبر، فرج، غار",
-        "prompt_en": f"Silver raindrops falling actively through golden sunbeams breaking over vast misty emerald forest valleys and glistening wet mountain cliffs, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Heavy dark silver rainstorms pouring forcefully through dark storm clouds over vast misty mountain cliffs and glistening wet dark forests, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "world_calm_river",
         "scope": "shared",
         "kind": "world",
         "keywords_ar": "نهر، نيل، ضفاف، قصب، ماء، هدوء، لوتس",
-        "prompt_en": f"Wide majestic river flowing steadily through lush emerald reed beds swaying in dawn wind and glowing golden lotus blossoms under drifting morning mist, aerial glide, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Wide majestic river flowing steadily through lush emerald reed beds swaying in dawn wind and blooming lotus blossoms under drifting morning mist, aerial glide, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "world_volcano_canyon",
         "scope": "shared",
         "kind": "world",
         "keywords_ar": "بركان، نار، صخور، قوة، عبرة، وادي، جبال",
-        "prompt_en": f"Awe-inspiring volcanic mountain canyon at twilight with flowing glowing molten lava rivers deep below, rising glowing sparks and billowing smoke past dark basalt cliffs, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Terrifying volcanic basalt canyon at midnight with violent rivers of glowing molten magma surging below, shooting glowing sparks and dense black ash smoke past sheer dark volcanic cliffs, no people, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "world_library_sunlit",
         "scope": "shared",
         "kind": "world",
         "keywords_ar": "علم، كتاب، صدق، حكمة، فقه، تعلم، تلاوة",
-        "prompt_en": f"Grand sunlit wooden scholar veranda overlooking an endless blooming green mountain valley, open ancient book pages fluttering continuously in warm breeze amidst drifting golden dust motes, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Grand sunlit wooden scholar veranda overlooking an endless green mountain valley, open ancient book pages fluttering continuously in warm breeze amidst drifting golden dust motes, no people, {EPIC_CINEMA_TAIL}",
     },
 ]
 
@@ -204,527 +210,527 @@ SHARED_FX_OVERLAYS = [
         "scope": "shared",
         "kind": "overlay",
         "keywords_ar": "ضباب، غيم، سحاب، صباح، جبال",
-        "prompt_en": "Silky translucent silver-gold morning mist wisps drifting smoothly across the lower frame, isolated on a pure solid pitch black background, cinema VFX overlay",
+        "prompt_en": "Silky translucent silver-grey storm mist wisps drifting violently across the frame, isolated on a pure solid pitch black background, cinema VFX overlay",
     },
     {
         "tag": "fx_fire_embers_sparks",
         "scope": "shared",
         "kind": "overlay",
         "keywords_ar": "نار، شرار، معركة، غزوة، أخدود، بركان، جحيم",
-        "prompt_en": "Dramatic glowing golden-crimson fire sparks and hot embers swirling actively upward in dark atmospheric haze, isolated on a pure solid pitch black background, cinema VFX overlay",
+        "prompt_en": "Intense furious glowing crimson-orange fire embers and blazing hot ash sparks swirling violently upward in dark storm wind, isolated on a pure solid pitch black background, cinema VFX overlay",
     },
 ]
 
-# 3) الأرشيف الإسلامي الأساسي
+# 3) الأرشيف الإسلامي الأساسي (مصنوع برهبة ووقار وواقعية مطلقة)
 ISLAMIC_ARCHIVE_WORLDS = [
     {
         "tag": "islamic_paradise_gates",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "جنة، مبشرين بالجنة، نعيم، أنهار، ثواب، فردوس، صحابة",
-        "prompt_en": f"Radiant white-marble and pearl-gold paradise arches opening onto endless lush emerald gardens with crystal turquoise rivers flowing beneath luminous jewel trees, heavenly light beams and drifting golden motes, no human figures, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Monumental luminous white-marble and gold arches opening onto endless lush emerald valleys with crystal rivers flowing beneath soaring sunlit trees, majestic heavenly light beams and drifting golden motes, no human figures, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_angels_light",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "ملائكة، جبريل، وحي، نور، نزول، سماء، رحمة، سكينة",
-        "prompt_en": f"Majestic awe-inspiring pillars of pure radiant white-gold heavenly light descending dynamically through fast-parting luminous silver clouds toward tranquil desert hills with shimmering floating light motes, pure light symbolism with zero human or winged figures, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Colossal awe-inspiring shafts of blinding pure white-gold heavenly light piercing dynamically through fast-parting storm clouds toward silent desert peaks, pure light majesty with zero human or winged figures, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_hellfire_warning",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "نار، جهنم، عذاب، قيامة، إنذار، جحيم، سعير",
-        "prompt_en": f"Terrifying awe-inspiring volcanic abyss of roaring subterranean crimson-black flames leaping upward past jagged obsidian rock cliffs beneath swirling dark stormy ash clouds and rising fiery embers, zero people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Terrifying monumental subterranean abyss of pitch-black darkness and towering 300-foot walls of roaring crimson-black inferno flames surging upward past jagged obsidian basalt cliffs, choking volcanic ash clouds and furious flying embers, zero people, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_okhdood_trench",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "أصحاب الأخدود، أخدود، غلام، ثبات، إيمان، نار",
-        "prompt_en": f"Dramatic ancient rocky desert canyon split open by a long deep trench of roaring flickering amber flames and rising golden sparks under a dark starry twilight sky, slow forward tracking shot, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Deep terrifying canyon trench in dark desert basalt split open by massive roaring walls of furious high flames and dense black smoke billowing into a dark night sky, oppressive scorching heat haze, zero people, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_battle_horizon",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "معركة، غزوة، بدر، أحد، خندق، فتح، جهاد، فرسان، خيل",
-        "prompt_en": f"Wide desert horizon at fiery golden dawn with swirling windblown sand clouds, distant medieval cloth banners snapping strongly in wind against bright sunrise and ancient wooden shields resting on sand, zero visible human faces, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Wide barren desert battlefield horizon at blood-orange dawn with thick swirling windblown dust clouds, torn dark cloth battle standards snapping violently in fierce wind and flickering torches in distant mist, zero human faces, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_martyrs_ascension",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "شهداء، شهيد، طير أخضر، جنة، شهادة، قناديل",
-        "prompt_en": f"Serene luminous emerald paradise meadow bathed in radiant golden morning rays where graceful emerald-green birds fly swiftly upward toward glowing sunlit clouds and gently swaying warm golden lanterns, no human figures, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Serene majestic emerald valley bathed in radiant golden morning shafts where emerald-green birds soar high toward luminous sunlit clouds and warm glowing lanterns sway softly, no human figures, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_pharaoh_palace",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "فرعون، مصر، قصر، ظلم، طغيان، موسى، أهرام",
-        "prompt_en": f"Colossal ancient Egyptian sandstone temple colonnade with towering carved obelisks beside the flowing Nile under fast-moving ominous crimson-gold storm clouds and blowing desert dust, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Colossal ancient Egyptian sandstone temple colonnade with towering weathered obelisks beside the dark Nile under ominous crimson-black thunderclouds and swirling desert dust storms, no people, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_nimrod_babylon",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "النمرود، بابل، إبراهيم، طغيان، ملك، برج",
-        "prompt_en": f"Towering ancient Babylonian stepped stone ziggurat palace rising into fast-drifting dark twilight storm clouds lit by flickering torch flames over windswept desert plains, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Towering ancient Babylonian stone ziggurat fortress rising starkly into dark rolling thunderclouds lit by fierce torch fires across windswept night desert plains, no people, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_bilqis_sheba",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "بلقيس، سبأ، سليمان، عرش، صرح، مملكة، هدهد",
-        "prompt_en": f"Magnificent sunlit ancient Sabaean royal palace terrace built of polished gleaming glass and white marble reflecting cascading waterfalls, towering golden arches and lush gardens, smooth camera push-in, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Magnificent sunlit ancient Sabaean royal stone palace terrace built of polished gleaming glass and white marble reflecting roaring waterfalls, towering golden arches, smooth camera push-in, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_ababil_elephant",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "أصحاب الفيل، أبابيل، كعبة، أبرهة، مكة، فيل",
-        "prompt_en": f"Dramatic sunlit golden desert valley beneath rolling amber clouds filled with colossal sweeping flocks of swift dark birds flying dynamically across the bright horizon toward ancient stone valley, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Apocalyptic darkened canyon sky filled with immense terrifying black swarms of swift dark birds diving rapidly through turbulent crimson dust clouds above shattered stone valleys, no people, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_cave_sleepers",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "أهل الكهف، فتية الكهف، كهف، كلب، شمس، غار",
-        "prompt_en": f"Serene ancient rocky cave sanctuary framed by lush green vines swaying in breeze with golden sunlight beams shifting gently across the entrance and a loyal brown dog resting calmly at the threshold, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Massive ancient rocky mountain cave mouth in rugged cliffs with dramatic sunbeams shifting slowly across jagged stone and wild desert vines, a calm brown guard dog resting near the shadow, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_sea_parting",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "موسى، بحر، انشقاق، يقين، نجاة، فرعون",
-        "prompt_en": f"Colossal sunlit ocean waves parting dynamically into towering churning walls of crystal turquoise water with sea spray mist revealing a clean dry sunlit sandy seabed path between them beneath dramatic golden skies, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Terrifying awe-inspiring low-angle shot walking between two colossal 150-foot vertical walls of churning dark turquoise ocean water roaring with violent mist spray under dramatic thunderclouds, exposing a dark wet seabed corridor between them, no people, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_ark_flood",
         "scope": "islamic",
         "kind": "world",
-        "keywords_ar": "نوح، سفينة، طوفان، موج، نجاة، قوس قزح",
-        "prompt_en": f"Colossal ancient handcrafted wooden ark pitching and gliding steadily across towering foaming ocean waves beneath parting storm clouds and a vibrant rainbow at golden dawn, no human figures visible, {EPIC_CINEMA_TAIL}",
+        "keywords_ar": "نوح، سفينة، طوفان، موج، نجاة، قيامة",
+        "prompt_en": f"Terrifying apocalyptic night ocean deluge shot at water level looking up at the colossal dark weathered timber hull of a gigantic ancient ark battling mountain-high 100-foot pitch-black tsunami waves, blinding jagged lightning bolts splitting black hurricane storm clouds, torrential rain and explosive white sea spray, overwhelming terrifying scale, no rainbow, no sunny sky, no toy boat, no miniature, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_desert_spring",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "زمزم، إبراهيم، إسماعيل، هاجر، عين ماء، شفاء، سعي",
-        "prompt_en": f"Pure crystal-clear sparkling spring water gushing forcefully out of warm golden desert stone into a fast-flowing oasis stream framed by sunlit Makkah cliffs, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Pure crystal-clear sparkling spring water gushing forcefully out of barren dark desert stone into a fast-flowing stream framed by rugged sunlit Makkah granite cliffs, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_fire_to_roses",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "إبراهيم، بردا وسلاما، نار، ورد، سلام، منجنيق",
-        "prompt_en": f"Vast sunlit sanctuary blooming with thousands of fresh dewy crimson and ivory roses swaying gently in cool morning breeze with drifting petals and golden sunbeams replacing fading embers, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Dramatic transition from dying dark volcanic smoke into a vast cool dewy field of deep crimson roses swaying in gentle morning wind bathed in serene golden light, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_stone_well",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "يوسف، بئر، جب، صحراء، صبر، أمانة، سقيا",
-        "prompt_en": f"Ancient carved stone desert water well surrounded by swaying wildflowers and palm trees casting moving shadows beneath dramatic golden sunset clouds, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Deep ancient weathered desert stone well surrounded by barren windswept sand dunes and rocky ridges beneath dramatic twilight storm clouds, ominous lonely depth, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_river_basket",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "موسى، تابوت، صندوق، نيل، نهر، حفظ",
-        "prompt_en": f"Small handcrafted woven wooden basket floating and bobbing gently down a wide shimmering turquoise Nile river lined with swaying emerald reeds and blooming lotus flowers at dawn, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Small sealed woven reed chest drifting steadily along a wide dark misty Nile river between tall swaying riverbank reeds at early blue dawn, dramatic quiet tension, no people, {EPIC_CINEMA_TAIL}",
     },
 ]
 
-# 4) عذاب النار المهيب + غضب الله وآيات الكون والقيامة والكوارث الطبيعية
+# 4) عذاب النار المهيب + غضب الله وآيات الكون والقيامة والكوارث المرعبة (بدون أي تساهل)
 ISLAMIC_COSMIC_WRATH_HELLFIRE = [
     {
         "tag": "islamic_hellfire_chains_abyss",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "عذاب النار، جهنم، سلاسل، أغلال، جحيم، سقر، هاوية، عذاب",
-        "prompt_en": f"Terrifying monumental subterranean chasm of pitch-black darkness and roaring crimson-amber hellfire walls with massive glowing red-hot iron chains hanging above churning molten ash clouds and rising sparks, solemn awe-inspiring terror, zero human bodies or faces, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Heart-stopping monumental pitch-black chasm of Hellfire with colossal red-hot glowing iron chains and massive forged shackles hanging over roaring 300-foot walls of crimson-black fire, billowing choking black ash smoke and blinding sparks surging from the bottomless inferno abyss, zero human bodies, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_hellfire_zaqqum_boiling",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "زقوم، شجرة الزقوم، حميم، غليان، نار، جحيم، عذاب",
-        "prompt_en": f"Terrifying dark volcanic floor in the depths of a fiery abyss where a twisted charred black thorny tree glows with inner molten embers beside boiling rivers of dark scalding liquid and dense black smoke clouds, zero human figures, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Nightmarish pitch-black volcanic floor deep inside a burning inferno chasm where a colossal gnarled charred-black thorny tree glows with veins of molten magma fire beside violently boiling rivers of scalding dark molten metal and dense suffocating black smoke, zero human figures, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_cosmic_explosion",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "انفجار كوني، يوم القيامة، انشقاق السماء، كواكب، مجرة، كون، قدرة الله",
-        "prompt_en": f"Colossal cataclysmic cosmic supernova explosion in deep dark space tearing open shimmering crimson-and-gold celestial nebulae like a blazing rose in the sky, expanding shockwaves of golden stardust and radiant energy beams, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Cataclysmic deep-space supernova explosion tearing the black cosmos apart in blinding crimson-and-gold shockwaves, shattering celestial debris and blazing plasma rings expanding across infinite dark space, terrifying cosmic majesty, no people, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_stars_planets_collision",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "تصادم النجوم، تصادم الكواكب، انكدرت، انتثرت، نيازك، شهب، قيامة",
-        "prompt_en": f"Awe-inspiring cataclysm in deep cosmos where two massive glowing planets and blazing stars collide violently, shattering into millions of fiery golden meteors, shockwave rings and burning cosmic debris drifting across darkness, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Terrifying cosmic cataclysm where two colossal burning worlds collide violently in black space, exploding into millions of blazing meteor fireballs, jagged lightning shockwaves and shattered glowing crust drifting through pitch darkness, no people, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_solar_flare_collapse",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "انفجار شمسي، تكوير الشمس، شمس، لهب كوني، نار السماء، قيامة",
-        "prompt_en": f"Immense terrifying close-up of a colossal blazing sun erupting with towering supersonic arcs of plasma fire and solar flares spiraling violently into black space, blinding golden-crimson light, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Massive terrifying close-up of a colossal dying sun erupting violently with supersonic towering arcs of blinding plasma fire and dark sunspots swirling violently into pitch-black space, no people, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_volcano_eruption",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "براكين، بركان، حمم، نار، سُجرت، غضب، عذاب، زلزال",
-        "prompt_en": f"Cataclysmic violent volcanic eruption shattering a towering dark mountain peak, shooting colossal fountains of molten magma into black ash clouds illuminated by fierce jagged volcanic lightning bolts, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Cataclysmic explosive volcanic eruption at midnight blowing apart a towering dark mountain peak, shooting colossal 1000-foot fountains of molten magma into towering black pyroclastic ash plumes struck by fierce volcanic lightning bolts, no people, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_earthquake_earth_split",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "زلزال، زلازل، انشقاق الأرض، خسف، قارون، زلزلت الأرض، قيامة",
-        "prompt_en": f"Terrifying massive earthquake splitting dry rocky ground open into a deep bottomless glowing chasm as giant boulders tumble into rising dust clouds beneath stormy crimson-grey clouds, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Terrifying massive earthquake ripping rocky desert earth violently apart into a deep bottomless smoking chasm as colossal boulders and cracked cliff walls collapse into swirling dust clouds beneath dark apocalyptic storm skies, no people, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_mountains_crumbling",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "دك الجبال، جبال تدك دكا، العهن المنفوش، بس، زلزال، قيامة",
-        "prompt_en": f"Colossal towering granite mountain range violently crumbling and shattering into billowing avalanches of pulverized rock and flying dust clouds dissolving like floating wool in dramatic twilight storm sky, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Colossal towering dark granite mountain peaks violently shattering and collapsing into catastrophic avalanches of pulverized rock and blinding clouds of billowing dust dissolving in apocalyptic twilight storm skies, no people, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_tsunami_boiling_seas",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "تسونامي، بحار، موج كالجبال، تفجير البحار، فيضان، غرق، غضب",
-        "prompt_en": f"Terrifying monstrous tsunami mega-wave towering like a dark mountain wall crashing fiercely across stormy dark ocean waters with explosive white sea foam beneath thunderous storm clouds, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Terrifying monstrous 150-foot pitch-dark tsunami mega-wave towering like a moving mountain wall crashing fiercely across stormy black ocean waters with explosive sea spray beneath pitch-black thunderclouds and lightning, no people, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_super_tornado_hurricane",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "أعاصير، إعصار، ريح عقيم، عاد، عاصفة، دمار، غضب",
-        "prompt_en": f"Colossal pitch-dark supercell tornado vortex swirling fiercely from ominous black storm clouds down onto barren desert plains, uprooting dust and lightning flashing inside the funnel, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Colossal pitch-black F5 supercell tornado vortex tearing violently from menacing black storm clouds across dark windswept plains, blinding debris swirls and jagged lightning flashing inside the dark funnel, no people, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_thunderstorm_saiqah",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "عاصفة رعدية، صاعقة، برق، رعد، صيحة، ثمود، مدين، إنذار",
-        "prompt_en": f"Fierce terrifying dark night thunderstorm with blinding jagged bolts of lightning striking barren rocky desert cliffs repeatedly amidst torrential windblown rain and roaring dark storm clouds, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Violent terrifying midnight supercell thunderstorm with blinding jagged bolts of fork lightning striking barren dark desert cliffs repeatedly amidst torrential windblown rain and churning pitch-black storm clouds, no people, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_blizzard_hailstorm",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "عواصف ثلجية، ثلج، برد، زمهرير، رياح عاتية، شتاء، خندق",
-        "prompt_en": f"Fierce howling frozen blizzard storm blasting across jagged dark icy mountain ridges with blinding swirling snow squalls and freezing wind gusts under dark slate clouds, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Fierce howling pitch-dark frozen blizzard hurricane blasting blinding freezing snow squalls violently sideways across jagged obsidian icy cliffs under dark ominous storm skies, no people, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_sandstorm_sarsar",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "عاصفة رملية، صرصر، ريح عاتية، غبار، صحراء، عاد، هلاك",
-        "prompt_en": f"Towering apocalyptic wall of dark crimson-amber sandstorm haboob rolling rapidly across an ancient desert plateau swallowing sunlight in swirling violent winds, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Towering apocalyptic thousand-foot wall of blood-dark desert sandstorm haboob swallowing daylight as violent howling gale winds tear across barren desert canyons, no people, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_kingdom_ruins_collapse",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "انهيار مدن، ممالك، إرم، دمار، آثار، عاقبة الظالمين، قرية",
-        "prompt_en": f"Monumental ancient stone palace columns, arches and proud carved temples collapsing and cracking amidst violent tremors, falling masonry dust and dark ominous storm clouds, zero visible humans, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Colossal ancient carved stone temple columns and towering stone walls cracking violently and collapsing amidst earthquakes, falling masonry dust and dark storm lightning, zero visible humans, {WRATH_CINEMA_TAIL}",
     },
 ]
 
-# 5) موسوعة قصص الأنبياء والقرآن والصحابة والغزوات والفتوحات والملائكة (دون تجسيد بشري للأنبياء والصحابة)
+# 5) موسوعة قصص الأنبياء والقرآن والصحابة والغزوات والفتوحات والملائكة
 ISLAMIC_PROPHETS_QURAN_CONQUESTS = [
     {
         "tag": "islamic_moon_splitting",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "انشقاق القمر، القمر، معجزة، محمد، مكة، سماء، ليل، حراء",
-        "prompt_en": f"Dramatic starry night sky above dark Makkah mountain silhouettes where a colossal radiant silver full moon splits cleanly into two luminous halves separated by a blazing stream of heavenly golden-white stardust and cosmic light, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Dramatic dark starry night sky above rugged Makkah mountain silhouettes where a colossal luminous silver full moon splits cleanly into two glowing halves separated by a blazing rift of cosmic dust and stars, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_adam_clay_garden",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "آدم، خلق، طين، صلصال، سجود، جنة، بداية الخلق، إبليس",
-        "prompt_en": f"Pure primeval paradise valley where radiant white-gold heavenly light beams descend gently onto glistening clean sculpted river clay beside crystal streams and blooming first-creation trees, zero human figures, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Pure primeval valley where radiant white-gold light beams descend gently onto glistening dark river clay beside clear springs and ancient primeval trees, zero human figures, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_idris_celestial_wisdom",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "إدريس، مكانا عليا، فلك، نجوم، حكمة، علم، سماء",
-        "prompt_en": f"Soaring ethereal view high above sunlit silver clouds ascending toward shimmering starry heavens and golden brass astronomical armillary rings glowing softly in celestial mist, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Soaring aerial view high above sunlit silver clouds ascending toward deep starry heavens and antique brass celestial rings glowing softly in misty light, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_hud_wind_columns",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "هود، عاد، إرم ذات العماد، عماد، ريح، أحقاف",
-        "prompt_en": f"Colossal ancient towering carved sandstone pillars of Iram standing tall in a windswept red desert canyon as fierce roaring desert winds and swirling sandstorms sweep between the mighty columns, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Colossal ancient towering carved sandstone pillars of Iram standing starkly in a darkened red desert canyon as ferocious howling desert sandstorms tear violently between the mighty columns, no people, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_salih_stone_camel",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "صالح، ثمود، الحجر، صخرة، ناقة، جبل، بيوت منحوتة",
-        "prompt_en": f"Magnificent ancient rock-cut facades carved into towering golden Hegra sandstone cliffs as a massive glowing cliff rock splits open beside a calm desert oasis spring, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Monumental ancient rock-cut facades carved into towering weathered Hegra sandstone cliffs under dramatic storm clouds as a massive cliff boulder splits open beside a desert spring, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_lut_upside_stones",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "لوط، سجيل، حجارة، سدوم، عذاب، فجر",
-        "prompt_en": f"Dark ominous twilight sky raining glowing blazing brimstone fire-stones streaking downward onto desolate cracked salt flats and toppled silent stone ruins near a dark still sea, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Pitch-dark ominous dawn storm sky raining blazing meteors and fire-stones streaking violently down onto desolate shattered salt flats and toppled silent stone ruins beside a dead dark sea, no people, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_ibrahim_stars_moon_sun",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "إبراهيم، كوكب، قمر، شمس، أفول، تفكر، توحيد",
-        "prompt_en": f"Time-lapse cosmic transition over tranquil desert hills showing a brilliant shining star fading, a glowing silver moon setting, and a radiant golden sun rising majestically over ancient valleys, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Time-lapse cosmic transition over dark rugged desert mountains showing a brilliant night star fading, a glowing silver moon setting, and a radiant golden sun rising majestically over silent valleys, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_ibrahim_birds_four_hills",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "إبراهيم، طيور، أربعة، جبال، إحياء، إشارة، يقين",
-        "prompt_en": f"Four sunlit emerald mountain peaks separated by misty valleys as four flocks of luminous white doves soar rapidly together across golden light rays toward the horizon, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Four towering misty mountain peaks separated by deep valleys as four flocks of white doves soar rapidly across dramatic golden sunbeams toward the horizon, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_yusuf_dream_stars",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "يوسف، رؤيا، أحد عشر كوكبا، شمس، قمر، سماء، بشارة",
-        "prompt_en": f"Mesmerizing deep sapphire-gold celestial sky where eleven luminous glowing planets, a radiant crescent moon and a golden sun align gracefully in shimmering cosmic stardust rings, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Deep cosmic night sky where eleven luminous glowing celestial orbs, a crescent moon and a radiant sun align majestically in deep dark space stardust, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_yusuf_egypt_granaries",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "يوسف، مصر، سنابل، خزائن الأرض، قمح، سبع سنين، عزيز",
-        "prompt_en": f"Grand ancient Egyptian sunlit courtyard granaries overflowing with golden sheaves of wheat beside shimmering Nile canals and lush green harvest fields stretching to the horizon, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Grand ancient Egyptian stone courtyard granaries overflowing with golden sheaves of wheat beside Nile canals and sunlit green fields stretching to the horizon, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_ayyub_healing_spring",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "أيوب، صبر، مغتسل بارد، شراب، شفاء، عين ماء، رحمة",
-        "prompt_en": f"Pure crystal-clear icy turquoise spring water bubbling up fresh from golden desert bedrock surrounded by blooming healing wild herbs and golden morning mist, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Pure crystal-clear icy turquoise spring water gushing up fresh from dark desert bedrock surrounded by wild herbs and cool morning mist, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_musa_burning_bush_tur",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "موسى، طور، طوى، شجرة، نار، نور، وحي، نداء",
-        "prompt_en": f"Sacred silent rocky desert valley at night at Mount Sinai where a lush green desert bush radiates dazzling pure white-gold divine light without burning its fresh green leaves, awe-inspiring serenity, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Sacred silent dark rocky desert valley at night at Mount Sinai where a solitary wild desert bush radiates blinding pure white-gold light without burning its dark green leaves, awe-inspiring silence, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_musa_staff_serpent",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "موسى، عصا، حية، ثعبان، سحرة، برهان، معجزة",
-        "prompt_en": f"Grand ancient Egyptian sandstone temple hall illuminated by dramatic sunbeams as a massive glowing golden light-serpent energy coils majestically across the sunlit marble floor amidst rising golden dust, zero human faces, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Grand shadowed ancient Egyptian stone temple hall lit by dramatic sunbeams as a colossal dark golden-scaled serpent coils forcefully across the stone floor amidst rising dust, zero human faces, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_musa_twelve_springs",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "موسى، اثنتا عشرة عينا، حجر، ماء، صحراء، سقيا",
-        "prompt_en": f"Massive desert boulder splitting cleanly as twelve crystal-clear sparkling streams burst outward across warm golden Sinai sands turning barren dust into blooming green moss, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Colossal desert granite boulder splitting cleanly as twelve roaring crystal-clear streams burst outward across warm Sinai sands, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_musa_manna_salwa",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "من وسلوى، طيور، ندى، رزق، غمام، تيه",
-        "prompt_en": f"Tranquil golden desert valley shaded by soft white drifting clouds at dawn while flocks of gentle quail birds glide low over dewy glistening white manna blossoms, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Tranquil barren desert valley shaded by soft white drifting clouds at dawn while flocks of gentle quail birds glide low over dewy ground, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_khidr_two_seas",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "الخضر، موسى، مجمع البحرين، بحران، حوت، سفينة، علم لدني",
-        "prompt_en": f"Aerial breathtaking shot of two vast oceans meeting cleanly side by side—one deep sapphire blue and one luminous emerald turquoise—with a small wooden sailboat gliding along the shimmering line between them, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Aerial breathtaking shot of two vast oceans meeting cleanly side by side—one deep dark sapphire and one emerald turquoise—with a weathered wooden boat gliding along the turbulent current line between them, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_dawud_iron_mountains",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "داود، تسبيح الجبال، أوبى، طير، حديد، دروع، زبور",
-        "prompt_en": f"Majestic soaring mountain peaks glowing in pink-gold dawn light surrounded by circling flocks of singing birds while glowing molten iron ribbons bend effortlessly in golden light below, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Majestic towering granite mountain peaks glowing in dawn light surrounded by circling flocks of dark birds while glowing molten iron ribbons bend smoothly in forge light below, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_sulaiman_glass_palace",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "سليمان، صرح ممرد، قوارير، زجاج، سمك، ماء، ملك",
-        "prompt_en": f"Dazzling royal palace hall floored completely with crystal-clear polished glass panels revealing vibrant swimming fish and rippling turquoise water flowing directly underneath sunlit golden arches, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Monumental royal stone palace hall floored completely with crystal-clear polished glass panels revealing deep ocean water and swimming fish flowing underneath towering stone arches, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_sulaiman_ant_valley",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "سليمان، وادي النمل، نملة، مساكن، جنود، تبسم",
-        "prompt_en": f"Sunlit lush wildflower valley floor seen from a dramatic low macro perspective showing intricate natural earthen ant-hill paths and shimmering golden dew on tall grass blades swaying in breeze, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Wild sunlit canyon valley floor seen from a dramatic low macro perspective showing natural earthen ant-hill paths and shimmering morning dew on tall wild grass swaying in wind, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_yunus_whale_depths",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "يونس، ذو النون، حوت، ظلمات ثلاث، لا إله إلا أنت، بحر، تسبيح",
-        "prompt_en": f"Deep mysterious sapphire ocean abyss pierced by a single radiant heavenly silver-blue light shaft illuminating a colossal gentle whale swimming gracefully amidst glowing underwater plankton particles, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Deep terrifying pitch-dark sapphire ocean abyss pierced by a single narrow cold silver light shaft illuminating a colossal dark leviathan whale swimming through murky underwater depths, no people, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_uzair_hundred_years",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "عزير، مائة عام، قرية خاوية، إحياء، تين، عنب، حمار",
-        "prompt_en": f"Ancient ruined stone village overgrown with silent dry vines suddenly bursting into lush green fig trees, blooming grapevines and golden sunrise mist as life returns to the valley, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Ancient ruined stone village overgrown with silent dry vines gradually illuminated by golden sunrise mist as green fig branches sway in dawn wind, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_zakariya_mihrab_light",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "زكريا، مريم، محراب، رزق، فاكهة، دعاء، يحيى",
-        "prompt_en": f"Tranquil sunlit carved limestone temple sanctuary alcove (mihrab) bathed in golden morning light shafts with woven baskets of fresh glistening pomegranates, grapes and figs beside an incense burner, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Tranquil sunlit carved limestone temple sanctuary alcove (mihrab) bathed in golden morning light shafts with woven baskets of fresh figs and pomegranates on stone steps, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_maryam_palm_dates",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "مريم، نخلة، رطب جني، سري، عيسى، طهارة",
-        "prompt_en": f"Tall solitary date palm tree in a peaceful sunlit valley gently shaking as fresh glistening golden dates drop softly toward a pure crystal stream flowing beneath its roots, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Tall solitary desert date palm tree in a silent valley gently shaking in morning breeze above a pure crystal stream flowing beneath its roots, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_isa_table_heaven",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "عيسى، حواريون، مائدة من السماء، عيد، نور، بركة",
-        "prompt_en": f"Serene olive grove terrace at golden dusk bathed in soft shimmering white-gold light beams descending gracefully from parted luminous clouds over a pure clean white stone table, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Serene ancient olive grove terrace at twilight bathed in pure radiant white-gold light beams descending through parted storm clouds over a clean white stone table, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_dhul_qarnayn_iron_wall",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "ذو القرنين، السدين، يأجوج ومأجوج، زبر الحديد، نحاس، ردم",
-        "prompt_en": f"Colossal monumental wall forged of dark iron blocks and glowing molten bronze sealing a narrow pass between two towering sheer dark granite mountain cliffs beneath dramatic twilight clouds, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Colossal monumental wall forged of dark iron slabs and glowing molten bronze sealing a narrow pass between two towering sheer dark granite mountain cliffs beneath ominous storm clouds, no people, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_saba_gardens_dam",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "سبأ، سد مأرب، سيل العرم، جنتين، شكر، كفر، فيضان",
-        "prompt_en": f"Massive ancient stone mountain dam holding back shimmering turquoise reservoir waters between two lush terraced orchards as storm clouds gather and rushing floodwaters surge over the sluice, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Massive ancient stone mountain dam bursting open under dark storm clouds as ferocious muddy floodwaters roar violently down a rocky canyon valley, no people, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_sabbath_fishers",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "أصحاب السبت، صيد، سمك، حيتان، ابتلاء، بحر",
-        "prompt_en": f"Rocky coastal cove at golden dawn where hundreds of shimmering silver fish leap playfully above crystal turquoise waves lapping against ancient stone sea walls, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Rocky coastal cove under ominous dawn clouds where dark ocean waves crash against ancient stone sea walls teeming with darting silver fish, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_qarun_swallowed_earth",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "قارون، كنوز، مفاتيح، خسف، أرض، غرور، مال",
-        "prompt_en": f"Opulent ancient palace floor piled with overflowing golden chests and jeweled treasure vaults cracking open and sinking rapidly into a dark chasm of swirling earth dust, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Opulent ancient stone palace floor piled with overflowing golden chests cracking violently open and plunging down into a smoking dark earthquake chasm amidst swirling earth dust, no people, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_owner_two_gardens",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "صاحب الجنتين، كهف، عنب، نخيل، حسبان، بستان، شكر",
-        "prompt_en": f"Magnificent twin paradise vineyards lush with hanging purple grapes and date palms beside a clear river suddenly illuminated by fierce storm lightning on the horizon, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Lush vineyard orchard suddenly struck by ferocious black storm winds and blinding lightning bolts illuminating blackened storm clouds on the horizon, no people, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_badr_angel_aid",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "غزوة بدر، بدر، ملائكة، نصر، مدد، فرقان، صحابة",
-        "prompt_en": f"Sweeping golden desert plain of Badr at first light of dawn as thousands of brilliant pure white-gold light shafts descend majestically from parted clouds amidst windblown sand and fluttering green-gold banners, zero faces, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Sweeping dark desert plain of Badr at breaking dawn as blinding pillars of pure white-gold light pierce parted storm clouds amidst windblown sand and fluttering green-gold cloth banners, zero faces, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_uhud_mountain_archers",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "غزوة أحد، جبل أحد، الرماة، ثبات، شهداء، حمزة",
-        "prompt_en": f"Majestic towering rose-red Mount Uhud rising starkly over Madinah desert plains bathed in warm golden dawn light with swirling windblown sand and distant cloth standards fluttering, zero faces, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Majestic towering rose-red Mount Uhud rising starkly over Madinah desert plains bathed in dusty dawn light with swirling windblown sand and fluttering standards, zero faces, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_khandaq_trench_storm",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "غزوة الخندق، الأحزاب، خندق، ريح، حصار، سلمان، مدينة",
-        "prompt_en": f"Deep rocky defensive trench cut across dark volcanic basalt ground outside Madinah at night as fierce freezing gale winds blow sparks from distant campfires beneath stormy skies, zero faces, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Deep rocky defensive trench cut across pitch-dark volcanic basalt ground outside Madinah at night as violent freezing gale winds scatter blazing embers from campfires beneath stormy skies, zero faces, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_hudaybiyyah_tree_oath",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "الحديبية، بيعة الرضوان، شجرة، صلح، فتح مبين، سكينة",
-        "prompt_en": f"Ancient solitary acacia tree in a serene sun-drenched desert plain bathed in calm golden afternoon light shafts with gentle dust motes and peaceful stillness descending from clear sky, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Ancient solitary acacia tree in a serene sun-drenched desert plain bathed in calm golden afternoon light shafts with gentle dust motes, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_fath_makkah_banners",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "فتح مكة، مكة، مشاعل، نصر، عفو، تلاوة، كعبة",
-        "prompt_en": f"Breathtaking night panorama of rugged mountain ridges around Makkah glowing with thousands of warm golden campfires under starry sky transitioning toward radiant dawn light over the sacred valley, zero faces, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Breathtaking night panorama of rugged dark mountain ridges around Makkah glowing with thousands of distant warm torch fires under starry sky toward dawn, zero faces, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_qadisiyyah_yarmouk_conquests",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "الفتوحات، اليرموك، القادسية، خالد، سعد، صحابة، رايات، عدل",
-        "prompt_en": f"Vast sweeping plains and river valley at fiery golden sunrise with tall dark-emerald and ivory silk banners fluttering dynamically in wind over swirling horizon dust, zero visible faces, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Vast sweeping plains and canyon valley at fiery sunrise with tall dark-emerald and ivory silk banners fluttering violently in gale wind over swirling horizon dust, zero visible faces, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_isra_buraq_jerusalem",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "الإسراء والمعراج، المسجد الأقصى، قدس، صخرة، معراج، سماء",
-        "prompt_en": f"Breathtaking moonlit aerial view of historic Jerusalem Old City and golden Dome of the Rock shining under a starry night sky pierced by a radiant vertical beam of white-gold heavenly light ascending into cosmos, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Breathtaking moonlit aerial view of historic Jerusalem Old City and golden Dome of the Rock shining under a deep starry night sky pierced by a radiant vertical beam of white-gold light ascending into cosmos, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_sidrat_al_muntaha",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "سدرة المنتهى، معراج، سماء سابعة، نور، جنة المأوى، لؤلؤ",
-        "prompt_en": f"Transcendent breathtaking cosmic heavenly canopy of shimmering golden-emerald light, luminous pearl-like stars and unimaginable iridescent aurora colors radiating peaceful divine majesty beyond clouds, no human or winged figures, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Transcendent breathtaking cosmic heavenly canopy of shimmering golden-emerald light, luminous stars and aurora energy radiating profound divine majesty high above dark clouds, no human or winged figures, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_quran_night_qadr",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "ليلة القدر، تنزل الملائكة، سلام، فجر، قرآن، رمضان، رحمة",
-        "prompt_en": f"Ultra-serene luminous crystal-clear night sky pouring gentle silver and golden stardust light rays softly down upon tranquil olive groves and calm waters until golden dawn breaks on the horizon, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Ultra-serene luminous crystal-clear night sky pouring gentle silver and golden starlight down upon tranquil olive groves and calm waters until golden dawn breaks on the horizon, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_grave_garden_light",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "القبر، روضة من رياض الجنة، برزخ، ثبات، نور، عمل صالح",
-        "prompt_en": f"Peaceful subterranean stone chamber opening suddenly into an infinite glowing green paradise meadow filled with luminous wildflowers, flowing clear spring water and radiant golden sunlight beams, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Dark silent stone chamber opening suddenly into an infinite glowing green valley filled with flowing clear spring water and radiant golden sunlight beams, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_sirat_bridge_light",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "الصراط، يوم القيامة، حشر، نور، عبور، نجاة، جنة",
-        "prompt_en": f"Awe-inspiring long slender luminous bridge of pure white-gold light spanning high across a vast dark smoky abyss toward radiant pearl-gold paradise gates shining brilliantly on the distant horizon, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Terrifying razor-thin luminous bridge spanning high across a bottomless pitch-black abyss filled with swirling hellfire smoke and rising embers below, distant light shining far across the dark void, no people, {WRATH_CINEMA_TAIL}",
     },
 ]
 
-# 6) قسم الرومانسية ودمشق القديمة + اليدينات والفراشات على الإصبع والوجه واللعب مع الطيور
+# 6) قسم الرومانسية ودمشق القديمة
 ROMANCE_DAMASCUS_SCENES = [
     {
         "tag": "romance_damascus_rain_alley",
@@ -903,7 +909,7 @@ KIDS_STORY_ELEMENTS = [
         "scope": "kids",
         "kind": "story_elem",
         "keywords_ar": "قارب، سفينة، خشبة، بحر، الخضر، سفر",
-        "prompt_en": f"Real handcrafted wooden sailboat gliding smoothly across rippling diamond-sparkling turquoise ocean waves toward a glowing golden horizon, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Real full-sized weathered wooden dhow sailboat gliding smoothly across rippling turquoise ocean waves toward a glowing golden horizon, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "story_fruit_picnic",
@@ -1089,7 +1095,7 @@ def build_manifest() -> dict:
     pending = [it["tag"] for it in all_items if it["tag"] not in existing_bank]
 
     manifest = {
-        "version": 6,
+        "version": 7,
         "total_clips": len(all_items),
         "existing_in_telegram": len(existing_bank),
         "pending_count": len(pending),
