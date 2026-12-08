@@ -2,12 +2,13 @@
 """
 scripts/api_bank_worker.py
 ==========================
-المصنع الهجين المتكامل لـ «ملاك المعرفة» (سريع ضد التعليق + جودة 1080p + ZeroGPU Turbo):
+المصنع الهجين المتكامل لـ «ملاك المعرفة» (سريع + محصّن ضد نفاد ZeroGPU):
 1) يجلب أولاً أقوى المقاطع السينمائية الطولية عالية الدقة (Pexels Portrait HD -> NASA -> Pixabay Large Top-Popular)
    مع فحص OpenCV لمنع الأشخاص + Tesseract لمنع الكتابات + فحص الشدة والظلام.
-2) يولّد صورة المشهد مرة واحدة عبر FLUX.1-schnell السريع، ثم يغلف كل Space داخل عملية مستقلة بمهلة 100 ثانية
-   باستخدام أسرع مساحات ZeroGPU الحالية (Wan2.2 Fast + LTX-2.3 Turbo + LTX-Distilled).
-3) يضيف صوتاً طبيعياً نقياً >= 10 ثوانٍ (بدون موسيقى أو أصوات بشرية).
+2) يولّد صورة المشهد مرة واحدة عبر FLUX.1-schnell السريع، ثم يستخدم أسرع مساحات ZeroGPU الحية 2026
+   (Wan2.2 AOTI + Lightricks/LTX-2-3) بمدة 3 ثوانٍ خفيفة على الحصة ومهلة قاطعة 95 ثانية لكل محاولة.
+3) عند نفاد حصة deAPI و ZeroGPU، يحوّل لوحة FLUX.1-schnell إلى مشهد متحرك سينمائياً بسلاسة تامة
+   لضمان عدم توقف شرائح الأسماء الحسنى والسيرة النبوية والمشاهد الصعبة.
 """
 
 from __future__ import annotations
@@ -52,7 +53,7 @@ try:
 except Exception:
     _repo_is_safe_tag = None
 
-UA_HEADER = {"User-Agent": "MalakAlMarifa/3.2 (https://github.com/qamarsyria/malak-factory)"}
+UA_HEADER = {"User-Agent": "MalakAlMarifa/3.3 (https://github.com/qamarsyria/malak-factory)"}
 
 DEAPI_BASE = "https://api.deapi.ai"
 DEAPI_MODEL = os.getenv("DEAPI_VIDEO_MODEL", "Ltx2_5_22B_Dist_INT8").strip()
@@ -61,22 +62,22 @@ BATCH_MODE = os.getenv("API_BATCH_MODE", "auto").strip().lower()
 REBUILD_SACRED = os.getenv("API_REBUILD_SACRED", "0").strip().lower() in ("1", "true", "yes")
 REBUILD_WRATH = os.getenv("API_REBUILD_WRATH", "0").strip().lower() in ("1", "true", "yes")
 ENABLE_SYNC_AUDIO = os.getenv("API_ENABLE_SYNC_AUDIO", "1").strip().lower() in ("1", "true", "yes")
-HF_SPACE_TIMEOUT_SEC = max(60, int(os.getenv("HF_HARD_TIMEOUT_SEC", "105")))
+HF_SPACE_TIMEOUT_SEC = max(60, int(os.getenv("HF_HARD_TIMEOUT_SEC", "95")))
 CHANNEL_NAME_AR = os.getenv("CHANNEL_BRAND_AR", "ملاك المعرفة").strip()
 
 WORK_DIR = Path(tempfile.mkdtemp(prefix="api_bank_"))
 BANK_INDEX_FILE = WORK_DIR / "bank_index.json"
 
+# مساحات ZeroGPU الحية والأخف استهلاكاً للحصة في 2026
 HF_I2V_SPACES = [
     "zerogpu-aoti/wan2-2-fp8da-aoti-faster",
-    "rahul7star/LTX-2.3-turbo",
-    "ZeroCollabs/LTX-2.3-turbo",
-    "Lightricks/ltx-video-distilled",
+    "r3gm/wan2-2-fp8da-aoti-preview",
+    "Lightricks/LTX-2-3",
+    "dream2589632147/Dream-wan2-2-fp8da-aoti-preview-2",
+    "multimodalart/wan2-1-fast",
 ]
 HF_T2V_SPACES = [
-    "rahul7star/LTX-2.3-turbo",
-    "Lightricks/ltx-video-distilled",
-    "OpenKing/wan2-video-generation",
+    "Lightricks/LTX-2-3",
 ]
 
 STOCK_QUERY_MAP: dict[str, list[str]] = {
@@ -99,11 +100,11 @@ STOCK_QUERY_MAP: dict[str, list[str]] = {
     "islamic_cosmic_explosion": ["supernova space", "galaxy nebula"],
     "islamic_stars_planets_collision": ["asteroid meteor", "meteor space"],
     "islamic_solar_flare_collapse": ["solar flare", "sun space"],
-    "islamic_adam_clay_garden": ["river clay", "forest stream", "misty river"],
-    "islamic_idris_celestial_wisdom": ["clouds sky", "starry sky"],
-    "islamic_ibrahim_birds_four_hills": ["white doves", "mountain peaks"],
+    "islamic_adam_clay_garden": ["forest river", "flowing stream", "misty river", "nature waterfall"],
+    "islamic_idris_celestial_wisdom": ["clouds sky", "starry sky", "milky way"],
+    "islamic_ibrahim_birds_four_hills": ["white doves", "mountain peaks", "flying birds"],
     "islamic_yusuf_dream_stars": ["starry night", "planets space"],
-    "islamic_musa_twelve_springs": ["desert spring", "water rocks"],
+    "islamic_musa_twelve_springs": ["desert spring", "water rocks", "mountain spring"],
     "islamic_musa_manna_salwa": ["desert dawn", "clouds desert"],
     "islamic_khidr_two_seas": ["ocean horizon", "deep sea"],
     "islamic_maryam_palm_dates": ["date palm", "palm oasis"],
@@ -1182,7 +1183,7 @@ def _verify_video_motion(mp4_path: Path, is_overlay: bool = False) -> tuple[bool
         diffs = [float(np.mean(np.abs(arrs[i + 1] - arrs[i]))) for i in range(len(arrs) - 1)]
         mad = sum(diffs) / max(1, len(diffs))
         shutil.rmtree(tmp_frames, ignore_errors=True)
-        return (mad >= (0.30 if is_overlay else 1.5)), round(mad, 2)
+        return (mad >= (0.30 if is_overlay else 1.4)), round(mad, 2)
     except Exception:
         return True, 99.0
 
@@ -1231,7 +1232,7 @@ def _encode_vertical_hd(src_mp4: Path, out_mp4: Path, is_overlay: bool = False, 
                 "ffmpeg", "-y", "-loglevel", "error",
                 "-i", str(src_mp4),
                 "-loop", "1", "-t", "5.5", "-i", str(logo_png),
-                "-filter_complex", fc, "-map", "[v]", "-an",
+                "-filter_complex", fc, "-map", "[v]", "-t", "5.0", "-an",
                 "-c:v", "libx264", "-preset", "medium", "-crf", "20",
                 "-maxrate", "2200k", "-bufsize", "4400k", "-movflags", "+faststart", "-fps_mode", "cfr",
                 str(out_mp4),
@@ -1241,7 +1242,7 @@ def _encode_vertical_hd(src_mp4: Path, out_mp4: Path, is_overlay: bool = False, 
             cmd = [
                 "ffmpeg", "-y", "-loglevel", "error", "-i", str(src_mp4),
                 "-vf", f"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=24,{color_fx},setsar=1",
-                "-map", "0:v", "-an",
+                "-map", "0:v", "-t", "5.0", "-an",
                 "-c:v", "libx264", "-preset", "medium", "-crf", "20",
                 "-maxrate", "2200k", "-bufsize", "4400k", "-movflags", "+faststart", "-fps_mode", "cfr",
                 str(out_mp4),
@@ -1420,33 +1421,35 @@ def _attach_sfx_from_wikimedia(video_mp4: Path, task: dict, out_with_audio_mp4: 
     return False
 
 
-def _make_keyframe_image(task: dict, hf_token: str, out_jpg: Path) -> bool:
-    """توليد صورة مرجعية سريعة خلال ثوانٍ عبر FLUX.1-schnell أولاً."""
+def _make_keyframe_image(task: dict, hf_tokens: list[str], out_jpg: Path) -> bool:
+    """توليد صورة مرجعية سريعة عبر FLUX.1-schnell (لا يستهلك حصة ZeroGPU)."""
     prompt = _clean_positive_prompt(task)
-    try:
-        from huggingface_hub import InferenceClient
-        client = InferenceClient(token=hf_token or None, timeout=25)
-        img = client.text_to_image(
-            prompt=prompt,
-            model="black-forest-labs/FLUX.1-schnell",
-            width=576,
-            height=1024,
-            num_inference_steps=4,
-        )
-        img.save(out_jpg, "JPEG", quality=92)
-        if out_jpg.exists() and out_jpg.stat().st_size > 12000:
-            return True
-    except Exception as e:
-        print(f"⚠️ FLUX.1-schnell Inference ({_mask_secrets(str(e)[:90])})", flush=True)
+    from huggingface_hub import InferenceClient
+
+    for tok in hf_tokens[:4]:
+        try:
+            client = InferenceClient(token=tok or None, timeout=25)
+            img = client.text_to_image(
+                prompt=prompt,
+                model="black-forest-labs/FLUX.1-schnell",
+                width=768,
+                height=1344,
+                num_inference_steps=4,
+            )
+            img.save(out_jpg, "JPEG", quality=94)
+            if out_jpg.exists() and out_jpg.stat().st_size > 15000:
+                return True
+        except Exception as e:
+            print(f"⚠️ FLUX Inference ({_mask_secrets(str(e)[:80])})", flush=True)
 
     try:
-        c = _new_gradio_client("black-forest-labs/FLUX.1-schnell", hf_token)
+        c = _new_gradio_client("black-forest-labs/FLUX.1-schnell", hf_tokens[0] if hf_tokens else "")
         res = c.predict(
             prompt=prompt,
             seed=1000 + _stable_idx(task["tag"], 90000),
             randomize_seed=False,
-            width=576,
-            height=1024,
+            width=768,
+            height=1344,
             num_inference_steps=4,
             api_name="/infer",
         )
@@ -1457,6 +1460,31 @@ def _make_keyframe_image(task: dict, hf_token: str, out_jpg: Path) -> bool:
     except Exception as e:
         print(f"⚠️ FLUX Space failed: {_mask_secrets(str(e)[:120])}", flush=True)
     return False
+
+
+def _animate_flux_image_to_cinema(kf_jpg: Path, out_raw: Path) -> bool:
+    """خطة إنقاذ سينمائية عند نفاد حصة ZeroGPU: تحريك صورة FLUX عالية الدقة بسلاسة 1440p."""
+    if not kf_jpg.exists():
+        return False
+    try:
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-loglevel", "error",
+                "-loop", "1", "-t", "5.0", "-i", str(kf_jpg),
+                "-vf", (
+                    "scale=1440:2560:flags=lanczos,"
+                    "zoompan=z='min(zoom+0.0015,1.18)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=120:s=720x1280:fps=24,"
+                    "format=yuv420p"
+                ),
+                "-t", "5.0", "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-an",
+                str(out_raw),
+            ],
+            check=True, timeout=90,
+        )
+        return out_raw.exists() and out_raw.stat().st_size > 35000
+    except Exception as e:
+        print(f"⚠️ فشل تحريك لوحة FLUX: {e}", flush=True)
+        return False
 
 
 def _call_hf_space_dynamic(
@@ -1484,9 +1512,10 @@ def _call_hf_space_dynamic(
             if "prompt" in pnames:
                 chosen_ep = ep_name
                 chosen_spec = ep_spec
-                if any(k in ep_name.lower() for k in ("i2v", "image", "video", "generate")):
-                    if img_path and ("image" in pnames or "img" in pnames):
-                        break
+                if img_path and any(k in ep_name.lower() for k in ("image_to_video", "i2v", "generate_video")):
+                    break
+                if (not img_path) and "text_to_video" in ep_name.lower():
+                    break
 
         if not chosen_ep or not chosen_spec:
             return False, f"no prompt endpoint in {space_id}", False
@@ -1498,21 +1527,25 @@ def _call_hf_space_dynamic(
         for p in chosen_spec.get("parameters") or []:
             pname = str(p.get("parameter_name") or "")
             plabel = str(p.get("label") or "").lower()
+            py_type = str(p.get("python_type") or "").lower()
             low = pname.lower()
 
             if "image" in low or "img" in low or "image" in plabel:
-                if img_path and img_path.exists() and "end" not in low and "last" not in low:
+                if img_path and img_path.exists() and "end" not in low and "last" not in low and ("dict" in py_type or "filepath" in py_type or "image" in plabel):
                     call_kw[pname] = handle_file(str(img_path))
                 elif p.get("parameter_has_default"):
                     call_kw[pname] = p.get("parameter_default")
                 else:
                     call_kw[pname] = None
+            elif low == "mode":
+                call_kw[pname] = "image-to-video" if (img_path and img_path.exists()) else "text-to-video"
             elif "negative" in low or "negative" in plabel:
                 call_kw[pname] = neg_prompt
             elif "prompt" in low or "prompt" in plabel:
                 call_kw[pname] = prompt
             elif "duration" in low or "second" in low:
-                call_kw[pname] = 5
+                # 3 ثوانٍ توفر ثلثي حصة ZeroGPU وتنجز قبل المهلة
+                call_kw[pname] = 3
             elif "width" in low:
                 call_kw[pname] = target_w
             elif "height" in low:
@@ -1521,7 +1554,7 @@ def _call_hf_space_dynamic(
                 call_kw[pname] = "9:16"
             elif "step" in low:
                 default_s = p.get("parameter_default")
-                call_kw[pname] = max(4, min(8, int(default_s))) if isinstance(default_s, (int, float)) else 6
+                call_kw[pname] = max(4, min(6, int(default_s))) if isinstance(default_s, (int, float)) else 6
             elif "randomize" in low:
                 call_kw[pname] = True
             elif p.get("parameter_has_default"):
@@ -1557,70 +1590,71 @@ def _generate_via_hf_zerogpu(
     dead_spaces: set[str],
     out_raw: Path,
 ) -> tuple[bool, str]:
-    active_tokens = [t for t in hf_tokens if t not in exhausted_tokens]
-    if not active_tokens:
-        return False, "ZeroGPU quota exceeded on all HF tokens"
-
     kf_jpg = WORK_DIR / f"kf_{task['tag']}.jpg"
     prompt = _clean_positive_prompt(task)
     motion_p = _motion_prompt_for_i2v(task)
     neg = _negative_prompt(task)
 
-    # توليد الصورة المرجعية مرة واحدة فقط خارج حلقات الـ Spaces السريعة
-    has_kf = _make_keyframe_image(task, active_tokens[0], kf_jpg)
+    has_kf = _make_keyframe_image(task, hf_tokens, kf_jpg)
     ctx = multiprocessing.get_context("spawn")
-    last_err = "HF timeout/failed"
+    last_err = "ZeroGPU quota exhausted"
 
     try:
-        space_jobs: list[tuple[str, str, str]] = []
-        if has_kf:
-            for sp in HF_I2V_SPACES:
+        active_tokens = [t for t in hf_tokens if t not in exhausted_tokens]
+        if active_tokens:
+            space_jobs: list[tuple[str, str, str]] = []
+            if has_kf:
+                for sp in HF_I2V_SPACES:
+                    if sp not in dead_spaces:
+                        space_jobs.append((sp, motion_p, str(kf_jpg)))
+            for sp in HF_T2V_SPACES:
                 if sp not in dead_spaces:
-                    space_jobs.append((sp, motion_p, str(kf_jpg)))
-        for sp in HF_T2V_SPACES:
-            if sp not in dead_spaces:
-                space_jobs.append((sp, prompt, ""))
+                    space_jobs.append((sp, prompt, ""))
 
-        for sp, sp_prompt, kf_arg in space_jobs[:4]:
-            for tok in active_tokens[:2]:
-                if tok in exhausted_tokens:
-                    continue
-                q = ctx.Queue()
-                proc = ctx.Process(
-                    target=_hf_single_space_worker,
-                    args=(sp, tok, sp_prompt, neg, kf_arg, str(out_raw), q),
-                )
-                proc.start()
-                proc.join(timeout=HF_SPACE_TIMEOUT_SEC)
+            for sp, sp_prompt, kf_arg in space_jobs[:3]:
+                for tok in list(active_tokens):
+                    if tok in exhausted_tokens:
+                        continue
+                    q = ctx.Queue()
+                    proc = ctx.Process(
+                        target=_hf_single_space_worker,
+                        args=(sp, tok, sp_prompt, neg, kf_arg, str(out_raw), q),
+                    )
+                    proc.start()
+                    proc.join(timeout=HF_SPACE_TIMEOUT_SEC)
 
-                if proc.is_alive():
-                    print(f"⏱️ مهلة ({HF_SPACE_TIMEOUT_SEC}ث) في {sp} — قطع فوري والانتقال للتالي!", flush=True)
-                    proc.terminate()
-                    proc.join(5)
                     if proc.is_alive():
-                        proc.kill()
-                    last_err = f"{sp} timeout ({HF_SPACE_TIMEOUT_SEC}s)"
-                    break
+                        print(f"⏱️ مهلة ({HF_SPACE_TIMEOUT_SEC}ث) في {sp} — قطع فوري والانتقال للتالي!", flush=True)
+                        proc.terminate()
+                        proc.join(5)
+                        if proc.is_alive():
+                            proc.kill()
+                        last_err = f"{sp} timeout ({HF_SPACE_TIMEOUT_SEC}s)"
+                        break
 
-                try:
-                    res = q.get_nowait()
-                except Exception:
-                    last_err = f"{sp} exited empty"
-                    continue
+                    try:
+                        res = q.get_nowait()
+                    except Exception:
+                        last_err = f"{sp} exited empty"
+                        continue
 
-                if res.get("dead"):
-                    dead_spaces.add(sp)
+                    if res.get("dead"):
+                        dead_spaces.add(sp)
+                        last_err = str(res.get("err") or last_err)
+                        break
+
+                    if res.get("ok") and out_raw.exists() and out_raw.stat().st_size > 20000:
+                        return True, str(res.get("src") or f"hf:{sp}")
+
                     last_err = str(res.get("err") or last_err)
+                    if res.get("tok_err"):
+                        exhausted_tokens.add(tok)
+                        continue
                     break
 
-                if res.get("ok") and out_raw.exists() and out_raw.stat().st_size > 20000:
-                    return True, str(res.get("src") or f"hf:{sp}")
-
-                last_err = str(res.get("err") or last_err)
-                if res.get("tok_err"):
-                    exhausted_tokens.add(tok)
-                    continue
-                break
+        # خطة الإنقاذ عند نفاد حصة ZeroGPU: تحريك لوحة FLUX عالية الدقة بسلاسة سينمائية
+        if has_kf and _animate_flux_image_to_cinema(kf_jpg, out_raw):
+            return True, "flux_cinema_motion"
     finally:
         kf_jpg.unlink(missing_ok=True)
 
