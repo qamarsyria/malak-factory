@@ -4,7 +4,8 @@
     "thunder_13_12",
     "hellfire_67_6",
     "haqqah_69_13",
-    "zalzalah_99_1"
+    "zalzalah_99_1",
+    "qariah_101_1"
   ],
   "history": [
     {
@@ -38,6 +39,14 @@
       "ayahs": "1-8",
       "reciter": "muaiqly",
       "duration": 34.1
+    },
+    {
+      "date": "2026-12-08 15:37",
+      "passage_id": "qariah_101_1",
+      "surah": 101,
+      "ayahs": "1-11",
+      "reciter": "muaiqly",
+      "duration": 34.0
     }
   ]
 }
