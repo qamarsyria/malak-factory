@@ -2,11 +2,11 @@
 """
 scripts/test_quran_wrath_reel.py
 ================================
-تجربة قرآنية متكاملة بصوت الشيخ ياسر الدوسري (العمل الذاتي التلقائي):
-- يسحب الشرائح المناسبة للآية (رعد/عواصف أو جحيم/نار) من بنك تلجرام.
-- إذا لم تتوفر في البنك، يستورد تلقائياً شرائح فيديو حقيقية خالية من الكتابات (Pixabay + NASA + Wikimedia)
-  + مؤثرات صوتية طبيعية حقيقية مطابقة (رعد، برق، مطر، نار، بركان) من Wikimedia Commons مجاناً بدون مفتاح.
-- يحفظ الشرائح المستوردة في بنك تلجرام تلقائياً، ويمزج تلاوة الشيخ ياسر الدوسري فوق الصوت الخلفي بحجم ~6MB.
+تجربة قرآنية متكاملة بصوت الشيخ ياسر الدوسري:
+- يسحب حصرياً الشرائح المطابقة من البنك (أو من Pixabay / Pexels فئة الطبيعة فقط).
+- يمنع دخول أي فيديو يحتوي أشخاصاً أو وجوهاً عبر كاشف OpenCV + فلتر الكلمات المحظورة.
+- يجلب صوت رعد/مطر/نار حقيقي ملموس من Wikimedia Audio ويتحقق من مستواه الصوتي عبر volumedetect.
+- يدمج تلاوة الشيخ ياسر الدوسري مع الآيات بخط Amiri وشعار «ملاك المعرفة» بحجم ~6MB.
 """
 
 from __future__ import annotations
@@ -45,7 +45,10 @@ BAD_STOCK_WORDS = {
     "text", "title", "intro", "outro", "logo", "subscribe", "watermark", "news",
     "graphic", "chart", "infographic", "banner", "template", "promo", "typography",
     "letter", "word", "caption", "sign", "animation", "cartoon", "briefing",
-    "interview", "woman", "girl", "bikini", "people", "crowd", "party",
+    "interview", "woman", "girl", "man", "boy", "child", "kid", "bikini", "people",
+    "person", "human", "face", "portrait", "crowd", "party", "military", "army",
+    "soldier", "exercise", "idf", "war", "weapon", "silhouette", "couple", "radar",
+    "satellite", "map", "forecast", "weather forecast", "reporter", "street", "car",
 }
 
 PRESETS = {
@@ -55,22 +58,18 @@ PRESETS = {
         "ayahs": [12, 13],
         "preferred_tags": [
             "islamic_thunderstorm_saiqah",
-            "islamic_super_tornado_hurricane",
             "world_rainy_mist",
-            "islamic_cosmic_explosion",
-            "islamic_volcano_eruption",
-            "islamic_tsunami_boiling_seas",
+            "islamic_super_tornado_hurricane",
         ],
-        "match_keywords": ["رعد", "برق", "صاعقة", "مطر", "سحاب", "عاصفة", "إعصار", "غيث"],
+        "match_keywords": ["رعد", "برق", "صاعقة", "مطر", "سحاب"],
         "stock_queries": [
-            "thunderstorm lightning dark clouds",
-            "lightning strike storm night",
-            "heavy rain storm clouds",
-            "stormy dark sky wind",
+            "lightning bolt dark storm sky",
+            "thunderstorm lightning night clouds",
+            "heavy rain dark clouds lightning",
+            "dark storm clouds lightning flash",
         ],
-        "wiki_video_queries": ["lightning storm", "thunderstorm clouds", "rainstorm"],
         "wiki_audio_categories": ["Category:Audio files of thunder", "Category:Sounds of rain"],
-        "wiki_audio_searches": ["thunderstorm thunder rain"],
+        "wiki_audio_searches": ["thunderclap lightning thunder"],
     },
     "hellfire": {
         "title_ar": "سُورَةُ المُلْكِ • الشيخ ياسر الدوسري",
@@ -82,16 +81,14 @@ PRESETS = {
             "islamic_hellfire_warning",
             "islamic_volcano_eruption",
             "islamic_okhdood_trench",
-            "islamic_solar_flare_collapse",
         ],
         "match_keywords": ["جهنم", "نار", "جحيم", "عذاب", "زقوم", "بركان", "سعير", "أخدود"],
         "stock_queries": [
-            "roaring fire flames dark background",
-            "volcano eruption lava",
-            "intense bonfire flames sparks dark",
-            "burning embers dark smoke",
+            "burning fire flames black background",
+            "volcano molten lava eruption night",
+            "bonfire sparks dark flames",
+            "lava flowing glowing embers",
         ],
-        "wiki_video_queries": ["volcano eruption lava", "forest fire flames"],
         "wiki_audio_categories": [],
         "wiki_audio_searches": ["fire crackling flames", "volcano eruption rumble"],
     },
@@ -119,6 +116,27 @@ def _send_tg_text(text: str):
         pass
 
 
+def _purge_bad_auto_stock_from_state():
+    """ينظف أي شرائح استُوردت سابقاً بمصدر stock_auto لتفادي تكرار الشرائح الخاطئة."""
+    state = telegram_bank.load_bank_state()
+    clips = state.get("clips", {})
+    changed = False
+    for tg in list(clips.keys()):
+        entries = clips[tg]
+        if isinstance(entries, dict):
+            entries = [entries]
+        kept = [e for e in entries if e.get("source") != "stock_auto"]
+        if len(kept) != len(entries):
+            changed = True
+            if kept:
+                clips[tg] = kept
+            else:
+                del clips[tg]
+    if changed:
+        telegram_bank.save_bank_state(state)
+        print("🧹 تم تنظيف شرائح stock_auto القديمة من الفهرس المحلي.", flush=True)
+
+
 def _get_dur(path: Path) -> float:
     r = subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
@@ -127,12 +145,20 @@ def _get_dur(path: Path) -> float:
     return max(0.5, float(r.stdout.strip() or 5.0))
 
 
-def _has_audio(path: Path) -> bool:
-    r = subprocess.run(
-        ["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(path)],
-        capture_output=True, text=True, timeout=15,
-    )
-    return "audio" in (r.stdout or "").lower()
+def _has_audible_track(path: Path) -> bool:
+    """يتحقق فعلياً عبر volumedetect أن الملف يحتوي صوتاً مسموعاً وليس مساراً صامتاً."""
+    try:
+        r = subprocess.run(
+            ["ffmpeg", "-v", "info", "-i", str(path), "-t", "5", "-af", "volumedetect", "-f", "null", "-"],
+            capture_output=True, text=True, timeout=20,
+        )
+        m = re.search(r"mean_volume:\s*([-\d.]+)\s*dB", r.stderr or "")
+        if not m:
+            return False
+        mean_db = float(m.group(1))
+        return mean_db > -55.0
+    except Exception:
+        return False
 
 
 def _is_clean_text_meta(blob: str) -> bool:
@@ -143,7 +169,59 @@ def _is_clean_text_meta(blob: str) -> bool:
                 return False
         except Exception:
             pass
-    return not any(w in low for w in BAD_STOCK_WORDS)
+    for w in BAD_STOCK_WORDS:
+        if re.search(rf"\b{re.escape(w)}\b", low):
+            return False
+    return True
+
+
+def _contains_human_or_face(mp4_path: Path) -> bool:
+    """يفحص 3 إطارات عبر OpenCV لرفض أي مقطع يظهر فيه شخص أو وجه نهائياً."""
+    try:
+        import cv2
+    except Exception:
+        return False
+
+    tmp_dir = mp4_path.parent / f"cv_{mp4_path.stem}"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-loglevel", "error", "-i", str(mp4_path),
+                "-vf", "fps=1,scale=480:-1", "-frames:v", "3",
+                str(tmp_dir / "f_%02d.jpg"),
+            ],
+            check=True, timeout=20,
+        )
+        face_xml = Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"
+        profile_xml = Path(cv2.data.haarcascades) / "haarcascade_profileface.xml"
+        face_cas = cv2.CascadeClassifier(str(face_xml)) if face_xml.exists() else None
+        prof_cas = cv2.CascadeClassifier(str(profile_xml)) if profile_xml.exists() else None
+
+        hog = cv2.HOGDescriptor()
+        hog.setSVMDetector(cv2.HOGDescriptor_getDefaultPeopleDetector())
+
+        for img_p in sorted(tmp_dir.glob("f_*.jpg")):
+            img = cv2.imread(str(img_p))
+            if img is None:
+                continue
+            gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+            if face_cas is not None:
+                faces = face_cas.detectMultiScale(gray, 1.15, 4, minSize=(36, 36))
+                if len(faces) > 0:
+                    return True
+            if prof_cas is not None:
+                profs = prof_cas.detectMultiScale(gray, 1.15, 4, minSize=(36, 36))
+                if len(profs) > 0:
+                    return True
+            bodies, weights = hog.detectMultiScale(img, winStride=(8, 8), padding=(8, 8), scale=1.05)
+            if len(bodies) > 0 and any(float(w) > 0.65 for w in weights):
+                return True
+        return False
+    except Exception:
+        return False
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
 def _fetch_ayah_uthmani_text(surah: int, ayah: int) -> str:
@@ -266,15 +344,17 @@ def _download_clean_clip(url: str, out_mp4: Path, target_dur: float = 5.5) -> bo
         dur = _get_dur(tmp_dl)
         if dur < 3.5:
             return False
-        ss = 0.6 if dur > (target_dur + 0.6) else 0.0
-        has_a = _has_audio(tmp_dl)
-        aud_args = ["-c:a", "aac", "-b:a", "128k"] if has_a else ["-an"]
+        if _contains_human_or_face(tmp_dl):
+            print("   🚫 تم رفض مقطع بسبب رصد شخص/وجه بداخله.", flush=True)
+            return False
+
+        ss = 0.7 if dur > (target_dur + 0.7) else 0.0
         subprocess.run(
             [
                 "ffmpeg", "-y", "-loglevel", "error",
                 "-ss", f"{ss:.2f}", "-i", str(tmp_dl), "-t", f"{target_dur:.2f}",
                 "-vf", "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=24,format=yuv420p,setsar=1",
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", *aud_args,
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-an",
                 str(out_mp4),
             ],
             check=True, timeout=60,
@@ -287,7 +367,7 @@ def _download_clean_clip(url: str, out_mp4: Path, target_dur: float = 5.5) -> bo
 
 
 def _import_stock_videos_direct(work_dir: Path, cfg: dict, needed: int, preset_name: str) -> tuple[list[Path], list[str]]:
-    """يستورد شرائح نظيفة خالية من الكتابات مباشرة من Pixabay + Wikimedia + NASA عند نقص البنك."""
+    """يستورد شرائح طبيعة نقية 100% خالية من الأشخاص والكتابات من Pixabay و Pexels فقط."""
     imported: list[Path] = []
     imported_tags: list[str] = []
     used_urls: set[str] = set()
@@ -295,7 +375,10 @@ def _import_stock_videos_direct(work_dir: Path, cfg: dict, needed: int, preset_n
     pixabay_key = (os.getenv("PIXABAY_KEY") or os.getenv("PIXABAY_API_KEY") or _CFG_PIXABAY_KEY or "").strip()
     pexels_key = (os.getenv("PEXELS_API_KEY") or os.getenv("PEXELS_KEY") or "").strip()
 
-    # 1) Pixabay Videos
+    if not pixabay_key and not pexels_key:
+        print("⚠️ PIXABAY_KEY غير ممرّر للسكربت! تأكد من تمرير secrets.PIXABAY_KEY في ملف الـ Workflow.", flush=True)
+
+    # 1) Pixabay Videos (فئة nature + فيلم فقط)
     if pixabay_key:
         for q in cfg["stock_queries"]:
             if len(imported) >= needed:
@@ -303,7 +386,15 @@ def _import_stock_videos_direct(work_dir: Path, cfg: dict, needed: int, preset_n
             try:
                 r = requests.get(
                     "https://pixabay.com/api/videos/",
-                    params={"key": pixabay_key, "q": q, "video_type": "film", "safesearch": "true", "per_page": 25, "min_width": 640},
+                    params={
+                        "key": pixabay_key,
+                        "q": q,
+                        "video_type": "film",
+                        "category": "nature",
+                        "safesearch": "true",
+                        "per_page": 30,
+                        "min_width": 640,
+                    },
                     timeout=20,
                 )
                 if r.status_code != 200:
@@ -314,7 +405,8 @@ def _import_stock_videos_direct(work_dir: Path, cfg: dict, needed: int, preset_n
                     if len(imported) >= needed:
                         break
                     dur = float(hit.get("duration") or 0)
-                    if dur < 4 or dur > 45 or not _is_clean_text_meta(hit.get("tags", "")):
+                    tags_str = str(hit.get("tags") or "")
+                    if dur < 4 or dur > 45 or not _is_clean_text_meta(tags_str):
                         continue
                     vids = hit.get("videos", {})
                     url = vids.get("medium", {}).get("url") or vids.get("large", {}).get("url")
@@ -324,9 +416,9 @@ def _import_stock_videos_direct(work_dir: Path, cfg: dict, needed: int, preset_n
                     if _download_clean_clip(url, out_p):
                         used_urls.add(url)
                         imported.append(out_p)
-                        tag_name = cfg["preferred_tags"][len(imported) - 1] if (len(imported) - 1) < len(cfg["preferred_tags"]) else f"stock_{preset_name}_{len(imported)}"
+                        tag_name = f"stock_{preset_name}_{hit['id']}"
                         imported_tags.append(tag_name)
-                        print(f"   🌐 استيراد فيديو نظيف من Pixabay: {q}", flush=True)
+                        print(f"   ✅ فيديو طبيعي نظيف من Pixabay ({tags_str[:45]})", flush=True)
             except Exception:
                 continue
 
@@ -339,7 +431,7 @@ def _import_stock_videos_direct(work_dir: Path, cfg: dict, needed: int, preset_n
                 r = requests.get(
                     "https://api.pexels.com/videos/search",
                     headers={"Authorization": pexels_key},
-                    params={"query": q, "orientation": "portrait", "per_page": 15},
+                    params={"query": q, "orientation": "portrait", "per_page": 20},
                     timeout=20,
                 )
                 if r.status_code != 200:
@@ -358,70 +450,17 @@ def _import_stock_videos_direct(work_dir: Path, cfg: dict, needed: int, preset_n
                         if _download_clean_clip(u, out_p):
                             used_urls.add(u)
                             imported.append(out_p)
-                            imported_tags.append(f"pexels_{preset_name}_{len(imported)}")
+                            imported_tags.append(f"stock_pexels_{preset_name}_{v.get('id', len(imported))}")
                             break
                         break
             except Exception:
                 continue
 
-    # 3) Wikimedia Commons Free Videos (بدون مفتاح API!)
-    if len(imported) < needed:
-        for wq in cfg.get("wiki_video_queries", []):
-            if len(imported) >= needed:
-                break
-            try:
-                r = requests.get(
-                    "https://commons.wikimedia.org/w/api.php",
-                    headers=UA_HEADER,
-                    params={
-                        "action": "query",
-                        "generator": "search",
-                        "gsrnamespace": "6",
-                        "gsrsearch": f"{wq} filetype:video",
-                        "gsrlimit": "15",
-                        "prop": "imageinfo",
-                        "iiprop": "url|mime|size",
-                        "format": "json",
-                    },
-                    timeout=20,
-                )
-                if r.status_code != 200:
-                    continue
-                pages = list((r.json().get("query") or {}).get("pages", {}).values())
-                random.shuffle(pages)
-                for pg in pages:
-                    if len(imported) >= needed:
-                        break
-                    title = pg.get("title", "")
-                    if not _is_clean_text_meta(title):
-                        continue
-                    ii = (pg.get("imageinfo") or [{}])[0]
-                    u = ii.get("url", "")
-                    sz = int(ii.get("size") or 0)
-                    if not u or u in used_urls or sz > 25_000_000:
-                        continue
-                    out_p = work_dir / f"imp_wk_{len(imported)}.mp4"
-                    if _download_clean_clip(u, out_p):
-                        used_urls.add(u)
-                        imported.append(out_p)
-                        tag_name = cfg["preferred_tags"][len(imported) - 1] if (len(imported) - 1) < len(cfg["preferred_tags"]) else f"wiki_{preset_name}_{len(imported)}"
-                        imported_tags.append(tag_name)
-                        print(f"   🌐 استيراد فيديو نظيف من Wikimedia: {title[:45]}", flush=True)
-            except Exception:
-                continue
-
-    # حفظ المستورد في بنك تلجرام للاستفادة منه مستقبلاً
-    for cp, tg in zip(imported, imported_tags):
-        try:
-            telegram_bank.upload_clip_to_bank(cp, tag=tg, scope="islamic", kind="world", duration=5.5, source="stock_auto", save_state=True)
-        except Exception:
-            pass
-
     return imported, imported_tags
 
 
 def _fetch_real_sfx_from_wikimedia(work_dir: Path, cfg: dict, target_dur: float) -> Path | None:
-    """يجلب مؤثرات صوتية طبيعية حقيقية (رعد/مطر/نار/بركان) مجاناً من Wikimedia Commons."""
+    """يجلب صوت رعد/مطر أو نار/بركان حقيقي ومسموع من Wikimedia Commons مجاناً."""
     candidates: list[str] = []
 
     for cat in cfg.get("wiki_audio_categories", []):
@@ -434,7 +473,7 @@ def _fetch_real_sfx_from_wikimedia(work_dir: Path, cfg: dict, target_dur: float)
                     "generator": "categorymembers",
                     "gcmtitle": cat,
                     "gcmtype": "file",
-                    "gcmlimit": "25",
+                    "gcmlimit": "30",
                     "prop": "imageinfo",
                     "iiprop": "url|mime|size",
                     "format": "json",
@@ -461,7 +500,7 @@ def _fetch_real_sfx_from_wikimedia(work_dir: Path, cfg: dict, target_dur: float)
                     "generator": "search",
                     "gsrnamespace": "6",
                     "gsrsearch": f"{sq} filetype:audio",
-                    "gsrlimit": "20",
+                    "gsrlimit": "25",
                     "prop": "imageinfo",
                     "iiprop": "url|mime|size",
                     "format": "json",
@@ -479,7 +518,7 @@ def _fetch_real_sfx_from_wikimedia(work_dir: Path, cfg: dict, target_dur: float)
             pass
 
     random.shuffle(candidates)
-    for idx, url in enumerate(candidates[:6]):
+    for idx, url in enumerate(candidates[:10]):
         raw_aud = work_dir / f"sfx_raw_{idx}"
         clean_wav = work_dir / "sfx_bed.wav"
         try:
@@ -494,13 +533,13 @@ def _fetch_real_sfx_from_wikimedia(work_dir: Path, cfg: dict, target_dur: float)
                     "ffmpeg", "-y", "-loglevel", "error",
                     "-stream_loop", "-1", "-i", str(raw_aud),
                     "-t", f"{target_dur:.3f}",
-                    "-af", "aresample=44100,aformat=channel_layouts=stereo,loudnorm=I=-18:TP=-2:LRA=11",
+                    "-af", "aresample=44100,aformat=channel_layouts=stereo,loudnorm=I=-16:TP=-1.5:LRA=11",
                     str(clean_wav),
                 ],
                 check=True, timeout=45,
             )
-            if clean_wav.exists() and clean_wav.stat().st_size > 20000:
-                print(f"   🔊 تم جلب مؤثر صوتي طبيعي حقيقي من Wikimedia Commons!", flush=True)
+            if clean_wav.exists() and _has_audible_track(clean_wav):
+                print("   🔊 تم جلب واختبار صوت طبيعي حقيقي ومسموع من Wikimedia!", flush=True)
                 return clean_wav
         except Exception:
             raw_aud.unlink(missing_ok=True)
@@ -510,6 +549,7 @@ def _fetch_real_sfx_from_wikimedia(work_dir: Path, cfg: dict, target_dur: float)
 
 def _collect_matching_bank_clips(work_dir: Path, cfg: dict) -> tuple[list[Path], list[str]]:
     telegram_bank.sync_from_bot_updates()
+    _purge_bad_auto_stock_from_state()
     state_clips = telegram_bank.load_bank_state().get("clips", {})
     available_tags = set(state_clips.keys())
 
@@ -541,6 +581,9 @@ def _collect_matching_bank_clips(work_dir: Path, cfg: dict) -> tuple[list[Path],
         before_cnt = len(used_fids)
         res = telegram_bank.fetch_clip_by_tag(tg, out_p, used_file_ids=used_fids)
         if res and res.exists() and len(used_fids) > before_cnt:
+            if _contains_human_or_face(res):
+                res.unlink(missing_ok=True)
+                continue
             clips.append(res)
             used_tags.append(tg)
             print(f"   🎞️ تم جلب شريحة مطابقة من البنك: #{tg}", flush=True)
@@ -575,7 +618,7 @@ def _send_test_video_to_telegram(video_path: Path, caption: str):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--preset", choices=list(PRESETS.keys()), default="thunder")
-    parser.add_argument("--sfx-vol", type=float, default=0.22, help="مستوى صوت الطبيعة/الرعد أسفل التلاوة")
+    parser.add_argument("--sfx-vol", type=float, default=0.30, help="مستوى صوت الرعد/النار أسفل التلاوة")
     parser.add_argument("--out", default="test_quran_wrath_reel.mp4")
     args = parser.parse_args()
 
@@ -631,18 +674,20 @@ def main():
         # 1) سحب الشرائح المطابقة من البنك
         bank_clips, used_tags = _collect_matching_bank_clips(work_dir, cfg)
 
-        # 2) استيراد مباشر وتلقائي لشرائح خالية من الكتابات إذا نقصت الشرائح في البنك
+        # 2) استيراد شرائح طبيعة نقية بدون أشخاص ولا كتابات من Pixabay / Pexels
         if len(bank_clips) < 4:
-            print("🌐 استيراد شرائح إضافية نظيفة بدون كتابات مباشرة من المكتبات المفتوحة...", flush=True)
+            print("🌐 استيراد شرائح طبيعة نظيفة بدون أشخاص من Pixabay / Pexels...", flush=True)
             imp_clips, imp_tags = _import_stock_videos_direct(work_dir, cfg, needed=max(3, 5 - len(bank_clips)), preset_name=args.preset)
             bank_clips.extend(imp_clips)
             used_tags.extend(imp_tags)
 
         if not bank_clips:
-            _send_tg_text(f"❌ [تجربة {args.preset}] تعذر العثور على شرائح في البنك أو استيرادها من Pixabay/Wikimedia.")
+            _send_tg_text(
+                f"❌ [تجربة {args.preset}] لم تتوفر شرائح مطابقة بالبنك أو عبر Pixabay.\n"
+                f"تأكد من تمرير PIXABAY_KEY في ملف تجربة القرآن (test_quran_wrath.yml)."
+            )
             return
 
-        # بناء خط زمني متنوّع بدون تكرار متجاور
         needed_clips = max(2, int(total_dur // 4.5) + 1)
         timeline_clips: list[tuple[Path, bool]] = []
         for i in range(needed_clips):
@@ -650,9 +695,9 @@ def main():
             flip = (i >= len(bank_clips)) and ((i // len(bank_clips)) % 2 == 1)
             timeline_clips.append((bank_clips[clip_idx], flip))
 
-        # 3) جلب مؤثر صوتي طبيعي حقيقي إذا كانت الشرائح المستوردة صامتة
-        any_clip_audio = any(_has_audio(cp) for cp, _ in timeline_clips)
-        sfx_bed_wav = None if any_clip_audio else _fetch_real_sfx_from_wikimedia(work_dir, cfg, total_dur)
+        # 3) فحص الصوت الحقيقي أو جلب صوت رعد/نار مسموع فعلياً من Wikimedia
+        has_real_clip_audio = any(_has_audible_track(cp) for cp, _ in timeline_clips)
+        sfx_bed_wav = None if has_real_clip_audio else _fetch_real_sfx_from_wikimedia(work_dir, cfg, total_dur)
 
         vid_inputs = ["-i", str(recitation_wav)]
         norm_parts = []
@@ -664,7 +709,7 @@ def main():
             norm_parts.append(
                 f"[{idx}:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280{flip_f},fps=24,setsar=1,format=yuv420p[v{idx}];"
             )
-            if _has_audio(cp):
+            if has_real_clip_audio and _has_audible_track(cp):
                 norm_parts.append(f"[{idx}:a]aresample=44100,aformat=channel_layouts=stereo[a{idx}];")
             else:
                 cdur = _get_dur(cp)
@@ -713,7 +758,7 @@ def main():
         )
 
         out_path = Path(args.out)
-        print("🎬 جاري المونتاج النهائي (تلاوة + شرائح مطابقة + صوت طبيعي + حجم ~6MB)...", flush=True)
+        print("🎬 جاري المونتاج النهائي (تلاوة + برق/رعد حقيقي + صوت مسموع + ~6MB)...", flush=True)
         subprocess.run(
             [
                 "ffmpeg", "-y", "-loglevel", "error",
@@ -731,7 +776,7 @@ def main():
 
         mb = out_path.stat().st_size / (1024 * 1024)
         tags_txt = " ، ".join(f"#{t}" for t in dict.fromkeys(used_tags))
-        has_sfx_txt = "🔊 صوت طبيعي مدمج" if (any_clip_audio or sfx_bed_wav) else "🔇 بدون مؤثرات"
+        has_sfx_txt = "🔊 صوت رعد/طبيعة حقيقي" if (has_real_clip_audio or sfx_bed_wav) else "🔇 بدون مؤثرات"
         print(f"✅ تم إنتاج الفيديو التجريبي ({total_dur:.1f}ث | {mb:.1f} MB): {out_path}", flush=True)
         cap = (
             f"🎬 تجربة قرآنية ({args.preset}) | {cfg['title_ar']}\n"
