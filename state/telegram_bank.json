@@ -615,7 +615,95 @@
         "duration": 4.0,
         "source": "hf:Lightricks/LTX-2-3"
       }
+    ],
+    "world_ocean_day": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACASFrGGV1xIQPLXPEcvv9wVdq1jVrZAACLx8AAs-tyVAdDiYwdgb8eD0E",
+        "msg_id": 289,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd"
+      }
+    ],
+    "world_starry_aurora": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACASRrGGWBnqyPLtbHQ6E5USspQRWnlAACMR8AAs-tyVCLP5FjvPKa3D0E",
+        "msg_id": 292,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd"
+      }
+    ],
+    "world_mosque_courtyard": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACASdrGGWO043w_ToPP9uFkccFn5yj4wACMx8AAs-tyVDDQ7dJatlxDT0E",
+        "msg_id": 295,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd"
+      }
+    ],
+    "world_tasbih_beads": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACASprGGWZp-EAAUtCbk3GZBvU2oRLg-4AAjUfAALPrclQXmX9-2LsjE09BA",
+        "msg_id": 298,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd"
+      }
+    ],
+    "world_lantern_courtyard": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAS1rGGWy1vV9gCaun_bhSAIc3YoSpQACOR8AAs-tyVAetypsD3G8hD0E",
+        "msg_id": 301,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd"
+      }
+    ],
+    "world_fruit_orchard": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACATBrGGW-_Pye4SefluZQMtE7BU9foAACOx8AAs-tyVBas61mbJ27OD0E",
+        "msg_id": 304,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd"
+      }
+    ],
+    "world_golden_wheat": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACATNrGGXYPWEU0Yuy8UOisJm08eEuNQACPR8AAs-tyVCxbi90S57o2j0E",
+        "msg_id": 307,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd"
+      }
+    ],
+    "world_rainy_mist": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACATZrGGXkApF-tQABYAmEKH5H8Km_INQAAj8fAALPrclQ5BGl4BG8GzU9BA",
+        "msg_id": 310,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd"
+      }
+    ],
+    "world_volcano_canyon": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACATlrGGYMYf4eP_2apMfOlDV3vbfNdwACQR8AAs-tyVBOvO0KSxRzYD0E",
+        "msg_id": 313,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd"
+      }
+    ],
+    "world_library_sunlit": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACATxrGGYXy_DkUtwiW07f7MKUPJ2CVgACQx8AAs-tyVAhXM94RApqkD0E",
+        "msg_id": 316,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd"
+      }
+    ],
+    "islamic_paradise_gates": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAT9rGGZXrC_EK-Y1RoQJ0QqeW2bThgACRR8AAs-tyVDJOxWq8z76vT0E",
+        "msg_id": 319,
+        "duration": 4.0,
+        "source": "hf:Lightricks/LTX-2-3"
+      }
     ]
   },
-  "last_update_id": 268979034
+  "last_update_id": 268979040
 }

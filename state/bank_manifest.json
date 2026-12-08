@@ -1,8 +1,8 @@
 {
   "version": 7,
   "total_clips": 133,
-  "existing_in_telegram": 66,
-  "pending_count": 98,
+  "existing_in_telegram": 68,
+  "pending_count": 96,
   "pending_tags": [
     "world_ocean_day",
     "world_starry_aurora",
@@ -29,8 +29,6 @@
     "islamic_stone_well",
     "islamic_river_basket",
     "islamic_earthquake_earth_split",
-    "islamic_blizzard_hailstorm",
-    "islamic_sandstorm_sarsar",
     "islamic_kingdom_ruins_collapse",
     "islamic_adam_clay_garden",
     "islamic_idris_celestial_wisdom",
