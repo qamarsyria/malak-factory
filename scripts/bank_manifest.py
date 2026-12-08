@@ -4,7 +4,9 @@ scripts/bank_manifest.py
 ========================
 الماسح الشامل وباني كتالوج «بنك الشرائح الموحّد» في تلجرام لجميع المشاريع:
 - shared: عوالم طبيعية ومشاهد كونية + مؤثرات شفافة على خلفية سوداء تخدم كل المشاريع
-- islamic: قصص الأنبياء والمرسلين، الصحابة، الملائكة، الغزوات والفتوحات، قصص القرآن، الجنة، عذاب النار المهيب، وغضب الله وآيات الكون والكوارث بأسلوب سينمائي واقعي مرعب بدون أي مظهر كرتوني أو طفولي
+- islamic: جهنم السوداء المظلمة وأهوالها، تجسيد عذاب الكفار والظالمين ويأجوج ومأجوج كصورة للشر المطلق،
+  كوارث الزلازل وتشقق الأرض وتدمير نهاية العالم بأعلى مستوى سينمائي، وقصص الأنبياء والسيرة والمعجزات
+  مع الحفاظ الصارم على حرمة عدم تجسيد الأنبياء أو الصحابة أو الملائكة.
 - romance: دمشق القديمة، المطر، الياسمين، اليدينات والفراشات، اللعب مع الطيور، القلوب المتلألئة
 - kids: حيوانات قصص الأطفال + شخصيات طبيعية 100% (زيد بدون لحية، ونور وميار بالحجاب الكامل)
 """
@@ -36,14 +38,14 @@ NATURAL_MAYAR = (
 
 EPIC_CINEMA_TAIL = (
     "shot on IMAX 70mm film ARRI Alexa 65 anamorphic lens, extreme colossal real-world monumental scale, "
-    "dark atmospheric realism, real physical simulation of turbulent water, inferno fire, shockwave wind, pyroclastic ash and volumetric rays, "
+    "hyper-realistic Hollywood Armageddon blockbuster disaster cinematography, real physical simulation of turbulent water, inferno fire, shockwave wind and volumetric rays, "
     "vertical 9:16 portrait composition, no miniature, no toy model, no diorama, no plastic, no cartoon, no 3D render look, no static image, no text, no watermark"
 )
 
 WRATH_CINEMA_TAIL = (
-    "shot on IMAX 70mm film ARRI Alexa 65 low-angle perspective looking up at terrifying colossal destruction, "
-    "oppressive pitch-dark chiaroscuro shadows, high-contrast apocalyptic cinematography, choking ash smoke and blazing sparks, "
-    "vertical 9:16 portrait composition, strictly realistic documentary horror scale, no miniature, no toy, no model, no bonfire, no cartoon, no CGI toy look, no bright cheerful colors, no text, no watermark"
+    "shot on IMAX 70mm film ARRI Alexa 65 low-angle monumental camera looking up at unimaginable cataclysmic destruction beyond sci-fi disaster films, "
+    "oppressive pitch-black chiaroscuro darkness, high-contrast terrifying apocalyptic realism, blinding pyroclastic debris and roaring inferno shockwaves, "
+    "vertical 9:16 portrait composition, no miniature, no toy, no model, no bonfire, no cartoon, no bright cheerful colors, no text, no watermark, no logos"
 )
 
 CHAR_CINEMA_TAIL = (
@@ -52,7 +54,7 @@ CHAR_CINEMA_TAIL = (
     "vertical 9:16 portrait composition, no cartoon, no CGI, no 3D plastic look, no painting, no text, no watermark"
 )
 
-# 1) العوالم المشتركة (الحديث والفقه والقرآن — بدون بشر)
+# 1) العوالم المشتركة (بدون بشر)
 SHARED_WORLDS = [
     {
         "tag": "world_enchanted_forest",
@@ -168,7 +170,7 @@ SHARED_WORLDS = [
     },
 ]
 
-# 2) طبقات المؤثرات المشتركة على خلفية سوداء تماماً (screen blend)
+# 2) طبقات المؤثرات المشتركة على خلفية سوداء تماماً
 SHARED_FX_OVERLAYS = [
     {
         "tag": "fx_butterflies_glass",
@@ -221,7 +223,7 @@ SHARED_FX_OVERLAYS = [
     },
 ]
 
-# 3) الأرشيف الإسلامي الأساسي (مصنوع برهبة ووقار وواقعية مطلقة)
+# 3) الأرشيف الإسلامي الأساسي (بما في ذلك سفينة نوح العملاقة بلا أي رايات أو أعلام)
 ISLAMIC_ARCHIVE_WORLDS = [
     {
         "tag": "islamic_paradise_gates",
@@ -242,14 +244,14 @@ ISLAMIC_ARCHIVE_WORLDS = [
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "نار، جهنم، عذاب، قيامة، إنذار، جحيم، سعير",
-        "prompt_en": f"Terrifying monumental subterranean abyss of pitch-black darkness and towering 300-foot walls of roaring crimson-black inferno flames surging upward past jagged obsidian basalt cliffs, choking volcanic ash clouds and furious flying embers, zero people, {WRATH_CINEMA_TAIL}",
+        "prompt_en": f"Terrifying bottomless subterranean chasm of pitch-black Hellfire lit only by dark crimson-black flames roaring 400 feet upward past jagged obsidian volcanic cliffs, choking thick black Yahmum smoke plumes and blinding volcanic lightning, zero human figures, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_okhdood_trench",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "أصحاب الأخدود، أخدود، غلام، ثبات، إيمان، نار",
-        "prompt_en": f"Deep terrifying canyon trench in dark desert basalt split open by massive roaring walls of furious high flames and dense black smoke billowing into a dark night sky, oppressive scorching heat haze, zero people, {WRATH_CINEMA_TAIL}",
+        "prompt_en": f"Deep terrifying canyon trench in pitch-dark desert basalt split open by massive roaring walls of furious high flames and dense black smoke billowing into a dark night sky, oppressive scorching heat haze, zero people, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_battle_horizon",
@@ -291,7 +293,7 @@ ISLAMIC_ARCHIVE_WORLDS = [
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "أصحاب الفيل، أبابيل، كعبة، أبرهة، مكة، فيل",
-        "prompt_en": f"Apocalyptic darkened canyon sky filled with immense terrifying black swarms of swift dark birds diving rapidly through turbulent crimson dust clouds above shattered stone valleys, no people, {WRATH_CINEMA_TAIL}",
+        "prompt_en": f"Apocalyptic darkened canyon sky filled with immense terrifying black swarms of swift dark birds diving rapidly through turbulent crimson dust clouds raining blazing baked-clay stones down on shattered desert valleys, no people, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_cave_sleepers",
@@ -305,14 +307,14 @@ ISLAMIC_ARCHIVE_WORLDS = [
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "موسى، بحر، انشقاق، يقين، نجاة، فرعون",
-        "prompt_en": f"Terrifying awe-inspiring low-angle shot walking between two colossal 150-foot vertical walls of churning dark turquoise ocean water roaring with violent mist spray under dramatic thunderclouds, exposing a dark wet seabed corridor between them, no people, {WRATH_CINEMA_TAIL}",
+        "prompt_en": f"Terrifying awe-inspiring low-angle shot walking between two colossal 200-foot vertical towering mountain-like walls of churning dark turquoise ocean water roaring with violent mist spray under dramatic thunderclouds, exposing a dark wet seabed corridor between them, no people, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_ark_flood",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "نوح، سفينة، طوفان، موج، نجاة، قيامة",
-        "prompt_en": f"Terrifying apocalyptic night ocean deluge shot at water level looking up at the colossal dark weathered timber hull of a gigantic ancient ark battling mountain-high 100-foot pitch-black tsunami waves, blinding jagged lightning bolts splitting black hurricane storm clouds, torrential rain and explosive white sea spray, overwhelming terrifying scale, no rainbow, no sunny sky, no toy boat, no miniature, {WRATH_CINEMA_TAIL}",
+        "prompt_en": f"Colossal monumental city-sized ancient dark-timber wooden Ark massive enough to hold all earthly creatures rising like an immense wooden fortress amidst mountain-high 150-foot pitch-black raging tsunami storm waves at night, deafening white sea spray crashing against gigantic hand-hewn dark oak hull planks, blinding jagged lightning bolts splitting pitch-black hurricane clouds and torrential deluge rain, strictly bare monumental wooden ship hull with ZERO flags, ZERO banners, ZERO pennants, ZERO sails with symbols, no rainbow, no toy, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_desert_spring",
@@ -344,116 +346,166 @@ ISLAMIC_ARCHIVE_WORLDS = [
     },
 ]
 
-# 4) عذاب النار المهيب + غضب الله وآيات الكون والقيامة والكوارث المرعبة (بدون أي تساهل)
+# 4) جهنم الحقيقية + تجسيد عذاب الكفار والشر المطلق + أهوال نهاية العالم والغضب الإلهي
 ISLAMIC_COSMIC_WRATH_HELLFIRE = [
+    {
+        "tag": "islamic_hellfire_black_darkness",
+        "scope": "islamic",
+        "kind": "world",
+        "allow_disbelievers_torment": True,
+        "keywords_ar": "جهنم، سوداء مظلمة، شهيق، زفير، تغيظ، تفور، قعر، هاوية، سقر",
+        "prompt_en": f"Nightmarish pitch-black abyss of Hellfire burned for three thousand years until its fire turned terrifying pitch-black darkness, monstrous roaring walls of blackened dark-crimson flame seething and boiling like a raging beast, blinding dark volcanic ash storms and deep bottomless gloom, zero bright orange glow, {WRATH_CINEMA_TAIL}",
+    },
+    {
+        "tag": "islamic_hellfire_sparks_smoke",
+        "scope": "islamic",
+        "kind": "world",
+        "allow_disbelievers_torment": True,
+        "keywords_ar": "شرر كالقصر، جمالت صفر، ظل ذي ثلاث شعب، يحموم، دخان، لهب، مرسلات، واقعة",
+        "prompt_en": f"Terrifying apocalyptic inferno sky choked by a colossal pitch-black three-branched storm column of suffocating scalding Yahmum smoke blocking all light while castle-sized towering dark-yellow fire sparks erupt upward like giant black-and-amber embers from the fiery chasm below, {WRATH_CINEMA_TAIL}",
+    },
     {
         "tag": "islamic_hellfire_chains_abyss",
         "scope": "islamic",
         "kind": "world",
-        "keywords_ar": "عذاب النار، جهنم، سلاسل، أغلال، جحيم، سقر، هاوية، عذاب",
-        "prompt_en": f"Heart-stopping monumental pitch-black chasm of Hellfire with colossal red-hot glowing iron chains and massive forged shackles hanging over roaring 300-foot walls of crimson-black fire, billowing choking black ash smoke and blinding sparks surging from the bottomless inferno abyss, zero human bodies, {WRATH_CINEMA_TAIL}",
+        "allow_disbelievers_torment": True,
+        "keywords_ar": "عذاب النار، جهنم، سلاسل، أغلال، سبعون ذراعا، جحيم، سقر، هاوية، معذبين",
+        "prompt_en": f"Heart-stopping pitch-dark subterranean dungeon of Hellfire where shadowed anguished silhouettes of tormented disbelievers are bound in colossal 70-cubit red-hot iron chains and glowing iron collars around their necks, dragged across scalding boiling dark molten liquid beneath towering walls of roaring black-crimson inferno fire and choking ash smoke, dramatic terrifying shadows, {WRATH_CINEMA_TAIL}",
+    },
+    {
+        "tag": "islamic_hellfire_faces_tar",
+        "scope": "islamic",
+        "kind": "world",
+        "allow_disbelievers_torment": True,
+        "keywords_ar": "تلفح وجوههم النار، كالحون، سرابيلهم من قطران، حميم، مقامع، حديد، عذاب الكفار",
+        "prompt_en": f"Terrifying dark cinematic horror inside Hellfire depicting tormented condemned souls clad in burning black liquid pitch and molten tar garments, darkened scorched anguished silhouettes amidst roaring black-red fire blasts, scalding boiling Hameem pouring down amidst giant glowing iron maces and blinding flying sparks, oppressive horror, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_hellfire_zaqqum_boiling",
         "scope": "islamic",
         "kind": "world",
-        "keywords_ar": "زقوم، شجرة الزقوم، حميم، غليان، نار، جحيم، عذاب",
-        "prompt_en": f"Nightmarish pitch-black volcanic floor deep inside a burning inferno chasm where a colossal gnarled charred-black thorny tree glows with veins of molten magma fire beside violently boiling rivers of scalding dark molten metal and dense suffocating black smoke, zero human figures, {WRATH_CINEMA_TAIL}",
+        "allow_disbelievers_torment": True,
+        "keywords_ar": "زقوم، شجرة الزقوم، حميم، مهل، غليان، نار، جحيم، عذاب",
+        "prompt_en": f"Nightmarish pitch-black bottomless chasm at the root of Hellfire where the horrifying gnarled charred-black thorny Zaqqum tree grows with grotesque monstrous devil-head fruits glowing with molten embers beside violently boiling rivers of black molten Muhl oil and scalding steam, zero bright colors, {WRATH_CINEMA_TAIL}",
+    },
+    {
+        "tag": "islamic_hellfire_gates_zamharir",
+        "scope": "islamic",
+        "kind": "world",
+        "allow_disbelievers_torment": True,
+        "keywords_ar": "أبواب جهنم، مؤصدة، عمد ممددة، زمهرير، غساق، همزة، حطمة",
+        "prompt_en": f"Colossal terrifying black iron-forged gates of Hellfire slamming shut forever between towering pillars of glowing red-hot molten iron, trapped behind thick swirling freezing black Zamharir storm mist and roaring dark inferno cracks beneath, crushing hopelessness and terror, {WRATH_CINEMA_TAIL}",
+    },
+    {
+        "tag": "islamic_yajuj_majuj_swarm",
+        "scope": "islamic",
+        "kind": "world",
+        "allow_disbelievers_torment": True,
+        "keywords_ar": "يأجوج ومأجوج، السد، من كل حدب ينسلون، ردم، كفار، شر، خراب، فتنة",
+        "prompt_en": f"Apocalyptic terrifying night horde of monstrous relentless corrupted evil legions swarming down like black locusts from every jagged dark mountain slope in endless shadowy silhouettes beneath blood-dark storm clouds, shattering a colossal glowing breached iron barrier wall amidst swirling dust and fires, embodiment of pure evil chaos, {WRATH_CINEMA_TAIL}",
+    },
+    {
+        "tag": "islamic_pharaoh_army_drowning",
+        "scope": "islamic",
+        "kind": "world",
+        "allow_disbelievers_torment": True,
+        "keywords_ar": "فرعون، جنود فرعون، غرق، يم، طاغية، كفار، موسى",
+        "prompt_en": f"Cataclysmic terrifying ocean collapse as two 200-foot vertical black walls of raging sea water crash together violently over Pharaoh's fleeing chariots and dark armored evil army in the deep seabed abyss amidst blinding lightning bolts and roaring dark foam, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_cosmic_explosion",
         "scope": "islamic",
         "kind": "world",
-        "keywords_ar": "انفجار كوني، يوم القيامة، انشقاق السماء، كواكب، مجرة، كون، قدرة الله",
-        "prompt_en": f"Cataclysmic deep-space supernova explosion tearing the black cosmos apart in blinding crimson-and-gold shockwaves, shattering celestial debris and blazing plasma rings expanding across infinite dark space, terrifying cosmic majesty, no people, {WRATH_CINEMA_TAIL}",
+        "keywords_ar": "انفجار كوني، يوم القيامة، انشقاق السماء، كواكب، مجرة، كون، نفخ في الصور",
+        "prompt_en": f"Beyond Hollywood Armageddon apocalyptic cataclysm tearing the entire dark universe apart, colossal blood-crimson and molten-gold supernova shockwaves ripping open the black sky like molten metal, shattering worlds and blazing plasma arcs exploding across pitch-black space, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_stars_planets_collision",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "تصادم النجوم، تصادم الكواكب، انكدرت، انتثرت، نيازك، شهب، قيامة",
-        "prompt_en": f"Terrifying cosmic cataclysm where two colossal burning worlds collide violently in black space, exploding into millions of blazing meteor fireballs, jagged lightning shockwaves and shattered glowing crust drifting through pitch darkness, no people, {WRATH_CINEMA_TAIL}",
+        "prompt_en": f"Terrifying cosmic end-of-days cataclysm where multiple burning planets and dying stars collide head-on in pitch-black cosmos, shattering into millions of blazing meteor fireballs raining downward toward a burning earth horizon amidst jagged cosmic shockwaves, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_solar_flare_collapse",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "انفجار شمسي، تكوير الشمس، شمس، لهب كوني، نار السماء، قيامة",
-        "prompt_en": f"Massive terrifying close-up of a colossal dying sun erupting violently with supersonic towering arcs of blinding plasma fire and dark sunspots swirling violently into pitch-black space, no people, {WRATH_CINEMA_TAIL}",
+        "prompt_en": f"Terrifying close-up of a colossal dying sun collapsing and erupting with supersonic thousand-mile arcs of blinding plasma fire and violent dark sunspots spiraling into pitch-black space, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_volcano_eruption",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "براكين، بركان، حمم، نار، سُجرت، غضب، عذاب، زلزال",
-        "prompt_en": f"Cataclysmic explosive volcanic eruption at midnight blowing apart a towering dark mountain peak, shooting colossal 1000-foot fountains of molten magma into towering black pyroclastic ash plumes struck by fierce volcanic lightning bolts, no people, {WRATH_CINEMA_TAIL}",
+        "prompt_en": f"Cataclysmic supervolcano explosion at midnight blowing apart an entire mountain range, shooting thousand-foot fountains of molten magma into towering black pyroclastic ash plumes struck repeatedly by volcanic lightning bolts, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_earthquake_earth_split",
         "scope": "islamic",
         "kind": "world",
-        "keywords_ar": "زلزال، زلازل، انشقاق الأرض، خسف، قارون، زلزلت الأرض، قيامة",
-        "prompt_en": f"Terrifying massive earthquake ripping rocky desert earth violently apart into a deep bottomless smoking chasm as colossal boulders and cracked cliff walls collapse into swirling dust clouds beneath dark apocalyptic storm skies, no people, {WRATH_CINEMA_TAIL}",
+        "keywords_ar": "زلزال، زلازل، انشقاق الأرض، خسف، زلزلت الأرض، أخرجت أثقالها، قيامة",
+        "prompt_en": f"Terrifying Armageddon-scale mega-earthquake violently ripping the entire earth surface wide open into a smoking bottomless glowing black chasm as colossal ground plates heave upward, highways and stone cliffs shatter and plunge into roaring subterranean dust and fire below pitch-black storm clouds, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_mountains_crumbling",
         "scope": "islamic",
         "kind": "world",
-        "keywords_ar": "دك الجبال، جبال تدك دكا، العهن المنفوش، بس، زلزال، قيامة",
-        "prompt_en": f"Colossal towering dark granite mountain peaks violently shattering and collapsing into catastrophic avalanches of pulverized rock and blinding clouds of billowing dust dissolving in apocalyptic twilight storm skies, no people, {WRATH_CINEMA_TAIL}",
+        "keywords_ar": "دك الجبال، جبال تدك دكا، العهن المنفوش، بس، نسفت، قيامة، زلزال",
+        "prompt_en": f"Colossal towering granite mountain range violently exploding and crumbling into catastrophic supersonic avalanches of pulverized boulders and blinding black-grey dust clouds dissolving into floating ash in apocalyptic twilight storm sky, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_tsunami_boiling_seas",
         "scope": "islamic",
         "kind": "world",
-        "keywords_ar": "تسونامي، بحار، موج كالجبال، تفجير البحار، فيضان، غرق، غضب",
-        "prompt_en": f"Terrifying monstrous 150-foot pitch-dark tsunami mega-wave towering like a moving mountain wall crashing fiercely across stormy black ocean waters with explosive sea spray beneath pitch-black thunderclouds and lightning, no people, {WRATH_CINEMA_TAIL}",
+        "keywords_ar": "تسونامي، بحار، موج كالجبال، تفجير البحار، تسجير، فيضان، غرق، غضب",
+        "prompt_en": f"Terrifying monstrous 300-foot pitch-dark mega-tsunami wall rising above dark storm clouds and crashing down with apocalyptic force across boiling stormy black ocean waters lit by blinding jagged lightning, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_super_tornado_hurricane",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "أعاصير، إعصار، ريح عقيم، عاد، عاصفة، دمار، غضب",
-        "prompt_en": f"Colossal pitch-black F5 supercell tornado vortex tearing violently from menacing black storm clouds across dark windswept plains, blinding debris swirls and jagged lightning flashing inside the dark funnel, no people, {WRATH_CINEMA_TAIL}",
+        "prompt_en": f"Colossal mile-wide pitch-black F5 supercell tornado vortex tearing violently from menacing black storm clouds across dark shattered plains, uprooting boulders and blinding lightning flashing inside the dark funnel, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_thunderstorm_saiqah",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "عاصفة رعدية، صاعقة، برق، رعد، صيحة، ثمود، مدين، إنذار",
-        "prompt_en": f"Violent terrifying midnight supercell thunderstorm with blinding jagged bolts of fork lightning striking barren dark desert cliffs repeatedly amidst torrential windblown rain and churning pitch-black storm clouds, no people, {WRATH_CINEMA_TAIL}",
+        "prompt_en": f"Violent terrifying midnight supercell thunderstorm with blinding jagged fork lightning bolts striking dark rocky desert cliffs repeatedly amidst torrential windblown rain and churning pitch-black storm clouds, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_blizzard_hailstorm",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "عواصف ثلجية، ثلج، برد، زمهرير، رياح عاتية، شتاء، خندق",
-        "prompt_en": f"Fierce howling pitch-dark frozen blizzard hurricane blasting blinding freezing snow squalls violently sideways across jagged obsidian icy cliffs under dark ominous storm skies, no people, {WRATH_CINEMA_TAIL}",
+        "prompt_en": f"Fierce howling pitch-dark frozen blizzard hurricane blasting blinding freezing snow squalls violently sideways across jagged obsidian icy cliffs under dark ominous storm skies, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_sandstorm_sarsar",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "عاصفة رملية، صرصر، ريح عاتية، غبار، صحراء، عاد، هلاك",
-        "prompt_en": f"Towering apocalyptic thousand-foot wall of blood-dark desert sandstorm haboob swallowing daylight as violent howling gale winds tear across barren desert canyons, no people, {WRATH_CINEMA_TAIL}",
+        "prompt_en": f"Towering apocalyptic thousand-foot wall of blood-dark desert sandstorm haboob swallowing daylight completely as violent howling gale winds rip across barren desert canyons, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_kingdom_ruins_collapse",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "انهيار مدن، ممالك، إرم، دمار، آثار، عاقبة الظالمين، قرية",
-        "prompt_en": f"Colossal ancient carved stone temple columns and towering stone walls cracking violently and collapsing amidst earthquakes, falling masonry dust and dark storm lightning, zero visible humans, {WRATH_CINEMA_TAIL}",
+        "prompt_en": f"Cataclysmic earthquake collapsing monumental ancient carved stone city towers, massive columns and palaces crashing down in blinding clouds of dust amidst fiery sky explosions and dark storm lightning, {WRATH_CINEMA_TAIL}",
     },
 ]
 
-# 5) موسوعة قصص الأنبياء والقرآن والصحابة والغزوات والفتوحات والملائكة
+# 5) موسوعة قصص الأنبياء والقرآن والصحابة والغزوات والفتوحات والملائكة (بلا تجسيد للأنبياء أو الصحابة)
 ISLAMIC_PROPHETS_QURAN_CONQUESTS = [
     {
         "tag": "islamic_moon_splitting",
         "scope": "islamic",
         "kind": "world",
         "keywords_ar": "انشقاق القمر، القمر، معجزة، محمد، مكة، سماء، ليل، حراء",
-        "prompt_en": f"Dramatic dark starry night sky above rugged Makkah mountain silhouettes where a colossal luminous silver full moon splits cleanly into two glowing halves separated by a blazing rift of cosmic dust and stars, no people, {EPIC_CINEMA_TAIL}",
+        "prompt_en": f"Dramatic dark starry night sky above rugged Makkah mountain silhouettes where a colossal luminous silver full moon splits cleanly into two glowing halves separated by a blazing cosmic rift of light and stars, no people, {EPIC_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_adam_clay_garden",
@@ -641,8 +693,9 @@ ISLAMIC_PROPHETS_QURAN_CONQUESTS = [
         "tag": "islamic_qarun_swallowed_earth",
         "scope": "islamic",
         "kind": "world",
+        "allow_disbelievers_torment": True,
         "keywords_ar": "قارون، كنوز، مفاتيح، خسف، أرض، غرور، مال",
-        "prompt_en": f"Opulent ancient stone palace floor piled with overflowing golden chests cracking violently open and plunging down into a smoking dark earthquake chasm amidst swirling earth dust, no people, {WRATH_CINEMA_TAIL}",
+        "prompt_en": f"Opulent ancient stone palace piled with overflowing golden treasure chests violently splitting apart and plunging down into a smoking bottomless earthquake chasm tearing the earth open amidst falling masonry and blinding dust clouds, {WRATH_CINEMA_TAIL}",
     },
     {
         "tag": "islamic_owner_two_gardens",
@@ -725,8 +778,9 @@ ISLAMIC_PROPHETS_QURAN_CONQUESTS = [
         "tag": "islamic_sirat_bridge_light",
         "scope": "islamic",
         "kind": "world",
+        "allow_disbelievers_torment": True,
         "keywords_ar": "الصراط، يوم القيامة، حشر، نور، عبور، نجاة، جنة",
-        "prompt_en": f"Terrifying razor-thin luminous bridge spanning high across a bottomless pitch-black abyss filled with swirling hellfire smoke and rising embers below, distant light shining far across the dark void, no people, {WRATH_CINEMA_TAIL}",
+        "prompt_en": f"Terrifying razor-thin luminous bridge spanning high across a bottomless pitch-black abyss of Hellfire filled with black swirling smoke, massive iron hooks and roaring dark inferno sparks surging from below, {WRATH_CINEMA_TAIL}",
     },
 ]
 
@@ -920,7 +974,7 @@ KIDS_STORY_ELEMENTS = [
     },
 ]
 
-# 8) مشاهد شخصيات الأطفال (طبيعية 100% — مع الحجاب الكامل لميار ونور، وزيد طفل بدون لحية)
+# 8) مشاهد شخصيات الأطفال
 KIDS_CHARACTER_ACTIONS = [
     {
         "tag": "char_zayd_hook_base",
@@ -1095,7 +1149,7 @@ def build_manifest() -> dict:
     pending = [it["tag"] for it in all_items if it["tag"] not in existing_bank]
 
     manifest = {
-        "version": 7,
+        "version": 8,
         "total_clips": len(all_items),
         "existing_in_telegram": len(existing_bank),
         "pending_count": len(pending),
@@ -1115,7 +1169,7 @@ def main():
     for it in m["items"]:
         by_scope[it["scope"]] = by_scope.get(it["scope"], 0) + 1
 
-    print(f"✅ تم فحص {len(m['kids_65_coverage'])} قصة + الأرشيف الإسلامي الكامل + الكوارث وعذاب النار!", flush=True)
+    print(f"✅ تم فحص {len(m['kids_65_coverage'])} قصة + الأرشيف الإسلامي الكامل + جهنم والغضب ويأجوج ومأجوج!", flush=True)
     print(f"📦 إجمالي الشرائح المطلوبة في البنك الموحّد: {m['total_clips']} شريحة", flush=True)
     for sc, cnt in by_scope.items():
         print(f"   - {sc}: {cnt} شريحة", flush=True)
