@@ -2,13 +2,12 @@
 """
 scripts/api_bank_worker.py
 ==========================
-المصنع الهجين المتكامل لـ «ملاك المعرفة» (محدّث ضد التعليق وبجودة 1080p):
+المصنع الهجين المتكامل لـ «ملاك المعرفة» (سريع ضد التعليق + جودة 1080p + ZeroGPU Turbo):
 1) يجلب أولاً أقوى المقاطع السينمائية الطولية عالية الدقة (Pexels Portrait HD -> NASA -> Pixabay Large Top-Popular)
    مع فحص OpenCV لمنع الأشخاص + Tesseract لمنع الكتابات + فحص الشدة والظلام.
-2) يغلف استدعاءات HF ZeroGPU داخل عملية مستقلة بمهلة قاطعة 150 ثانية لمنع التعليق نهائياً.
-3) يولّد المشاهد المستحيلة واقعياً (سفينة نوح، سلاسل جهنم، الزقوم، انشقاق القمر والبحر، الأسماء الحسنى والسيرة)
-   بدقة أعلى مع حدة سينمائية وتلوين مهيب.
-4) يضيف صوتاً طبيعياً نقياً >= 10 ثوانٍ (بدون موسيقى أو أصوات بشرية).
+2) يولّد صورة المشهد مرة واحدة عبر FLUX.1-schnell السريع، ثم يغلف كل Space داخل عملية مستقلة بمهلة 100 ثانية
+   باستخدام أسرع مساحات ZeroGPU الحالية (Wan2.2 Fast + LTX-2.3 Turbo + LTX-Distilled).
+3) يضيف صوتاً طبيعياً نقياً >= 10 ثوانٍ (بدون موسيقى أو أصوات بشرية).
 """
 
 from __future__ import annotations
@@ -53,7 +52,7 @@ try:
 except Exception:
     _repo_is_safe_tag = None
 
-UA_HEADER = {"User-Agent": "MalakAlMarifa/3.1 (https://github.com/qamarsyria/malak-factory)"}
+UA_HEADER = {"User-Agent": "MalakAlMarifa/3.2 (https://github.com/qamarsyria/malak-factory)"}
 
 DEAPI_BASE = "https://api.deapi.ai"
 DEAPI_MODEL = os.getenv("DEAPI_VIDEO_MODEL", "Ltx2_5_22B_Dist_INT8").strip()
@@ -62,8 +61,7 @@ BATCH_MODE = os.getenv("API_BATCH_MODE", "auto").strip().lower()
 REBUILD_SACRED = os.getenv("API_REBUILD_SACRED", "0").strip().lower() in ("1", "true", "yes")
 REBUILD_WRATH = os.getenv("API_REBUILD_WRATH", "0").strip().lower() in ("1", "true", "yes")
 ENABLE_SYNC_AUDIO = os.getenv("API_ENABLE_SYNC_AUDIO", "1").strip().lower() in ("1", "true", "yes")
-ENABLE_AI_V2A = os.getenv("API_ENABLE_AI_V2A", "0").strip().lower() in ("1", "true", "yes")
-HF_HARD_TIMEOUT_SEC = max(60, int(os.getenv("HF_HARD_TIMEOUT_SEC", "150")))
+HF_SPACE_TIMEOUT_SEC = max(60, int(os.getenv("HF_HARD_TIMEOUT_SEC", "105")))
 CHANNEL_NAME_AR = os.getenv("CHANNEL_BRAND_AR", "ملاك المعرفة").strip()
 
 WORK_DIR = Path(tempfile.mkdtemp(prefix="api_bank_"))
@@ -71,34 +69,50 @@ BANK_INDEX_FILE = WORK_DIR / "bank_index.json"
 
 HF_I2V_SPACES = [
     "zerogpu-aoti/wan2-2-fp8da-aoti-faster",
-    "dream2589632147/Dream-wan2-2-faster-Pro",
-    "multimodalart/wan2-1-fast",
+    "rahul7star/LTX-2.3-turbo",
+    "ZeroCollabs/LTX-2.3-turbo",
+    "Lightricks/ltx-video-distilled",
 ]
 HF_T2V_SPACES = [
+    "rahul7star/LTX-2.3-turbo",
+    "Lightricks/ltx-video-distilled",
     "OpenKing/wan2-video-generation",
 ]
-HF_V2A_SPACES = [
-    "hkchengrex/MMAudio",
-    "LPDoctor/MMAudio",
-]
 
-# استعلامات قصيرة دقيقة (كلمتان) تعطي أقوى النتائج السينمائية عالية الدقة
 STOCK_QUERY_MAP: dict[str, list[str]] = {
     "islamic_thunderstorm_saiqah": ["lightning storm", "thunderstorm lightning", "lightning bolt"],
     "islamic_volcano_eruption": ["volcano lava", "lava eruption", "molten lava"],
     "islamic_hellfire_warning": ["volcano lava", "wildfire fire", "lava eruption"],
+    "islamic_okhdood_trench": ["wildfire fire", "volcano lava", "lava night"],
     "islamic_tsunami_boiling_seas": ["tsunami wave", "ocean storm", "stormy waves"],
     "islamic_saba_gardens_dam": ["raging flood", "flood water", "waterfall storm"],
     "islamic_super_tornado_hurricane": ["tornado storm", "hurricane storm"],
     "islamic_sandstorm_sarsar": ["sandstorm desert", "dust storm"],
     "islamic_hud_wind_columns": ["desert canyon", "sandstorm desert"],
     "islamic_blizzard_hailstorm": ["blizzard snow", "snowstorm mountains"],
+    "islamic_khandaq_trench_storm": ["storm night", "blizzard wind"],
     "islamic_earthquake_earth_split": ["avalanche mountain", "rockslide cliff", "cracked earth"],
     "islamic_mountains_crumbling": ["avalanche mountain", "landslide rocks"],
+    "islamic_qarun_swallowed_earth": ["cracked earth", "rockslide canyon"],
     "islamic_kingdom_ruins_collapse": ["ancient ruins", "temple ruins"],
+    "islamic_lut_upside_stones": ["meteor fire", "volcano ash"],
     "islamic_cosmic_explosion": ["supernova space", "galaxy nebula"],
     "islamic_stars_planets_collision": ["asteroid meteor", "meteor space"],
     "islamic_solar_flare_collapse": ["solar flare", "sun space"],
+    "islamic_adam_clay_garden": ["river clay", "forest stream", "misty river"],
+    "islamic_idris_celestial_wisdom": ["clouds sky", "starry sky"],
+    "islamic_ibrahim_birds_four_hills": ["white doves", "mountain peaks"],
+    "islamic_yusuf_dream_stars": ["starry night", "planets space"],
+    "islamic_musa_twelve_springs": ["desert spring", "water rocks"],
+    "islamic_musa_manna_salwa": ["desert dawn", "clouds desert"],
+    "islamic_khidr_two_seas": ["ocean horizon", "deep sea"],
+    "islamic_maryam_palm_dates": ["date palm", "palm oasis"],
+    "islamic_badr_angel_aid": ["sunbeams desert", "desert dawn"],
+    "islamic_fath_makkah_banners": ["desert night", "mountains dawn"],
+    "islamic_qadisiyyah_yarmouk_conquests": ["desert sunrise", "wind desert"],
+    "islamic_isra_buraq_jerusalem": ["jerusalem night", "dome rock"],
+    "islamic_sidrat_al_muntaha": ["aurora cosmos", "nebula light"],
+    "islamic_grave_garden_light": ["sunbeams forest", "emerald meadow"],
     "islamic_pharaoh_palace": ["egypt temple", "ancient columns"],
     "islamic_cave_sleepers": ["rocky cave", "mountain cave"],
     "islamic_desert_spring": ["desert oasis", "spring water"],
@@ -143,13 +157,16 @@ STOCK_QUERY_MAP: dict[str, list[str]] = {
 }
 
 NON_NATURE_STOCK_TAGS = {
-    "islamic_volcano_eruption", "islamic_hellfire_warning", "islamic_cosmic_explosion",
-    "islamic_stars_planets_collision", "islamic_solar_flare_collapse",
-    "islamic_pharaoh_palace", "islamic_kingdom_ruins_collapse",
-    "islamic_super_tornado_hurricane", "islamic_earthquake_earth_split",
-    "islamic_mountains_crumbling", "world_volcano_canyon",
-    "world_mosque_courtyard", "world_tasbih_beads", "world_lantern_courtyard",
-    "world_library_sunlit", "story_wooden_boat", "story_fruit_picnic",
+    "islamic_volcano_eruption", "islamic_hellfire_warning", "islamic_okhdood_trench",
+    "islamic_cosmic_explosion", "islamic_stars_planets_collision",
+    "islamic_solar_flare_collapse", "islamic_pharaoh_palace",
+    "islamic_kingdom_ruins_collapse", "islamic_super_tornado_hurricane",
+    "islamic_earthquake_earth_split", "islamic_mountains_crumbling",
+    "islamic_lut_upside_stones", "islamic_qarun_swallowed_earth",
+    "islamic_isra_buraq_jerusalem", "islamic_sidrat_al_muntaha",
+    "world_volcano_canyon", "world_mosque_courtyard", "world_tasbih_beads",
+    "world_lantern_courtyard", "world_library_sunlit", "story_wooden_boat",
+    "story_fruit_picnic",
 }
 
 NASA_QUERY_MAP: dict[str, str] = {
@@ -629,7 +646,6 @@ def _fetch_stock_from_nasa(task: dict, out_raw: Path) -> tuple[bool, str]:
 
 
 def _fetch_stock_from_pexels(task: dict, out_raw: Path, used_urls: set[str]) -> tuple[bool, str]:
-    """الأولوية الأولى للمشاهد الحقيقية: Pexels Portrait HD/4K (1080x1920)."""
     key = _get_pexels_key()
     tag = str(task.get("tag", ""))
     queries = STOCK_QUERY_MAP.get(tag)
@@ -655,7 +671,6 @@ def _fetch_stock_from_pexels(task: dict, out_raw: Path, used_urls: set[str]) -> 
                     continue
                 if not _is_clean_stock_metadata(v.get("url", ""), no_people=no_people):
                     continue
-                # نختار دقة HD >= 720px عرضياً (1080x1920 أو 720x1280)
                 files = [f for f in (v.get("video_files") or []) if int(f.get("height") or 0) >= 1000]
                 files.sort(key=lambda x: abs(int(x.get("width") or 0) - 1080))
                 for vf in files:
@@ -672,7 +687,6 @@ def _fetch_stock_from_pexels(task: dict, out_raw: Path, used_urls: set[str]) -> 
 
 
 def _fetch_stock_from_pixabay(task: dict, out_raw: Path, used_urls: set[str]) -> tuple[bool, str]:
-    """Pixabay Top-Popular بجودة large (1080p) فقط — بدون خلط عشوائي يرمي أفضل النتائج."""
     key = _get_pixabay_key()
     tag = str(task.get("tag", ""))
     queries = STOCK_QUERY_MAP.get(tag)
@@ -700,7 +714,6 @@ def _fetch_stock_from_pixabay(task: dict, out_raw: Path, used_urls: set[str]) ->
             if r.status_code != 200:
                 continue
             hits = r.json().get("hits", [])
-            # نحتفظ بأفضل النتائج مرتبةً حسب الشعبية والتقييم ثم نفضّل المقاطع الطولية
             hits.sort(
                 key=lambda h: (
                     1 if int(h.get("videos", {}).get("large", {}).get("height", 0)) > int(h.get("videos", {}).get("large", {}).get("width", 0)) else 0,
@@ -715,7 +728,6 @@ def _fetch_stock_from_pixabay(task: dict, out_raw: Path, used_urls: set[str]) ->
                 if not _is_clean_stock_metadata(hit.get("tags", ""), no_people=no_people):
                     continue
                 vids = hit.get("videos", {})
-                # نأخذ large (1080p) أولاً لحدة سينمائية عالية
                 url = vids.get("large", {}).get("url") or vids.get("medium", {}).get("url")
                 if not url or url in used_urls:
                     continue
@@ -1409,24 +1421,23 @@ def _attach_sfx_from_wikimedia(video_mp4: Path, task: dict, out_with_audio_mp4: 
 
 
 def _make_keyframe_image(task: dict, hf_token: str, out_jpg: Path) -> bool:
+    """توليد صورة مرجعية سريعة خلال ثوانٍ عبر FLUX.1-schnell أولاً."""
     prompt = _clean_positive_prompt(task)
-    neg = _negative_prompt(task)
     try:
         from huggingface_hub import InferenceClient
-        client = InferenceClient(token=hf_token or None, timeout=60)
-        for model_id, steps in (("black-forest-labs/FLUX.1-dev", 18), ("black-forest-labs/FLUX.1-schnell", 4)):
-            try:
-                kw = {"prompt": prompt, "model": model_id, "width": 768, "height": 1344, "num_inference_steps": steps}
-                if "dev" in model_id:
-                    kw["negative_prompt"] = neg
-                img = client.text_to_image(**kw)
-                img.save(out_jpg, "JPEG", quality=95)
-                if out_jpg.exists() and out_jpg.stat().st_size > 15000:
-                    return True
-            except Exception:
-                continue
+        client = InferenceClient(token=hf_token or None, timeout=25)
+        img = client.text_to_image(
+            prompt=prompt,
+            model="black-forest-labs/FLUX.1-schnell",
+            width=576,
+            height=1024,
+            num_inference_steps=4,
+        )
+        img.save(out_jpg, "JPEG", quality=92)
+        if out_jpg.exists() and out_jpg.stat().st_size > 12000:
+            return True
     except Exception as e:
-        print(f"⚠️ FLUX Inference ({_mask_secrets(str(e)[:100])})", flush=True)
+        print(f"⚠️ FLUX.1-schnell Inference ({_mask_secrets(str(e)[:90])})", flush=True)
 
     try:
         c = _new_gradio_client("black-forest-labs/FLUX.1-schnell", hf_token)
@@ -1434,8 +1445,8 @@ def _make_keyframe_image(task: dict, hf_token: str, out_jpg: Path) -> bool:
             prompt=prompt,
             seed=1000 + _stable_idx(task["tag"], 90000),
             randomize_seed=False,
-            width=768,
-            height=1344,
+            width=576,
+            height=1024,
             num_inference_steps=4,
             api_name="/infer",
         )
@@ -1473,11 +1484,15 @@ def _call_hf_space_dynamic(
             if "prompt" in pnames:
                 chosen_ep = ep_name
                 chosen_spec = ep_spec
-                if "video" in ep_name.lower() or "generate" in ep_name.lower():
-                    break
+                if any(k in ep_name.lower() for k in ("i2v", "image", "video", "generate")):
+                    if img_path and ("image" in pnames or "img" in pnames):
+                        break
 
         if not chosen_ep or not chosen_spec:
             return False, f"no prompt endpoint in {space_id}", False
+
+        is_ltx = "ltx" in space_id.lower()
+        target_w, target_h = (512, 896) if is_ltx else (480, 832)
 
         call_kw = {}
         for p in chosen_spec.get("parameters") or []:
@@ -1486,7 +1501,7 @@ def _call_hf_space_dynamic(
             low = pname.lower()
 
             if "image" in low or "img" in low or "image" in plabel:
-                if img_path and img_path.exists():
+                if img_path and img_path.exists() and "end" not in low and "last" not in low:
                     call_kw[pname] = handle_file(str(img_path))
                 elif p.get("parameter_has_default"):
                     call_kw[pname] = p.get("parameter_default")
@@ -1499,12 +1514,14 @@ def _call_hf_space_dynamic(
             elif "duration" in low or "second" in low:
                 call_kw[pname] = 5
             elif "width" in low:
-                call_kw[pname] = 576
+                call_kw[pname] = target_w
             elif "height" in low:
-                call_kw[pname] = 1024
+                call_kw[pname] = target_h
+            elif "aspect" in low:
+                call_kw[pname] = "9:16"
             elif "step" in low:
                 default_s = p.get("parameter_default")
-                call_kw[pname] = max(6, min(12, int(default_s))) if isinstance(default_s, (int, float)) else 8
+                call_kw[pname] = max(4, min(8, int(default_s))) if isinstance(default_s, (int, float)) else 6
             elif "randomize" in low:
                 call_kw[pname] = True
             elif p.get("parameter_has_default"):
@@ -1522,49 +1539,15 @@ def _call_hf_space_dynamic(
         return False, f"{space_id}: {err[:200]}", _is_token_quota_error(low_e)
 
 
-def _hf_subprocess_worker(task: dict, tok: str, dead_spaces_list: list[str], out_raw_str: str, q):
-    """عملية مستقلة لتوليد شريحة واحدة بتوكن واحد كي يمكن قتلها فورياً عند تعليق Gradio."""
+def _hf_single_space_worker(space_id: str, tok: str, prompt: str, neg: str, kf_str: str, out_raw_str: str, q):
+    img_p = Path(kf_str) if kf_str else None
     out_raw = Path(out_raw_str)
-    kf_jpg = out_raw.parent / f"kf_{task['tag']}_{os.getpid()}.jpg"
-    dead_local: list[str] = []
-    prompt = _clean_positive_prompt(task)
-    motion_p = _motion_prompt_for_i2v(task)
-    neg = _negative_prompt(task)
-
     try:
-        has_kf = _make_keyframe_image(task, tok, kf_jpg)
-        if has_kf:
-            for sp in HF_I2V_SPACES:
-                if sp in dead_spaces_list:
-                    continue
-                ok, msg, is_tok_err = _call_hf_space_dynamic(sp, tok, motion_p, neg, kf_jpg, out_raw)
-                if ok:
-                    q.put({"ok": True, "src": msg, "tok_err": False, "dead": dead_local})
-                    return
-                if is_tok_err:
-                    q.put({"ok": False, "err": msg, "tok_err": True, "dead": dead_local})
-                    return
-                if _is_space_dead_error(msg.lower()):
-                    dead_local.append(sp)
-
-        for sp in HF_T2V_SPACES:
-            if sp in dead_spaces_list:
-                continue
-            ok, msg, is_tok_err = _call_hf_space_dynamic(sp, tok, prompt, neg, None, out_raw)
-            if ok:
-                q.put({"ok": True, "src": msg, "tok_err": False, "dead": dead_local})
-                return
-            if is_tok_err:
-                q.put({"ok": False, "err": msg, "tok_err": True, "dead": dead_local})
-                return
-            if _is_space_dead_error(msg.lower()):
-                dead_local.append(sp)
-
-        q.put({"ok": False, "err": "no HF space succeeded", "tok_err": False, "dead": dead_local})
+        ok, msg, is_tok_err = _call_hf_space_dynamic(space_id, tok, prompt, neg, img_p, out_raw)
+        dead = _is_space_dead_error(msg.lower()) and not ok
+        q.put({"ok": ok, "src": msg, "err": msg, "tok_err": is_tok_err, "dead": dead})
     except Exception as e:
-        q.put({"ok": False, "err": _mask_secrets(str(e)[:180]), "tok_err": False, "dead": dead_local})
-    finally:
-        kf_jpg.unlink(missing_ok=True)
+        q.put({"ok": False, "err": _mask_secrets(str(e)[:180]), "tok_err": False, "dead": False})
 
 
 def _generate_via_hf_zerogpu(
@@ -1578,43 +1561,68 @@ def _generate_via_hf_zerogpu(
     if not active_tokens:
         return False, "ZeroGPU quota exceeded on all HF tokens"
 
+    kf_jpg = WORK_DIR / f"kf_{task['tag']}.jpg"
+    prompt = _clean_positive_prompt(task)
+    motion_p = _motion_prompt_for_i2v(task)
+    neg = _negative_prompt(task)
+
+    # توليد الصورة المرجعية مرة واحدة فقط خارج حلقات الـ Spaces السريعة
+    has_kf = _make_keyframe_image(task, active_tokens[0], kf_jpg)
     ctx = multiprocessing.get_context("spawn")
     last_err = "HF timeout/failed"
 
-    # نجرب بحد أقصى 3 توكنات لكل شريحة مع قتل فوري لأي عملية تتجاوز 150 ثانية
-    for tok in active_tokens[:3]:
-        q = ctx.Queue()
-        proc = ctx.Process(
-            target=_hf_subprocess_worker,
-            args=(task, tok, list(dead_spaces), str(out_raw), q),
-        )
-        proc.start()
-        proc.join(timeout=HF_HARD_TIMEOUT_SEC)
+    try:
+        space_jobs: list[tuple[str, str, str]] = []
+        if has_kf:
+            for sp in HF_I2V_SPACES:
+                if sp not in dead_spaces:
+                    space_jobs.append((sp, motion_p, str(kf_jpg)))
+        for sp in HF_T2V_SPACES:
+            if sp not in dead_spaces:
+                space_jobs.append((sp, prompt, ""))
 
-        if proc.is_alive():
-            print(f"⏱️ تم تجاوز المهلة ({HF_HARD_TIMEOUT_SEC}ث) في HF Space لـ #{task['tag']} — قطع فوري لمنع التعليق!", flush=True)
-            proc.terminate()
-            proc.join(5)
-            if proc.is_alive():
-                proc.kill()
-            last_err = f"HF hard timeout ({HF_HARD_TIMEOUT_SEC}s)"
-            continue
+        for sp, sp_prompt, kf_arg in space_jobs[:4]:
+            for tok in active_tokens[:2]:
+                if tok in exhausted_tokens:
+                    continue
+                q = ctx.Queue()
+                proc = ctx.Process(
+                    target=_hf_single_space_worker,
+                    args=(sp, tok, sp_prompt, neg, kf_arg, str(out_raw), q),
+                )
+                proc.start()
+                proc.join(timeout=HF_SPACE_TIMEOUT_SEC)
 
-        try:
-            res = q.get_nowait()
-        except Exception:
-            last_err = "HF worker exited empty"
-            continue
+                if proc.is_alive():
+                    print(f"⏱️ مهلة ({HF_SPACE_TIMEOUT_SEC}ث) في {sp} — قطع فوري والانتقال للتالي!", flush=True)
+                    proc.terminate()
+                    proc.join(5)
+                    if proc.is_alive():
+                        proc.kill()
+                    last_err = f"{sp} timeout ({HF_SPACE_TIMEOUT_SEC}s)"
+                    break
 
-        for ds in res.get("dead") or []:
-            dead_spaces.add(ds)
+                try:
+                    res = q.get_nowait()
+                except Exception:
+                    last_err = f"{sp} exited empty"
+                    continue
 
-        if res.get("ok") and out_raw.exists() and out_raw.stat().st_size > 20000:
-            return True, str(res.get("src") or "hf_zerogpu")
+                if res.get("dead"):
+                    dead_spaces.add(sp)
+                    last_err = str(res.get("err") or last_err)
+                    break
 
-        last_err = str(res.get("err") or last_err)
-        if res.get("tok_err"):
-            exhausted_tokens.add(tok)
+                if res.get("ok") and out_raw.exists() and out_raw.stat().st_size > 20000:
+                    return True, str(res.get("src") or f"hf:{sp}")
+
+                last_err = str(res.get("err") or last_err)
+                if res.get("tok_err"):
+                    exhausted_tokens.add(tok)
+                    continue
+                break
+    finally:
+        kf_jpg.unlink(missing_ok=True)
 
     return False, last_err
 
@@ -1797,7 +1805,7 @@ def main():
             return
 
         _send_report(
-            f"🚀 [{CHANNEL_NAME_AR} | المصنع الهجين] {len(batch)} شريحة | Pexels={bool(_get_pexels_key())} | Pixabay={bool(_get_pixabay_key())} | HF×{len(hf_tokens)} | مهلة HF={HF_HARD_TIMEOUT_SEC}ث"
+            f"🚀 [{CHANNEL_NAME_AR} | المصنع الهجين] {len(batch)} شريحة | Pexels={bool(_get_pexels_key())} | Pixabay={bool(_get_pixabay_key())} | HF×{len(hf_tokens)} | مهلة Space={HF_SPACE_TIMEOUT_SEC}ث"
         )
 
         ok_tags = []
