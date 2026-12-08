@@ -3,7 +3,8 @@
   "used_passages": [
     "thunder_13_12",
     "hellfire_67_6",
-    "haqqah_69_13"
+    "haqqah_69_13",
+    "zalzalah_99_1"
   ],
   "history": [
     {
@@ -29,6 +30,14 @@
       "ayahs": "13-17",
       "reciter": "abdulbasit",
       "duration": 67.4
+    },
+    {
+      "date": "2026-12-08 14:55",
+      "passage_id": "zalzalah_99_1",
+      "surah": 99,
+      "ayahs": "1-8",
+      "reciter": "muaiqly",
+      "duration": 34.1
     }
   ]
 }
