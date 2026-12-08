@@ -2,11 +2,11 @@
 """
 scripts/api_bank_worker.py
 ==========================
-مصنع الشرائح المتنوّع والسحري لـ «ملاك المعرفة»:
+مصنع الشرائح الشامل لـ «ملاك المعرفة»:
 - خط قرآني مذهّب 3D (Amiri + Pango/HarfBuzz) ثابت تماماً (صفر ارتجاج، صفر أشكال هندسية) مع بريق ضوئي مهيب داخل الحروف.
 - شعار «ملاك المعرفة» شفاف وصغير بدون أي مستطيل أو خلفية تحجب الفيديو.
-- مشاهد قصص الأنبياء والمعجزات واضحة ومخصصة (انشقاق البحر، انشقاق القمر، طوفان نوح وسفينته، نار إبراهيم، حوت يونس...).
-- اختيار متوازن تلقائياً في كل دفعة (قصص + أسماء + عوالم سحرية + مؤثرات) لعدم التكرار والنمطية.
+- أوصاف حركة مخصصة ودقيقة لكل نوع: عذاب النار، الكوارث الكونية والطبيعية، معجزات الأنبياء، العوالم السحرية، والمؤثرات.
+- اختيار متوازن تلقائياً في كل دفعة وتناوب ذكي على كل توكنات Hugging Face.
 """
 
 from __future__ import annotations
@@ -58,21 +58,6 @@ HF_T2V_SPACES = [
     "vaibhavpandeyvpz/wan2.2-text-image-to-video",
 ]
 
-# شرائح قصصية إضافية مضمونة (إن لم تكن مضافة بعد في bank_manifest)
-BUILTIN_STORY_ADDONS = [
-    {
-        "tag": "islamic_moon_splitting",
-        "scope": "islamic",
-        "kind": "world",
-        "keywords_ar": "انشقاق القمر، القمر، معجزة، النبي، محمد، سماء، ليل، حراء",
-        "prompt_en": (
-            "Breathtaking dramatic night sky above dark Makkah desert mountain silhouettes where a colossal radiant silver full moon "
-            "splits cleanly into two luminous halves separated by a blazing river of heavenly golden-white stardust and cosmic aurora, "
-            "millions of sharp stars, photorealistic IMAX 65mm live-action cinema"
-        ),
-    },
-]
-
 MAGICAL_PALETTES = [
     "deep sapphire midnight sky with glowing golden crescent moon, reflective turquoise water, ornate golden brass lanterns and swirling golden stardust",
     "obsidian pitch-black velvet night with swirling ribbons of liquid metallic gold and silver silk, luminous crystal white blossoms and glittering dust",
@@ -81,6 +66,13 @@ MAGICAL_PALETTES = [
     "luminous golden-hour sunlit arched sanctuary with warm brass lantern, whirling ribbon of crimson-gold flower petals and glowing sunbeams",
     "iridescent turquoise crystal lagoon beneath shimmering emerald and violet aurora curtains, bioluminescent water ripples and floating lotus blossoms",
 ]
+
+WRATH_KEYWORDS = (
+    "hellfire", "zaqqum", "cosmic_explosion", "stars_planets", "solar_flare",
+    "volcano", "earthquake", "mountains_crumbling", "tsunami", "tornado",
+    "thunderstorm", "blizzard", "sandstorm", "ruins_collapse", "lut_upside",
+    "qarun", "okhdood", "khandaq",
+)
 
 ASMA_AR_MAP = {
     "allah": "ٱللَّهُ",
@@ -188,6 +180,11 @@ def _stable_idx(tag: str, modulo: int) -> int:
     return h % modulo
 
 
+def _is_wrath_or_hellfire(tag: str) -> bool:
+    low = tag.lower()
+    return any(k in low for k in WRATH_KEYWORDS)
+
+
 def _mask_secrets(text: str) -> str:
     return re.sub(r"hf_[A-Za-z0-9]+", "hf_***", str(text or ""))
 
@@ -267,7 +264,6 @@ def _publish_pinned_index():
 
 
 def _resolve_sacred_calligraphy(task: dict) -> tuple[str, str, bool] | None:
-    """يرجع (الاسم العربي بالتشكيل القرآني، العبارة المرافقة، هل هو اسم الله أم النبي ﷺ)."""
     tag = str(task.get("tag", "")).lower()
     if tag.startswith("asma_"):
         parts = [p for p in tag.split("_") if p not in ("asma", "allah", "al", "ar", "as", "ash", "az", "ad", "an", "at")]
@@ -331,12 +327,10 @@ def _build_channel_logo_png() -> Path | None:
         alpha_m = Image.new("L", (w, h), 0)
         alpha_m.paste(m.split()[3], (pad, pad))
 
-        # ظل ناعم لقراءة واضحة على أي خلفية بدون مستطيل
         shadow_a = alpha_m.filter(ImageFilter.GaussianBlur(radius=3))
         shadow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         shadow.putalpha(shadow_a.point(lambda p: int(p * 0.65)))
 
-        # لون ذهبي دافئ شفاف (~75%) حتى لا يطغى على المشهد
         g_arr = np.zeros((h, w, 4), dtype=np.uint8)
         y_g = np.linspace(0.0, 1.0, h)[:, None]
         g_arr[:, :, 0] = 255
@@ -362,12 +356,7 @@ def _build_luxury_calligraphy_assets(
     subtitle_ar: str,
     is_asma: bool,
 ) -> tuple[Path, Path, Path] | None:
-    """
-    يبني الخط العربي القرآني المذهّب 3D بدون أي رسم هندسي أو شوائب:
-    - callig.png: النص المذهّب + ظل عميق ناعم + هالة ضوئية دافئة مهيبة خلف الحروف
-    - text_stencil.png: قناع لمرور البريق الضوئي داخل الحروف فقط
-    - glint.png: شعاع ضوئي ذهبي مائل ناعم
-    """
+    """الخط العربي القرآني المذهّب 3D بدون أي رسم هندسي أو شوائب، مع هالة نورانية مهيبة فقط."""
     try:
         import numpy as np
         from PIL import Image, ImageFilter
@@ -382,7 +371,6 @@ def _build_luxury_calligraphy_assets(
         _render_mask_with_pango(subtitle_ar, "Amiri Bold 42", 600, m2_path)
 
         m1 = Image.open(m1_path).convert("RGBA")
-        # موضع أنيق في الثلث العلوي/الأوسط يترك جمال المشهد ظاهراً بالأسفل
         center_y = int(H * 0.40) if is_asma else int(H * 0.30)
 
         alpha_canvas = Image.new("L", (W, H), 0)
@@ -396,7 +384,6 @@ def _build_luxury_calligraphy_assets(
             s_y = t_y + m1.height + 14
             alpha_canvas.paste(m2.split()[3], (s_x, s_y))
 
-        # تدرج ذهبي ملكي 3D ناعم على الحروف فقط
         grad_arr = np.zeros((H, W, 4), dtype=np.uint8)
         y_idx = np.linspace(0.0, 1.0, H)[:, None]
         grad_arr[:, :, 0] = (255 * (1 - 0.12 * np.sin(y_idx * math.pi * 6))).clip(208, 255).astype(np.uint8)
@@ -405,12 +392,10 @@ def _build_luxury_calligraphy_assets(
         grad_arr[:, :, 3] = np.asarray(alpha_canvas, dtype=np.uint8)
         gold_text = Image.fromarray(grad_arr, "RGBA")
 
-        # ظل ناعم عميق للبروز الثلاثي الأبعاد
         shadow_mask = alpha_canvas.filter(ImageFilter.GaussianBlur(radius=6))
         shadow_layer = Image.new("RGBA", (W, H), (18, 8, 0, 0))
         shadow_layer.putalpha(shadow_mask.point(lambda p: int(p * 0.88)))
 
-        # هالة نورانية مهيبة تحيط بالحروف فقط بدون أي خطوط هندسية
         glow_mask_outer = alpha_canvas.filter(ImageFilter.GaussianBlur(radius=32))
         glow_outer = Image.new("RGBA", (W, H), (255, 195, 70, 0))
         glow_outer.putalpha(glow_mask_outer.point(lambda p: int(p * 0.82)))
@@ -468,7 +453,6 @@ def _compose_sacred_calligraphy_video(
 
     callig_png, stencil_png, glint_png = assets
     try:
-        # موجتا بريق ضوئيتان (الأولى 0.4-2.5ث والثانية 2.7-4.8ث) داخل الحروف الثابتة تماماً (y=0)
         glint_x_expr = "if(lt(t,2.6), -320+(1040)*clip((t-0.4)/2.1,0,1), -320+(1040)*clip((t-2.7)/2.1,0,1))"
         if logo_png and logo_png.exists():
             fc = (
@@ -531,7 +515,7 @@ def _clean_positive_prompt(task: dict) -> str:
     raw = re.sub(r",?\s*\bno\s+[a-zA-Z0-9_\-\s]+(?=,|$)", "", raw, flags=re.I)
     raw = re.sub(
         r"raw real-life 35mm National Geographic documentary film footage|epic fantasy atmosphere|ultra-detailed epic fantasy",
-        "breathtaking hyper-detailed magical realism IMAX 65mm film",
+        "breathtaking hyper-detailed IMAX 65mm live-action cinema",
         raw,
         flags=re.I,
     )
@@ -541,6 +525,7 @@ def _clean_positive_prompt(task: dict) -> str:
     tag = str(task.get("tag", ""))
     palette = MAGICAL_PALETTES[_stable_idx(tag, len(MAGICAL_PALETTES))]
     is_sacred_name = tag.startswith(("asma_", "nabawi_"))
+    is_wrath = _is_wrath_or_hellfire(tag)
     is_sacred_world = bool(task.get("strict_islamic") or task.get("scope") == "islamic" or tag.startswith("world_miracle_"))
 
     if is_sacred_name:
@@ -558,6 +543,14 @@ def _clean_positive_prompt(task: dict) -> str:
             "clean open composition in center, zero text, zero Arabic or English letters."
         )
 
+    if is_wrath:
+        # مشاهد غضب الله وعذاب النار والكوارث الكونية: مهيبة ومرعبة بوقار كامل دون أي زخارف مبهجة
+        return (
+            f"Awe-inspiring solemn cataclysmic IMAX 65mm live-action cinema footage: {raw}. "
+            "Dramatic apocalyptic lighting, colossal scale, realistic physical fire, ash, lightning, debris and turbulent atmosphere, "
+            "completely uninhabited with zero human bodies or faces."
+        )
+
     if kind == "overlay":
         return (
             f"Pure solid pitch-black void background with vibrant colorful luminous magical particles: {raw}. "
@@ -571,8 +564,8 @@ def _clean_positive_prompt(task: dict) -> str:
         )
     if is_sacred_world:
         return (
-            f"Otherworldly breathtaking magical epic cinema scene: {raw}. "
-            "Hyper-detailed photorealistic magic realism, dramatic lighting, colossal scale, completely uninhabited."
+            f"Breathtaking awe-inspiring IMAX 65mm live-action cinema depicting sacred history and miracles: {raw}. "
+            "Hyper-detailed photorealistic magic realism, dramatic volumetric light rays, colossal scale, completely uninhabited."
         )
     return (
         f"Breathtaking vibrant fairytale magic realism world filmed in hyper-detailed IMAX 65mm: {raw}. "
@@ -582,10 +575,50 @@ def _clean_positive_prompt(task: dict) -> str:
 
 
 def _motion_prompt_for_i2v(task: dict) -> str:
-    """وصف حركة فيزيائية مطابقة تماماً لقصة كل شريحة لمنع الارتجاج والانفجارات العشوائية."""
+    """وصف حركة فيزيائية مطابقة بدقة لكل قصة ولكل كارثة كونية أو معجزة."""
     tag = str(task.get("tag", "")).lower()
     kind = task.get("kind", "world")
 
+    if any(k in tag for k in ("hellfire", "zaqqum", "okhdood")):
+        return (
+            "Fierce roaring hellfire flames surging upward through thick swirling dark ash clouds, "
+            "glowing red-hot embers and sparks rising violently from the abyss, heavy molten heat haze, steady awe-inspiring cinema shot."
+        )
+    if any(k in tag for k in ("cosmic_explosion", "stars_planets", "solar_flare")):
+        return (
+            "Cataclysmic cosmic shockwave expanding powerfully outward across deep space, shattering asteroids and fiery debris flying dynamically, "
+            "blazing golden plasma arcs erupting across dark cosmos, smooth epic cinema motion."
+        )
+    if "volcano" in tag:
+        return (
+            "Violent volcanic eruption shooting glowing fountains of molten magma skyward, billowing dense black ash plumes rising rapidly "
+            "while jagged lightning flashes inside the ash cloud, steady wide cinema shot."
+        )
+    if any(k in tag for k in ("earthquake", "earth_split", "qarun", "mountains_crumbling", "ruins_collapse")):
+        return (
+            "Massive rocky ground and colossal stone structures cracking and collapsing into rising dust avalanches, "
+            "giant boulders tumbling rapidly into deep dark chasms amidst billowing smoke clouds, dramatic steady wide shot."
+        )
+    if any(k in tag for k in ("tsunami", "saba_gardens_dam")):
+        return (
+            "Terrifying colossal mountain-high mega-wave surging fiercely forward with explosive white sea spray and churning dark waters "
+            "crashing forcefully beneath stormy thunderclouds, steady epic cinema shot."
+        )
+    if any(k in tag for k in ("tornado", "hud_wind", "sandstorm")):
+        return (
+            "Fierce swirling dark vortex funnel and howling red-gold desert sandstorm sweeping rapidly across the plains, "
+            "dense dust clouds and debris whipping violently in fierce winds, lightning flashing inside the storm."
+        )
+    if any(k in tag for k in ("thunderstorm", "saiqah", "owner_two_gardens")):
+        return (
+            "Rapidly churning dark thunderclouds split repeatedly by blinding jagged lightning bolts striking cliffs "
+            "amidst torrential windblown rain, dramatic steady cinema shot."
+        )
+    if any(k in tag for k in ("blizzard", "khandaq")):
+        return (
+            "Fierce howling frozen blizzard winds blasting dense white snow squalls violently sideways across jagged icy cliffs "
+            "under dark stormy skies, steady wide shot."
+        )
     if "sea_parting" in tag:
         return (
             "Epic stabilized forward camera glide between two massive towering walls of churning turquoise ocean water "
@@ -620,6 +653,16 @@ def _motion_prompt_for_i2v(task: dict) -> str:
         return (
             "Smooth aerial tracking shot following a colorful hoopoe bird flapping its wings gracefully in flight across a sunlit oasis "
             "and shimmering waterfalls below."
+        )
+    if any(k in tag for k in ("burning_bush", "angels_light", "badr_angel", "night_qadr", "isra_buraq", "sidrat", "sirat_bridge", "adam_clay", "isa_table")):
+        return (
+            "Serene majestic beams of pure white-gold heavenly light descending smoothly through parted clouds "
+            "with shimmering golden stardust particles drifting peacefully, gentle breeze in foliage, rock-steady cinema lens."
+        )
+    if any(k in tag for k in ("battle", "uhud", "fath_makkah", "qadisiyyah")):
+        return (
+            "Steady wide cinema shot as silk banners snap and flutter strongly in desert wind, swirling horizon sand dust "
+            "drifts across dawn light and torch flames flicker smoothly."
         )
     if kind == "overlay":
         return (
@@ -663,7 +706,7 @@ def _negative_prompt(task: dict) -> str:
     if task.get("kind") in ("char_portrait", "char_action"):
         return base + ", beard, mustache, uncovered female hair, extra fingers"
     if is_sacred:
-        return base + ", human, person, man, woman, child, statue, idol, alcohol, musical instrument, Arabic letters, gibberish text"
+        return base + ", human, person, man, woman, child, bodies, statue, idol, alcohol, musical instrument, Arabic letters, gibberish text"
     return base + ", modern cars, ugly face"
 
 
@@ -695,14 +738,17 @@ def _verify_video_motion(mp4_path: Path, is_overlay: bool = False) -> tuple[bool
         return True, 99.0
 
 
-def _encode_vertical_hd(src_mp4: Path, out_mp4: Path, is_overlay: bool = False) -> bool:
-    # للمؤثرات الشفافة (screen blend) نتركها صافية على أسود خالص دون شعار حتى لا يظهر مرتين
+def _encode_vertical_hd(src_mp4: Path, out_mp4: Path, is_overlay: bool = False, tag: str = "") -> bool:
     logo_png = None if is_overlay else _build_channel_logo_png()
+    eq_expr = "format=rgba" if is_overlay else (
+        "eq=contrast=1.10:saturation=1.08,format=rgba"
+        if _is_wrath_or_hellfire(tag)
+        else "eq=saturation=1.18:contrast=1.06,format=rgba"
+    )
     try:
         if logo_png and logo_png.exists():
             fc = (
-                "[0:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=24,"
-                "eq=saturation=1.18:contrast=1.06,format=rgba[bg];"
+                f"[0:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=24,{eq_expr}[bg];"
                 "[1:v]format=rgba[lg];"
                 "[bg][lg]overlay=x=24:y=36:shortest=1,format=yuv420p,setsar=1[v]"
             )
@@ -715,7 +761,7 @@ def _encode_vertical_hd(src_mp4: Path, out_mp4: Path, is_overlay: bool = False) 
                 str(out_mp4),
             ]
         else:
-            color_fx = "format=yuv420p" if is_overlay else "eq=saturation=1.18:contrast=1.06,format=yuv420p"
+            color_fx = eq_expr.replace("format=rgba", "format=yuv420p")
             cmd = [
                 "ffmpeg", "-y", "-loglevel", "error", "-i", str(src_mp4),
                 "-vf", f"scale=720:1280:flags=lanczos,fps=24,{color_fx},setsar=1",
@@ -998,11 +1044,6 @@ def _pick_batch(limit: int, mode: str) -> tuple[list[dict], int, int]:
                 items.append(extra)
                 seen.add(tg)
 
-    for addon in BUILTIN_STORY_ADDONS:
-        if addon["tag"] not in seen:
-            items.append(addon)
-            seen.add(addon["tag"])
-
     existing = set(telegram_bank.load_bank_state().get("clips", {}).keys())
     if REBUILD_SACRED:
         pending = [it for it in items if str(it.get("tag", "")).startswith(("asma_", "nabawi_"))]
@@ -1026,39 +1067,51 @@ def _pick_batch(limit: int, mode: str) -> tuple[list[dict], int, int]:
     if mode != "auto" or REBUILD_SACRED:
         return pending[:limit], total_pending, len(items)
 
-    # اختيار متوازن في الوضع التلقائي: يخلط بين قصص الأنبياء + الأسماء + العوالم السحرية + عناصر القصص
     story_iconic_order = [
         "islamic_sea_parting",
         "islamic_moon_splitting",
         "islamic_ark_flood",
+        "islamic_cosmic_explosion",
+        "islamic_stars_planets_collision",
+        "islamic_hellfire_chains_abyss",
+        "islamic_volcano_eruption",
+        "islamic_tsunami_boiling_seas",
+        "islamic_earthquake_earth_split",
+        "islamic_mountains_crumbling",
         "islamic_fire_to_roses",
         "islamic_ababil_elephant",
+        "islamic_super_tornado_hurricane",
+        "islamic_solar_flare_collapse",
+        "islamic_thunderstorm_saiqah",
+        "islamic_hellfire_zaqqum_boiling",
+        "islamic_musa_burning_bush_tur",
+        "islamic_badr_angel_aid",
+        "islamic_isra_buraq_jerusalem",
+        "islamic_quran_night_qadr",
         "story_whale_ocean",
         "islamic_cave_sleepers",
-        "islamic_okhdood_trench",
-        "story_hoopoe_flight",
-        "islamic_pharaoh_palace",
-        "islamic_bilqis_sheba",
     ]
-    b_stories, b_sacred, b_worlds, b_other = [], [], [], []
+    b_stories, b_wrath, b_sacred, b_worlds, b_other = [], [], [], [], []
     for it in pending:
         tg = str(it.get("tag", ""))
         sc = it.get("scope", "")
         kd = it.get("kind", "")
-        if tg in story_iconic_order or sc == "islamic" and not tg.startswith(("asma_", "nabawi_")) or kd == "story_elem":
-            b_stories.append(it)
+        if _is_wrath_or_hellfire(tg):
+            b_wrath.append(it)
         elif tg.startswith(("asma_", "nabawi_")):
             b_sacred.append(it)
+        elif tg in story_iconic_order or (sc == "islamic") or kd == "story_elem":
+            b_stories.append(it)
         elif kd == "world":
             b_worlds.append(it)
         else:
             b_other.append(it)
 
-    # ترتيب القصص بحيث تأتي المعجزات الكبرى (انشقاق البحر، انشقاق القمر، طوفان نوح) أولاً
-    b_stories.sort(key=lambda x: (story_iconic_order.index(x["tag"]) if x["tag"] in story_iconic_order else 99, x["tag"]))
+    for grp in (b_stories, b_wrath):
+        grp.sort(key=lambda x: (story_iconic_order.index(x["tag"]) if x["tag"] in story_iconic_order else 99, x["tag"]))
 
     chosen = []
-    buckets = [b_stories, b_sacred, b_worlds, b_stories, b_worlds, b_other]
+    buckets = [b_stories, b_wrath, b_sacred, b_worlds, b_stories, b_wrath, b_other]
     while len(chosen) < limit and any(buckets):
         progressed = False
         for b in buckets:
@@ -1092,7 +1145,7 @@ def main():
 
         engine_name = f"HF ZeroGPU ×{len(hf_tokens)} توكن" if not deapi_key else f"deAPI + HF ×{len(hf_tokens)}"
         _send_report(
-            f"🚀 [{CHANNEL_NAME_AR} | {engine_name}] بدء توليد {len(batch)} شريحة متنوعة (قصص + أسماء + عوالم سحرية) | المتبقي: {total_pending}/{total_items}"
+            f"🚀 [{CHANNEL_NAME_AR} | {engine_name}] بدء توليد {len(batch)} شريحة متنوعة (قصص الأنبياء + كوارث وعذاب + أسماء + عوالم) | المتبقي: {total_pending}/{total_items}"
         )
 
         ok_tags = []
@@ -1148,8 +1201,8 @@ def main():
                 encoded_ok = _compose_sacred_calligraphy_video(raw_mp4, title_ar, sub_ar, is_asma, hd_mp4)
                 style_tag = "خط قرآني مهيب بدون شوائب"
             else:
-                encoded_ok = _encode_vertical_hd(raw_mp4, hd_mp4, is_overlay=is_overlay)
-                style_tag = "خيال سحري + شعار شفاف"
+                encoded_ok = _encode_vertical_hd(raw_mp4, hd_mp4, is_overlay=is_overlay, tag=tag)
+                style_tag = "كوارث/عذاب مهيب" if _is_wrath_or_hellfire(tag) else "قصة/عالم سحري + شعار شفاف"
 
             if encoded_ok:
                 rec = telegram_bank.upload_clip_to_bank(
