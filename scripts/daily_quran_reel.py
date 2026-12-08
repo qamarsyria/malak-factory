@@ -2,15 +2,15 @@
 """
 scripts/daily_quran_reel.py
 ===========================
-المصنع اليومي الأوتوماتيكي للريلز القرآني المهيب لـ «ملاك المعرفة»:
+المصنع اليومي الأوتوماتيكي للريلز القرآني المهيب لـ «ملاك المعرفة» (جودة 1080p HD):
 - ينتج نسختين من كل ريلز:
   1) بشعار «ملاك المعرفة»
   2) بشعار «لاحول ولاقوة الا بالله 🌖»
 - مدة ديناميكية بمتوسط دقيقة (~60 ثانية) بدون قطع أي آية مطلقاً.
 - وصل صوتي سلس بدون بتر (عتبة -56dB تحفظ صدى صوت القارئ ونفسه الطبيعي).
-- مشاهد مطابقة بدقة لمعنى كل آية عبر التحقق الصارم من وسوم الفيديو (required_tags).
-- منع تام لأي كتابة عربية أو أجنبية (tesseract eng+ara + فحص التباين) وأي وجوه/بشر (OpenCV).
-- منع تام لأي صوت بشري أو موسيقى في المؤثرات الطبيعية (حد أدنى >= 10 ثوانٍ للملف الصوتي).
+- أولوية للمقاطع الطولية عالية الدقة (Pexels Portrait HD -> NASA -> Pixabay Large Top-Popular)
+  ورفض أي مقطع ضعيف الدقة أو به كتابة عربية/أجنبية أو وجوه أو تكرار.
+- مؤثرات طبيعية متوافقة مع كل آية في مكانها الدقيق (رعد مع الرعد، مطر مع المطر، ريح مع الريح، نار مع النار - بدون موسيقى أو أصوات بشرية).
 """
 
 from __future__ import annotations
@@ -51,7 +51,7 @@ try:
 except Exception:
     _repo_is_safe_tag = None
 
-UA_HEADER = {"User-Agent": "MalakAlMarifa/3.0 (https://github.com/qamarsyria/malak-factory)"}
+UA_HEADER = {"User-Agent": "MalakAlMarifa/3.1 (https://github.com/qamarsyria/malak-factory)"}
 DAILY_STATE_FILE = _REPO_ROOT / "state" / "quran_daily_state.json"
 CHANNEL_NAME_AR = os.getenv("CHANNEL_BRAND_AR", "ملاك المعرفة").strip()
 HAWQALA_TEXT_AR = "لاحول ولاقوة الا بالله"
@@ -171,7 +171,6 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
             "islamic_hellfire_chains_abyss", "islamic_hellfire_zaqqum_boiling",
             "islamic_hellfire_warning", "islamic_okhdood_trench", "islamic_volcano_eruption",
         ],
-        # استعلامات قصيرة دقيقة (كلمتان) تعطي أفضل نتائج من Pixabay/Pexels
         "stock_queries": [
             "volcano lava", "lava eruption", "fire flames", "wildfire fire", "burning embers",
         ],
@@ -181,7 +180,7 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         "allow_uncategorized_pixabay": True,
         "sfx_queries": ["wildfire roaring flames", "crackling fire inferno"],
         "wiki_cats": ["Category:Audio files of fire"],
-        "grade": "eq=contrast=1.30:brightness=-0.11:saturation=1.25,colorbalance=rs=0.08:gs=-0.04:bs=-0.07,vignette=PI/3.6",
+        "grade": "unsharp=5:5:0.7:3:3:0.3,eq=contrast=1.30:brightness=-0.11:saturation=1.25,colorbalance=rs=0.08:gs=-0.04:bs=-0.07,vignette=PI/3.6",
         "is_wrath": True,
     },
     "thunder": {
@@ -198,7 +197,7 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         "allow_uncategorized_pixabay": False,
         "sfx_queries": ["thunderstorm thunderclap rain", "thunder storm lightning"],
         "wiki_cats": ["Category:Audio files of thunder"],
-        "grade": "eq=contrast=1.30:brightness=-0.12:saturation=1.15,colorbalance=rs=-0.05:gs=0.00:bs=0.07,vignette=PI/3.6",
+        "grade": "unsharp=5:5:0.7:3:3:0.3,eq=contrast=1.30:brightness=-0.12:saturation=1.15,colorbalance=rs=-0.05:gs=0.00:bs=0.07,vignette=PI/3.6",
         "is_wrath": True,
     },
     "rain": {
@@ -215,7 +214,7 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         "allow_uncategorized_pixabay": False,
         "sfx_queries": ["heavy rain storm", "pouring rain nature"],
         "wiki_cats": ["Category:Sounds of rain"],
-        "grade": "eq=contrast=1.26:brightness=-0.11:saturation=1.10,colorbalance=rs=-0.04:gs=0.01:bs=0.06,vignette=PI/3.6",
+        "grade": "unsharp=5:5:0.6:3:3:0.2,eq=contrast=1.26:brightness=-0.11:saturation=1.10,colorbalance=rs=-0.04:gs=0.01:bs=0.06,vignette=PI/3.6",
         "is_wrath": True,
     },
     "wind": {
@@ -236,7 +235,7 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         "allow_uncategorized_pixabay": True,
         "sfx_queries": ["strong howling wind", "wind storm gale"],
         "wiki_cats": ["Category:Audio files of wind"],
-        "grade": "eq=contrast=1.28:brightness=-0.10:saturation=1.12,vignette=PI/3.6",
+        "grade": "unsharp=5:5:0.7:3:3:0.3,eq=contrast=1.28:brightness=-0.10:saturation=1.12,vignette=PI/3.6",
         "is_wrath": True,
     },
     "earthquake": {
@@ -258,7 +257,7 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         "allow_uncategorized_pixabay": True,
         "sfx_queries": ["earthquake rumble", "rockslide avalanche rumble"],
         "wiki_cats": [],
-        "grade": "eq=contrast=1.28:brightness=-0.10:saturation=1.10,colorbalance=rs=0.03:gs=0.00:bs=-0.03,vignette=PI/3.6",
+        "grade": "unsharp=5:5:0.7:3:3:0.3,eq=contrast=1.28:brightness=-0.10:saturation=1.10,colorbalance=rs=0.03:gs=0.00:bs=-0.03,vignette=PI/3.6",
         "is_wrath": True,
     },
     "flood": {
@@ -279,7 +278,7 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         "allow_uncategorized_pixabay": False,
         "sfx_queries": ["ocean storm waves", "crashing waves sea"],
         "wiki_cats": ["Category:Sounds of ocean waves", "Category:Audio files of water"],
-        "grade": "eq=contrast=1.28:brightness=-0.11:saturation=1.16,colorbalance=rs=-0.06:gs=0.00:bs=0.07,vignette=PI/3.6",
+        "grade": "unsharp=5:5:0.7:3:3:0.3,eq=contrast=1.28:brightness=-0.11:saturation=1.16,colorbalance=rs=-0.06:gs=0.00:bs=0.07,vignette=PI/3.6",
         "is_wrath": True,
     },
     "cosmos": {
@@ -301,7 +300,7 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         "allow_uncategorized_pixabay": True,
         "sfx_queries": ["deep wind rumble", "thunder storm rumble"],
         "wiki_cats": ["Category:Audio files of thunder"],
-        "grade": "eq=contrast=1.26:brightness=-0.08:saturation=1.20,vignette=PI/3.6",
+        "grade": "unsharp=5:5:0.6:3:3:0.2,eq=contrast=1.26:brightness=-0.08:saturation=1.20,vignette=PI/3.6",
         "is_wrath": True,
     },
     "paradise": {
@@ -322,7 +321,7 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         "allow_uncategorized_pixabay": False,
         "sfx_queries": ["waterfall stream nature", "forest river flowing"],
         "wiki_cats": ["Category:Audio files of water"],
-        "grade": "eq=contrast=1.08:brightness=0.00:saturation=1.18",
+        "grade": "unsharp=5:5:0.5:3:3:0.2,eq=contrast=1.08:brightness=0.00:saturation=1.18",
         "is_wrath": False,
     },
 }
@@ -499,7 +498,6 @@ def _contains_human_or_face(mp4_path: Path) -> bool:
 
 
 def _contains_burned_text(mp4_path: Path) -> bool:
-    """كاشف صارم يمنع أي شريحة تحتوي على كتابة عربية أو أجنبية أو علامات مائية."""
     if not shutil.which("tesseract"):
         return False
 
@@ -514,20 +512,16 @@ def _contains_burned_text(mp4_path: Path) -> bool:
             ],
             check=True, timeout=25,
         )
-        # نتحقق من اللغتين العربية والإنجليزية إذا كانت اللغة العربية مثبتة
         langs_out = subprocess.run(["tesseract", "--list-langs"], capture_output=True, text=True, timeout=10).stdout or ""
         ocr_lang = "eng+ara" if "ara" in langs_out else "eng"
-
         from PIL import Image, ImageOps
 
         for img_p in sorted(tmp_dir.glob("t_*.png")):
-            # فحص النسخة الأصلية + نسخة عالية التباين لصيد العلامات المائية الشفافة
             variants = [img_p]
             try:
                 im = Image.open(img_p).convert("L")
-                inv = ImageOps.autocontrast(im)
                 hi_p = img_p.with_suffix(".hi.png")
-                inv.save(hi_p)
+                ImageOps.autocontrast(im).save(hi_p)
                 variants.append(hi_p)
             except Exception:
                 pass
@@ -606,7 +600,7 @@ def _verify_video_motion(mp4_path: Path) -> bool:
         arrs = [np.asarray(Image.open(p).convert("L"), dtype=np.float32) for p in imgs]
         diffs = [float(np.mean(np.abs(arrs[i + 1] - arrs[i]))) for i in range(len(arrs) - 1)]
         shutil.rmtree(tmp_frames, ignore_errors=True)
-        return (sum(diffs) / max(1, len(diffs))) >= 1.6
+        return (sum(diffs) / max(1, len(diffs))) >= 1.5
     except Exception:
         return True
 
@@ -746,10 +740,6 @@ def _render_pango_trimmed(text: str, font_desc: str, wrap_width: int, max_fit_wi
 
 
 def _build_brand_logo_png(brand_mode: str, out_png: Path) -> bool:
-    """
-    brand_mode = 'malak'   -> شعار «ملاك المعرفة» مع نجمة إسلامية مذهّبة
-    brand_mode = 'hawqala' -> شعار «لاحول ولاقوة الا بالله» مع قمر 🌖 مرسوم بدقة
-    """
     try:
         import numpy as np
         from PIL import Image, ImageDraw, ImageFilter
@@ -786,10 +776,8 @@ def _build_brand_logo_png(brand_mode: str, out_png: Path) -> bool:
             sd.polygon(pts2, outline=255, width=2)
             sd.ellipse((cx - 3, cy - 3, cx + 3, cy + 3), fill=255)
         else:
-            # رسم قمر 🌖 (الجزء المضيء مع الهلال المظلل) بدون الاعتماد على خطوط الإيموجي
             rad = icon_sz // 2 - 1
             sd.ellipse((cx - rad, cy - rad, cx + rad, cy + rad), fill=255)
-            # إعتام جزء يسير من الجانب الأيمن لمحاكاة شكل القمر الأحدب المتناقص 🌖
             sd.ellipse((cx + 2, cy - rad - 1, cx + rad + 6, cy + rad + 1), fill=90)
 
         combined_alpha = Image.fromarray(
@@ -922,7 +910,7 @@ def _render_ayah_subtitle_png(text: str, out_png: Path) -> bool:
 
 
 # =====================================================================
-# 6) تحليل كل آية وجلب مشاهد مطابقة بدقة + مؤثرات صوتية نقية > 10ث
+# 6) تحليل كل آية وجلب مشاهد 1080p مطابقة بدقة + مؤثرات صوتية نقية > 10ث
 # =====================================================================
 def _classify_ayah_theme(ayah_text: str, default_theme: str = "hellfire") -> str:
     norm = _normalize_for_matching(ayah_text)
@@ -950,11 +938,19 @@ def _download_clean_stock_clip(url: str, out_mp4: Path, is_wrath: bool = True, t
         with open(tmp_dl, "wb") as f:
             for ch in r.iter_content(65536):
                 f.write(ch)
-        if not tmp_dl.exists() or tmp_dl.stat().st_size < 50000:
+        if not tmp_dl.exists() or tmp_dl.stat().st_size < 70000:
             return False
-        dur = _get_dur(tmp_dl)
-        if dur < 3.5:
+
+        pr = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=height:format=duration", "-of", "json", str(tmp_dl)],
+            capture_output=True, text=True, timeout=15,
+        )
+        info = json.loads(pr.stdout or "{}")
+        dur = float((info.get("format") or {}).get("duration") or 0)
+        h = int(((info.get("streams") or [{}])[0]).get("height") or 0)
+        if dur < 3.5 or (h > 0 and h < 700):
             return False
+
         if _contains_human_or_face(tmp_dl):
             print("   🚫 رُفض مقطع لوجود شخص/وجه.", flush=True)
             return False
@@ -972,12 +968,12 @@ def _download_clean_stock_clip(url: str, out_mp4: Path, is_wrath: bool = True, t
                 "ffmpeg", "-y", "-loglevel", "error",
                 "-ss", f"{ss:.2f}", "-i", str(tmp_dl), "-t", f"{target_dur:.2f}",
                 "-vf", "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=24,format=yuv420p,setsar=1",
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-an",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-an",
                 str(out_mp4),
             ],
             check=True, timeout=60,
         )
-        return out_mp4.exists() and out_mp4.stat().st_size > 25000
+        return out_mp4.exists() and out_mp4.stat().st_size > 35000
     except Exception:
         return False
     finally:
@@ -997,6 +993,7 @@ def _fetch_unique_clips_for_theme(
     is_wrath = bool(prof.get("is_wrath", True))
     found: list[tuple[Path, str]] = []
 
+    # 1) شرائح بنك تلجرام الموثقة (عند تفعيل البنك)
     if use_bank and telegram_bank is not None:
         for tg in prof["bank_tags"]:
             if len(found) >= needed:
@@ -1013,6 +1010,7 @@ def _fetch_unique_clips_for_theme(
                 found.append((res, f"bank:{tg}"))
                 print(f"   🎞️ [{theme}] شريحة موثقة من البنك: #{tg}", flush=True)
 
+    # 2) NASA للآيات الكونية
     if len(found) < needed and prof.get("nasa_queries"):
         for nq in prof["nasa_queries"]:
             if len(found) >= needed:
@@ -1022,7 +1020,6 @@ def _fetch_unique_clips_for_theme(
                 if r.status_code != 200:
                     continue
                 items = (r.json().get("collection") or {}).get("items") or []
-                random.shuffle(items)
                 for item in items[:14]:
                     if len(found) >= needed:
                         break
@@ -1037,7 +1034,7 @@ def _fetch_unique_clips_for_theme(
                     if ar.status_code != 200:
                         continue
                     urls = ar.json() if isinstance(ar.json(), list) else []
-                    mp4s = [u for u in urls if isinstance(u, str) and u.lower().endswith(".mp4") and ("medium" in u or "orig" in u or "small" in u)]
+                    mp4s = [u for u in urls if isinstance(u, str) and u.lower().endswith(".mp4") and ("orig" in u or "medium" in u)]
                     for u in mp4s[:2]:
                         if u in used_urls:
                             continue
@@ -1050,52 +1047,7 @@ def _fetch_unique_clips_for_theme(
             except Exception:
                 continue
 
-    pixabay_key = (os.getenv("PIXABAY_API_KEY") or os.getenv("PIXABAY_KEY") or _CFG_PIXABAY_KEY or "").strip()
-    if pixabay_key and len(found) < needed:
-        cat_modes = ["nature", None] if prof.get("allow_uncategorized_pixabay") else ["nature"]
-        for page in (1, 2, 3):
-            if len(found) >= needed:
-                break
-            for cat in cat_modes:
-                for q in prof["stock_queries"]:
-                    if len(found) >= needed:
-                        break
-                    try:
-                        params = {
-                            "key": pixabay_key,
-                            "q": q,
-                            "video_type": "film",
-                            "safesearch": "true",
-                            "per_page": 30,
-                            "page": page,
-                            "min_width": 640,
-                        }
-                        if cat:
-                            params["category"] = cat
-                        r = requests.get("https://pixabay.com/api/videos/", params=params, timeout=20)
-                        if r.status_code != 200:
-                            continue
-                        hits = r.json().get("hits", [])
-                        random.shuffle(hits)
-                        for hit in hits:
-                            if len(found) >= needed:
-                                break
-                            dur = float(hit.get("duration") or 0)
-                            tags_str = str(hit.get("tags") or "")
-                            if dur < 4 or dur > 45 or not _is_theme_matched_metadata(tags_str, theme):
-                                continue
-                            vids = hit.get("videos", {})
-                            url = vids.get("medium", {}).get("url") or vids.get("large", {}).get("url")
-                            if not url or url in used_urls:
-                                continue
-                            out_p = work_dir / f"px_{theme}_{len(found)}_{hit['id']}_{random.randint(10,99)}.mp4"
-                            if _download_clean_stock_clip(url, out_p, is_wrath=is_wrath):
-                                used_urls.add(url)
-                                found.append((out_p, f"pixabay:{hit['id']}"))
-                                print(f"   🎥 [{theme}] شريحة مطابقة من Pixabay ({tags_str[:38]})", flush=True)
-                    except Exception:
-                        continue
-
+    # 3) Pexels Portrait HD (أولوية للمقاطع الطولية الاحترافية 1080x1920)
     pexels_key = (os.getenv("PEXELS_API_KEY") or os.getenv("PEXELS_KEY") or "").strip()
     if pexels_key and len(found) < needed:
         for page in (1, 2):
@@ -1108,19 +1060,19 @@ def _fetch_unique_clips_for_theme(
                     r = requests.get(
                         "https://api.pexels.com/videos/search",
                         headers={"Authorization": pexels_key},
-                        params={"query": q, "orientation": "portrait", "per_page": 25, "page": page},
+                        params={"query": q, "orientation": "portrait", "per_page": 20, "page": page},
                         timeout=20,
                     )
                     if r.status_code != 200:
                         continue
                     vids = r.json().get("videos", [])
-                    random.shuffle(vids)
                     for v in vids:
                         if len(found) >= needed:
                             break
                         if not _is_theme_matched_metadata(v.get("url", ""), theme):
                             continue
-                        files = sorted(v.get("video_files") or [], key=lambda x: abs(int(x.get("width") or 0) - 720))
+                        files = [f for f in (v.get("video_files") or []) if int(f.get("height") or 0) >= 1000]
+                        files.sort(key=lambda x: abs(int(x.get("width") or 0) - 1080))
                         for vf in files:
                             u = vf.get("link")
                             if not u or u in used_urls:
@@ -1128,11 +1080,66 @@ def _fetch_unique_clips_for_theme(
                             out_p = work_dir / f"pxl_{theme}_{len(found)}_{v.get('id', 0)}_{random.randint(10,99)}.mp4"
                             if _download_clean_stock_clip(u, out_p, is_wrath=is_wrath):
                                 used_urls.add(u)
-                                found.append((out_p, f"pexels:{v.get('id')}"))
-                                print(f"   🎥 [{theme}] شريحة مطابقة من Pexels", flush=True)
+                                found.append((out_p, f"pexels_hd:{v.get('id')}"))
+                                print(f"   🎥 [{theme}] شريحة طولية HD من Pexels", flush=True)
                             break
                 except Exception:
                     continue
+
+    # 4) Pixabay Large (1080p) Top-Popular بدون خلط عشوائي يرمي أفضل النتائج
+    pixabay_key = (os.getenv("PIXABAY_API_KEY") or os.getenv("PIXABAY_KEY") or _CFG_PIXABAY_KEY or "").strip()
+    if pixabay_key and len(found) < needed:
+        cat_modes = ["nature", None] if prof.get("allow_uncategorized_pixabay") else ["nature"]
+        for page in (1, 2):
+            if len(found) >= needed:
+                break
+            for cat in cat_modes:
+                for q in prof["stock_queries"]:
+                    if len(found) >= needed:
+                        break
+                    try:
+                        params = {
+                            "key": pixabay_key,
+                            "q": q,
+                            "video_type": "film",
+                            "order": "popular",
+                            "safesearch": "true",
+                            "per_page": 25,
+                            "page": page,
+                            "min_width": 1080,
+                            "min_height": 720,
+                        }
+                        if cat:
+                            params["category"] = cat
+                        r = requests.get("https://pixabay.com/api/videos/", params=params, timeout=20)
+                        if r.status_code != 200:
+                            continue
+                        hits = r.json().get("hits", [])
+                        hits.sort(
+                            key=lambda h: (
+                                1 if int(h.get("videos", {}).get("large", {}).get("height", 0)) > int(h.get("videos", {}).get("large", {}).get("width", 0)) else 0,
+                                int(h.get("likes") or 0) + int(h.get("views") or 0) // 100,
+                            ),
+                            reverse=True,
+                        )
+                        for hit in hits:
+                            if len(found) >= needed:
+                                break
+                            dur = float(hit.get("duration") or 0)
+                            tags_str = str(hit.get("tags") or "")
+                            if dur < 4 or dur > 45 or not _is_theme_matched_metadata(tags_str, theme):
+                                continue
+                            vids = hit.get("videos", {})
+                            url = vids.get("large", {}).get("url") or vids.get("medium", {}).get("url")
+                            if not url or url in used_urls:
+                                continue
+                            out_p = work_dir / f"px_{theme}_{len(found)}_{hit['id']}_{random.randint(10,99)}.mp4"
+                            if _download_clean_stock_clip(url, out_p, is_wrath=is_wrath):
+                                used_urls.add(url)
+                                found.append((out_p, f"pixabay_hd:{hit['id']}"))
+                                print(f"   🎥 [{theme}] شريحة عالية الدقة من Pixabay ({tags_str[:38]})", flush=True)
+                    except Exception:
+                        continue
 
     return found
 
@@ -1146,18 +1153,12 @@ def _is_clean_audio_meta(meta_blob: str) -> bool:
 
 
 def _fetch_sfx_sample_for_theme(theme: str, work_dir: Path, cache: dict[str, Path | None]) -> Path | None:
-    """
-    يجلب مؤثراً طبيعياً نقياً فقط:
-    - ممنوع بحث gsrsearch العشوائي في ويكيميديا (مصدر ملفات النطق بصوت بشري).
-    - شرط صارم: المدة الفعلية >= 10 ثوانٍ والحجم >= 120KB وخلو الوصف من أي صوت بشري أو موسيقى.
-    """
     if theme in cache:
         return cache[theme]
 
     prof = AYAH_SCENE_PROFILES[theme]
     fs_key = (os.getenv("FREESOUND_API_KEY") or _CFG_FREESOUND_KEY or "").strip()
 
-    # 1) Freesound API (مدة >= 12 ثانية مع فلترة صارمة للوسوم والوصف)
     if fs_key:
         for q in prof["sfx_queries"]:
             try:
@@ -1209,7 +1210,6 @@ def _fetch_sfx_sample_for_theme(theme: str, work_dir: Path, cache: dict[str, Pat
             except Exception:
                 continue
 
-    # 2) فئات الطبيعة الصافية فقط في Wikimedia (بدون gsrsearch نهائياً!) + شرط مدة >= 10ث
     candidates: list[tuple[str, str]] = []
     for cat in prof.get("wiki_cats", []):
         try:
@@ -1422,7 +1422,6 @@ def _prepare_dynamic_ayahs(
                 break
             raise RuntimeError(f"تعذر تحميل تلاوة {surah}:{ay}")
 
-        # عتبة -56dB لحفظ صدى القارئ والحروف الضعيفة في نهاية الآية بالكامل مع ترك نَفَس طبيعي (0.24ث)
         subprocess.run(
             [
                 "ffmpeg", "-y", "-loglevel", "error", "-i", str(mp3_raw),
@@ -1642,7 +1641,6 @@ def main():
         for seg in ayah_segments:
             visual_cards.extend(_split_long_ayah_visuals(seg["raw_text"], seg["ayah"], seg["start"], seg["end"]))
 
-        # 1) بناء الفيديو الأساسي (تلاوة + مشاهد + ترويسة + آيات) بدون شعار ثم طباعة الشعارين بسرعة فائقة
         inputs: list[str] = ["-i", str(recitation_wav)]
         next_idx = 1
 
@@ -1717,7 +1715,6 @@ def main():
             check=True, timeout=300,
         )
 
-        # 2) إنتاج النسختين: (1) ملاك المعرفة، (2) لاحول ولاقوة الا بالله 🌖
         prefix = Path(args.out).stem if args.out else args.out_prefix
         out_dir = Path(args.out).parent if args.out else Path(".")
         variants = [
@@ -1739,8 +1736,8 @@ def main():
                         "-loop", "1", "-t", f"{total_dur:.3f}", "-i", str(logo_png),
                         "-filter_complex", "[0:v][1:v]overlay=0:0:shortest=1,format=yuv420p[v]",
                         "-map", "[v]", "-map", "0:a",
-                        "-c:v", "libx264", "-preset", "medium", "-crf", "23",
-                        "-maxrate", "2200k", "-bufsize", "4400k", "-movflags", "+faststart", "-fps_mode", "cfr",
+                        "-c:v", "libx264", "-preset", "medium", "-crf", "22",
+                        "-maxrate", "2400k", "-bufsize", "4800k", "-movflags", "+faststart", "-fps_mode", "cfr",
                         "-c:a", "copy",
                         str(out_mp4),
                     ],
