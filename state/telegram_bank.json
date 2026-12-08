@@ -567,7 +567,39 @@
         "duration": 6.0,
         "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
       }
+    ],
+    "islamic_super_tornado_hurricane": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAQ9rGDTneFCgQMkAAawG9-oDYeojfk8AAmAjAALPrcFQ6w1OJRD3Q0s9BA",
+        "msg_id": 271,
+        "duration": 6.0,
+        "source": "stock:pixabay_hd"
+      }
+    ],
+    "islamic_mountains_crumbling": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACARJrGDwlULQGEe1DWIB7ER-A53VmuwACeCMAAs-twVBu0RwQbE0Z5D0E",
+        "msg_id": 274,
+        "duration": 6.0,
+        "source": "stock:pixabay_hd"
+      }
+    ],
+    "world_ocean_night": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACARVrGDynjYKfJBVF5d5wQW8h2ol-hQACfSMAAs-twVDioohhhCSzCD0E",
+        "msg_id": 277,
+        "duration": 6.0,
+        "source": "stock:pixabay_hd"
+      }
+    ],
+    "islamic_hellfire_warning": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACARhrGDzWuEvVfeY1wcFOmh1oy1xBBAACgCMAAs-twVCdImFfJyyiiz0E",
+        "msg_id": 280,
+        "duration": 6.0,
+        "source": "stock:pixabay_hd"
+      }
     ]
   },
-  "last_update_id": 268978976
+  "last_update_id": 268979031
 }
