@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scripts/daily_quran_reel.py - المصنع اليومي للريلز القرآني المهيب (نسختا ملاك المعرفة ولاحول ولاقوة الا بالله)"""
+"""scripts/daily_quran_reel.py - المصنع اليومي للريلز القرآني المهيب (صيد H E L I O P + شرائح الجحيم والزلازل)"""
 from __future__ import annotations
 
 import argparse
@@ -38,7 +38,7 @@ try:
 except Exception:
     _repo_is_safe_tag = None
 
-UA_HEADER = {"User-Agent": "MalakAlMarifa/3.4 (https://github.com/qamarsyria/malak-factory)"}
+UA_HEADER = {"User-Agent": "MalakAlMarifa/4.0 (https://github.com/qamarsyria/malak-factory)"}
 DAILY_STATE_FILE = _REPO_ROOT / "state" / "quran_daily_state.json"
 CHANNEL_NAME_AR = os.getenv("CHANNEL_BRAND_AR", "ملاك المعرفة").strip()
 HAWQALA_TEXT_AR = "لاحول ولاقوة الا بالله"
@@ -57,6 +57,15 @@ RECITERS: dict[str, dict] = {
 }
 
 RECITER_ROTATION_ORDER = ["dussary", "qatami", "abdulbasit", "afasy", "sudais", "ghamdi", "muaiqly", "tablawi", "husary", "ibrahim"]
+
+# وسوم المخزن المسموح بها لتجسيد الكفار المعذبين ويأجوج ومأجوج (لا تمرر على كاشف الوجوه حتى لا تُرفض)
+TORMENT_BANK_TAGS = {
+    "islamic_hellfire_black_darkness", "islamic_hellfire_sparks_smoke",
+    "islamic_hellfire_chains_abyss", "islamic_hellfire_faces_tar",
+    "islamic_hellfire_zaqqum_boiling", "islamic_hellfire_gates_zamharir",
+    "islamic_yajuj_majuj_swarm", "islamic_pharaoh_army_drowning",
+    "islamic_qarun_swallowed_earth", "islamic_sirat_bridge_light",
+}
 
 QURAN_PASSAGES: list[dict] = [
     {"id": "thunder_13_12", "category": "thunder", "surah": 13, "start": 12, "max_end": 16},
@@ -96,14 +105,14 @@ QURAN_PASSAGES: list[dict] = [
 
 AYAH_SCENE_PROFILES: dict[str, dict] = {
     "hellfire": {
-        "triggers": ["جهنم", "نار", "نارا", "جحيم", "سعير", "سقر", "لظي", "حطمه", "زقوم", "حميم", "غساق", "سموم", "يحموم", "مهل", "قطران", "شواظ", "وقود", "شرر", "تصلي", "يصلي", "عذاب", "سلاسل", "اغلال", "مقامع", "انكال", "شهيق", "تغيظ", "تلفح", "افئده", "موصده", "موقد", "خزنه", "نحاس", "اصحاب الشمال", "تغلي"],
-        "bank_tags": ["islamic_hellfire_chains_abyss", "islamic_hellfire_zaqqum_boiling", "islamic_hellfire_warning", "islamic_okhdood_trench", "islamic_volcano_eruption"],
+        "triggers": ["جهنم", "نار", "نارا", "جحيم", "سعير", "سقر", "لظي", "حطمه", "زقوم", "حميم", "غساق", "سموم", "يحموم", "مهل", "قطران", "شواظ", "وقود", "شرر", "تصلي", "يصلي", "عذاب", "سلاسل", "اغلال", "مقامع", "انكال", "شهيق", "تغيظ", "تلفح", "افئده", "موصده", "موقد", "خزنه", "نحاس", "اصحاب الشمال", "تغلي", "كالحون"],
+        "bank_tags": ["islamic_hellfire_black_darkness", "islamic_hellfire_chains_abyss", "islamic_hellfire_faces_tar", "islamic_hellfire_sparks_smoke", "islamic_hellfire_zaqqum_boiling", "islamic_hellfire_gates_zamharir", "islamic_hellfire_warning", "islamic_okhdood_trench", "islamic_volcano_eruption"],
         "stock_queries": ["volcano lava", "lava eruption", "fire flames", "wildfire fire", "burning embers"],
         "required_tags": {"fire", "flame", "flames", "lava", "volcano", "magma", "inferno", "wildfire", "burning", "ember", "embers", "eruption"},
         "forbidden_tags": {"candle", "birthday", "wedding", "fireplace", "bbq", "kitchen", "stove", "match", "lighter", "abstract", "confetti", "firework", "sparkler", "neon", "lamp", "lantern"},
         "nasa_queries": [],
         "allow_uncategorized_pixabay": True,
-        "sfx_queries": ["wildfire flames roaring", "fire crackling burning", "campfire burning"],
+        "sfx_queries": ["wildfire flames roaring", "fire crackling burning"],
         "wiki_cats": ["Category:Sounds of burning", "Category:Sounds of nature"],
         "synth_filter": "anoisesrc=color=brown:r=44100:a=0.45,lowpass=f=650,highpass=f=55,tremolo=f=7.5:d=0.45,aformat=channel_layouts=stereo",
         "grade": "unsharp=5:5:0.7:3:3:0.3,eq=contrast=1.30:brightness=-0.11:saturation=1.25,colorbalance=rs=0.08:gs=-0.04:bs=-0.07,vignette=PI/3.6",
@@ -138,8 +147,8 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         "is_wrath": True,
     },
     "wind": {
-        "triggers": ["ريح", "صرصر", "عاتيه", "عاصف", "حاصب", "حجاره", "سجيل", "طير", "ابابيل", "عقيم", "اعجاز نخل", "رماد", "اعصار", "هبوب", "ثلج", "برد", "جراد"],
-        "bank_tags": ["islamic_super_tornado_hurricane", "islamic_sandstorm_sarsar", "islamic_blizzard_hailstorm", "islamic_lut_upside_stones", "islamic_ababil_elephant"],
+        "triggers": ["ريح", "صرصر", "عاتيه", "عاصف", "حاصب", "حجاره", "سجيل", "طير", "ابابيل", "عقيم", "اعجاز نخل", "رماد", "اعصار", "هبوب", "ثلج", "برد", "جراد", "ياجوج", "ماجوج", "ينسلون"],
+        "bank_tags": ["islamic_yajuj_majuj_swarm", "islamic_super_tornado_hurricane", "islamic_sandstorm_sarsar", "islamic_blizzard_hailstorm", "islamic_lut_upside_stones", "islamic_ababil_elephant"],
         "stock_queries": ["tornado storm", "hurricane storm", "sandstorm desert", "blizzard snow", "birds storm"],
         "required_tags": {"tornado", "hurricane", "cyclone", "sandstorm", "dust", "blizzard", "wind", "storm", "twister", "flock", "birds"},
         "forbidden_tags": {"turbine", "windmill", "kite", "beach", "umbrella", "city", "traffic", "house", "roof"},
@@ -153,7 +162,7 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
     },
     "earthquake": {
         "triggers": ["زلزل", "زلزال", "دكت", "دكا", "رجه", "رجف", "بست", "نسفت", "سيرت", "عهن", "جبال", "خسف", "تشقق", "تصعد", "مدت", "القت ما فيها", "قبور", "بعثرت", "اثقال", "قارعه", "طامه", "صاخه", "حاقه", "تنهار", "دمار"],
-        "bank_tags": ["islamic_mountains_crumbling", "islamic_earthquake_earth_split", "islamic_qarun_swallowed_earth", "islamic_kingdom_ruins_collapse"],
+        "bank_tags": ["islamic_earthquake_earth_split", "islamic_mountains_crumbling", "islamic_qarun_swallowed_earth", "islamic_kingdom_ruins_collapse", "islamic_sirat_bridge_light"],
         "stock_queries": ["avalanche mountain", "rockslide cliff", "volcano ash", "cracked earth", "landslide rocks"],
         "required_tags": {"avalanche", "rockslide", "landslide", "earthquake", "volcano", "eruption", "ash", "cracked", "cliff", "rocks", "collapse"},
         "forbidden_tags": {"ski", "snowboard", "climber", "hiker", "road", "car", "excavator", "construction"},
@@ -166,8 +175,8 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         "is_wrath": True,
     },
     "flood": {
-        "triggers": ["بحار", "بحر", "سجرت", "فجرت", "طوفان", "موج", "غرق", "اغرقنا", "عيونا", "سفينه", "جري", "تبتلع", "يغيض", "اليم", "نهر", "عرم"],
-        "bank_tags": ["islamic_tsunami_boiling_seas", "islamic_ark_flood", "islamic_saba_gardens_dam", "world_ocean_night"],
+        "triggers": ["بحار", "بحر", "سجرت", "فجرت", "طوفان", "موج", "غرق", "اغرقنا", "عيونا", "سفينه", "جري", "تبتلع", "يغيض", "اليم", "نهر", "عرم", "فرعون"],
+        "bank_tags": ["islamic_ark_flood", "islamic_tsunami_boiling_seas", "islamic_pharaoh_army_drowning", "islamic_sea_parting", "islamic_saba_gardens_dam", "world_ocean_night"],
         "stock_queries": ["tsunami wave", "ocean storm", "stormy waves", "flood water"],
         "required_tags": {"tsunami", "wave", "waves", "ocean", "sea", "flood", "storm"},
         "forbidden_tags": {"surfer", "surfing", "boat", "yacht", "cruise", "ship", "beach", "resort", "bikini", "swim", "pool"},
@@ -187,9 +196,9 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         "forbidden_tags": {"astronaut", "rocket", "satellite", "iss", "spaceship", "ufo", "sci-fi", "hud", "interface", "diagram"},
         "nasa_queries": ["supernova nebula", "solar flare sdo", "asteroid collision"],
         "allow_uncategorized_pixabay": True,
-        "sfx_queries": ["deep thunder rumble", "wind rumble storm"],
-        "wiki_cats": ["Category:Audio files of thunder", "Category:Recordings of wind"],
-        "synth_filter": "anoisesrc=color=brown:r=44100:a=0.52,lowpass=f=180,highpass=f=30,tremolo=f=0.5:d=0.5,aformat=channel_layouts=stereo",
+        "sfx_queries": [],
+        "wiki_cats": [],
+        "synth_filter": "",
         "grade": "unsharp=5:5:0.6:3:3:0.2,eq=contrast=1.26:brightness=-0.08:saturation=1.20,vignette=PI/3.6",
         "is_wrath": True,
     },
@@ -203,7 +212,7 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         "allow_uncategorized_pixabay": False,
         "sfx_queries": ["waterfall stream nature", "river flowing forest"],
         "wiki_cats": ["Category:Audio files of waterfalls", "Category:Sounds of rivers and streams"],
-        "synth_filter": "anoisesrc=color=pink:r=44100:a=0.20,lowpass=f=1800,highpass=f=220,aformat=channel_layouts=stereo",
+        "synth_filter": "",
         "grade": "unsharp=5:5:0.5:3:3:0.2,eq=contrast=1.08:brightness=0.00:saturation=1.18",
         "is_wrath": False,
     },
@@ -224,11 +233,10 @@ BAD_STOCK_WORDS = {
 BAD_AUDIO_WORDS = {
     "music", "song", "singing", "melody", "guitar", "piano", "synth", "beat",
     "drum", "bass", "chord", "loop", "vocal", "speech", "talking", "voice", "choir",
-    "violin", "flute", "orchestra", "instrumental", "rap", "hiphop", "spoken",
-    "pronunciation", "wiktionary", "narrator", "narration", "announcer", "woman",
-    "female", "male", "girl", "boy", "man", "child", "baby", "laugh", "scream",
-    "crowd", "people", "interview", "radio", "podcast", "audiobook", "en-us-",
-    "en-uk-", "en-gb-", "de-", "fr-", "es-", "ll-q", "tts", "word", "reading",
+    "violin", "flute", "orchestra", "instrumental", "spoken", "pronunciation",
+    "wiktionary", "narrator", "narration", "announcer", "woman", "female", "male",
+    "girl", "boy", "man", "child", "baby", "laugh", "scream", "crowd", "people",
+    "en-us-", "en-uk-", "en-gb-", "de-", "fr-", "es-", "ll-q", "tts", "reading",
     "alarm", "siren", "kitchen", "sink", "toilet", "bathtub", "glass", "tram",
 }
 
@@ -336,9 +344,7 @@ def _contains_human_or_face(mp4_path: Path) -> bool:
             if img is None:
                 continue
             gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-            if len(face_cas.detectMultiScale(gray, 1.15, 4, minSize=(32, 32))) > 0:
-                return True
-            if len(prof_cas.detectMultiScale(gray, 1.15, 4, minSize=(32, 32))) > 0:
+            if len(face_cas.detectMultiScale(gray, 1.15, 4, minSize=(32, 32))) > 0 or len(prof_cas.detectMultiScale(gray, 1.15, 4, minSize=(32, 32))) > 0:
                 return True
             bodies, weights = hog.detectMultiScale(img, winStride=(8, 8), padding=(8, 8), scale=1.05)
             if len(bodies) > 0 and any(float(w) > 0.58 for w in weights):
@@ -351,18 +357,18 @@ def _contains_human_or_face(mp4_path: Path) -> bool:
 
 
 def _contains_burned_text(mp4_path: Path) -> bool:
-    """كاشف كتابات دقيق عبر Tesseract TSV (يرفض الكتابات الحقيقية >=76% ويتجاهل أشكال النار والغيوم)."""
+    """كاشف كتابات دقيق عبر Tesseract TSV يصيد الكلمات العادية والحروف المتباعدة مثل H E L I O P."""
     if not shutil.which("tesseract"):
         return False
     tmp_dir = mp4_path.parent / f"ocr_{mp4_path.stem}"
     tmp_dir.mkdir(parents=True, exist_ok=True)
     try:
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp4_path), "-vf", "fps=0.6,scale=720:-1", "-frames:v", "3", str(tmp_dir / "t_%02d.png")], check=True, timeout=25)
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp4_path), "-vf", "fps=1.0,scale=720:-1", "-frames:v", "5", str(tmp_dir / "t_%02d.png")], check=True, timeout=25)
         langs_out = subprocess.run(["tesseract", "--list-langs"], capture_output=True, text=True, timeout=10).stdout or ""
         ocr_lang = "eng+ara" if "ara" in langs_out else "eng"
         for img_p in sorted(tmp_dir.glob("t_*.png")):
             res = subprocess.run(["tesseract", str(img_p), "stdout", "-l", ocr_lang, "--psm", "11", "tsv"], capture_output=True, text=True, timeout=15)
-            hi_words, very_hi = [], []
+            hi_words, very_hi, spaced_letters = [], [], []
             for line in (res.stdout or "").splitlines()[1:]:
                 cols = line.split("\t")
                 if len(cols) < 12:
@@ -372,14 +378,17 @@ def _contains_burned_text(mp4_path: Path) -> bool:
                 except Exception:
                     continue
                 word = cols[11].strip()
-                if conf < 76.0 or w_px < 18 or h_px < 10:
+                if h_px < 10 or w_px < 8:
                     continue
-                if re.fullmatch(r"[A-Za-z]{3,}", word) or re.fullmatch(r"[\u0600-\u06FF]{2,}", word):
-                    hi_words.append(word)
-                    if conf >= 86.0 and len(word) >= 4:
-                        very_hi.append(word)
-            if len(hi_words) >= 2 or len(very_hi) >= 1:
-                print(f"   🚫 رُفضت شريحة لوجود كتابة مؤكدة ({' '.join((very_hi or hi_words)[:3])}).", flush=True)
+                if conf >= 62.0 and h_px >= 14 and re.fullmatch(r"[A-Z0-9]", word):
+                    spaced_letters.append(word)
+                if conf >= 76.0 and w_px >= 18:
+                    if re.fullmatch(r"[A-Za-z]{2,}", word) or re.fullmatch(r"[\u0600-\u06FF]{2,}", word):
+                        hi_words.append(word)
+                        if conf >= 85.0 and len(word) >= 3:
+                            very_hi.append(word)
+            if len(spaced_letters) >= 3 or len(hi_words) >= 2 or len(very_hi) >= 1:
+                print(f"   🚫 رُفضت شريحة لوجود كتابة مؤكدة ({' '.join((very_hi or hi_words or spaced_letters)[:5])}).", flush=True)
                 return True
         return False
     except Exception:
@@ -641,7 +650,7 @@ def _classify_ayah_theme(ayah_text: str, default_theme: str = "hellfire") -> str
     return max(scores.items(), key=lambda kv: kv[1])[0] if scores else (default_theme if default_theme in AYAH_SCENE_PROFILES else "hellfire")
 
 
-def _download_clean_stock_clip(url: str, out_mp4: Path, is_wrath: bool = True, target_dur: float = 5.0) -> bool:
+def _download_clean_stock_clip(url: str, out_mp4: Path, is_wrath: bool = True, trim_start: float = 0.7, target_dur: float = 5.0, min_dur: float = 3.5) -> bool:
     tmp_dl = out_mp4.with_suffix(".rawdl")
     try:
         r = requests.get(url, headers=UA_HEADER, timeout=60, stream=True)
@@ -656,18 +665,23 @@ def _download_clean_stock_clip(url: str, out_mp4: Path, is_wrath: bool = True, t
         info = json.loads(pr.stdout or "{}")
         dur = float((info.get("format") or {}).get("duration") or 0)
         h = int(((info.get("streams") or [{}])[0]).get("height") or 0)
-        if dur < 3.5 or (h > 0 and h < 700):
+        if dur < min_dur or (h > 0 and h < 700):
             return False
-        if _contains_human_or_face(tmp_dl) or _contains_burned_text(tmp_dl) or not _verify_video_motion(tmp_dl):
-            return False
-        if is_wrath and not _is_intense_wrath_clip(tmp_dl):
-            return False
-        ss = 0.7 if dur > (target_dur + 0.7) else 0.0
+
+        ss = trim_start if dur > (target_dur + trim_start + 1.0) else 0.0
         subprocess.run(
             ["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{ss:.2f}", "-i", str(tmp_dl), "-t", f"{target_dur:.2f}", "-vf", "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=24,format=yuv420p,setsar=1", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-an", str(out_mp4)],
             check=True, timeout=60,
         )
-        return out_mp4.exists() and out_mp4.stat().st_size > 35000
+        if not out_mp4.exists() or out_mp4.stat().st_size < 35000:
+            return False
+        if _contains_human_or_face(out_mp4) or _contains_burned_text(out_mp4) or not _verify_video_motion(out_mp4):
+            out_mp4.unlink(missing_ok=True)
+            return False
+        if is_wrath and not _is_intense_wrath_clip(out_mp4):
+            out_mp4.unlink(missing_ok=True)
+            return False
+        return True
     except Exception:
         return False
     finally:
@@ -687,10 +701,11 @@ def _fetch_unique_clips_for_theme(theme: str, needed: int, work_dir: Path, used_
             before = len(used_bank_fids)
             res = telegram_bank.fetch_clip_by_tag(tg, out_p, used_file_ids=used_bank_fids)
             if res and res.exists() and len(used_bank_fids) > before:
-                if _contains_human_or_face(res) or _contains_burned_text(res) or (is_wrath and not _is_intense_wrath_clip(res)):
+                if _contains_burned_text(res) or (tg not in TORMENT_BANK_TAGS and _contains_human_or_face(res)) or (is_wrath and not _is_intense_wrath_clip(res)):
                     res.unlink(missing_ok=True)
                     continue
                 found.append((res, f"bank:{tg}"))
+                print(f"   🎞️ [{theme}] من المخزن: #{tg}", flush=True)
 
     if len(found) < needed and prof.get("nasa_queries"):
         for nq in prof["nasa_queries"]:
@@ -712,7 +727,8 @@ def _fetch_unique_clips_for_theme(theme: str, needed: int, work_dir: Path, used_
                         if u in used_urls:
                             continue
                         out_p = work_dir / f"nasa_{theme}_{len(found)}_{random.randint(1000,9999)}.mp4"
-                        if _download_clean_stock_clip(u, out_p, is_wrath=is_wrath):
+                        # تخطي أول 10.5 ثوانٍ من NASA لتجاوز شاشات HELIOPHYSICS تماماً
+                        if _download_clean_stock_clip(u, out_p, is_wrath=is_wrath, trim_start=10.5, target_dur=5.0, min_dur=17.0):
                             used_urls.add(u)
                             found.append((out_p, "nasa"))
                             break
@@ -739,7 +755,7 @@ def _fetch_unique_clips_for_theme(theme: str, needed: int, work_dir: Path, used_
                             u = vf.get("link")
                             if u and u not in used_urls:
                                 out_p = work_dir / f"pxl_{theme}_{len(found)}_{v.get('id', 0)}_{random.randint(10,99)}.mp4"
-                                if _download_clean_stock_clip(u, out_p, is_wrath=is_wrath):
+                                if _download_clean_stock_clip(u, out_p, is_wrath=is_wrath, trim_start=0.7, target_dur=5.0):
                                     used_urls.add(u)
                                     found.append((out_p, f"pexels_hd:{v.get('id')}"))
                                     print(f"   🎥 [{theme}] شريحة HD من Pexels", flush=True)
@@ -775,7 +791,7 @@ def _fetch_unique_clips_for_theme(theme: str, needed: int, work_dir: Path, used_
                             if not url or url in used_urls:
                                 continue
                             out_p = work_dir / f"px_{theme}_{len(found)}_{hit['id']}_{random.randint(10,99)}.mp4"
-                            if _download_clean_stock_clip(url, out_p, is_wrath=is_wrath):
+                            if _download_clean_stock_clip(url, out_p, is_wrath=is_wrath, trim_start=0.7, target_dur=5.0):
                                 used_urls.add(url)
                                 found.append((out_p, f"pixabay_hd:{hit['id']}"))
                                 print(f"   🎥 [{theme}] شريحة HD من Pixabay ({tags_str[:35]})", flush=True)
@@ -793,9 +809,12 @@ def _fetch_sfx_sample_for_theme(theme: str, work_dir: Path, cache: dict[str, Pat
     if theme in cache:
         return cache[theme]
     prof = AYAH_SCENE_PROFILES[theme]
-    fs_key = (os.getenv("FREESOUND_API_KEY") or _CFG_FREESOUND_KEY or "").strip()
+    if not prof.get("sfx_queries") and not prof.get("wiki_cats") and not prof.get("synth_filter"):
+        cache[theme] = None
+        return None
 
-    if fs_key:
+    fs_key = (os.getenv("FREESOUND_API_KEY") or _CFG_FREESOUND_KEY or "").strip()
+    if fs_key and prof.get("sfx_queries"):
         for q in prof["sfx_queries"]:
             try:
                 r = requests.get("https://freesound.org/apiv2/search/text/", params={"query": q, "filter": "duration:[8 TO 180]", "fields": "id,name,previews,tags,description", "page_size": 20, "token": fs_key}, timeout=20)
@@ -860,19 +879,17 @@ def _fetch_sfx_sample_for_theme(theme: str, work_dir: Path, cache: dict[str, Pat
         except Exception:
             raw_aud.unlink(missing_ok=True)
 
-    # احتياطي نقي 100% خالٍ من أي صوت بشري أو موسيقى: توليد صوت طبيعي فيزيائي بـ FFmpeg
-    try:
-        clean_wav = work_dir / f"sfx_{theme}_synth.wav"
-        subprocess.run(
-            ["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-t", "15", "-i", prof["synth_filter"], "-af", "loudnorm=I=-18:TP=-2:LRA=9", str(clean_wav)],
-            check=True, timeout=20,
-        )
-        if clean_wav.exists() and _has_audible_track(clean_wav):
-            print(f"   🔊 [{theme}] مؤثر طبيعي فيزيائي نقي", flush=True)
-            cache[theme] = clean_wav
-            return clean_wav
-    except Exception:
-        pass
+    if prof.get("synth_filter"):
+        try:
+            clean_wav = work_dir / f"sfx_{theme}_synth.wav"
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-t", "15", "-i", prof["synth_filter"], "-af", "loudnorm=I=-18:TP=-2:LRA=9", str(clean_wav)], check=True, timeout=20)
+            if clean_wav.exists() and _has_audible_track(clean_wav):
+                print(f"   🔊 [{theme}] مؤثر طبيعي فيزيائي نقي", flush=True)
+                cache[theme] = clean_wav
+                return clean_wav
+        except Exception:
+            pass
+
     cache[theme] = None
     return None
 
@@ -974,8 +991,9 @@ def _prepare_dynamic_ayahs(surah: int, start_ayah: int, max_end_ayah: int, recit
 
 
 def _send_reel_to_telegram(video_path: Path, caption: str):
-    bot_tok = (os.getenv("TELEGRAM_BANK_BOT_TOKEN") or os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
-    cid = (os.getenv("TELEGRAM_REPORT_CHAT_ID") or os.getenv("TELEGRAM_CHAT_ID") or os.getenv("TELEGRAM_BANK_CHAT_ID") or "").strip()
+    """ترسل الفيديوهات النهائية حصرياً لقناة ملاك المعرفة الرئيسية (TELEGRAM_CHAT_ID / TELEGRAM_REPORT_CHAT_ID)."""
+    bot_tok = (os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
+    cid = (os.getenv("TELEGRAM_CHAT_ID") or os.getenv("TELEGRAM_REPORT_CHAT_ID") or "").strip()
     if not bot_tok or not cid:
         return
     with open(video_path, "rb") as vf:
