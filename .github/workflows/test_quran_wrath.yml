@@ -41,6 +41,11 @@ on:
         description: "مستوى صوت المؤثرات الطبيعية بالخلفية (0.0 صامت إلى 0.40 قوي، الافتراضي 0.30)"
         required: false
         default: "0.30"
+      skip_bank:
+        description: "تخطي بنك تلجرام وسحب شرائح جديدة مباشرة (مفيد قبل إعادة بناء البنك)"
+        required: false
+        default: false
+        type: boolean
       surah:
         description: "رقم سورة مخصص (اختياري — اتركه 0 للاختيار التلقائي)"
         required: false
@@ -56,7 +61,7 @@ permissions:
 jobs:
   build_daily_quran_reel:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
 
     steps:
       - name: "📥 سحب المستودع"
@@ -67,12 +72,12 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: "📦 تثبيت أدوات المونتاج والخط القرآني وكاشف الأشخاص"
+      - name: "📦 تثبيت أدوات المونتاج والخط القرآني وكاشف الأشخاص والكتابات"
         run: |
           pip install --upgrade -q pip
           pip install -q requests pillow numpy opencv-python-headless
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg pango1.0-tools fonts-hosny-amiri
+          sudo apt-get install -y -qq ffmpeg pango1.0-tools fonts-hosny-amiri tesseract-ocr tesseract-ocr-eng
           fc-cache -f
 
       - name: "🎙️ إنتاج الريل القرآني اليومي وإرساله لتلجرام"
@@ -86,6 +91,10 @@ jobs:
           FREESOUND_API_KEY: ${{ secrets.FREESOUND_API_KEY }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
         run: |
+          EXTRA_FLAGS=""
+          if [ "${{ inputs.skip_bank }}" = "true" ]; then
+            EXTRA_FLAGS="--skip-bank"
+          fi
           python -u scripts/daily_quran_reel.py \
             --preset "${{ inputs.preset || 'auto' }}" \
             --reciter "${{ inputs.reciter || 'auto' }}" \
@@ -93,6 +102,7 @@ jobs:
             --start-ayah "${{ inputs.start_ayah || '0' }}" \
             --sfx-vol "${{ inputs.sfx_vol || '0.30' }}" \
             --target-dur "60" \
+            $EXTRA_FLAGS \
             --out "daily_quran_reel.mp4"
 
       - name: "💾 حفظ سجل التدوير اليومي وتنظيف الفهرس"
