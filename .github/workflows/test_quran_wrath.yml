@@ -42,9 +42,9 @@ on:
         required: false
         default: "0.30"
       skip_bank:
-        description: "تخطي بنك تلجرام وسحب شرائح جديدة مباشرة (مفيد قبل إعادة بناء البنك)"
+        description: "تخطي شرائح البنك القديمة وسحب شرائح جديدة مطابقة ومفحوصة مباشرة"
         required: false
-        default: false
+        default: true
         type: boolean
       surah:
         description: "رقم سورة مخصص (اختياري — اتركه 0 للاختيار التلقائي)"
@@ -72,15 +72,15 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: "📦 تثبيت أدوات المونتاج والخط القرآني وكاشف الأشخاص والكتابات"
+      - name: "📦 تثبيت أدوات المونتاج والخط القرآني وكاشف الأشخاص والكتابات العربية والأجنبية"
         run: |
           pip install --upgrade -q pip
           pip install -q requests pillow numpy opencv-python-headless
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg pango1.0-tools fonts-hosny-amiri tesseract-ocr tesseract-ocr-eng
+          sudo apt-get install -y -qq ffmpeg pango1.0-tools fonts-hosny-amiri tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara
           fc-cache -f
 
-      - name: "🎙️ إنتاج الريل القرآني اليومي وإرساله لتلجرام"
+      - name: "🎙️ إنتاج نسختي الريل القرآني اليومي وإرسالهما لتلجرام"
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_BANK_CHAT_ID: ${{ secrets.TELEGRAM_BANK_CHAT_ID }}
@@ -92,7 +92,7 @@ jobs:
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
         run: |
           EXTRA_FLAGS=""
-          if [ "${{ inputs.skip_bank }}" = "true" ]; then
+          if [ "${{ inputs.skip_bank }}" != "false" ]; then
             EXTRA_FLAGS="--skip-bank"
           fi
           python -u scripts/daily_quran_reel.py \
@@ -103,7 +103,7 @@ jobs:
             --sfx-vol "${{ inputs.sfx_vol || '0.30' }}" \
             --target-dur "60" \
             $EXTRA_FLAGS \
-            --out "daily_quran_reel.mp4"
+            --out-prefix "daily_quran_reel"
 
       - name: "💾 حفظ سجل التدوير اليومي وتنظيف الفهرس"
         run: |
@@ -117,8 +117,8 @@ jobs:
             git push || true
           fi
 
-      - name: "📦 إرفاق نسخة احتياطية في GitHub"
+      - name: "📦 إرفاق النسختين في GitHub Artifacts"
         uses: actions/upload-artifact@v4
         with:
-          name: "daily-quran-reel-${{ github.run_number }}"
-          path: "daily_quran_reel.mp4"
+          name: "daily-quran-reels-${{ github.run_number }}"
+          path: "daily_quran_reel_*.mp4"
