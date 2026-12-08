@@ -1,4 +1,4 @@
-name: "🚀 مصنع الشرائح المباشر (HF ZeroGPU / deAPI)"
+name: "🚀 مصنع الشرائح المباشر (المكتبات المفتوحة + HF ZeroGPU)"
 
 on:
   workflow_dispatch:
@@ -8,19 +8,26 @@ on:
         required: false
         default: "12"
       batch_mode:
-        description: "نوع الدفعة (auto / islamic_sacred / miracles / overlay)"
+        description: "نوع الدفعة (auto / stock / wrath / islamic_sacred / miracles / overlay)"
         required: false
         default: "auto"
         type: choice
         options:
           - auto
+          - stock
+          - wrath
           - islamic_sacred
           - miracles
           - overlay
       rebuild_sacred:
-        description: "إعادة بناء شرائح الأسماء والسيرة السابقة بالخط القرآني المذهّب المتحرك"
+        description: "إعادة بناء شرائح الأسماء والسيرة السابقة بالخط القرآني المذهّب"
         required: false
         default: false
+        type: boolean
+      enable_sync_audio:
+        description: "إضافة صوت طبيعي متزامن بالذكاء الاصطناعي للشرائح الصامتة"
+        required: false
+        default: true
         type: boolean
   schedule:
     # يعمل تلقائياً كل 4 ساعات لتكملة البنك دون توقف
@@ -55,7 +62,7 @@ jobs:
           sudo apt-get install -y -qq ffmpeg pango1.0-tools fonts-hosny-amiri
           fc-cache -f
 
-      - name: "🎬 توليد الشرائح الخيالية والخط القرآني المذهّب ورفعها لتلجرام"
+      - name: "🎬 استيراد/توليد الشرائح والخط القرآني المذهّب ورفعها لتلجرام"
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_BANK_CHAT_ID: ${{ secrets.TELEGRAM_BANK_CHAT_ID }}
@@ -64,9 +71,12 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_TOKENS: ${{ secrets.HF_TOKENS }}
           DEAPI_API_KEY: ${{ secrets.DEAPI_API_KEY }}
+          PIXABAY_KEY: ${{ secrets.PIXABAY_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           API_BANK_BATCH_SIZE: ${{ inputs.batch_size || '12' }}
           API_BATCH_MODE: ${{ inputs.batch_mode || 'auto' }}
           API_REBUILD_SACRED: ${{ (inputs.rebuild_sacred == true || github.event.inputs.rebuild_sacred == 'true') && '1' || '0' }}
+          API_ENABLE_SYNC_AUDIO: ${{ (inputs.enable_sync_audio == false || github.event.inputs.enable_sync_audio == 'false') && '0' || '1' }}
         run: |
           python -u scripts/api_bank_worker.py
           python -u scripts/telegram_bank.py status
