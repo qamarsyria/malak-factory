@@ -1,0 +1,57 @@
+name: "🎬 تجربة ريل قرآني مهيب (ياسر الدوسري)"
+
+on:
+  workflow_dispatch:
+    inputs:
+      preset:
+        description: "نوع التجربة: thunder (الرعد) أو hellfire (الجحيم)"
+        required: true
+        default: "thunder"
+        type: choice
+        options:
+          - thunder
+          - hellfire
+      sfx_vol:
+        description: "مستوى صوت الرعد/النار بالخلفية (0.0 صامت إلى 0.35 قوي، الافتراضي 0.22)"
+        required: false
+        default: "0.22"
+
+jobs:
+  build_quran_test_reel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: "📥 سحب المستودع"
+        uses: actions/checkout@v4
+
+      - name: "🐍 إعداد Python"
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: "📦 تثبيت أدوات المونتاج والخط القرآني"
+        run: |
+          pip install --upgrade -q pip
+          pip install -q requests pillow
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg pango1.0-tools fonts-hosny-amiri
+          fc-cache -f
+
+      - name: "🎙️ إنتاج الريل القرآني وإرساله لتلجرام"
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_BANK_CHAT_ID: ${{ secrets.TELEGRAM_BANK_CHAT_ID }}
+          TELEGRAM_REPORT_CHAT_ID: ${{ secrets.TELEGRAM_REPORT_CHAT_ID }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python -u scripts/test_quran_wrath_reel.py \
+            --preset "${{ inputs.preset || 'thunder' }}" \
+            --sfx-vol "${{ inputs.sfx_vol || '0.22' }}" \
+            --out "test_${{ inputs.preset || 'thunder' }}_reel.mp4"
+
+      - name: "💾 إرفاق نسخة احتياطية في GitHub"
+        uses: actions/upload-artifact@v4
+        with:
+          name: "quran-test-reel-${{ inputs.preset || 'thunder' }}"
+          path: "test_*.mp4"
