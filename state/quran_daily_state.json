@@ -1,8 +1,9 @@
 {
-  "reciter_idx": 2,
+  "reciter_idx": 3,
   "used_passages": [
     "thunder_13_12",
-    "hellfire_67_6"
+    "hellfire_67_6",
+    "haqqah_69_13"
   ],
   "history": [
     {
@@ -20,6 +21,14 @@
       "ayahs": "6-10",
       "reciter": "qatami",
       "duration": 63.6
+    },
+    {
+      "date": "2026-12-08 14:27",
+      "passage_id": "haqqah_69_13",
+      "surah": 69,
+      "ayahs": "13-17",
+      "reciter": "abdulbasit",
+      "duration": 67.4
     }
   ]
 }
