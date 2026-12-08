@@ -25,7 +25,7 @@ on:
         default: false
         type: boolean
       enable_sync_audio:
-        description: "إضافة صوت طبيعي متزامن بالذكاء الاصطناعي للشرائح الصامتة"
+        description: "إضافة صوت طبيعي متزامن للشرائح الصامتة (Freesound / Wikimedia / AI)"
         required: false
         default: true
         type: boolean
@@ -54,10 +54,10 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: "📦 تثبيت مكتبات التشغيل والخط العربي القرآني (Amiri + Pango)"
+      - name: "📦 تثبيت مكتبات التشغيل والخط القرآني وكاشف الأشخاص"
         run: |
           pip install --upgrade -q pip
-          pip install -q requests gradio_client huggingface_hub pillow numpy
+          pip install -q requests gradio_client huggingface_hub pillow numpy opencv-python-headless
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg pango1.0-tools fonts-hosny-amiri
           fc-cache -f
@@ -71,7 +71,9 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_TOKENS: ${{ secrets.HF_TOKENS }}
           DEAPI_API_KEY: ${{ secrets.DEAPI_API_KEY }}
-          PIXABAY_KEY: ${{ secrets.PIXABAY_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          PIXABAY_KEY: ${{ secrets.PIXABAY_API_KEY || secrets.PIXABAY_KEY }}
+          FREESOUND_API_KEY: ${{ secrets.FREESOUND_API_KEY }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           API_BANK_BATCH_SIZE: ${{ inputs.batch_size || '12' }}
           API_BATCH_MODE: ${{ inputs.batch_mode || 'auto' }}
