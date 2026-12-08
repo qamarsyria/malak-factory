@@ -5,7 +5,8 @@ scripts/api_bank_worker.py
 مصنع الشرائح المتكامل (فيديو + صوت متزامن إطاراً بإطار) لـ «ملاك المعرفة»:
 - فيديو خيالي واقعي / كوارث وعذاب مهيب / خط قرآني مذهّب ثابت بدون شوائب + شعار «ملاك المعرفة» الشفاف.
 - صوت طبيعي متزامن 100% مع حركة الفيديو (MMAudio / HunyuanVideo-Foley) بدون موسيقى أو كلام.
-- تناوب ذكي على كل توكنات Hugging Face (الـ 11 توكن) + دعم deAPI.
+- يدعم BATCH_MODE="wrath" لتوليد شرائح الرعد والجحيم والكوارث أولاً.
+- أحجام ملفات خفيفة ومناسبة للإنترنت والرفع السريع (crf 21 + maxrate 2400k).
 """
 
 from __future__ import annotations
@@ -55,7 +56,6 @@ HF_I2V_SPACES = [
 ]
 HF_T2V_SPACES = [
     "OpenKing/wan2-video-generation",
-    "vaibhavpandeyvpz/wan2.2-text-image-to-video",
 ]
 HF_V2A_SPACES = [
     "hkchengrex/MMAudio",
@@ -188,6 +188,17 @@ def _stable_idx(tag: str, modulo: int) -> int:
 def _is_wrath_or_hellfire(tag: str) -> bool:
     low = tag.lower()
     return any(k in low for k in WRATH_KEYWORDS)
+
+
+def _is_space_dead_error(err_low: str) -> bool:
+    return any(
+        k in err_low
+        for k in ("not found", "404", "sleep", "runtime error", "runtime_error", "invalid state", "build error", "build_error", "paused", "no endpoints")
+    )
+
+
+def _is_token_quota_error(err_low: str) -> bool:
+    return any(k in err_low for k in ("quota", "exceeded", "zerogpu", "429", "401", "unauthorized", "invalid token"))
 
 
 def _mask_secrets(text: str) -> str:
@@ -479,7 +490,8 @@ def _compose_sacred_calligraphy_video(
                 "-loop", "1", "-t", "5.0", "-i", str(logo_png),
                 "-filter_complex", fc,
                 "-map", "[v]", "-t", "5.0",
-                "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-fps_mode", "cfr", "-an",
+                "-c:v", "libx264", "-preset", "medium", "-crf", "21",
+                "-maxrate", "2400k", "-bufsize", "4800k", "-movflags", "+faststart", "-fps_mode", "cfr", "-an",
                 str(out_mp4),
             ]
         else:
@@ -502,11 +514,12 @@ def _compose_sacred_calligraphy_video(
                 "-loop", "1", "-t", "5.0", "-i", str(stencil_png),
                 "-filter_complex", fc,
                 "-map", "[v]", "-t", "5.0",
-                "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-fps_mode", "cfr", "-an",
+                "-c:v", "libx264", "-preset", "medium", "-crf", "21",
+                "-maxrate", "2400k", "-bufsize", "4800k", "-movflags", "+faststart", "-fps_mode", "cfr", "-an",
                 str(out_mp4),
             ]
         subprocess.run(cmd, check=True, timeout=150)
-        return out_mp4.exists() and out_mp4.stat().st_size > 30000
+        return out_mp4.exists() and out_mp4.stat().st_size > 25000
     except Exception as e:
         print(f"⚠️ فشل دمج الخط الفخم ({e})، fallback...", flush=True)
         return _encode_vertical_hd(bg_mp4, out_mp4, is_overlay=False)
@@ -691,7 +704,6 @@ def _motion_prompt_for_i2v(task: dict) -> str:
 
 
 def _audio_prompt_for_clip(task: dict) -> str:
-    """وصف المؤثرات الصوتية الطبيعية الصافية المتزامنة مع حركة الشريحة (بدون موسيقى)."""
     tag = str(task.get("tag", "")).lower()
     if any(k in tag for k in ("thunderstorm", "saiqah", "owner_two_gardens")):
         return "loud crashing thunderclap, sharp lightning crack, heavy pouring rain and howling storm wind"
@@ -787,7 +799,8 @@ def _encode_vertical_hd(src_mp4: Path, out_mp4: Path, is_overlay: bool = False, 
                 "-i", str(src_mp4),
                 "-loop", "1", "-t", "5.5", "-i", str(logo_png),
                 "-filter_complex", fc, "-map", "[v]",
-                "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-fps_mode", "cfr", "-an",
+                "-c:v", "libx264", "-preset", "medium", "-crf", "21",
+                "-maxrate", "2400k", "-bufsize", "4800k", "-movflags", "+faststart", "-fps_mode", "cfr", "-an",
                 str(out_mp4),
             ]
         else:
@@ -795,7 +808,8 @@ def _encode_vertical_hd(src_mp4: Path, out_mp4: Path, is_overlay: bool = False, 
             cmd = [
                 "ffmpeg", "-y", "-loglevel", "error", "-i", str(src_mp4),
                 "-vf", f"scale=720:1280:flags=lanczos,fps=24,{color_fx},setsar=1",
-                "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-fps_mode", "cfr", "-an",
+                "-c:v", "libx264", "-preset", "medium", "-crf", "21",
+                "-maxrate", "2400k", "-bufsize", "4800k", "-movflags", "+faststart", "-fps_mode", "cfr", "-an",
                 str(out_mp4),
             ]
         subprocess.run(cmd, check=True, timeout=120)
@@ -849,7 +863,6 @@ def _has_audio_stream(media_path: Path) -> bool:
 
 
 def _mux_synced_audio_onto_video(video_mp4: Path, audio_media: Path, final_mp4: Path) -> bool:
-    """يدمج الصوت المولّد المتزامن مع الفيديو النظيف 720p مع fade ناعم لتجنب الطقطقة."""
     if not _has_audio_stream(audio_media):
         return False
     try:
@@ -860,9 +873,9 @@ def _mux_synced_audio_onto_video(video_mp4: Path, audio_media: Path, final_mp4: 
                 "-i", str(audio_media),
                 "-map", "0:v:0", "-map", "1:a:0",
                 "-c:v", "copy",
-                "-c:a", "aac", "-b:a", "160k", "-ar", "44100",
+                "-c:a", "aac", "-b:a", "128k", "-ar", "44100",
                 "-af", "loudnorm=I=-16:TP=-1.5:LRA=11,afade=t=in:st=0:d=0.15,afade=t=out:st=4.65:d=0.35",
-                "-shortest",
+                "-movflags", "+faststart", "-shortest",
                 str(final_mp4),
             ],
             check=True, timeout=90,
@@ -881,7 +894,6 @@ def _attach_synced_audio_via_hf(
     dead_v2a_spaces: set[str],
     out_with_audio_mp4: Path,
 ) -> bool:
-    """يولّد صوتاً متزامناً إطاراً بإطار مع الفيديو عبر MMAudio / HunyuanVideo-Foley."""
     from gradio_client import handle_file
 
     audio_prompt = _audio_prompt_for_clip(task)
@@ -948,10 +960,10 @@ def _attach_synced_audio_via_hf(
                         return True
             except Exception as e:
                 err = _mask_secrets(str(e)).lower()
-                if any(k in err for k in ("quota", "exceeded", "zerogpu", "429", "401", "unauthorized")):
+                if _is_token_quota_error(err):
                     exhausted_tokens.add(tok)
                     break
-                if any(k in err for k in ("not found", "404", "sleep", "runtime error", "build error")):
+                if _is_space_dead_error(err):
                     dead_v2a_spaces.add(sp)
                 print(f"⚠️ V2A ({sp}): {err[:120]}", flush=True)
     return False
@@ -1064,8 +1076,7 @@ def _call_hf_space_dynamic(
     except Exception as e:
         err = _mask_secrets(str(e))
         low_e = err.lower()
-        is_token_issue = any(k in low_e for k in ("quota", "exceeded", "zerogpu", "429", "401", "unauthorized", "invalid token"))
-        return False, f"{space_id}: {err[:200]}", is_token_issue
+        return False, f"{space_id}: {err[:200]}", _is_token_quota_error(low_e)
 
 
 def _generate_via_hf_zerogpu(
@@ -1100,7 +1111,7 @@ def _generate_via_hf_zerogpu(
                     print(f"🔄 التوكن #{tok_idx} وصل للحد أو غير صالح ({msg[:90]})، التبديل للتوكن التالي...", flush=True)
                     exhausted_tokens.add(tok)
                     break
-                if any(k in msg.lower() for k in ("not found", "404", "sleep", "runtime error", "build error", "no endpoints")):
+                if _is_space_dead_error(msg.lower()):
                     dead_spaces.add(sp)
 
         if tok in exhausted_tokens:
@@ -1117,7 +1128,7 @@ def _generate_via_hf_zerogpu(
             if is_tok_err:
                 exhausted_tokens.add(tok)
                 break
-            if any(k in msg.lower() for k in ("not found", "404", "sleep", "runtime error", "build error", "no endpoints")):
+            if _is_space_dead_error(msg.lower()):
                 dead_spaces.add(sp)
 
     kf_jpg.unlink(missing_ok=True)
@@ -1205,6 +1216,10 @@ def _pick_batch(limit: int, mode: str) -> tuple[list[dict], int, int]:
         flt = [it for it in pending if str(it.get("tag", "")).startswith(("asma_", "nabawi_"))]
         if flt:
             pending = flt
+    elif mode == "wrath":
+        flt = [it for it in pending if _is_wrath_or_hellfire(str(it.get("tag", "")))]
+        if flt:
+            pending = flt
     elif mode == "miracles":
         flt = [it for it in pending if str(it.get("tag", "")).startswith("world_miracle_")]
         if flt:
@@ -1218,12 +1233,14 @@ def _pick_batch(limit: int, mode: str) -> tuple[list[dict], int, int]:
         return pending[:limit], total_pending, len(items)
 
     story_iconic_order = [
+        "islamic_thunderstorm_saiqah",
+        "islamic_hellfire_chains_abyss",
+        "islamic_hellfire_zaqqum_boiling",
         "islamic_sea_parting",
         "islamic_moon_splitting",
         "islamic_ark_flood",
         "islamic_cosmic_explosion",
         "islamic_stars_planets_collision",
-        "islamic_hellfire_chains_abyss",
         "islamic_volcano_eruption",
         "islamic_tsunami_boiling_seas",
         "islamic_earthquake_earth_split",
@@ -1232,8 +1249,6 @@ def _pick_batch(limit: int, mode: str) -> tuple[list[dict], int, int]:
         "islamic_ababil_elephant",
         "islamic_super_tornado_hurricane",
         "islamic_solar_flare_collapse",
-        "islamic_thunderstorm_saiqah",
-        "islamic_hellfire_zaqqum_boiling",
         "islamic_musa_burning_bush_tur",
         "islamic_badr_angel_aid",
         "islamic_isra_buraq_jerusalem",
@@ -1261,7 +1276,7 @@ def _pick_batch(limit: int, mode: str) -> tuple[list[dict], int, int]:
         grp.sort(key=lambda x: (story_iconic_order.index(x["tag"]) if x["tag"] in story_iconic_order else 99, x["tag"]))
 
     chosen = []
-    buckets = [b_stories, b_wrath, b_sacred, b_worlds, b_stories, b_wrath, b_other]
+    buckets = [b_wrath, b_stories, b_sacred, b_worlds, b_wrath, b_stories, b_other]
     while len(chosen) < limit and any(buckets):
         progressed = False
         for b in buckets:
@@ -1336,7 +1351,7 @@ def main():
                 failed.append(f"#{tag}: {err_msg}")
                 _send_report(f"❌ [{idx}/{len(batch)}] فشل #{tag}: {err_msg[:260]}")
                 if hf_tokens and len(exhausted_tokens) >= len(hf_tokens) and not deapi_key:
-                    _send_report("⏳ استُهلكت حصة ZeroGPU لجميع التوكنات اليوم — سيتم استكمال الباقي تلقائياً في الدورة القادمة.")
+                    _send_report("⏳ استُهلكت حصة ZeroGPU لجميع التوكنات اليوم — سيتم استكمال الباقي تلقائياً عند تجدد الحصة.")
                     break
                 continue
 
