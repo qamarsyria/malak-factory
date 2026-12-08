@@ -4,16 +4,16 @@ scripts/telegram_bank.py
 ========================
 مدير «بنك الشرائح الموحّد» على تلجرام لجميع المشاريع:
 - قصص الأطفال (kids)
-- قصص الأنبياء (prophets)
-- أسماء الله الحسنى والنبي محمد ﷺ والشرائح الإسلامية الفخمة (islamic)
-- الحديث والفقه ويوميات عدول والخلفيات الخارقة (shared)
+- قصص الأنبياء والقرآن والكوارث والجنة والنار (islamic)
+- أسماء الله الحسنى والنبي محمد ﷺ بالخط القرآني المذهّب (islamic)
+- الحديث والفقه ويوميات عدول والخلفيات السحرية (shared)
 
 المزايا المحدّثة:
 1) يقرأ الفهرس المثبّت (Pinned bank_index.json) في قناة تلجرام عبر getChat لضمان عدم ضياع أي file_id.
 2) يلتقط أي شرائح مرفوعة يدوياً عبر getUpdates.
-3) يدمج تلقائياً شرائح bank_extra_catalog.py مع state/bank_manifest.json.
-4) كاش ثابت عبر md5 بدل hash() العشوائي بين التشغيلات.
-5) compose_world_with_fx: يدمج الخلفية مع المؤثرات (screen blend) بسلاسة وبدون قفزات.
+3) يستبدل النسخ القديمة المشوّهة بالنسخة الجديدة تلقائياً (replace=True) عند إعادة التوليد.
+4) يحافظ على الصوت المتزامن للشريحة داخل compose_world_with_fx عند الدمج مع المؤثرات.
+5) كاش ثابت عبر md5 بدل hash() العشوائي بين التشغيلات.
 """
 
 from __future__ import annotations
@@ -57,7 +57,7 @@ def _normalize_ar(text: str) -> str:
     return text.lower().strip()
 
 
-def _get_media_dur(path: Path, fallback: float = 7.0) -> float:
+def _get_media_dur(path: Path, fallback: float = 5.0) -> float:
     try:
         r = subprocess.run(
             [
@@ -70,6 +70,20 @@ def _get_media_dur(path: Path, fallback: float = 7.0) -> float:
         return v if v > 0 else fallback
     except Exception:
         return fallback
+
+
+def _has_audio_stream(path: Path) -> bool:
+    try:
+        r = subprocess.run(
+            [
+                "ffprobe", "-v", "error", "-select_streams", "a",
+                "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(path),
+            ],
+            capture_output=True, text=True, timeout=15,
+        )
+        return "audio" in (r.stdout or "").lower()
+    except Exception:
+        return False
 
 
 def load_bank_state() -> dict:
@@ -88,6 +102,12 @@ def load_bank_state() -> dict:
 def save_bank_state(state: dict):
     BANK_STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
     BANK_STATE_FILE.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def reset_bank_state():
+    """تصفير فهرس البنك المحلي تماماً للبدء النظيف بعد حذف الشرائح القديمة."""
+    save_bank_state({"clips": {}, "last_update_id": 0})
+    print("🧹 تم تصفير state/telegram_bank.json بالكامل.", flush=True)
 
 
 def _load_extra_catalog_items() -> list[dict]:
@@ -124,21 +144,27 @@ def register_clip_entry(
     file_id: str,
     msg_id: int = 0,
     duration: float = 5.0,
-    source: str = "kaggle",
+    source: str = "api_bank",
+    replace: bool = False,
 ):
     clips = state.setdefault("clips", {})
+    new_entry = {
+        "file_id": file_id,
+        "msg_id": int(msg_id or 0),
+        "duration": round(float(duration or 5.0), 2),
+        "source": source,
+    }
+    if replace:
+        clips[tag] = [new_entry]
+        return
+
     entries = clips.setdefault(tag, [])
     if isinstance(entries, dict):
         entries = [entries]
         clips[tag] = entries
     if any(e.get("file_id") == file_id for e in entries):
         return
-    entries.append({
-        "file_id": file_id,
-        "msg_id": int(msg_id or 0),
-        "duration": round(float(duration or 5.0), 2),
-        "source": source,
-    })
+    entries.append(new_entry)
 
 
 def upload_clip_to_bank(
@@ -147,8 +173,9 @@ def upload_clip_to_bank(
     scope: str = "shared",
     kind: str = "world",
     duration: float = 5.0,
-    source: str = "kaggle",
+    source: str = "api_bank",
     save_state: bool = True,
+    replace: bool = True,
 ) -> dict | None:
     tok = _get_bot_token()
     cid = _get_bank_chat_id()
@@ -183,7 +210,15 @@ def upload_clip_to_bank(
 
         if save_state:
             state = load_bank_state()
-            register_clip_entry(state, clean_tag, file_id, msg_id=msg_id, duration=vid_dur, source=source)
+            register_clip_entry(
+                state,
+                clean_tag,
+                file_id,
+                msg_id=msg_id,
+                duration=vid_dur,
+                source=source,
+                replace=replace,
+            )
             save_bank_state(state)
 
         print(f"   ☁️ [Bank Upload] #{clean_tag} -> file_id محفوظ ({vid_dur:.1f}ث)", flush=True)
@@ -193,7 +228,7 @@ def upload_clip_to_bank(
         return None
 
 
-def merge_uploaded_records(records: list[dict]) -> int:
+def merge_uploaded_records(records: list[dict], replace_older: bool = False) -> int:
     if not records:
         return 0
     state = load_bank_state()
@@ -202,16 +237,18 @@ def merge_uploaded_records(records: list[dict]) -> int:
         tag = rec.get("tag")
         fid = rec.get("file_id")
         if tag and fid:
-            before = len(state.get("clips", {}).get(tag, []))
+            existing_entries = state.get("clips", {}).get(tag, [])
+            already_has = any(e.get("file_id") == fid for e in (existing_entries if isinstance(existing_entries, list) else [existing_entries]))
             register_clip_entry(
                 state,
                 tag=tag,
                 file_id=fid,
                 msg_id=rec.get("msg_id", 0),
                 duration=rec.get("duration", 5.0),
-                source=rec.get("source", "kaggle"),
+                source=rec.get("source", "api_bank"),
+                replace=replace_older,
             )
-            if len(state.get("clips", {}).get(tag, [])) > before:
+            if not already_has:
                 added += 1
     if added > 0:
         save_bank_state(state)
@@ -248,7 +285,7 @@ def download_file_id(file_id: str, out_path: Path) -> bool:
 
 
 def sync_pinned_index_from_telegram() -> int:
-    """يقرأ الرسالة المثبّتة (bank_index.json) في قناة البنك لالتقاط كل ما رفعه Kaggle."""
+    """يقرأ الرسالة المثبّتة (bank_index.json) في قناة البنك لالتقاط الشرائح."""
     tok = _get_bot_token()
     bank_cid = _get_bank_chat_id()
     if not tok or not bank_cid:
@@ -285,7 +322,7 @@ def sync_pinned_index_from_telegram() -> int:
 
 
 def sync_from_bot_updates() -> int:
-    """يزامن الرسالة المثبّتة من Kaggle + أي شرائح أرسلها المستخدم يدوياً عبر getUpdates."""
+    """يزامن الرسالة المثبّتة + أي شرائح مرسلة يدوياً عبر getUpdates."""
     added = sync_pinned_index_from_telegram()
 
     tok = _get_bot_token()
@@ -323,7 +360,8 @@ def sync_from_bot_updates() -> int:
             tags = re.findall(r"#([a-zA-Z0-9_]+)", cap)
             if fid and tags:
                 for tg in tags:
-                    before = len(state.get("clips", {}).get(tg, []))
+                    entries = state.get("clips", {}).get(tg, [])
+                    already = any(e.get("file_id") == fid for e in (entries if isinstance(entries, list) else [entries]))
                     register_clip_entry(
                         state,
                         tag=tg,
@@ -331,8 +369,9 @@ def sync_from_bot_updates() -> int:
                         msg_id=msg.get("message_id", 0),
                         duration=float(vid_obj.get("duration") or 5.0),
                         source="telegram_sync",
+                        replace=True,
                     )
-                    if len(state.get("clips", {}).get(tg, [])) > before:
+                    if not already:
                         added += 1
         save_bank_state(state)
     except Exception as e:
@@ -437,7 +476,6 @@ def fetch_islamic_sacred(
     used_file_ids: set[str] | None = None,
     cache_dir: Path | None = None,
 ) -> tuple[str | None, Path | None]:
-    """جلب شريحة فخمة من شرائح أسماء الله الحسنى أو النبي ﷺ."""
     prefixes: tuple[str, ...] | None = None
     if category == "asma":
         prefixes = ("asma_",)
@@ -460,7 +498,6 @@ def fetch_miracle_world(
     used_file_ids: set[str] | None = None,
     cache_dir: Path | None = None,
 ) -> tuple[str | None, Path | None]:
-    """جلب شريحة طبيعة خارقة للجمال والسحر البصري."""
     return fetch_by_keywords(
         text_ar=text_ar,
         out_path=out_path,
@@ -481,10 +518,11 @@ def compose_world_with_fx(
     w: int = VIDEO_W,
     h: int = VIDEO_H,
     fps: int = FPS,
+    keep_audio: bool = True,
 ) -> bool:
     """
-    يدمج فيديو خلفية مع طبقة المؤثرات (فراشات / نور ذهبي / يراعات) بوضع screen blend.
-    يمدد بتباطؤ ناعم أو Ping-Pong ذهاب وإياب لمنع أي قفزة أو تكرار مزعج.
+    يدمج فيديو خلفية مع طبقة المؤثرات (فراشات / نور ذهبي / يراعات) بوضع screen blend،
+    ويحافظ تلقائياً على الصوت المتزامن للشريحة (إن وُجد) بتمديد/تلاشي ناعم دون أي طقطقة.
     """
     wp = Path(world_mp4)
     op = Path(out_mp4)
@@ -493,16 +531,32 @@ def compose_world_with_fx(
 
     try:
         w_dur = _get_media_dur(wp, 5.0)
+        has_aud = keep_audio and _has_audio_stream(wp)
+        fade_out_st = max(0.0, target_dur - 0.25)
+
         if w_dur >= target_dur - 0.10:
             bg_expr = f"[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps={fps},format=gbrp[bg]"
+            aud_expr = (
+                f"[0:a]atrim=0:{target_dur:.3f},asetpts=PTS-STARTPTS,"
+                f"afade=t=in:st=0:d=0.10,afade=t=out:st={fade_out_st:.3f}:d=0.25[a]"
+            )
         elif target_dur <= w_dur * 1.35:
             pts_f = target_dur / w_dur
+            tempo_f = max(0.5, min(2.0, 1.0 / pts_f))
             bg_expr = f"[0:v]setpts={pts_f:.4f}*PTS,scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps={fps},format=gbrp[bg]"
+            aud_expr = (
+                f"[0:a]atempo={tempo_f:.4f},atrim=0:{target_dur:.3f},asetpts=PTS-STARTPTS,"
+                f"afade=t=in:st=0:d=0.10,afade=t=out:st={fade_out_st:.3f}:d=0.25[a]"
+            )
         else:
             bg_expr = (
                 f"[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps={fps},format=gbrp[fwd];"
                 f"[fwd]split[a][b];[b]reverse[rev];[a][rev]concat=n=2:v=1:a=0[pp];"
                 f"[pp]loop=loop=-1:size=32767:start=0[bg]"
+            )
+            aud_expr = (
+                f"[0:a]aloop=loop=-1:size=2000000000,atrim=0:{target_dur:.3f},asetpts=PTS-STARTPTS,"
+                f"afade=t=in:st=0:d=0.10,afade=t=out:st={fade_out_st:.3f}:d=0.25[a]"
             )
 
         if fx_mp4 and Path(fx_mp4).exists():
@@ -520,17 +574,24 @@ def compose_world_with_fx(
                     f"[fxp]loop=loop=-1:size=32767:start=0[fx]"
                 )
             fc = f"{bg_expr};{fx_expr};[bg][fx]blend=all_mode=screen:shortest=1,format=yuv420p,setsar=1[v]"
-            cmd = [
-                "ffmpeg", "-y", "-loglevel", "error",
-                "-i", str(wp), "-i", str(fx_mp4),
-                "-filter_complex", fc, "-map", "[v]", "-t", f"{target_dur:.3f}",
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-fps_mode", "cfr", "-an", str(op),
-            ]
+            inputs = ["-i", str(wp), "-i", str(fx_mp4)]
         else:
             fc = f"{bg_expr};[bg]format=yuv420p,setsar=1[v]"
+            inputs = ["-i", str(wp)]
+
+        if has_aud:
+            fc = f"{fc};{aud_expr}"
             cmd = [
                 "ffmpeg", "-y", "-loglevel", "error",
-                "-i", str(wp),
+                *inputs,
+                "-filter_complex", fc, "-map", "[v]", "-map", "[a]", "-t", f"{target_dur:.3f}",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-fps_mode", "cfr",
+                "-c:a", "aac", "-b:a", "160k", "-ar", "44100", str(op),
+            ]
+        else:
+            cmd = [
+                "ffmpeg", "-y", "-loglevel", "error",
+                *inputs,
                 "-filter_complex", fc, "-map", "[v]", "-t", f"{target_dur:.3f}",
                 "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-fps_mode", "cfr", "-an", str(op),
             ]
@@ -544,7 +605,9 @@ def compose_world_with_fx(
 
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
-    if cmd == "sync":
+    if cmd == "reset":
+        reset_bank_state()
+    elif cmd == "sync":
         added = sync_from_bot_updates()
         st = load_bank_state()
         print(f"🔄 تمت المزامنة: +{added} شريحة جديدة | إجمالي الوسوم المخزنة: {len(st.get('clips', {}))}", flush=True)
