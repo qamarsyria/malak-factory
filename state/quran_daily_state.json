@@ -1,11 +1,12 @@
 {
-  "reciter_idx": 3,
+  "reciter_idx": 4,
   "used_passages": [
     "thunder_13_12",
     "hellfire_67_6",
     "haqqah_69_13",
     "zalzalah_99_1",
-    "qariah_101_1"
+    "qariah_101_1",
+    "takwir_81_1"
   ],
   "history": [
     {
@@ -47,6 +48,14 @@
       "ayahs": "1-11",
       "reciter": "muaiqly",
       "duration": 34.0
+    },
+    {
+      "date": "2026-12-08 19:33",
+      "passage_id": "takwir_81_1",
+      "surah": 81,
+      "ayahs": "1-17",
+      "reciter": "afasy",
+      "duration": 57.1
     }
   ]
 }
