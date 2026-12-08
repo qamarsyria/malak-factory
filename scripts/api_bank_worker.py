@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scripts/api_bank_worker.py - مصنع الشرائح المباشر (1080p HD + Tesseract TSV + صوت طبيعي نقي + ZeroGPU محصّن)"""
+"""scripts/api_bank_worker.py - مصنع الشرائح الهجين المتكامل (قناة المخزن فقط + صيد H E L I O P + الجحيم والزلازل والقصص)"""
 from __future__ import annotations
 
 import hashlib
@@ -42,7 +42,7 @@ try:
 except Exception:
     _repo_is_safe_tag = None
 
-UA_HEADER = {"User-Agent": "MalakAlMarifa/3.4 (https://github.com/qamarsyria/malak-factory)"}
+UA_HEADER = {"User-Agent": "MalakAlMarifa/4.0 (https://github.com/qamarsyria/malak-factory)"}
 DEAPI_BASE = "https://api.deapi.ai"
 DEAPI_MODEL = os.getenv("DEAPI_VIDEO_MODEL", "Ltx2_5_22B_Dist_INT8").strip()
 BATCH_SIZE = max(1, min(40, int(os.getenv("API_BANK_BATCH_SIZE", "12"))))
@@ -65,51 +65,27 @@ HF_I2V_SPACES = [
 ]
 HF_T2V_SPACES = ["Lightricks/LTX-2-3"]
 
+# الاستعلامات المفتوحة مقتصرة على الظواهر التي تبدو مهيبة بالطبيعة الحقيقية فقط؛
+# أما الزلازل وتشقق الأرض، الجحيم، الكفار، يأجوج ومأجوج، سفينة نوح، والقصص المعجزة فتُترك للذكاء الاصطناعي!
 STOCK_QUERY_MAP: dict[str, list[str]] = {
     "islamic_thunderstorm_saiqah": ["lightning storm", "thunderstorm lightning", "lightning bolt"],
     "islamic_volcano_eruption": ["volcano lava", "lava eruption", "molten lava"],
-    "islamic_hellfire_warning": ["volcano lava", "wildfire fire", "lava eruption"],
-    "islamic_okhdood_trench": ["wildfire fire", "volcano lava", "lava night"],
     "islamic_tsunami_boiling_seas": ["tsunami wave", "ocean storm", "stormy waves"],
     "islamic_saba_gardens_dam": ["raging flood", "flood water", "waterfall storm"],
     "islamic_super_tornado_hurricane": ["tornado storm", "hurricane storm"],
     "islamic_sandstorm_sarsar": ["sandstorm desert", "dust storm"],
-    "islamic_hud_wind_columns": ["desert canyon", "sandstorm desert"],
     "islamic_blizzard_hailstorm": ["blizzard snow", "snowstorm mountains"],
-    "islamic_khandaq_trench_storm": ["storm night", "blizzard wind"],
-    "islamic_earthquake_earth_split": ["avalanche mountain", "rockslide cliff", "cracked earth"],
-    "islamic_mountains_crumbling": ["avalanche mountain", "landslide rocks"],
-    "islamic_qarun_swallowed_earth": ["cracked earth", "rockslide canyon"],
-    "islamic_kingdom_ruins_collapse": ["ancient ruins", "temple ruins"],
-    "islamic_lut_upside_stones": ["meteor fire", "volcano ash"],
     "islamic_cosmic_explosion": ["supernova space", "galaxy nebula"],
     "islamic_stars_planets_collision": ["asteroid meteor", "meteor space"],
     "islamic_solar_flare_collapse": ["solar flare", "sun space"],
-    "islamic_adam_clay_garden": ["forest river", "flowing stream", "misty river", "nature waterfall"],
-    "islamic_idris_celestial_wisdom": ["clouds sky", "starry sky", "milky way"],
-    "islamic_ibrahim_birds_four_hills": ["white doves", "mountain peaks", "flying birds"],
-    "islamic_yusuf_dream_stars": ["starry night", "planets space"],
-    "islamic_musa_twelve_springs": ["desert spring", "water rocks", "mountain spring"],
-    "islamic_musa_manna_salwa": ["desert dawn", "clouds desert"],
-    "islamic_khidr_two_seas": ["ocean horizon", "deep sea"],
-    "islamic_maryam_palm_dates": ["date palm", "palm oasis"],
-    "islamic_badr_angel_aid": ["sunbeams desert", "desert dawn"],
-    "islamic_fath_makkah_banners": ["desert night", "mountains dawn"],
-    "islamic_qadisiyyah_yarmouk_conquests": ["desert sunrise", "wind desert"],
-    "islamic_isra_buraq_jerusalem": ["jerusalem night", "dome rock"],
-    "islamic_sidrat_al_muntaha": ["aurora cosmos", "nebula light"],
-    "islamic_grave_garden_light": ["sunbeams forest", "emerald meadow"],
-    "islamic_pharaoh_palace": ["egypt temple", "ancient columns"],
-    "islamic_cave_sleepers": ["rocky cave", "mountain cave"],
     "islamic_desert_spring": ["desert oasis", "spring water"],
-    "islamic_stone_well": ["stone well", "desert oasis"],
-    "islamic_uhud_mountain_archers": ["red mountains", "desert mountains"],
-    "islamic_hudaybiyyah_tree_oath": ["acacia tree", "desert tree"],
+    "islamic_ayyub_healing_spring": ["mountain spring", "forest stream"],
+    "islamic_adam_clay_garden": ["forest river", "flowing stream", "misty river"],
+    "islamic_ibrahim_stars_moon_sun": ["moonlight desert", "sunrise mountains"],
     "islamic_quran_night_qadr": ["starry night", "milky way"],
     "islamic_yusuf_egypt_granaries": ["golden wheat", "nile river"],
-    "islamic_ayyub_healing_spring": ["mountain spring", "forest stream"],
-    "islamic_ibrahim_stars_moon_sun": ["moonlight desert", "sunrise mountains"],
-    "islamic_ababil_elephant": ["flock birds", "dark birds"],
+    "islamic_uhud_mountain_archers": ["red mountains", "desert mountains"],
+    "islamic_hudaybiyyah_tree_oath": ["acacia tree", "desert tree"],
     "world_enchanted_forest": ["sunbeams forest", "misty forest"],
     "world_crystal_waterfall": ["waterfall forest", "crystal waterfall"],
     "world_desert_oasis": ["desert oasis", "palm oasis"],
@@ -143,16 +119,10 @@ STOCK_QUERY_MAP: dict[str, list[str]] = {
 }
 
 NON_NATURE_STOCK_TAGS = {
-    "islamic_volcano_eruption", "islamic_hellfire_warning", "islamic_okhdood_trench",
-    "islamic_cosmic_explosion", "islamic_stars_planets_collision",
-    "islamic_solar_flare_collapse", "islamic_pharaoh_palace",
-    "islamic_kingdom_ruins_collapse", "islamic_super_tornado_hurricane",
-    "islamic_earthquake_earth_split", "islamic_mountains_crumbling",
-    "islamic_lut_upside_stones", "islamic_qarun_swallowed_earth",
-    "islamic_isra_buraq_jerusalem", "islamic_sidrat_al_muntaha",
-    "world_volcano_canyon", "world_mosque_courtyard", "world_tasbih_beads",
-    "world_lantern_courtyard", "world_library_sunlit", "story_wooden_boat",
-    "story_fruit_picnic",
+    "islamic_volcano_eruption", "islamic_cosmic_explosion", "islamic_stars_planets_collision",
+    "islamic_solar_flare_collapse", "islamic_super_tornado_hurricane", "world_volcano_canyon",
+    "world_mosque_courtyard", "world_tasbih_beads", "world_lantern_courtyard",
+    "world_library_sunlit", "story_wooden_boat", "story_fruit_picnic",
 }
 
 NASA_QUERY_MAP: dict[str, str] = {
@@ -184,6 +154,16 @@ BAD_AUDIO_WORDS = {
     "alarm", "siren", "kitchen", "sink", "toilet", "bathtub", "glass", "tram",
 }
 
+# الوسوم التي تستحق صوتاً طبيعياً حقيقياً فقط (بقية الشرائح الهادئة/الكونية/الخطية تبقى صامتة نقية!)
+SOUND_ENABLED_KEYWORDS = (
+    "thunder", "saiqah", "rain", "damascus", "puddle", "hellfire", "zaqqum",
+    "okhdood", "volcano", "tsunami", "sea_parting", "ark_flood", "saba_gardens",
+    "ocean", "sabbath", "earthquake", "earth_split", "mountains_crumbling",
+    "ruins_collapse", "qarun", "tornado", "sandstorm", "hud_wind", "blizzard",
+    "khandaq", "waterfall", "spring", "ayyub", "twelve_springs", "river",
+    "ababil", "hoopoe", "songbird", "birds", "yajuj", "pharaoh_army",
+)
+
 MAGICAL_PALETTES = [
     "deep sapphire midnight sky with glowing golden crescent moon, reflective turquoise water, ornate golden brass lanterns and swirling golden stardust",
     "obsidian pitch-black velvet night with swirling ribbons of liquid metallic gold and silver silk, luminous crystal white blossoms and glittering dust",
@@ -198,7 +178,7 @@ WRATH_KEYWORDS = (
     "volcano", "earthquake", "mountains_crumbling", "tsunami", "tornado",
     "thunderstorm", "blizzard", "sandstorm", "ruins_collapse", "lut_upside",
     "qarun", "okhdood", "khandaq", "ark_flood", "sea_parting", "saba_gardens",
-    "hud_wind", "yunus_whale", "sirat_bridge", "ababil",
+    "hud_wind", "yunus_whale", "sirat_bridge", "ababil", "yajuj", "pharaoh_army",
 )
 
 ASMA_AR_MAP = {
@@ -237,6 +217,16 @@ def _is_wrath_or_hellfire(tag: str) -> bool:
     return any(k in tag.lower() for k in WRATH_KEYWORDS)
 
 
+def _clip_needs_sound(task: dict) -> bool:
+    """يرفض إضافة صوت رياح أو ضوضاء للشرائح الصامتة منطقياً (الخط القرآني، الكتب، المساجد، الفضاء، الطين...)."""
+    if task.get("kind") in ("overlay", "char_portrait"):
+        return False
+    tag = str(task.get("tag", "")).lower()
+    if tag.startswith(("asma_", "nabawi_")):
+        return False
+    return any(k in tag for k in SOUND_ENABLED_KEYWORDS)
+
+
 def _is_space_dead_error(err_low: str) -> bool:
     return any(k in err_low for k in ("not found", "404", "sleep", "runtime error", "runtime_error", "invalid state", "build error", "build_error", "paused", "no endpoints"))
 
@@ -267,20 +257,21 @@ def _get_pexels_key() -> str:
 
 
 def _send_report(text: str):
+    """ترسل إشعارات وتقدم المصنع حصرياً لقناة المخزن (TELEGRAM_BANK_CHAT_ID) وليس لقناة ملاك المعرفة الرئيسية."""
     safe_txt = _mask_secrets(text)
     bot_tok = (os.getenv("TELEGRAM_BANK_BOT_TOKEN") or os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
-    rep_cid = (os.getenv("TELEGRAM_REPORT_CHAT_ID") or os.getenv("TELEGRAM_CHAT_ID") or os.getenv("TELEGRAM_BANK_CHAT_ID") or "").strip()
+    bank_cid = (os.getenv("TELEGRAM_BANK_CHAT_ID") or "").strip()
     print(f"📣 {safe_txt}", flush=True)
-    if bot_tok and rep_cid:
+    if bot_tok and bank_cid:
         try:
-            requests.post(f"https://api.telegram.org/bot{bot_tok}/sendMessage", json={"chat_id": rep_cid, "text": safe_txt[:3900], "disable_web_page_preview": True}, timeout=15)
+            requests.post(f"https://api.telegram.org/bot{bot_tok}/sendMessage", json={"chat_id": bank_cid, "text": safe_txt[:3900], "disable_web_page_preview": True}, timeout=15)
         except Exception:
             pass
 
 
 def _publish_pinned_index():
     bot_tok = (os.getenv("TELEGRAM_BANK_BOT_TOKEN") or os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
-    bank_cid = (os.getenv("TELEGRAM_BANK_CHAT_ID") or os.getenv("TELEGRAM_CHAT_ID") or "").strip()
+    bank_cid = (os.getenv("TELEGRAM_BANK_CHAT_ID") or "").strip()
     if not bot_tok or not bank_cid:
         return
     clips = telegram_bank.load_bank_state().get("clips", {})
@@ -352,18 +343,18 @@ def _contains_human_or_face(mp4_path: Path) -> bool:
 
 
 def _contains_burned_text(mp4_path: Path) -> bool:
-    """كاشف كتابات دقيق عبر Tesseract TSV (يرفض الكتابات المؤكدة >=76% ويتجاهل أشكال النار والغيوم)."""
+    """كاشف كتابات دقيق عبر Tesseract TSV يصيد الكلمات العادية والحروف المتباعدة مثل H E L I O P."""
     if not shutil.which("tesseract"):
         return False
     tmp_dir = mp4_path.parent / f"ocr_{mp4_path.stem}"
     tmp_dir.mkdir(parents=True, exist_ok=True)
     try:
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp4_path), "-vf", "fps=0.6,scale=720:-1", "-frames:v", "3", str(tmp_dir / "t_%02d.png")], check=True, timeout=25)
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp4_path), "-vf", "fps=1.0,scale=720:-1", "-frames:v", "5", str(tmp_dir / "t_%02d.png")], check=True, timeout=25)
         langs_out = subprocess.run(["tesseract", "--list-langs"], capture_output=True, text=True, timeout=10).stdout or ""
         ocr_lang = "eng+ara" if "ara" in langs_out else "eng"
         for img_p in sorted(tmp_dir.glob("t_*.png")):
             res = subprocess.run(["tesseract", str(img_p), "stdout", "-l", ocr_lang, "--psm", "11", "tsv"], capture_output=True, text=True, timeout=15)
-            hi_words, very_hi = [], []
+            hi_words, very_hi, spaced_letters = [], [], []
             for line in (res.stdout or "").splitlines()[1:]:
                 cols = line.split("\t")
                 if len(cols) < 12:
@@ -373,14 +364,19 @@ def _contains_burned_text(mp4_path: Path) -> bool:
                 except Exception:
                     continue
                 word = cols[11].strip()
-                if conf < 76.0 or w_px < 18 or h_px < 10:
+                if h_px < 10 or w_px < 8:
                     continue
-                if re.fullmatch(r"[A-Za-z]{3,}", word) or re.fullmatch(r"[\u0600-\u06FF]{2,}", word):
-                    hi_words.append(word)
-                    if conf >= 86.0 and len(word) >= 4:
-                        very_hi.append(word)
-            if len(hi_words) >= 2 or len(very_hi) >= 1:
-                print(f"   🚫 رُفضت شريحة لوجود كتابة مؤكدة ({' '.join((very_hi or hi_words)[:3])}).", flush=True)
+                # صيد الحروف المتباعدة مثل H E L I O P / N A S A
+                if conf >= 62.0 and h_px >= 14 and re.fullmatch(r"[A-Z0-9]", word):
+                    spaced_letters.append(word)
+                if conf >= 76.0 and w_px >= 18:
+                    if re.fullmatch(r"[A-Za-z]{2,}", word) or re.fullmatch(r"[\u0600-\u06FF]{2,}", word):
+                        hi_words.append(word)
+                        if conf >= 85.0 and len(word) >= 3:
+                            very_hi.append(word)
+            if len(spaced_letters) >= 3 or len(hi_words) >= 2 or len(very_hi) >= 1:
+                sample = " ".join((very_hi or hi_words or spaced_letters)[:5])
+                print(f"   🚫 رُفضت شريحة لوجود كتابة مطبوعة ({sample}).", flush=True)
                 return True
         return False
     except Exception:
@@ -411,7 +407,7 @@ def _is_intense_wrath_clip(mp4_path: Path) -> bool:
         return True
 
 
-def _download_valid_stock_mp4(url: str, out_raw: Path, no_people: bool = True, is_wrath: bool = False, trim_start: float = 0.7, target_dur: float = 5.2) -> bool:
+def _download_valid_stock_mp4(url: str, out_raw: Path, no_people: bool = True, is_wrath: bool = False, trim_start: float = 0.7, target_dur: float = 5.2, min_dur: float = 3.5) -> bool:
     tmp_dl = WORK_DIR / f"dl_{out_raw.stem}.mp4"
     try:
         r = requests.get(url, headers=UA_HEADER, timeout=60, stream=True)
@@ -426,15 +422,20 @@ def _download_valid_stock_mp4(url: str, out_raw: Path, no_people: bool = True, i
         info = json.loads(pr.stdout or "{}")
         dur = float((info.get("format") or {}).get("duration") or 0)
         h = int(((info.get("streams") or [{}])[0]).get("height") or 0)
-        if dur < 3.5 or (h > 0 and h < 700):
+        if dur < min_dur or (h > 0 and h < 700):
             return False
-        if (no_people and _contains_human_or_face(tmp_dl)) or _contains_burned_text(tmp_dl):
-            return False
-        if is_wrath and not _is_intense_wrath_clip(tmp_dl):
-            return False
-        ss = trim_start if dur > (target_dur + trim_start) else 0.0
+
+        ss = trim_start if dur > (target_dur + trim_start + 1.0) else 0.0
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{ss:.2f}", "-i", str(tmp_dl), "-t", f"{target_dur:.2f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-an", str(out_raw)], check=True, timeout=60)
-        return out_raw.exists() and out_raw.stat().st_size > 35000
+        if not out_raw.exists() or out_raw.stat().st_size < 35000:
+            return False
+        if (no_people and _contains_human_or_face(out_raw)) or _contains_burned_text(out_raw):
+            out_raw.unlink(missing_ok=True)
+            return False
+        if is_wrath and not _is_intense_wrath_clip(out_raw):
+            out_raw.unlink(missing_ok=True)
+            return False
+        return True
     except Exception:
         return False
     finally:
@@ -457,7 +458,8 @@ def _fetch_stock_from_nasa(task: dict, out_raw: Path) -> tuple[bool, str]:
             ar = requests.get(item["href"], timeout=15)
             urls = ar.json() if (ar.status_code == 200 and isinstance(ar.json(), list)) else []
             for u in [u for u in urls if isinstance(u, str) and u.lower().endswith(".mp4") and ("orig" in u or "medium" in u)][:2]:
-                if _download_valid_stock_mp4(u, out_raw, no_people=True, is_wrath=_is_wrath_or_hellfire(tag), trim_start=1.0, target_dur=5.2):
+                # تخطي أول 10 ثوانٍ من فيديوهات NASA دائماً لتجاوز شاشات العناوين مثل HELIOPHYSICS
+                if _download_valid_stock_mp4(u, out_raw, no_people=True, is_wrath=_is_wrath_or_hellfire(tag), trim_start=10.5, target_dur=5.2, min_dur=17.0):
                     return True, "stock:nasa"
     except Exception:
         pass
@@ -470,7 +472,7 @@ def _fetch_stock_from_pexels(task: dict, out_raw: Path, used_urls: set[str]) -> 
     queries = STOCK_QUERY_MAP.get(tag)
     if not key or not queries:
         return False, ""
-    no_people = task.get("kind") not in ("char_portrait", "char_action")
+    no_people = (not task.get("allow_disbelievers_torment")) and (task.get("kind") not in ("char_portrait", "char_action"))
     is_wrath = _is_wrath_or_hellfire(tag)
     for q in queries:
         try:
@@ -500,7 +502,7 @@ def _fetch_stock_from_pixabay(task: dict, out_raw: Path, used_urls: set[str]) ->
     queries = STOCK_QUERY_MAP.get(tag)
     if not key or not queries:
         return False, ""
-    no_people = task.get("kind") not in ("char_portrait", "char_action")
+    no_people = (not task.get("allow_disbelievers_torment")) and (task.get("kind") not in ("char_portrait", "char_action"))
     is_wrath = _is_wrath_or_hellfire(tag)
     for q in queries:
         try:
@@ -693,8 +695,10 @@ def _clean_positive_prompt(task: dict) -> str:
         return f"Reverent photorealistic cinema scene inspired by: {raw}. Deep royal sapphire night sky with glowing golden crescent moon, shimmering mosque dome reflected on serene blue water, ornate golden Islamic lantern emitting fine golden dust rising into starry sky, zero text."
     if tag.startswith("asma_"):
         return f"Luxury photorealistic sacred architectural and natural scene inspired by: {raw}. Atmosphere: {palette}. Completely free of Arabic or English text."
+    if task.get("allow_disbelievers_torment"):
+        return f"Beyond Hollywood Armageddon apocalyptic horror cinema on IMAX 70mm film: {raw}. Extreme terrifying pitch-black shadows, pure evil horror atmosphere, strictly realistic dark cinema, zero bright cheerful colors, zero text."
     if _is_wrath_or_hellfire(tag):
-        return f"Bone-chilling colossal cataclysmic IMAX 70mm documentary cinematography: {raw}. Oppressive pitch-dark shadows, monumental real-world disaster scale, roaring inferno flames, thick black pyroclastic ash smoke, storm lightning, strictly realistic film photography, uninhabited with zero humans and zero text."
+        return f"Beyond Hollywood Armageddon cataclysmic IMAX 70mm documentary cinematography: {raw}. Oppressive pitch-dark shadows, monumental real-world disaster scale, roaring inferno shockwaves, thick black ash smoke, storm lightning, uninhabited with zero humans and zero text."
     if kind == "overlay":
         return f"Pure solid pitch-black void background with vibrant luminous particles: {raw}. Zero text."
     if kind in ("char_portrait", "char_action"):
@@ -705,21 +709,23 @@ def _clean_positive_prompt(task: dict) -> str:
 def _motion_prompt_for_i2v(task: dict) -> str:
     tag = str(task.get("tag", "")).lower()
     if any(k in tag for k in ("hellfire", "zaqqum", "okhdood")):
-        return "Furious terrifying 300-foot walls of crimson-black hellfire surging violently upward through choking dark ash smoke, blazing hot sparks blasting upwards, rock-steady cinema lens."
+        return "Terrifying pitch-black hellfire boiling and surging violently upward through thick choking black ash smoke, castle-sized dark sparks blasting upward, agonized shadows writhing in red-hot iron chains beneath molten rain."
+    if any(k in tag for k in ("yajuj", "pharaoh_army")):
+        return "Endless terrifying dark swarm surging furiously down rocky slopes beneath blood-dark lightning storm clouds or crashing 200-foot black ocean walls swallowing armored evil legions."
     if any(k in tag for k in ("cosmic_explosion", "stars_planets", "solar_flare")):
-        return "Cataclysmic cosmic shockwave tearing violently across black space, shattering asteroids and fiery debris blasting outward, smooth epic cinema motion."
+        return "Beyond Armageddon cosmic shockwave tearing violently across black space, shattering burning planets and fiery meteors blasting outward."
     if "volcano" in tag:
-        return "Violent volcanic explosion blasting towering fountains of molten magma skyward into colossal black ash plumes illuminated by jagged lightning flashes."
+        return "Violent supervolcano explosion blasting thousand-foot fountains of molten magma into black pyroclastic ash plumes struck by lightning."
     if any(k in tag for k in ("earthquake", "earth_split", "qarun", "mountains_crumbling", "ruins_collapse")):
-        return "Colossal granite cliffs and monumental stone walls cracking violently apart and collapsing into catastrophic rock avalanches and billowing dust clouds."
+        return "Mega-earthquake ripping the earth surface violently open into a smoking glowing black chasm as towering mountains and stone palaces shatter and plunge into rising dust avalanches."
     if any(k in tag for k in ("tsunami", "saba_gardens_dam")):
-        return "Monstrous 150-foot pitch-black tsunami wave surging forward with terrifying force and explosive sea spray beneath black lightning storm clouds."
+        return "Monstrous 300-foot pitch-black tsunami wall crashing down across stormy seas under blinding lightning."
     if "ark_flood" in tag:
-        return "Colossal ancient dark-timber ship battling violently through towering 100-foot black hurricane ocean waves at night illuminated by blinding lightning flashes and torrential rain."
+        return "Colossal city-sized bare wooden Ark rising over mountain-high 150-foot black raging storm waves illuminated by blinding lightning and torrential deluge rain, zero flags or banners."
     if any(k in tag for k in ("tornado", "hud_wind", "sandstorm")):
-        return "Ferocious pitch-black supercell tornado vortex and towering dark sandstorm haboob tearing violently across barren plains with swirling debris."
+        return "Mile-wide pitch-black supercell tornado vortex and towering desert sandstorm tearing violently across dark plains."
     if any(k in tag for k in ("thunderstorm", "saiqah", "owner_two_gardens")):
-        return "Rapidly churning pitch-black storm clouds split repeatedly by blinding jagged lightning bolts striking dark rocky cliffs amidst torrential rain."
+        return "Churning pitch-black storm clouds split repeatedly by blinding jagged lightning bolts striking dark cliffs amidst torrential rain."
     return "Smooth fluid continuous IMAX cinema motion with natural wind, water, and atmospheric depth, ultra-steady stabilized lens."
 
 
@@ -729,26 +735,32 @@ def _audio_prompt_for_clip(task: dict) -> str:
         return "thunderstorm thunderclap rain"
     if "volcano" in tag or any(k in tag for k in ("hellfire", "zaqqum", "okhdood")):
         return "wildfire flames roaring burning"
-    if any(k in tag for k in ("tsunami", "sea_parting", "ark_flood", "saba_gardens", "ocean", "sabbath")):
+    if any(k in tag for k in ("tsunami", "sea_parting", "ark_flood", "saba_gardens", "ocean", "sabbath", "pharaoh_army")):
         return "ocean storm giant waves"
     if any(k in tag for k in ("earthquake", "earth_split", "mountains_crumbling", "ruins_collapse", "qarun")):
         return "earthquake deep rumble avalanche"
-    if any(k in tag for k in ("tornado", "sandstorm", "hud_wind", "blizzard", "khandaq")):
+    if any(k in tag for k in ("tornado", "sandstorm", "hud_wind", "blizzard", "khandaq", "yajuj")):
         return "howling strong wind hurricane"
-    if any(k in tag for k in ("waterfall", "spring", "ayyub", "twelve_springs", "river", "courtyard", "fountain")):
+    if any(k in tag for k in ("waterfall", "spring", "ayyub", "twelve_springs", "river")):
         return "waterfall stream nature"
     if any(k in tag for k in ("rain", "damascus", "puddle")):
         return "heavy rain storm pouring"
-    return "wind nature breeze"
+    if any(k in tag for k in ("ababil", "hoopoe", "songbird", "birds")):
+        return "flock birds wings flapping"
+    return ""
 
 
 def _negative_prompt(task: dict) -> str:
     base = "toy, miniature, diorama, plastic model, dollhouse, bathtub, cartoon, anime, CGI toy, cute, bright cheerful rainbow, camera shake, jitter, static frozen frame, text, watermark, subtitle, logo"
     tag = str(task.get("tag", ""))
+    if "ark_flood" in tag:
+        base += ", flag, flags, banner, banners, pennant, emblem, mast flag, modern ship"
     if task.get("kind") == "overlay":
         return "white background, gray background, landscape, static, frozen, text"
     if task.get("kind") in ("char_portrait", "char_action"):
         return base + ", beard, mustache, uncovered female hair, extra fingers"
+    if task.get("allow_disbelievers_torment"):
+        return base + ", smiling, happy, bright sunlight, angelic, prophet, Arabic letters"
     if task.get("strict_islamic") or task.get("scope") == "islamic" or tag.startswith(("asma_", "nabawi_", "world_miracle_")):
         return base + ", human, person, man, woman, child, bodies, statue, idol, alcohol, musical instrument, Arabic letters"
     return base + ", modern cars, ugly face"
@@ -848,9 +860,9 @@ def _mux_synced_audio_onto_video(video_mp4: Path, audio_media: Path, final_mp4: 
 
 def _attach_sfx_from_freesound(video_mp4: Path, task: dict, out_with_audio_mp4: Path) -> bool:
     fs_key = _get_freesound_key()
-    if not fs_key:
-        return False
     q = _audio_prompt_for_clip(task)
+    if not fs_key or not q:
+        return False
     for lic_filter in ('license:"Creative Commons 0" duration:[8 TO 180]', "duration:[8 TO 180]"):
         try:
             r = requests.get("https://freesound.org/apiv2/search/text/", params={"query": q, "filter": lic_filter, "fields": "id,name,previews,duration,tags,description", "page_size": 15, "token": fs_key}, timeout=20)
@@ -889,12 +901,14 @@ def _attach_sfx_from_wikimedia(video_mp4: Path, task: dict, out_with_audio_mp4: 
         cats = ["Category:Audio files of thunder"]
     elif any(k in tag for k in ("rain", "damascus")):
         cats = ["Category:Sounds of rain"]
-    elif any(k in tag for k in ("tornado", "wind", "sandstorm", "blizzard")):
+    elif any(k in tag for k in ("tornado", "wind", "sandstorm", "blizzard", "yajuj")):
         cats = ["Category:Recordings of wind"]
-    elif any(k in tag for k in ("ocean", "tsunami", "sea", "ark", "waterfall", "river", "spring")):
+    elif any(k in tag for k in ("ocean", "tsunami", "sea", "ark", "waterfall", "river", "spring", "pharaoh_army")):
         cats = ["Category:Sounds of water", "Category:Audio files of waterfalls"]
     elif any(k in tag for k in ("hellfire", "volcano", "zaqqum", "okhdood")):
         cats = ["Category:Sounds of burning", "Category:Sounds of nature"]
+    if not cats:
+        return False
 
     urls: list[str] = []
     for cat in cats:
@@ -929,15 +943,23 @@ def _attach_sfx_from_wikimedia(video_mp4: Path, task: dict, out_with_audio_mp4: 
 
 
 def _attach_synth_natural_audio(video_mp4: Path, task: dict, out_with_audio_mp4: Path) -> bool:
+    """احتياطي صوتي فيزيائي فقط للشرائح التي لها صوت طبيعي حقيقي (نار/زلزال/عاصفة/رعد/بحر)."""
     tag = str(task.get("tag", "")).lower()
     if any(k in tag for k in ("hellfire", "volcano", "zaqqum", "okhdood")):
-        filt = "anoisesrc=color=brown:r=44100:a=0.45,lowpass=f=650,highpass=f=55,tremolo=f=7.5:d=0.45,aformat=channel_layouts=stereo"
-    elif any(k in tag for k in ("earthquake", "mountains", "qarun", "ruins")):
-        filt = "anoisesrc=color=brown:r=44100:a=0.60,lowpass=f=140,highpass=f=28,tremolo=f=2.2:d=0.55,aformat=channel_layouts=stereo"
-    elif any(k in tag for k in ("tornado", "wind", "sandstorm", "blizzard")):
+        filt = "anoisesrc=color=brown:r=44100:a=0.48,lowpass=f=680,highpass=f=50,tremolo=f=7.5:d=0.45,aformat=channel_layouts=stereo"
+    elif any(k in tag for k in ("earthquake", "mountains", "qarun", "ruins", "sirat")):
+        filt = "anoisesrc=color=brown:r=44100:a=0.62,lowpass=f=135,highpass=f=26,tremolo=f=2.2:d=0.58,aformat=channel_layouts=stereo"
+    elif any(k in tag for k in ("tornado", "wind", "sandstorm", "blizzard", "yajuj")):
         filt = "anoisesrc=color=pink:r=44100:a=0.35,bandpass=f=380:w=220,tremolo=f=0.45:d=0.65,aformat=channel_layouts=stereo"
+    elif any(k in tag for k in ("thunder", "saiqah")):
+        filt = "anoisesrc=color=brown:r=44100:a=0.55,lowpass=f=240,highpass=f=32,tremolo=f=1.2:d=0.75,aformat=channel_layouts=stereo"
+    elif any(k in tag for k in ("rain", "damascus", "puddle")):
+        filt = "anoisesrc=color=pink:r=44100:a=0.28,lowpass=f=2600,highpass=f=320,aformat=channel_layouts=stereo"
+    elif any(k in tag for k in ("ocean", "tsunami", "sea", "ark", "saba", "waterfall", "river", "spring", "pharaoh_army")):
+        filt = "anoisesrc=color=brown:r=44100:a=0.45,lowpass=f=900,highpass=f=60,tremolo=f=0.28:d=0.60,aformat=channel_layouts=stereo"
     else:
-        filt = "anoisesrc=color=brown:r=44100:a=0.50,lowpass=f=260,highpass=f=32,tremolo=f=1.0:d=0.70,aformat=channel_layouts=stereo"
+        return False
+
     tmp_wav = WORK_DIR / f"synth_{task['tag']}.wav"
     try:
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-t", "6", "-i", filt, "-af", "loudnorm=I=-18:TP=-2:LRA=9", str(tmp_wav)], check=True, timeout=20)
@@ -1126,6 +1148,7 @@ def _pick_batch(limit: int, mode: str) -> tuple[list[dict], int, int]:
         for extra in bank_extra_catalog.get_extra_items():
             if extra.get("tag") and extra["tag"] not in seen:
                 items.append(extra); seen.add(extra["tag"])
+
     existing = set(telegram_bank.load_bank_state().get("clips", {}).keys())
     if REBUILD_SACRED:
         pending = [it for it in items if str(it.get("tag", "")).startswith(("asma_", "nabawi_"))]
@@ -1134,6 +1157,7 @@ def _pick_batch(limit: int, mode: str) -> tuple[list[dict], int, int]:
     else:
         pending = [it for it in items if it.get("tag") not in existing]
     total_pending = len(pending)
+
     if mode == "stock":
         pending = [it for it in pending if it.get("tag") in STOCK_QUERY_MAP or it.get("tag") in NASA_QUERY_MAP] or pending
     elif mode == "islamic_sacred":
@@ -1144,6 +1168,25 @@ def _pick_batch(limit: int, mode: str) -> tuple[list[dict], int, int]:
         pending = [it for it in pending if str(it.get("tag", "")).startswith("world_miracle_")] or pending
     elif mode == "overlay":
         pending = [it for it in pending if it.get("kind") == "overlay"] or pending
+    else:
+        # أولوية قصوى لشرائح جهنم والغضب والزلازل ويأجوج ومأجوج وسفينة نوح والقصص الدينية والمعجزات أولاً!
+        priority_order = [
+            "islamic_hellfire_black_darkness", "islamic_hellfire_chains_abyss",
+            "islamic_hellfire_faces_tar", "islamic_hellfire_sparks_smoke",
+            "islamic_hellfire_zaqqum_boiling", "islamic_hellfire_gates_zamharir",
+            "islamic_earthquake_earth_split", "islamic_mountains_crumbling",
+            "islamic_ark_flood", "islamic_sea_parting", "islamic_yajuj_majuj_swarm",
+            "islamic_pharaoh_army_drowning", "islamic_qarun_swallowed_earth",
+            "islamic_moon_splitting", "islamic_kingdom_ruins_collapse",
+            "islamic_volcano_eruption", "islamic_tsunami_boiling_seas",
+            "islamic_thunderstorm_saiqah", "islamic_cosmic_explosion",
+        ]
+        pending.sort(key=lambda x: (
+            priority_order.index(x["tag"]) if x["tag"] in priority_order else (
+                25 if x.get("scope") == "islamic" else (50 if x.get("kind") == "story_elem" else 80)
+            ),
+            x["tag"],
+        ))
     return pending[:limit], total_pending, len(items)
 
 
@@ -1155,12 +1198,12 @@ def main():
             raise RuntimeError("❌ لا توجد مفاتيح مصادر متاحة.")
         sync_added = telegram_bank.sync_from_bot_updates()
         if sync_added:
-            _send_report(f"🔄 [تلجرام] تمت مزامنة +{sync_added} شريحة.")
+            _send_report(f"🔄 [المخزن] تمت مزامنة +{sync_added} شريحة.")
         batch, total_pending, total_items = _pick_batch(BATCH_SIZE, BATCH_MODE)
         if not batch:
-            _send_report("🎉 [البنك] كل شرائح الكتالوج مكتملة ومرفوعة بالفعل في تلجرام!")
+            _send_report("🎉 [المخزن] كل شرائح الكتالوج مكتملة ومرفوعة بالفعل في تلجرام!")
             return
-        _send_report(f"🚀 [{CHANNEL_NAME_AR} | المصنع الهجين] {len(batch)} شريحة | Pexels={bool(_get_pexels_key())} | Pixabay={bool(_get_pixabay_key())} | HF×{len(hf_tokens)}")
+        _send_report(f"🚀 [{CHANNEL_NAME_AR} | مصنع المخزن] {len(batch)} شريحة | Pexels={bool(_get_pexels_key())} | Pixabay={bool(_get_pixabay_key())} | HF×{len(hf_tokens)}")
         ok_tags, failed, exhausted_tokens, dead_spaces, used_stock_urls = [], [], set(), set(), set()
 
         for idx, task in enumerate(batch, 1):
@@ -1201,8 +1244,10 @@ def main():
                 encoded_ok = _encode_vertical_hd(raw_mp4, hd_mp4, is_overlay=is_overlay, tag=tag, add_logo=False)
                 style_tag = "كوارث/عذاب مهيب" if _is_wrath_or_hellfire(tag) else "قصة/عالم سينمائي"
             if encoded_ok:
-                final_upload, audio_badge = hd_mp4, ("✨ طبقة صامتة" if is_overlay else "🔇 صامت")
-                if not is_overlay and ENABLE_SYNC_AUDIO:
+                final_upload = hd_mp4
+                needs_sfx = _clip_needs_sound(task)
+                audio_badge = "✨ طبقة صامتة" if is_overlay else ("🔇 صامت نقي (بلا ضجيج)" if not needs_sfx else "🔇 صامت")
+                if needs_sfx and ENABLE_SYNC_AUDIO:
                     if _attach_sfx_from_freesound(hd_mp4, task, hd_audio_mp4):
                         final_upload, audio_badge = hd_audio_mp4, "🔊 صوت طبيعي (Freesound)"
                     elif _attach_sfx_from_wikimedia(hd_mp4, task, hd_audio_mp4):
@@ -1214,7 +1259,7 @@ def main():
                     _publish_pinned_index()
                     _send_report(f"✅ [{idx}/{len(batch)}] #{tag} ({style_tag} | {src_used} | {audio_badge} | حركة={mad} | {(time.time()-t0):.0f} ث)")
                 else:
-                    failed.append(f"#{tag}: فشل الرفع لتلجرام")
+                    failed.append(f"#{tag}: فشل الرفع للمخزن")
             raw_mp4.unlink(missing_ok=True); hd_mp4.unlink(missing_ok=True); hd_audio_mp4.unlink(missing_ok=True)
 
         _send_report(f"🏁 انتهت الدفعة! ✅ نجح: {len(ok_tags)} | ❌ فشل: {len(failed)} | المتبقي: {max(0, total_pending - len(ok_tags))}/{total_items}")
