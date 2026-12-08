@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""scripts/api_bank_worker.py - مصنع الشرائح الهجين المتكامل (قناة المخزن فقط + صيد H E L I O P + الجحيم والزلازل والقصص)"""
+"""scripts/api_bank_worker.py - مصنع الشرائح الهجين (فحص الطيف الصوتي + قناة المخزن فقط + إلغاء الأسماء)"""
 from __future__ import annotations
 
 import hashlib
 import inspect
 import json
-import math
 import multiprocessing
 import os
 import random
@@ -42,12 +41,11 @@ try:
 except Exception:
     _repo_is_safe_tag = None
 
-UA_HEADER = {"User-Agent": "MalakAlMarifa/4.0 (https://github.com/qamarsyria/malak-factory)"}
+UA_HEADER = {"User-Agent": "MalakAlMarifa/4.2 (https://github.com/qamarsyria/malak-factory)"}
 DEAPI_BASE = "https://api.deapi.ai"
 DEAPI_MODEL = os.getenv("DEAPI_VIDEO_MODEL", "Ltx2_5_22B_Dist_INT8").strip()
 BATCH_SIZE = max(1, min(40, int(os.getenv("API_BANK_BATCH_SIZE", "12"))))
 BATCH_MODE = os.getenv("API_BATCH_MODE", "auto").strip().lower()
-REBUILD_SACRED = os.getenv("API_REBUILD_SACRED", "0").strip().lower() in ("1", "true", "yes")
 REBUILD_WRATH = os.getenv("API_REBUILD_WRATH", "0").strip().lower() in ("1", "true", "yes")
 ENABLE_SYNC_AUDIO = os.getenv("API_ENABLE_SYNC_AUDIO", "1").strip().lower() in ("1", "true", "yes")
 HF_SPACE_TIMEOUT_SEC = max(60, int(os.getenv("HF_HARD_TIMEOUT_SEC", "95")))
@@ -65,8 +63,7 @@ HF_I2V_SPACES = [
 ]
 HF_T2V_SPACES = ["Lightricks/LTX-2-3"]
 
-# الاستعلامات المفتوحة مقتصرة على الظواهر التي تبدو مهيبة بالطبيعة الحقيقية فقط؛
-# أما الزلازل وتشقق الأرض، الجحيم، الكفار، يأجوج ومأجوج، سفينة نوح، والقصص المعجزة فتُترك للذكاء الاصطناعي!
+# شرائح المخزون الحقيقية فقط؛ أما الجحيم والكفار والزلازل وتشقق الأرض ويأجوج ومأجوج وسفينة نوح والقصص المعجزة فبالذكاء الاصطناعي
 STOCK_QUERY_MAP: dict[str, list[str]] = {
     "islamic_thunderstorm_saiqah": ["lightning storm", "thunderstorm lightning", "lightning bolt"],
     "islamic_volcano_eruption": ["volcano lava", "lava eruption", "molten lava"],
@@ -144,7 +141,7 @@ BAD_STOCK_WORDS = {
     "city", "traffic", "street", "car", "highway", "skyscraper", "office",
 }
 
-BAD_AUDIO_WORDS = {
+BAD_AUDIO_GLOBAL = {
     "music", "song", "singing", "melody", "guitar", "piano", "synth", "beat",
     "drum", "bass", "chord", "loop", "vocal", "speech", "talking", "voice", "choir",
     "violin", "flute", "orchestra", "instrumental", "spoken", "pronunciation",
@@ -152,17 +149,93 @@ BAD_AUDIO_WORDS = {
     "girl", "boy", "man", "child", "baby", "laugh", "scream", "crowd", "people",
     "en-us-", "en-uk-", "en-gb-", "de-", "fr-", "es-", "ll-q", "tts", "reading",
     "alarm", "siren", "kitchen", "sink", "toilet", "bathtub", "glass", "tram",
+    "relax", "sleep", "meditation", "cozy", "asmr", "morning",
 }
 
-# الوسوم التي تستحق صوتاً طبيعياً حقيقياً فقط (بقية الشرائح الهادئة/الكونية/الخطية تبقى صامتة نقية!)
-SOUND_ENABLED_KEYWORDS = (
-    "thunder", "saiqah", "rain", "damascus", "puddle", "hellfire", "zaqqum",
-    "okhdood", "volcano", "tsunami", "sea_parting", "ark_flood", "saba_gardens",
-    "ocean", "sabbath", "earthquake", "earth_split", "mountains_crumbling",
-    "ruins_collapse", "qarun", "tornado", "sandstorm", "hud_wind", "blizzard",
-    "khandaq", "waterfall", "spring", "ayyub", "twelve_springs", "river",
-    "ababil", "hoopoe", "songbird", "birds", "yajuj", "pharaoh_army",
-)
+# خرائط الصوت المنطقية الصارمة: كل فئة تمنع أصوات الفئات المتناقضة وتُفحص طيفياً عبر FFmpeg
+AUDIO_PROFILES: dict[str, dict] = {
+    "hellfire": {
+        "queries": ["inferno fire roar", "furnace fire roar"],
+        "required": {"fire", "flame", "flames", "inferno", "furnace", "roar", "blaze"},
+        "forbidden": {"bird", "birds", "chirp", "tweet", "forest", "woods", "nature", "water", "river", "stream", "creek", "brook", "rain", "ocean", "sea", "wave", "waterfall", "pond", "lake", "frog", "cricket", "campfire", "bonfire", "fireplace"},
+        "wiki_cats": [],
+        "spectral_low_only": True,
+        "post_af": "lowpass=f=850,bass=g=8:f=80",
+        "synth": "anoisesrc=color=brown:r=44100:a=0.58,lowpass=f=560,highpass=f=42,tremolo=f=6.5:d=0.48,aformat=channel_layouts=stereo",
+    },
+    "volcano": {
+        "queries": ["volcano eruption rumble", "magma rumble"],
+        "required": {"volcano", "volcanic", "lava", "magma", "eruption", "rumble"},
+        "forbidden": {"bird", "birds", "chirp", "water", "ocean", "wave", "river", "stream", "waterfall", "rain", "forest", "nature", "splash", "steam"},
+        "wiki_cats": [],
+        "spectral_low_only": True,
+        "post_af": "lowpass=f=600,bass=g=9:f=65",
+        "synth": "anoisesrc=color=brown:r=44100:a=0.64,lowpass=f=220,highpass=f=28,tremolo=f=3.0:d=0.52,aformat=channel_layouts=stereo",
+    },
+    "earthquake": {
+        "queries": ["earthquake rumble", "rockslide avalanche"],
+        "required": {"earthquake", "rumble", "avalanche", "rockslide", "landslide", "tremor"},
+        "forbidden": {"bird", "birds", "water", "rain", "ocean", "river", "forest", "nature"},
+        "wiki_cats": [],
+        "spectral_low_only": True,
+        "post_af": "lowpass=f=480,bass=g=9:f=58",
+        "synth": "anoisesrc=color=brown:r=44100:a=0.65,lowpass=f=130,highpass=f=26,tremolo=f=2.0:d=0.60,aformat=channel_layouts=stereo",
+    },
+    "thunder": {
+        "queries": ["thunderclap loud", "thunder boom storm"],
+        "required": {"thunder", "thunderstorm", "thunderclap", "lightning"},
+        "forbidden": {"bird", "birds", "chirp", "gentle", "nature", "forest"},
+        "wiki_cats": ["Category:Audio files of thunder"],
+        "spectral_low_only": True,
+        "post_af": "lowpass=f=1500,bass=g=5:f=80",
+        "synth": "anoisesrc=color=brown:r=44100:a=0.58,lowpass=f=220,highpass=f=32,tremolo=f=1.1:d=0.75,aformat=channel_layouts=stereo",
+    },
+    "rain": {
+        "queries": ["heavy rainstorm", "pouring rain"],
+        "required": {"rain", "rainfall", "rainstorm", "downpour"},
+        "forbidden": {"bird", "birds", "chirp", "forest", "morning", "umbrella", "car", "traffic", "indoor"},
+        "wiki_cats": ["Category:Sounds of rain"],
+        "spectral_low_only": False,
+        "post_af": "lowpass=f=4200",
+        "synth": "anoisesrc=color=pink:r=44100:a=0.30,lowpass=f=2600,highpass=f=320,aformat=channel_layouts=stereo",
+    },
+    "wind": {
+        "queries": ["howling wind storm", "hurricane wind"],
+        "required": {"wind", "gale", "howl", "howling", "hurricane", "tornado", "blizzard"},
+        "forbidden": {"bird", "birds", "chirp", "water", "rain", "chime", "forest", "pine"},
+        "wiki_cats": ["Category:Recordings of wind"],
+        "spectral_low_only": True,
+        "post_af": "lowpass=f=1300",
+        "synth": "anoisesrc=color=pink:r=44100:a=0.38,bandpass=f=360:w=220,tremolo=f=0.45:d=0.65,aformat=channel_layouts=stereo",
+    },
+    "flood": {
+        "queries": ["ocean waves crashing storm", "stormy sea waves"],
+        "required": {"ocean", "wave", "waves", "sea", "surf", "tsunami", "flood"},
+        "forbidden": {"bird", "birds", "gull", "seagull", "chirp", "fire", "rain", "fountain", "stream"},
+        "wiki_cats": ["Category:Sounds of water"],
+        "spectral_low_only": False,
+        "post_af": "lowpass=f=2400,bass=g=4:f=90",
+        "synth": "anoisesrc=color=brown:r=44100:a=0.48,lowpass=f=850,highpass=f=55,tremolo=f=0.28:d=0.60,aformat=channel_layouts=stereo",
+    },
+    "water_stream": {
+        "queries": ["waterfall stream", "flowing river water"],
+        "required": {"waterfall", "river", "stream", "water"},
+        "forbidden": {"bird", "birds", "chirp", "frog", "fire", "volcano"},
+        "wiki_cats": ["Category:Audio files of waterfalls", "Category:Sounds of rivers and streams"],
+        "spectral_low_only": False,
+        "post_af": "lowpass=f=3600",
+        "synth": "anoisesrc=color=pink:r=44100:a=0.24,lowpass=f=1800,highpass=f=220,aformat=channel_layouts=stereo",
+    },
+    "birds": {
+        "queries": ["flock birds flying", "songbirds"],
+        "required": {"bird", "birds", "flock", "wings"},
+        "forbidden": {"fire", "hell", "volcano", "earthquake", "thunder"},
+        "wiki_cats": [],
+        "spectral_low_only": False,
+        "post_af": "anull",
+        "synth": "",
+    },
+}
 
 MAGICAL_PALETTES = [
     "deep sapphire midnight sky with glowing golden crescent moon, reflective turquoise water, ornate golden brass lanterns and swirling golden stardust",
@@ -181,33 +254,6 @@ WRATH_KEYWORDS = (
     "hud_wind", "yunus_whale", "sirat_bridge", "ababil", "yajuj", "pharaoh_army",
 )
 
-ASMA_AR_MAP = {
-    "allah": "ٱللَّهُ", "rahman": "ٱلرَّحْمَـٰنُ", "rahim": "ٱلرَّحِيمُ", "malik": "ٱلْمَلِكُ",
-    "quddus": "ٱلْقُدُّوسُ", "salam": "ٱلسَّلَامُ", "mumin": "ٱلْمُؤْمِنُ", "muhaymin": "ٱلْمُهَيْمِنُ",
-    "aziz": "ٱلْعَزِيزُ", "jabbar": "ٱلْجَبَّارُ", "mutakabbir": "ٱلْمُتَكَبِّرُ", "khaliq": "ٱلْخَالِقُ",
-    "bari": "ٱلْبَارِئُ", "musawwir": "ٱلْمُصَوِّرُ", "ghaffar": "ٱلْغَفَّارُ", "qahhar": "ٱلْقَهَّارُ",
-    "wahhab": "ٱلْوَهَّابُ", "razzaq": "ٱلرَّزَّاقُ", "fattah": "ٱلْفَتَّاحُ", "alim": "ٱلْعَلِيمُ",
-    "qabid": "ٱلْقَابِضُ", "basit": "ٱلْبَاسِطُ", "khafid": "ٱلْخَافِضُ", "rafi": "ٱلرَّافِعُ",
-    "muizz": "ٱلْمُعِزُّ", "mudhill": "ٱلْمُذِلُّ", "sami": "ٱلسَّمِيعُ", "basir": "ٱلْبَصِيرُ",
-    "hakam": "ٱلْحَكَمُ", "adl": "ٱلْعَدْلُ", "latif": "ٱللَّطِيفُ", "khabir": "ٱلْخَبِيرُ",
-    "halim": "ٱلْحَلِيمُ", "azim": "ٱلْعَظِيمُ", "ghafur": "ٱلْغَفُورُ", "shakur": "ٱلشَّكُورُ",
-    "ali": "ٱلْعَلِيُّ", "kabir": "ٱلْكَبِيرُ", "hafiz": "ٱلْحَفِيظُ", "muqit": "ٱلْمُقِيتُ",
-    "hasib": "ٱلْحَسِيبُ", "jalil": "ٱلْجَلِيلُ", "karim": "ٱلْكَرِيمُ", "raqib": "ٱلرَّقِيبُ",
-    "mujib": "ٱلْمُجِيبُ", "wasi": "ٱلْوَاسِعُ", "hakim": "ٱلْحَكِيمُ", "wadud": "ٱلْوَدُودُ",
-    "majid": "ٱلْمَجِيدُ", "baith": "ٱلْبَاعِثُ", "shahid": "ٱلشَّهِيدُ", "haqq": "ٱلْحَقُّ",
-    "wakil": "ٱلْوَكِيلُ", "qawi": "ٱلْقَوِيُّ", "matin": "ٱلْمَتِينُ", "wali": "ٱلْوَلِيُّ",
-    "hamid": "ٱلْحَمِيدُ", "muhsi": "ٱلْمُحْصِي", "mubdi": "ٱلْمُبْدِئُ", "muid": "ٱلْمُعِيدُ",
-    "muhyi": "ٱلْمُحْيِي", "mumit": "ٱلْمُمِيتُ", "hayy": "ٱلْحَيُّ", "qayyum": "ٱلْقَيُّومُ",
-    "wajid": "ٱلْوَاجِدُ", "wahid": "ٱلْوَاحِدُ", "ahad": "ٱلْأَحَدُ", "samad": "ٱلصَّمَدُ",
-    "qadir": "ٱلْقَادِرُ", "muqtadir": "ٱلْمُقْتَدِرُ", "muqaddim": "ٱلْمُقَدِّمُ", "muakhkhir": "ٱلْمُؤَخِّرُ",
-    "awwal": "ٱلْأَوَّلُ", "akhir": "ٱلْآخِرُ", "zahir": "ٱلظَّاهِرُ", "batin": "ٱلْبَاطِنُ",
-    "mutaali": "ٱلْمُتَعَالِي", "barr": "ٱلْبَرُّ", "tawwab": "ٱلتَّوَّابُ", "muntaqim": "ٱلْمُنْتَقِمُ",
-    "afuww": "ٱلْعَفُوُّ", "rauf": "ٱلرَّءُوفُ", "muqsit": "ٱلْمُقْسِطُ", "jami": "ٱلْجَامِعُ",
-    "ghani": "ٱلْغَنِيُّ", "mughni": "ٱلْمُغْنِي", "mani": "ٱلْمَانِعُ", "darr": "ٱلضَّارُّ",
-    "nafi": "ٱلنَّافِعُ", "noor": "ٱلنُّورُ", "nur": "ٱلنُّورُ", "hadi": "ٱلْهَادِي",
-    "badi": "ٱلْبَدِيعُ", "baqi": "ٱلْبَاقِي", "warith": "ٱلْوَارِثُ", "rashid": "ٱلرَّشِيدُ", "sabur": "ٱلصَّبُورُ",
-}
-
 
 def _stable_idx(tag: str, modulo: int) -> int:
     return int(hashlib.md5(tag.encode("utf-8")).hexdigest()[:8], 16) % modulo
@@ -217,14 +263,30 @@ def _is_wrath_or_hellfire(tag: str) -> bool:
     return any(k in tag.lower() for k in WRATH_KEYWORDS)
 
 
-def _clip_needs_sound(task: dict) -> bool:
-    """يرفض إضافة صوت رياح أو ضوضاء للشرائح الصامتة منطقياً (الخط القرآني، الكتب، المساجد، الفضاء، الطين...)."""
+def _audio_profile_for_task(task: dict) -> str | None:
+    """يربط كل شريحة بصوتها المنطقي حصراً، ويعيد None لأي شريحة صامتة منطقياً (فضاء، كتب، مساجد، طين...)."""
     if task.get("kind") in ("overlay", "char_portrait"):
-        return False
+        return None
     tag = str(task.get("tag", "")).lower()
-    if tag.startswith(("asma_", "nabawi_")):
-        return False
-    return any(k in tag for k in SOUND_ENABLED_KEYWORDS)
+    if any(k in tag for k in ("volcano",)):
+        return "volcano"
+    if any(k in tag for k in ("hellfire", "zaqqum", "okhdood")):
+        return "hellfire"
+    if any(k in tag for k in ("earthquake", "earth_split", "mountains_crumbling", "ruins_collapse", "qarun", "sirat")):
+        return "earthquake"
+    if any(k in tag for k in ("thunder", "saiqah", "owner_two_gardens")):
+        return "thunder"
+    if any(k in tag for k in ("rain", "damascus", "puddle")):
+        return "rain"
+    if any(k in tag for k in ("tornado", "sandstorm", "hud_wind", "blizzard", "khandaq", "yajuj")):
+        return "wind"
+    if any(k in tag for k in ("tsunami", "sea_parting", "ark_flood", "saba_gardens", "ocean", "sabbath", "pharaoh_army")):
+        return "flood"
+    if any(k in tag for k in ("waterfall", "spring", "ayyub", "twelve_springs", "calm_river")):
+        return "water_stream"
+    if any(k in tag for k in ("ababil", "hoopoe", "songbird")):
+        return "birds"
+    return None
 
 
 def _is_space_dead_error(err_low: str) -> bool:
@@ -257,7 +319,7 @@ def _get_pexels_key() -> str:
 
 
 def _send_report(text: str):
-    """ترسل إشعارات وتقدم المصنع حصرياً لقناة المخزن (TELEGRAM_BANK_CHAT_ID) وليس لقناة ملاك المعرفة الرئيسية."""
+    """إرسال جميع تقارير المصنع حصرياً لقناة المخزن (TELEGRAM_BANK_CHAT_ID)."""
     safe_txt = _mask_secrets(text)
     bot_tok = (os.getenv("TELEGRAM_BANK_BOT_TOKEN") or os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
     bank_cid = (os.getenv("TELEGRAM_BANK_CHAT_ID") or "").strip()
@@ -277,6 +339,8 @@ def _publish_pinned_index():
     clips = telegram_bank.load_bank_state().get("clips", {})
     records = []
     for tag, entries in clips.items():
+        if str(tag).startswith(("asma_", "nabawi_")):
+            continue
         if isinstance(entries, dict):
             entries = [entries]
         for e in entries:
@@ -292,6 +356,18 @@ def _publish_pinned_index():
             requests.post(f"https://api.telegram.org/bot{bot_tok}/pinChatMessage", data={"chat_id": bank_cid, "message_id": r.json()["result"]["message_id"], "disable_notification": "true"}, timeout=20)
     except Exception:
         pass
+
+
+def _purge_removed_sacred_tags():
+    """حذف وسوم asma_ و nabawi_ الملغاة من سجل البنك المحلي."""
+    state = telegram_bank.load_bank_state()
+    clips = state.get("clips", {})
+    removed = [tg for tg in list(clips.keys()) if str(tg).startswith(("asma_", "nabawi_"))]
+    if removed:
+        for tg in removed:
+            del clips[tg]
+        telegram_bank.save_bank_state(state)
+        print(f"🧹 تم مسح {len(removed)} وسم ملغى (asma_/nabawi_) من سجل المخزن.", flush=True)
 
 
 def _is_clean_stock_metadata(text_blob: str, no_people: bool = True) -> bool:
@@ -343,7 +419,6 @@ def _contains_human_or_face(mp4_path: Path) -> bool:
 
 
 def _contains_burned_text(mp4_path: Path) -> bool:
-    """كاشف كتابات دقيق عبر Tesseract TSV يصيد الكلمات العادية والحروف المتباعدة مثل H E L I O P."""
     if not shutil.which("tesseract"):
         return False
     tmp_dir = mp4_path.parent / f"ocr_{mp4_path.stem}"
@@ -366,7 +441,6 @@ def _contains_burned_text(mp4_path: Path) -> bool:
                 word = cols[11].strip()
                 if h_px < 10 or w_px < 8:
                     continue
-                # صيد الحروف المتباعدة مثل H E L I O P / N A S A
                 if conf >= 62.0 and h_px >= 14 and re.fullmatch(r"[A-Z0-9]", word):
                     spaced_letters.append(word)
                 if conf >= 76.0 and w_px >= 18:
@@ -375,8 +449,7 @@ def _contains_burned_text(mp4_path: Path) -> bool:
                         if conf >= 85.0 and len(word) >= 3:
                             very_hi.append(word)
             if len(spaced_letters) >= 3 or len(hi_words) >= 2 or len(very_hi) >= 1:
-                sample = " ".join((very_hi or hi_words or spaced_letters)[:5])
-                print(f"   🚫 رُفضت شريحة لوجود كتابة مطبوعة ({sample}).", flush=True)
+                print(f"   🚫 رُفضت شريحة لوجود كتابة مطبوعة ({' '.join((very_hi or hi_words or spaced_letters)[:5])}).", flush=True)
                 return True
         return False
     except Exception:
@@ -424,7 +497,6 @@ def _download_valid_stock_mp4(url: str, out_raw: Path, no_people: bool = True, i
         h = int(((info.get("streams") or [{}])[0]).get("height") or 0)
         if dur < min_dur or (h > 0 and h < 700):
             return False
-
         ss = trim_start if dur > (target_dur + trim_start + 1.0) else 0.0
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{ss:.2f}", "-i", str(tmp_dl), "-t", f"{target_dur:.2f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-an", str(out_raw)], check=True, timeout=60)
         if not out_raw.exists() or out_raw.stat().st_size < 35000:
@@ -458,7 +530,6 @@ def _fetch_stock_from_nasa(task: dict, out_raw: Path) -> tuple[bool, str]:
             ar = requests.get(item["href"], timeout=15)
             urls = ar.json() if (ar.status_code == 200 and isinstance(ar.json(), list)) else []
             for u in [u for u in urls if isinstance(u, str) and u.lower().endswith(".mp4") and ("orig" in u or "medium" in u)][:2]:
-                # تخطي أول 10 ثوانٍ من فيديوهات NASA دائماً لتجاوز شاشات العناوين مثل HELIOPHYSICS
                 if _download_valid_stock_mp4(u, out_raw, no_people=True, is_wrath=_is_wrath_or_hellfire(tag), trim_start=10.5, target_dur=5.2, min_dur=17.0):
                     return True, "stock:nasa"
     except Exception:
@@ -530,7 +601,7 @@ def _fetch_stock_from_pixabay(task: dict, out_raw: Path, used_urls: set[str]) ->
 
 def _fetch_open_stock_clip(task: dict, out_raw: Path, used_urls: set[str]) -> tuple[bool, str]:
     tag = str(task.get("tag", ""))
-    if tag.startswith(("asma_", "nabawi_")) or task.get("kind") in ("overlay", "char_portrait", "char_action"):
+    if task.get("kind") in ("overlay", "char_portrait", "char_action"):
         return False, ""
     if tag in NASA_QUERY_MAP:
         ok, src = _fetch_stock_from_nasa(task, out_raw)
@@ -546,155 +617,11 @@ def _fetch_open_stock_clip(task: dict, out_raw: Path, used_urls: set[str]) -> tu
     return False, ""
 
 
-def _resolve_sacred_calligraphy(task: dict) -> tuple[str, str, bool] | None:
-    tag = str(task.get("tag", "")).lower()
-    if tag.startswith("asma_"):
-        for p in [p for p in tag.split("_") if p not in ("asma", "allah", "al", "ar", "as", "ash", "az", "ad", "an", "at")]:
-            if p in ASMA_AR_MAP:
-                return ASMA_AR_MAP[p], "جَلَّ جَلَالُهُ", True
-        for kw in [k.strip() for k in re.split(r"[،,]+", str(task.get("keywords_ar", ""))) if k.strip()]:
-            if kw.startswith("ال") and len(kw) <= 16:
-                return kw, "جَلَّ جَلَالُهُ", True
-        return "ٱللَّهُ جَلَّ جَلَالُهُ", "لَهُ ٱلْأَسْمَاءُ ٱلْحُسْنَىٰ", True
-    if tag.startswith("nabawi_"):
-        return ("مُحَمَّدٌ ﷺ", "رَحْمَةً لِّلْعَالَمِينَ", False) if ("isra" in tag or "miraj" in tag) else ("مُحَمَّدٌ رَسُولُ ٱللَّهِ", "صَلَّى ٱللَّهُ عَلَيْهِ وَسَلَّمَ", False)
-    return None
-
-
-def _render_mask_with_pango(text: str, font_desc: str, width_px: int, out_png: Path, margin_px: int = 24) -> bool:
-    if not shutil.which("pango-view"):
-        return False
-    try:
-        from PIL import Image
-        subprocess.run(["pango-view", "--no-display", "--background=transparent", "--foreground=#FFFFFF", f"--font={font_desc}", "--align=center", f"--width={width_px}", f"--margin={margin_px}", f"--text={text}", f"--output={out_png}"], check=True, capture_output=True, timeout=20)
-        if out_png.exists() and out_png.stat().st_size > 200:
-            im = Image.open(out_png).convert("RGBA")
-            if im.getbbox():
-                im = im.crop(im.getbbox())
-            if im.width > 620:
-                im = im.resize((620, max(1, int(im.height * (620 / im.width)))), Image.Resampling.LANCZOS)
-            im.save(out_png, "PNG")
-            return True
-        return False
-    except Exception:
-        return False
-
-
-def _build_channel_logo_png() -> Path | None:
-    logo_path = WORK_DIR / "brand_logo_clean.png"
-    if logo_path.exists():
-        return logo_path
-    try:
-        import numpy as np
-        from PIL import Image, ImageFilter
-        txt_mask = WORK_DIR / "brand_txt_mask.png"
-        if not _render_mask_with_pango(CHANNEL_NAME_AR, "Amiri Bold 23", 240, txt_mask, margin_px=16):
-            return None
-        m = Image.open(txt_mask).convert("RGBA")
-        tw, th = m.size
-        pad = 10
-        w, h = tw + pad * 2, th + pad * 2
-        alpha_m = Image.new("L", (w, h), 0)
-        alpha_m.paste(m.split()[3], (pad, pad))
-        shadow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-        shadow.putalpha(alpha_m.filter(ImageFilter.GaussianBlur(radius=3)).point(lambda p: int(p * 0.65)))
-        g_arr = np.zeros((h, w, 4), dtype=np.uint8)
-        y_g = np.linspace(0.0, 1.0, h)[:, None]
-        g_arr[:, :, 0], g_arr[:, :, 1], g_arr[:, :, 2] = 255, (240 - 38 * y_g).astype(np.uint8), (175 - 80 * y_g).astype(np.uint8)
-        g_arr[:, :, 3] = (np.asarray(alpha_m, dtype=np.float32) * 0.78).astype(np.uint8)
-        out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-        sh_shift = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-        sh_shift.paste(shadow, (1, 2))
-        out = Image.alpha_composite(Image.alpha_composite(out, sh_shift), Image.fromarray(g_arr, "RGBA"))
-        out.save(logo_path, "PNG")
-        return logo_path
-    except Exception:
-        return None
-
-
-def _build_luxury_calligraphy_assets(title_ar: str, subtitle_ar: str, is_asma: bool) -> tuple[Path, Path, Path] | None:
-    try:
-        import numpy as np
-        from PIL import Image, ImageFilter
-        W, H = 720, 1280
-        m1_path, m2_path = WORK_DIR / "mask_title.png", WORK_DIR / "mask_sub.png"
-        if not _render_mask_with_pango(title_ar, f"Amiri Bold {86 if len(title_ar) <= 13 else 64}", 580, m1_path, margin_px=28):
-            return None
-        _render_mask_with_pango(subtitle_ar, "Amiri Bold 34", 560, m2_path, margin_px=24)
-        m1 = Image.open(m1_path).convert("RGBA")
-        center_y = int(H * (0.40 if is_asma else 0.30))
-        alpha_canvas = Image.new("L", (W, H), 0)
-        t_y = center_y - (m1.height // 2) - 20
-        alpha_canvas.paste(m1.split()[3], ((W - m1.width) // 2, t_y))
-        if m2_path.exists():
-            m2 = Image.open(m2_path).convert("RGBA")
-            alpha_canvas.paste(m2.split()[3], ((W - m2.width) // 2, t_y + m1.height + 14))
-        grad_arr = np.zeros((H, W, 4), dtype=np.uint8)
-        y_idx = np.linspace(0.0, 1.0, H)[:, None]
-        grad_arr[:, :, 0] = (255 * (1 - 0.12 * np.sin(y_idx * math.pi * 6))).clip(208, 255).astype(np.uint8)
-        grad_arr[:, :, 1] = (238 - 54 * np.abs(np.sin(y_idx * math.pi * 5))).clip(160, 250).astype(np.uint8)
-        grad_arr[:, :, 2] = (175 - 105 * np.abs(np.sin(y_idx * math.pi * 5))).clip(45, 200).astype(np.uint8)
-        grad_arr[:, :, 3] = np.asarray(alpha_canvas, dtype=np.uint8)
-        shadow = Image.new("RGBA", (W, H), (18, 8, 0, 0))
-        shadow.putalpha(alpha_canvas.filter(ImageFilter.GaussianBlur(radius=6)).point(lambda p: int(p * 0.88)))
-        glow_o = Image.new("RGBA", (W, H), (255, 195, 70, 0))
-        glow_o.putalpha(alpha_canvas.filter(ImageFilter.GaussianBlur(radius=32)).point(lambda p: int(p * 0.82)))
-        glow_i = Image.new("RGBA", (W, H), (255, 235, 165, 0))
-        glow_i.putalpha(alpha_canvas.filter(ImageFilter.GaussianBlur(radius=10)).point(lambda p: int(p * 0.65)))
-        callig = Image.alpha_composite(Image.alpha_composite(Image.new("RGBA", (W, H), (0, 0, 0, 0)), glow_o), glow_i)
-        sh_shift = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        sh_shift.paste(shadow, (0, 5))
-        callig = Image.alpha_composite(Image.alpha_composite(callig, sh_shift), Image.fromarray(grad_arr, "RGBA"))
-        callig_png, stencil_png, glint_png = WORK_DIR / "callig.png", WORK_DIR / "text_stencil.png", WORK_DIR / "glint.png"
-        callig.save(callig_png, "PNG")
-        st_arr = np.zeros((H, W, 4), dtype=np.uint8)
-        st_arr[:, :, 3] = 255 - np.asarray(alpha_canvas, dtype=np.uint8)
-        Image.fromarray(st_arr, "RGBA").save(stencil_png, "PNG")
-        gw, gh = 320, H
-        diag = np.exp(-((np.linspace(-1.0, 1.0, gw)[None, :] + np.linspace(-0.35, 0.35, gh)[:, None]) ** 2) * 8.0)
-        gl_arr = np.zeros((gh, gw, 4), dtype=np.uint8)
-        gl_arr[:, :, 0], gl_arr[:, :, 1], gl_arr[:, :, 2], gl_arr[:, :, 3] = 255, 250, 225, (diag * 235).clip(0, 235).astype(np.uint8)
-        Image.fromarray(gl_arr, "RGBA").save(glint_png, "PNG")
-        return callig_png, stencil_png, glint_png
-    except Exception:
-        return None
-
-
-def _compose_sacred_calligraphy_video(bg_mp4: Path, title_ar: str, subtitle_ar: str, is_asma: bool, out_mp4: Path) -> bool:
-    assets = _build_luxury_calligraphy_assets(title_ar, subtitle_ar, is_asma)
-    logo_png = _build_channel_logo_png()
-    if not assets:
-        return _encode_vertical_hd(bg_mp4, out_mp4, is_overlay=False, add_logo=True)
-    callig_png, stencil_png, glint_png = assets
-    try:
-        gx = "if(lt(t,2.6), -320+(1040)*clip((t-0.4)/2.1,0,1), -320+(1040)*clip((t-2.7)/2.1,0,1))"
-        fc = (
-            "[0:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=24,eq=saturation=1.18:contrast=1.06:brightness=-0.04,format=rgba[bg];"
-            "[1:v]format=rgba,fade=t=in:st=0:d=0.85:alpha=1[cal];[bg][cal]overlay=0:0:shortest=1[wc];"
-            f"color=c=black:s=720x1280:r=24:d=5.0,format=rgba[blk];[blk][2:v]overlay=x='{gx}':y=0:shortest=1[mg];"
-            "[mg][3:v]overlay=0:0:shortest=1,format=rgb24[sh];[wc]format=rgb24[br];[br][sh]blend=all_mode=screen:shortest=1"
-        )
-        ins = ["-i", str(bg_mp4), "-loop", "1", "-t", "5.0", "-i", str(callig_png), "-loop", "1", "-t", "5.0", "-i", str(glint_png), "-loop", "1", "-t", "5.0", "-i", str(stencil_png)]
-        if logo_png and logo_png.exists():
-            fc += ",format=rgba[sd];[4:v]format=rgba[lg];[sd][lg]overlay=x=24:y=36:shortest=1,format=yuv420p,setsar=1[v]"
-            ins += ["-loop", "1", "-t", "5.0", "-i", str(logo_png)]
-        else:
-            fc += ",format=yuv420p,setsar=1[v]"
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *ins, "-filter_complex", fc, "-map", "[v]", "-t", "5.0", "-c:v", "libx264", "-preset", "medium", "-crf", "21", "-maxrate", "2000k", "-bufsize", "4000k", "-movflags", "+faststart", "-fps_mode", "cfr", "-an", str(out_mp4)], check=True, timeout=150)
-        return out_mp4.exists() and out_mp4.stat().st_size > 25000
-    except Exception:
-        return _encode_vertical_hd(bg_mp4, out_mp4, is_overlay=False, add_logo=True)
-
-
 def _clean_positive_prompt(task: dict) -> str:
     raw = re.sub(r",?\s*\bno\s+[a-zA-Z0-9_\-\s]+(?=,|$)", "", str(task.get("prompt_en", "")), flags=re.I)
     raw = re.sub(r"\s+", " ", raw).strip(" ,.")
     kind, tag = task.get("kind", "world"), str(task.get("tag", ""))
     palette = MAGICAL_PALETTES[_stable_idx(tag, len(MAGICAL_PALETTES))]
-    if tag.startswith("nabawi_"):
-        return f"Reverent photorealistic cinema scene inspired by: {raw}. Deep royal sapphire night sky with glowing golden crescent moon, shimmering mosque dome reflected on serene blue water, ornate golden Islamic lantern emitting fine golden dust rising into starry sky, zero text."
-    if tag.startswith("asma_"):
-        return f"Luxury photorealistic sacred architectural and natural scene inspired by: {raw}. Atmosphere: {palette}. Completely free of Arabic or English text."
     if task.get("allow_disbelievers_torment"):
         return f"Beyond Hollywood Armageddon apocalyptic horror cinema on IMAX 70mm film: {raw}. Extreme terrifying pitch-black shadows, pure evil horror atmosphere, strictly realistic dark cinema, zero bright cheerful colors, zero text."
     if _is_wrath_or_hellfire(tag):
@@ -729,27 +656,6 @@ def _motion_prompt_for_i2v(task: dict) -> str:
     return "Smooth fluid continuous IMAX cinema motion with natural wind, water, and atmospheric depth, ultra-steady stabilized lens."
 
 
-def _audio_prompt_for_clip(task: dict) -> str:
-    tag = str(task.get("tag", "")).lower()
-    if any(k in tag for k in ("thunderstorm", "saiqah", "owner_two_gardens")):
-        return "thunderstorm thunderclap rain"
-    if "volcano" in tag or any(k in tag for k in ("hellfire", "zaqqum", "okhdood")):
-        return "wildfire flames roaring burning"
-    if any(k in tag for k in ("tsunami", "sea_parting", "ark_flood", "saba_gardens", "ocean", "sabbath", "pharaoh_army")):
-        return "ocean storm giant waves"
-    if any(k in tag for k in ("earthquake", "earth_split", "mountains_crumbling", "ruins_collapse", "qarun")):
-        return "earthquake deep rumble avalanche"
-    if any(k in tag for k in ("tornado", "sandstorm", "hud_wind", "blizzard", "khandaq", "yajuj")):
-        return "howling strong wind hurricane"
-    if any(k in tag for k in ("waterfall", "spring", "ayyub", "twelve_springs", "river")):
-        return "waterfall stream nature"
-    if any(k in tag for k in ("rain", "damascus", "puddle")):
-        return "heavy rain storm pouring"
-    if any(k in tag for k in ("ababil", "hoopoe", "songbird", "birds")):
-        return "flock birds wings flapping"
-    return ""
-
-
 def _negative_prompt(task: dict) -> str:
     base = "toy, miniature, diorama, plastic model, dollhouse, bathtub, cartoon, anime, CGI toy, cute, bright cheerful rainbow, camera shake, jitter, static frozen frame, text, watermark, subtitle, logo"
     tag = str(task.get("tag", ""))
@@ -761,7 +667,7 @@ def _negative_prompt(task: dict) -> str:
         return base + ", beard, mustache, uncovered female hair, extra fingers"
     if task.get("allow_disbelievers_torment"):
         return base + ", smiling, happy, bright sunlight, angelic, prophet, Arabic letters"
-    if task.get("strict_islamic") or task.get("scope") == "islamic" or tag.startswith(("asma_", "nabawi_", "world_miracle_")):
+    if task.get("strict_islamic") or task.get("scope") == "islamic" or tag.startswith("world_miracle_"):
         return base + ", human, person, man, woman, child, bodies, statue, idol, alcohol, musical instrument, Arabic letters"
     return base + ", modern cars, ugly face"
 
@@ -793,27 +699,38 @@ def _get_audio_dur(path: Path) -> float:
         return 0.0
 
 
-def _has_audible_track(media_path: Path) -> bool:
+def _measure_band_db(media_path: Path, af_filter: str) -> float:
     try:
-        r = subprocess.run(["ffmpeg", "-v", "info", "-i", str(media_path), "-t", "5", "-af", "volumedetect", "-f", "null", "-"], capture_output=True, text=True, timeout=20)
+        r = subprocess.run(["ffmpeg", "-v", "info", "-i", str(media_path), "-t", "8", "-af", f"{af_filter},volumedetect", "-f", "null", "-"], capture_output=True, text=True, timeout=20)
         m = re.search(r"mean_volume:\s*([-\d.]+)\s*dB", r.stderr or "")
-        return bool(m and float(m.group(1)) > -52.0)
+        return float(m.group(1)) if m else -99.0
     except Exception:
+        return -99.0
+
+
+def _passes_spectral_audit(media_path: Path, profile_cfg: dict) -> bool:
+    """يرفض فيزيائياً أي ملف صوتي به زقزقة عصافير أو خرير ماء (>2400Hz) عندما يكون المشهد جهنم/بركان/زلزال."""
+    overall_db = _measure_band_db(media_path, "anull")
+    if overall_db <= -52.0:
         return False
+    if profile_cfg.get("spectral_low_only"):
+        low_db = _measure_band_db(media_path, "lowpass=f=450")
+        high_db = _measure_band_db(media_path, "highpass=f=2400")
+        # إذا كان الصوت العالي (>2400Hz مثل العصافير/الماء) قريباً من الصوت العميق (<450Hz) نرفضه فوراً!
+        if (high_db - low_db) > -13.0:
+            print(f"   🚫 رُفض ملف صوتي لوجود ترددات حادة (عصافير/ماء: high={high_db:.1f}dB vs low={low_db:.1f}dB).", flush=True)
+            return False
+    return True
 
 
-def _encode_vertical_hd(src_mp4: Path, out_mp4: Path, is_overlay: bool = False, tag: str = "", add_logo: bool = False) -> bool:
-    logo_png = _build_channel_logo_png() if (add_logo and not is_overlay) else None
+def _encode_vertical_hd(src_mp4: Path, out_mp4: Path, is_overlay: bool = False, tag: str = "") -> bool:
     is_wrath = _is_wrath_or_hellfire(tag)
-    eq_expr = "format=rgba" if is_overlay else ("unsharp=5:5:0.7:3:3:0.3,eq=contrast=1.28:brightness=-0.09:saturation=1.18,vignette=PI/3.8,format=rgba" if is_wrath else "unsharp=5:5:0.5:3:3:0.2,eq=saturation=1.16:contrast=1.08,format=rgba")
+    color_fx = "format=yuv420p" if is_overlay else ("unsharp=5:5:0.7:3:3:0.3,eq=contrast=1.28:brightness=-0.09:saturation=1.18,vignette=PI/3.8,format=yuv420p" if is_wrath else "unsharp=5:5:0.5:3:3:0.2,eq=saturation=1.16:contrast=1.08,format=yuv420p")
     try:
-        if logo_png and logo_png.exists():
-            fc = f"[0:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=24,{eq_expr}[bg];[1:v]format=rgba[lg];[bg][lg]overlay=x=24:y=36:shortest=1,format=yuv420p,setsar=1[v]"
-            cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(src_mp4), "-loop", "1", "-t", "5.5", "-i", str(logo_png), "-filter_complex", fc, "-map", "[v]", "-t", "5.0", "-an", "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-maxrate", "2200k", "-bufsize", "4400k", "-movflags", "+faststart", "-fps_mode", "cfr", str(out_mp4)]
-        else:
-            color_fx = eq_expr.replace(",format=rgba", ",format=yuv420p").replace("format=rgba", "format=yuv420p")
-            cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(src_mp4), "-vf", f"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=24,{color_fx},setsar=1", "-map", "0:v", "-t", "5.0", "-an", "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-maxrate", "2200k", "-bufsize", "4400k", "-movflags", "+faststart", "-fps_mode", "cfr", str(out_mp4)]
-        subprocess.run(cmd, check=True, timeout=120)
+        subprocess.run(
+            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(src_mp4), "-vf", f"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=24,{color_fx},setsar=1", "-map", "0:v", "-t", "5.0", "-an", "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-maxrate", "2200k", "-bufsize", "4400k", "-movflags", "+faststart", "-fps_mode", "cfr", str(out_mp4)],
+            check=True, timeout=120,
+        )
         return out_mp4.exists() and out_mp4.stat().st_size > 20000
     except Exception:
         return False
@@ -848,81 +765,87 @@ def _extract_media_from_gradio_result(res) -> str | None:
     return None
 
 
-def _mux_synced_audio_onto_video(video_mp4: Path, audio_media: Path, final_mp4: Path) -> bool:
-    if not _has_audible_track(audio_media):
+def _mux_synced_audio_onto_video(video_mp4: Path, audio_media: Path, final_mp4: Path, profile_cfg: dict) -> bool:
+    if not _passes_spectral_audit(audio_media, profile_cfg):
         return False
+    post_af = profile_cfg.get("post_af", "anull")
     try:
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(video_mp4), "-stream_loop", "-1", "-i", str(audio_media), "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-af", "loudnorm=I=-16:TP=-1.5:LRA=11,afade=t=in:st=0:d=0.15,afade=t=out:st=4.65:d=0.35", "-movflags", "+faststart", "-shortest", str(final_mp4)], check=True, timeout=90)
+        subprocess.run(
+            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(video_mp4), "-stream_loop", "-1", "-i", str(audio_media), "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-af", f"{post_af},loudnorm=I=-16:TP=-1.5:LRA=11,afade=t=in:st=0:d=0.15,afade=t=out:st=4.65:d=0.35", "-movflags", "+faststart", "-shortest", str(final_mp4)],
+            check=True, timeout=90,
+        )
         return final_mp4.exists() and final_mp4.stat().st_size > 25000
     except Exception:
         return False
 
 
-def _attach_sfx_from_freesound(video_mp4: Path, task: dict, out_with_audio_mp4: Path) -> bool:
+def _meta_matches_audio_profile(meta_blob: str, prof: dict) -> bool:
+    low = (meta_blob or "").lower()
+    if any(bw in low for bw in BAD_AUDIO_GLOBAL):
+        return False
+    if any(re.search(rf"\b{re.escape(fw)}\b", low) for fw in prof.get("forbidden", set())):
+        return False
+    req = prof.get("required", set())
+    if req and not any(re.search(rf"\b{re.escape(rw)}\b", low) for rw in req):
+        return False
+    return True
+
+
+def _attach_sfx_from_freesound(video_mp4: Path, prof_name: str, out_with_audio_mp4: Path) -> bool:
     fs_key = _get_freesound_key()
-    q = _audio_prompt_for_clip(task)
-    if not fs_key or not q:
+    prof = AUDIO_PROFILES[prof_name]
+    if not fs_key or not prof.get("queries"):
         return False
     for lic_filter in ('license:"Creative Commons 0" duration:[8 TO 180]', "duration:[8 TO 180]"):
-        try:
-            r = requests.get("https://freesound.org/apiv2/search/text/", params={"query": q, "filter": lic_filter, "fields": "id,name,previews,duration,tags,description", "page_size": 15, "token": fs_key}, timeout=20)
-            if r.status_code != 200:
-                continue
-            results = r.json().get("results") or []
-            random.shuffle(results)
-            for s in results:
-                meta_txt = f"{s.get('name', '')} {s.get('description', '')} {' '.join(s.get('tags') or [])}".lower()
-                if any(bw in meta_txt for bw in BAD_AUDIO_WORDS):
+        for q in prof["queries"]:
+            try:
+                r = requests.get("https://freesound.org/apiv2/search/text/", params={"query": q, "filter": lic_filter, "fields": "id,name,previews,duration,tags,description", "page_size": 18, "token": fs_key}, timeout=20)
+                if r.status_code != 200:
                     continue
-                preview = (s.get("previews") or {}).get("preview-hq-mp3", "")
-                if not preview:
-                    continue
-                tmp_mp3 = WORK_DIR / f"fs_{s['id']}.mp3"
-                try:
-                    dl = requests.get(preview, timeout=25, stream=True)
-                    if dl.status_code != 200:
+                results = r.json().get("results") or []
+                random.shuffle(results)
+                for s in results:
+                    meta_txt = f"{s.get('name', '')} {s.get('description', '')} {' '.join(s.get('tags') or [])}"
+                    if not _meta_matches_audio_profile(meta_txt, prof):
                         continue
-                    with open(tmp_mp3, "wb") as f:
-                        for ch in dl.iter_content(32768):
-                            f.write(ch)
-                    if tmp_mp3.exists() and tmp_mp3.stat().st_size >= 55_000 and _get_audio_dur(tmp_mp3) >= 7.5 and _mux_synced_audio_onto_video(video_mp4, tmp_mp3, out_with_audio_mp4):
-                        return True
-                finally:
-                    tmp_mp3.unlink(missing_ok=True)
-        except Exception:
-            continue
+                    preview = (s.get("previews") or {}).get("preview-hq-mp3", "")
+                    if not preview:
+                        continue
+                    tmp_mp3 = WORK_DIR / f"fs_{s['id']}.mp3"
+                    try:
+                        dl = requests.get(preview, timeout=25, stream=True)
+                        if dl.status_code != 200:
+                            continue
+                        with open(tmp_mp3, "wb") as f:
+                            for ch in dl.iter_content(32768):
+                                f.write(ch)
+                        if tmp_mp3.exists() and tmp_mp3.stat().st_size >= 55_000 and _get_audio_dur(tmp_mp3) >= 7.5:
+                            if _mux_synced_audio_onto_video(video_mp4, tmp_mp3, out_with_audio_mp4, prof):
+                                return True
+                    finally:
+                        tmp_mp3.unlink(missing_ok=True)
+            except Exception:
+                continue
     return False
 
 
-def _attach_sfx_from_wikimedia(video_mp4: Path, task: dict, out_with_audio_mp4: Path) -> bool:
-    tag = str(task.get("tag", "")).lower()
-    cats = []
-    if any(k in tag for k in ("thunder", "saiqah")):
-        cats = ["Category:Audio files of thunder"]
-    elif any(k in tag for k in ("rain", "damascus")):
-        cats = ["Category:Sounds of rain"]
-    elif any(k in tag for k in ("tornado", "wind", "sandstorm", "blizzard", "yajuj")):
-        cats = ["Category:Recordings of wind"]
-    elif any(k in tag for k in ("ocean", "tsunami", "sea", "ark", "waterfall", "river", "spring", "pharaoh_army")):
-        cats = ["Category:Sounds of water", "Category:Audio files of waterfalls"]
-    elif any(k in tag for k in ("hellfire", "volcano", "zaqqum", "okhdood")):
-        cats = ["Category:Sounds of burning", "Category:Sounds of nature"]
+def _attach_sfx_from_wikimedia(video_mp4: Path, prof_name: str, out_with_audio_mp4: Path) -> bool:
+    prof = AUDIO_PROFILES[prof_name]
+    cats = prof.get("wiki_cats") or []
     if not cats:
         return False
-
     urls: list[str] = []
     for cat in cats:
         try:
             r = requests.get("https://commons.wikimedia.org/w/api.php", headers=UA_HEADER, params={"action": "query", "generator": "categorymembers", "gcmtitle": cat, "gcmtype": "file", "gcmlimit": "25", "prop": "imageinfo", "iiprop": "url|mime|size", "format": "json"}, timeout=20)
             if r.status_code == 200:
                 for pg in (r.json().get("query") or {}).get("pages", {}).values():
-                    title = str(pg.get("title") or "").lower()
+                    title = str(pg.get("title") or "")
                     ii = (pg.get("imageinfo") or [{}])[0]
-                    if not any(bw in title for bw in BAD_AUDIO_WORDS) and str(ii.get("mime") or "").startswith("audio/") and 55_000 <= int(ii.get("size") or 0) <= 12_000_000:
+                    if _meta_matches_audio_profile(title, prof) and str(ii.get("mime") or "").startswith("audio/") and 55_000 <= int(ii.get("size") or 0) <= 12_000_000:
                         urls.append(ii["url"])
         except Exception:
             pass
-
     random.shuffle(urls)
     for idx, u in enumerate(urls[:5]):
         tmp_aud = WORK_DIR / f"wk_aud_{idx}"
@@ -933,8 +856,9 @@ def _attach_sfx_from_wikimedia(video_mp4: Path, task: dict, out_with_audio_mp4: 
             with open(tmp_aud, "wb") as f:
                 for ch in dl.iter_content(32768):
                     f.write(ch)
-            if tmp_aud.exists() and tmp_aud.stat().st_size >= 55_000 and _get_audio_dur(tmp_aud) >= 8.0 and _mux_synced_audio_onto_video(video_mp4, tmp_aud, out_with_audio_mp4):
-                return True
+            if tmp_aud.exists() and tmp_aud.stat().st_size >= 55_000 and _get_audio_dur(tmp_aud) >= 8.0:
+                if _mux_synced_audio_onto_video(video_mp4, tmp_aud, out_with_audio_mp4, prof):
+                    return True
         except Exception:
             pass
         finally:
@@ -942,28 +866,15 @@ def _attach_sfx_from_wikimedia(video_mp4: Path, task: dict, out_with_audio_mp4: 
     return False
 
 
-def _attach_synth_natural_audio(video_mp4: Path, task: dict, out_with_audio_mp4: Path) -> bool:
-    """احتياطي صوتي فيزيائي فقط للشرائح التي لها صوت طبيعي حقيقي (نار/زلزال/عاصفة/رعد/بحر)."""
-    tag = str(task.get("tag", "")).lower()
-    if any(k in tag for k in ("hellfire", "volcano", "zaqqum", "okhdood")):
-        filt = "anoisesrc=color=brown:r=44100:a=0.48,lowpass=f=680,highpass=f=50,tremolo=f=7.5:d=0.45,aformat=channel_layouts=stereo"
-    elif any(k in tag for k in ("earthquake", "mountains", "qarun", "ruins", "sirat")):
-        filt = "anoisesrc=color=brown:r=44100:a=0.62,lowpass=f=135,highpass=f=26,tremolo=f=2.2:d=0.58,aformat=channel_layouts=stereo"
-    elif any(k in tag for k in ("tornado", "wind", "sandstorm", "blizzard", "yajuj")):
-        filt = "anoisesrc=color=pink:r=44100:a=0.35,bandpass=f=380:w=220,tremolo=f=0.45:d=0.65,aformat=channel_layouts=stereo"
-    elif any(k in tag for k in ("thunder", "saiqah")):
-        filt = "anoisesrc=color=brown:r=44100:a=0.55,lowpass=f=240,highpass=f=32,tremolo=f=1.2:d=0.75,aformat=channel_layouts=stereo"
-    elif any(k in tag for k in ("rain", "damascus", "puddle")):
-        filt = "anoisesrc=color=pink:r=44100:a=0.28,lowpass=f=2600,highpass=f=320,aformat=channel_layouts=stereo"
-    elif any(k in tag for k in ("ocean", "tsunami", "sea", "ark", "saba", "waterfall", "river", "spring", "pharaoh_army")):
-        filt = "anoisesrc=color=brown:r=44100:a=0.45,lowpass=f=900,highpass=f=60,tremolo=f=0.28:d=0.60,aformat=channel_layouts=stereo"
-    else:
+def _attach_synth_natural_audio(video_mp4: Path, prof_name: str, out_with_audio_mp4: Path) -> bool:
+    prof = AUDIO_PROFILES[prof_name]
+    synth = prof.get("synth") or ""
+    if not synth:
         return False
-
-    tmp_wav = WORK_DIR / f"synth_{task['tag']}.wav"
+    tmp_wav = WORK_DIR / f"synth_{prof_name}.wav"
     try:
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-t", "6", "-i", filt, "-af", "loudnorm=I=-18:TP=-2:LRA=9", str(tmp_wav)], check=True, timeout=20)
-        return _mux_synced_audio_onto_video(video_mp4, tmp_wav, out_with_audio_mp4)
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-t", "6", "-i", synth, "-af", "loudnorm=I=-18:TP=-2:LRA=9", str(tmp_wav)], check=True, timeout=20)
+        return _mux_synced_audio_onto_video(video_mp4, tmp_wav, out_with_audio_mp4, prof)
     except Exception:
         return False
     finally:
@@ -1142,17 +1053,16 @@ def _generate_via_deapi(task: dict, api_key: str, out_raw: Path) -> tuple[bool, 
 
 
 def _pick_batch(limit: int, mode: str) -> tuple[list[dict], int, int]:
-    items = list(bank_manifest.build_manifest().get("items", []))
+    items = [it for it in bank_manifest.build_manifest().get("items", []) if not str(it.get("tag", "")).startswith(("asma_", "nabawi_"))]
     seen = {it.get("tag") for it in items if it.get("tag")}
     if bank_extra_catalog is not None:
         for extra in bank_extra_catalog.get_extra_items():
-            if extra.get("tag") and extra["tag"] not in seen:
-                items.append(extra); seen.add(extra["tag"])
+            tg = str(extra.get("tag", ""))
+            if tg and not tg.startswith(("asma_", "nabawi_")) and tg not in seen:
+                items.append(extra); seen.add(tg)
 
     existing = set(telegram_bank.load_bank_state().get("clips", {}).keys())
-    if REBUILD_SACRED:
-        pending = [it for it in items if str(it.get("tag", "")).startswith(("asma_", "nabawi_"))]
-    elif REBUILD_WRATH:
+    if REBUILD_WRATH:
         pending = [it for it in items if _is_wrath_or_hellfire(str(it.get("tag", "")))]
     else:
         pending = [it for it in items if it.get("tag") not in existing]
@@ -1160,8 +1070,6 @@ def _pick_batch(limit: int, mode: str) -> tuple[list[dict], int, int]:
 
     if mode == "stock":
         pending = [it for it in pending if it.get("tag") in STOCK_QUERY_MAP or it.get("tag") in NASA_QUERY_MAP] or pending
-    elif mode == "islamic_sacred":
-        pending = [it for it in pending if str(it.get("tag", "")).startswith(("asma_", "nabawi_"))] or pending
     elif mode == "wrath":
         pending = [it for it in pending if _is_wrath_or_hellfire(str(it.get("tag", "")))] or pending
     elif mode == "miracles":
@@ -1169,7 +1077,6 @@ def _pick_batch(limit: int, mode: str) -> tuple[list[dict], int, int]:
     elif mode == "overlay":
         pending = [it for it in pending if it.get("kind") == "overlay"] or pending
     else:
-        # أولوية قصوى لشرائح جهنم والغضب والزلازل ويأجوج ومأجوج وسفينة نوح والقصص الدينية والمعجزات أولاً!
         priority_order = [
             "islamic_hellfire_black_darkness", "islamic_hellfire_chains_abyss",
             "islamic_hellfire_faces_tar", "islamic_hellfire_sparks_smoke",
@@ -1196,6 +1103,7 @@ def main():
         hf_tokens = _parse_hf_tokens()
         if not deapi_key and not hf_tokens and not (_get_pixabay_key() or _get_pexels_key() or NASA_QUERY_MAP):
             raise RuntimeError("❌ لا توجد مفاتيح مصادر متاحة.")
+        _purge_removed_sacred_tags()
         sync_added = telegram_bank.sync_from_bot_updates()
         if sync_added:
             _send_report(f"🔄 [المخزن] تمت مزامنة +{sync_added} شريحة.")
@@ -1236,24 +1144,21 @@ def main():
                 failed.append(f"#{tag}: فشل فحص الحركة/الكتابة")
                 raw_mp4.unlink(missing_ok=True)
                 continue
-            sacred_txt = _resolve_sacred_calligraphy(task)
-            if sacred_txt:
-                encoded_ok = _compose_sacred_calligraphy_video(raw_mp4, *sacred_txt, hd_mp4)
-                style_tag = "خط قرآني مهيب"
-            else:
-                encoded_ok = _encode_vertical_hd(raw_mp4, hd_mp4, is_overlay=is_overlay, tag=tag, add_logo=False)
-                style_tag = "كوارث/عذاب مهيب" if _is_wrath_or_hellfire(tag) else "قصة/عالم سينمائي"
+
+            encoded_ok = _encode_vertical_hd(raw_mp4, hd_mp4, is_overlay=is_overlay, tag=tag)
+            style_tag = "كوارث/عذاب مهيب" if _is_wrath_or_hellfire(tag) else "قصة/عالم سينمائي"
             if encoded_ok:
                 final_upload = hd_mp4
-                needs_sfx = _clip_needs_sound(task)
-                audio_badge = "✨ طبقة صامتة" if is_overlay else ("🔇 صامت نقي (بلا ضجيج)" if not needs_sfx else "🔇 صامت")
-                if needs_sfx and ENABLE_SYNC_AUDIO:
-                    if _attach_sfx_from_freesound(hd_mp4, task, hd_audio_mp4):
-                        final_upload, audio_badge = hd_audio_mp4, "🔊 صوت طبيعي (Freesound)"
-                    elif _attach_sfx_from_wikimedia(hd_mp4, task, hd_audio_mp4):
-                        final_upload, audio_badge = hd_audio_mp4, "🔊 صوت طبيعي (Wikimedia)"
-                    elif _attach_synth_natural_audio(hd_mp4, task, hd_audio_mp4):
-                        final_upload, audio_badge = hd_audio_mp4, "🔊 صوت طبيعي فيزيائي"
+                prof_name = _audio_profile_for_task(task)
+                audio_badge = "✨ طبقة صامتة" if is_overlay else ("🔇 صامت نقي (بلا ضجيج)" if not prof_name else "🔇 صامت")
+                if prof_name and ENABLE_SYNC_AUDIO:
+                    if _attach_sfx_from_freesound(hd_mp4, prof_name, hd_audio_mp4):
+                        final_upload, audio_badge = hd_audio_mp4, "🔊 صوت مفحوص (Freesound)"
+                    elif _attach_sfx_from_wikimedia(hd_mp4, prof_name, hd_audio_mp4):
+                        final_upload, audio_badge = hd_audio_mp4, "🔊 صوت مفحوص (Wikimedia)"
+                    elif _attach_synth_natural_audio(hd_mp4, prof_name, hd_audio_mp4):
+                        final_upload, audio_badge = hd_audio_mp4, "🔊 صوت فيزيائي نقي"
+
                 if telegram_bank.upload_clip_to_bank(final_upload, tag=tag, scope=task.get("scope", "shared"), kind=task.get("kind", "world"), duration=5.0, source=src_used or "api_bank", save_state=True, replace=True):
                     ok_tags.append(tag)
                     _publish_pinned_index()
