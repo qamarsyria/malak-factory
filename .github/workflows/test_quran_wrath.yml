@@ -1,28 +1,62 @@
-name: "🎬 تجربة ريل قرآني مهيب (ياسر الدوسري)"
+name: "🕌 ريل قرآني يومي مهيب (ملاك المعرفة)"
 
 on:
+  schedule:
+    - cron: "0 15 * * *" # يعمل تلقائياً كل يوم الساعة 06:00 مساءً بتوقيت دمشق ومكة
   workflow_dispatch:
     inputs:
-      preset:
-        description: "نوع التجربة: thunder (الرعد) أو hellfire (الجحيم)"
+      reciter:
+        description: "القارئ (auto للتبديل اليومي التلقائي بين الـ 10 قراء)"
         required: true
-        default: "thunder"
+        default: "auto"
         type: choice
         options:
-          - thunder
+          - auto
+          - dussary
+          - abdulbasit
+          - ghamdi
+          - ibrahim
+          - qatami
+          - afasy
+          - sudais
+          - husary
+          - tablawi
+          - muaiqly
+      preset:
+        description: "نوع المشاهد (auto للتدوير اليومي بين الرعد وجهنم والزلازل والكون والطوفان)"
+        required: true
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - random
           - hellfire
+          - thunder
+          - rain
+          - wind
+          - earthquake
+          - flood
+          - cosmos
       sfx_vol:
-        description: "مستوى صوت الرعد/النار بالخلفية (0.0 صامت إلى 0.40 قوي، الافتراضي 0.30)"
+        description: "مستوى صوت المؤثرات الطبيعية بالخلفية (0.0 صامت إلى 0.40 قوي، الافتراضي 0.30)"
         required: false
         default: "0.30"
+      surah:
+        description: "رقم سورة مخصص (اختياري — اتركه 0 للاختيار التلقائي)"
+        required: false
+        default: "0"
+      start_ayah:
+        description: "آية البداية المخصصة (اختياري — اتركه 0 للاختيار التلقائي)"
+        required: false
+        default: "0"
 
 permissions:
   contents: write
 
 jobs:
-  build_quran_test_reel:
+  build_daily_quran_reel:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
 
     steps:
       - name: "📥 سحب المستودع"
@@ -36,12 +70,12 @@ jobs:
       - name: "📦 تثبيت أدوات المونتاج والخط القرآني وكاشف الأشخاص"
         run: |
           pip install --upgrade -q pip
-          pip install -q requests pillow opencv-python-headless
+          pip install -q requests pillow numpy opencv-python-headless
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg pango1.0-tools fonts-hosny-amiri
           fc-cache -f
 
-      - name: "🎙️ إنتاج الريل القرآني وإرساله لتلجرام"
+      - name: "🎙️ إنتاج الريل القرآني اليومي وإرساله لتلجرام"
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_BANK_CHAT_ID: ${{ secrets.TELEGRAM_BANK_CHAT_ID }}
@@ -52,25 +86,29 @@ jobs:
           FREESOUND_API_KEY: ${{ secrets.FREESOUND_API_KEY }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
         run: |
-          python -u scripts/test_quran_wrath_reel.py \
-            --preset "${{ inputs.preset || 'thunder' }}" \
+          python -u scripts/daily_quran_reel.py \
+            --preset "${{ inputs.preset || 'auto' }}" \
+            --reciter "${{ inputs.reciter || 'auto' }}" \
+            --surah "${{ inputs.surah || '0' }}" \
+            --start-ayah "${{ inputs.start_ayah || '0' }}" \
             --sfx-vol "${{ inputs.sfx_vol || '0.30' }}" \
-            --out "test_${{ inputs.preset || 'thunder' }}_reel.mp4"
+            --target-dur "60" \
+            --out "daily_quran_reel.mp4"
 
-      - name: "🧹 حفظ تنظيف الفهرس (إن وُجد)"
+      - name: "💾 حفظ سجل التدوير اليومي وتنظيف الفهرس"
         run: |
           git config --global http.version HTTP/1.1
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f state/telegram_bank.json || true
+          git add -f state/quran_daily_state.json state/telegram_bank.json || true
           if ! git diff --staged --quiet; then
-            git commit -m "chore(bank): clean accidental stock_auto entries [skip ci]"
+            git commit -m "chore(quran): update daily rotation state [skip ci]"
             git pull --rebase --autostash || true
             git push || true
           fi
 
-      - name: "💾 إرفاق نسخة احتياطية في GitHub"
+      - name: "📦 إرفاق نسخة احتياطية في GitHub"
         uses: actions/upload-artifact@v4
         with:
-          name: "quran-test-reel-${{ inputs.preset || 'thunder' }}"
-          path: "test_*.mp4"
+          name: "daily-quran-reel-${{ github.run_number }}"
+          path: "daily_quran_reel.mp4"
