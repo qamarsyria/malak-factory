@@ -1,8 +1,8 @@
 {
-  "version": 5,
-  "total_clips": 115,
+  "version": 6,
+  "total_clips": 133,
   "existing_in_telegram": 38,
-  "pending_count": 68,
+  "pending_count": 122,
   "pending_tags": [
     "world_enchanted_forest",
     "world_crystal_waterfall",
@@ -37,6 +37,60 @@
     "islamic_fire_to_roses",
     "islamic_stone_well",
     "islamic_river_basket",
+    "islamic_hellfire_chains_abyss",
+    "islamic_hellfire_zaqqum_boiling",
+    "islamic_cosmic_explosion",
+    "islamic_stars_planets_collision",
+    "islamic_solar_flare_collapse",
+    "islamic_volcano_eruption",
+    "islamic_earthquake_earth_split",
+    "islamic_mountains_crumbling",
+    "islamic_tsunami_boiling_seas",
+    "islamic_super_tornado_hurricane",
+    "islamic_thunderstorm_saiqah",
+    "islamic_blizzard_hailstorm",
+    "islamic_sandstorm_sarsar",
+    "islamic_kingdom_ruins_collapse",
+    "islamic_moon_splitting",
+    "islamic_adam_clay_garden",
+    "islamic_idris_celestial_wisdom",
+    "islamic_hud_wind_columns",
+    "islamic_salih_stone_camel",
+    "islamic_lut_upside_stones",
+    "islamic_ibrahim_stars_moon_sun",
+    "islamic_ibrahim_birds_four_hills",
+    "islamic_yusuf_dream_stars",
+    "islamic_yusuf_egypt_granaries",
+    "islamic_ayyub_healing_spring",
+    "islamic_musa_burning_bush_tur",
+    "islamic_musa_staff_serpent",
+    "islamic_musa_twelve_springs",
+    "islamic_musa_manna_salwa",
+    "islamic_khidr_two_seas",
+    "islamic_dawud_iron_mountains",
+    "islamic_sulaiman_glass_palace",
+    "islamic_sulaiman_ant_valley",
+    "islamic_yunus_whale_depths",
+    "islamic_uzair_hundred_years",
+    "islamic_zakariya_mihrab_light",
+    "islamic_maryam_palm_dates",
+    "islamic_isa_table_heaven",
+    "islamic_dhul_qarnayn_iron_wall",
+    "islamic_saba_gardens_dam",
+    "islamic_sabbath_fishers",
+    "islamic_qarun_swallowed_earth",
+    "islamic_owner_two_gardens",
+    "islamic_badr_angel_aid",
+    "islamic_uhud_mountain_archers",
+    "islamic_khandaq_trench_storm",
+    "islamic_hudaybiyyah_tree_oath",
+    "islamic_fath_makkah_banners",
+    "islamic_qadisiyyah_yarmouk_conquests",
+    "islamic_isra_buraq_jerusalem",
+    "islamic_sidrat_al_muntaha",
+    "islamic_quran_night_qadr",
+    "islamic_grave_garden_light",
+    "islamic_sirat_bridge_light",
     "romance_damascus_rain_alley",
     "romance_damascus_courtyard",
     "romance_rose_arch_rain",
@@ -79,112 +133,112 @@
       "scope": "shared",
       "kind": "world",
       "keywords_ar": "غابة، أشجار، وادي، خضراء، أوراق، زهور، طبيعة، بستان",
-      "prompt_en": "Colossal ancient emerald forest valley with towering canopy trees swaying in gentle wind, crystal wildflowers, floating golden pollen motes and volumetric morning sunbeams piercing deep misty woods, uninhabited nature, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Colossal ancient enchanted emerald forest valley with towering canopy trees swaying in wind, luminous crystal wildflowers, iridescent blue Morpho butterflies, floating golden pollen motes and volumetric morning sunbeams piercing deep misty woods, uninhabited nature, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "world_crystal_waterfall",
       "scope": "shared",
       "kind": "world",
       "keywords_ar": "شلال، ماء، نهر، جدول، عين، ينبوع، صفاء",
-      "prompt_en": "Monumental towering crystal-clear waterfalls plunging rapidly from misty emerald cliffs into a rippling turquoise lagoon framed by swaying ferns, drifting mist spray and golden morning sunrays, no people, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Monumental towering crystal-clear waterfalls plunging rapidly from misty emerald cliffs into a glowing turquoise lagoon framed by swaying ferns, drifting rainbow mist spray and golden morning sunrays, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "world_desert_oasis",
       "scope": "shared",
       "kind": "world",
       "keywords_ar": "واحة، صحراء، نخيل، رمال، تمر، قافلة، مدين، مكة",
-      "prompt_en": "Expansive golden desert oasis with tall palm trees swaying in desert breeze over shimmering rippling turquoise spring pools, natural sandstone arches and drifting golden horizon mist, no people, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Expansive golden desert oasis with tall palm trees swaying in desert breeze over shimmering rippling turquoise spring pools, natural sandstone arches and drifting golden horizon mist, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "world_desert_sunrise",
       "scope": "shared",
       "kind": "world",
       "keywords_ar": "فجر، شروق، صحراء، جبال، رحلة، سفر، أفق",
-      "prompt_en": "Vast endless golden desert dunes and majestic towering canyon peaks bathed in warm sunrise light, fine sand blowing across dune ridges in desert wind, sweeping aerial glide, no people, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Vast endless golden desert dunes and majestic towering canyon peaks bathed in fiery sunrise light, fine golden sand blowing across dune ridges in desert wind, sweeping aerial glide, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "world_ocean_day",
       "scope": "shared",
       "kind": "world",
       "keywords_ar": "بحر، شاطئ، أمواج، ساحل، قارب، نهار",
-      "prompt_en": "Vast radiant crystal-turquoise ocean coastline with rolling translucent white-capped waves washing continuously onto pristine sunlit sand, drifting sunlit clouds and sparkling sunlight on water, no people, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Vast radiant crystal-turquoise ocean coastline with rolling translucent white-capped waves washing continuously onto pristine sunlit sand, drifting sunlit clouds and sparkling sunlight on water, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "world_ocean_night",
       "scope": "shared",
       "kind": "world",
       "keywords_ar": "بحر، ليل، قمر، ظلمات، حوت، أمواج، يونس",
-      "prompt_en": "Breathtaking deep moonlit ocean horizon under a vast Milky Way starry sky with rolling dark sapphire waves and shimmering silver moonlight reflections moving across the water, no people, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Breathtaking deep moonlit ocean horizon under a vast Milky Way starry sky with rolling bioluminescent sapphire waves and shimmering silver moonlight reflections moving across the water, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "world_starry_aurora",
       "scope": "shared",
       "kind": "world",
       "keywords_ar": "نجوم، سماء، ليل، قمر، هلال، دعاء، نوم، تفكر",
-      "prompt_en": "Infinite real night cosmos sky filled with sharp stars, glowing crescent moon and rippling emerald-gold aurora curtains moving slowly above misty mountain peaks, smooth camera pan, no people, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Infinite night cosmos sky filled with millions of sharp stars, glowing crescent moon and rippling emerald-gold aurora curtains flowing above misty mountain peaks, smooth camera pan, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "world_mosque_courtyard",
       "scope": "shared",
       "kind": "world",
       "keywords_ar": "مسجد، فقه، حديث، صلاة، وضوء، علم، خشوع، رواق، إسلام",
-      "prompt_en": "Grand serene historic Islamic marble courtyard with carved stone arches, rippling water fountain and golden morning sunlight streaming across pillars with floating dust motes, smooth camera glide, no people, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Grand serene historic Islamic marble courtyard with carved stone arches, rippling water fountain and golden morning sunlight streaming across pillars with floating dust motes, smooth camera glide, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "world_tasbih_beads",
       "scope": "shared",
       "kind": "world",
       "keywords_ar": "مسبحة، تسبيح، ذكر، مسبح، دعاء، قرآن، استغفار، فقه",
-      "prompt_en": "Macro close-up tracking shot of polished amber prayer beads (Tasbih) resting beside an open ornate wooden book stand as pages rustle gently in warm breeze and golden dust motes drift through mosque sunbeams, no people, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Macro close-up tracking shot of glowing polished amber prayer beads (Tasbih) resting beside an open ornate wooden book stand as pages rustle gently in warm breeze and golden dust motes drift through mosque sunbeams, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "world_lantern_courtyard",
       "scope": "shared",
       "kind": "world",
       "keywords_ar": "فانوس، بيت، ليل، أمانة، بر، إيثار، استئذان، عائلة، عدول",
-      "prompt_en": "Warm Middle Eastern limestone courtyard veranda at twilight with flickering ornate brass lanterns swaying gently, white jasmine vines moving in evening breeze under starry sky, no people, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Magical Middle Eastern limestone courtyard veranda at twilight with warm glowing ornate brass lanterns swaying gently, white jasmine vines moving in evening breeze under starry sky, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "world_fruit_orchard",
       "scope": "shared",
       "kind": "world",
       "keywords_ar": "بستان، جنة، عنب، تين، رمان، فاكهة، صدقة، عطاء، رزق",
-      "prompt_en": "Vast lush real orchard overflowing with sunlit grapevines, date palms, ripe pomegranate trees swaying in warm breeze beside sparkling flowing stone brooks, no people, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Vast lush paradise orchard overflowing with sunlit grapevines, date palms, ripe pomegranate trees swaying in warm breeze beside sparkling flowing stone brooks and golden light motes, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "world_golden_wheat",
       "scope": "shared",
       "kind": "world",
       "keywords_ar": "قمح، سنابل، مزرعة، أرض، حصاد، خير، بركة",
-      "prompt_en": "Infinite rolling waves of golden wheat fields rippling continuously in warm sunset wind toward sunlit mountains with ancient olive trees, low sweeping camera shot, no people, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Infinite rolling waves of golden wheat fields rippling continuously in warm sunset wind toward sunlit mountains with ancient olive trees, low sweeping camera shot, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "world_rainy_mist",
       "scope": "shared",
       "kind": "world",
       "keywords_ar": "مطر، سحاب، غيث، رحمة، صبر، فرج، غار",
-      "prompt_en": "Real silver raindrops falling actively through golden sunbeams breaking over vast misty emerald forest valleys and glistening wet mountain cliffs, no people, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Silver raindrops falling actively through golden sunbeams breaking over vast misty emerald forest valleys and glistening wet mountain cliffs, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "world_calm_river",
       "scope": "shared",
       "kind": "world",
       "keywords_ar": "نهر، نيل، ضفاف، قصب، ماء، هدوء، لوتس",
-      "prompt_en": "Wide majestic river flowing steadily through lush emerald reed beds swaying in dawn wind and blooming lotus blossoms under drifting morning mist, aerial glide, no people, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Wide majestic river flowing steadily through lush emerald reed beds swaying in dawn wind and glowing golden lotus blossoms under drifting morning mist, aerial glide, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "world_volcano_canyon",
       "scope": "shared",
       "kind": "world",
       "keywords_ar": "بركان، نار، صخور، قوة، عبرة، وادي، جبال",
-      "prompt_en": "Awe-inspiring volcanic mountain canyon at twilight with flowing glowing molten lava rivers deep below, rising glowing sparks and billowing smoke past dark basalt cliffs, no people, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Awe-inspiring volcanic mountain canyon at twilight with flowing glowing molten lava rivers deep below, rising glowing sparks and billowing smoke past dark basalt cliffs, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "world_library_sunlit",
       "scope": "shared",
       "kind": "world",
       "keywords_ar": "علم، كتاب، صدق، حكمة، فقه، تعلم، تلاوة",
-      "prompt_en": "Grand sunlit wooden scholar veranda overlooking an endless green mountain valley, open book pages fluttering continuously in warm breeze amidst drifting golden dust motes, no people, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Grand sunlit wooden scholar veranda overlooking an endless blooming green mountain valley, open ancient book pages fluttering continuously in warm breeze amidst drifting golden dust motes, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "fx_butterflies_glass",
@@ -240,147 +294,525 @@
       "scope": "islamic",
       "kind": "world",
       "keywords_ar": "جنة، مبشرين بالجنة، نعيم، أنهار، ثواب، فردوس، صحابة",
-      "prompt_en": "Radiant white-marble and gold garden arches opening onto endless lush valleys with clear turquoise rivers flowing rapidly beneath lush emerald trees, majestic sunbeams and drifting golden particles, no human figures, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Radiant white-marble and pearl-gold paradise arches opening onto endless lush emerald gardens with crystal turquoise rivers flowing beneath luminous jewel trees, heavenly light beams and drifting golden motes, no human figures, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "islamic_angels_light",
       "scope": "islamic",
       "kind": "world",
       "keywords_ar": "ملائكة، جبريل، وحي، نور، نزول، سماء، رحمة، سكينة",
-      "prompt_en": "Majestic awe-inspiring pillars of pure radiant white-gold sunlight descending dynamically through fast-parting luminous silver clouds toward tranquil desert hills with shimmering floating light motes, pure light symbolism with zero human or winged figures, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Majestic awe-inspiring pillars of pure radiant white-gold heavenly light descending dynamically through fast-parting luminous silver clouds toward tranquil desert hills with shimmering floating light motes, pure light symbolism with zero human or winged figures, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "islamic_hellfire_warning",
       "scope": "islamic",
       "kind": "world",
-      "keywords_ar": "نار، جهنم، عذاب، قيامة، إنذار، جحيم",
-      "prompt_en": "Terrifying awe-inspiring volcanic abyss of roaring subterranean crimson flames leaping upward past dark obsidian cliffs beneath swirling stormy ash clouds and rising fiery embers, no figures, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "keywords_ar": "نار، جهنم، عذاب، قيامة، إنذار، جحيم، سعير",
+      "prompt_en": "Terrifying awe-inspiring volcanic abyss of roaring subterranean crimson-black flames leaping upward past jagged obsidian rock cliffs beneath swirling dark stormy ash clouds and rising fiery embers, zero people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "islamic_okhdood_trench",
       "scope": "islamic",
       "kind": "world",
       "keywords_ar": "أصحاب الأخدود، أخدود، غلام، ثبات، إيمان، نار",
-      "prompt_en": "Dramatic ancient rocky desert canyon split open by a long deep trench of roaring flickering amber flames and rising golden sparks under a dark starry twilight sky, slow forward tracking shot, no people, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Dramatic ancient rocky desert canyon split open by a long deep trench of roaring flickering amber flames and rising golden sparks under a dark starry twilight sky, slow forward tracking shot, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "islamic_battle_horizon",
       "scope": "islamic",
       "kind": "world",
       "keywords_ar": "معركة، غزوة، بدر، أحد، خندق، فتح، جهاد، فرسان، خيل",
-      "prompt_en": "Wide desert horizon at fiery golden dawn with swirling windblown sand clouds, distant medieval cloth banners snapping strongly in wind against bright sunrise and ancient wooden shields resting on sand, zero visible human faces, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Wide desert horizon at fiery golden dawn with swirling windblown sand clouds, distant medieval cloth banners snapping strongly in wind against bright sunrise and ancient wooden shields resting on sand, zero visible human faces, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "islamic_martyrs_ascension",
       "scope": "islamic",
       "kind": "world",
       "keywords_ar": "شهداء، شهيد، طير أخضر، جنة، شهادة، قناديل",
-      "prompt_en": "Serene luminous emerald valley bathed in radiant golden morning rays where graceful emerald-green birds fly swiftly upward toward glowing sunlit clouds and gently swaying warm lanterns, no human figures, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Serene luminous emerald paradise meadow bathed in radiant golden morning rays where graceful emerald-green birds fly swiftly upward toward glowing sunlit clouds and gently swaying warm golden lanterns, no human figures, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "islamic_pharaoh_palace",
       "scope": "islamic",
       "kind": "world",
       "keywords_ar": "فرعون، مصر، قصر، ظلم، طغيان، موسى، أهرام",
-      "prompt_en": "Colossal ancient Egyptian sandstone temple colonnade with towering carved obelisks beside the flowing Nile under fast-moving ominous crimson-gold storm clouds and blowing desert dust, no people, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Colossal ancient Egyptian sandstone temple colonnade with towering carved obelisks beside the flowing Nile under fast-moving ominous crimson-gold storm clouds and blowing desert dust, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "islamic_nimrod_babylon",
       "scope": "islamic",
       "kind": "world",
       "keywords_ar": "النمرود، بابل، إبراهيم، طغيان، ملك، برج",
-      "prompt_en": "Towering ancient Babylonian stepped stone ziggurat palace rising into fast-drifting dark twilight storm clouds lit by flickering torch flames over windswept desert plains, no people, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Towering ancient Babylonian stepped stone ziggurat palace rising into fast-drifting dark twilight storm clouds lit by flickering torch flames over windswept desert plains, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "islamic_bilqis_sheba",
       "scope": "islamic",
       "kind": "world",
       "keywords_ar": "بلقيس، سبأ، سليمان، عرش، صرح، مملكة، هدهد",
-      "prompt_en": "Magnificent sunlit ancient Sabaean royal palace terrace built of polished gleaming marble and water channels with cascading waterfalls and swaying tropical gardens, smooth camera push-in, no people, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Magnificent sunlit ancient Sabaean royal palace terrace built of polished gleaming glass and white marble reflecting cascading waterfalls, towering golden arches and lush gardens, smooth camera push-in, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "islamic_ababil_elephant",
       "scope": "islamic",
       "kind": "world",
       "keywords_ar": "أصحاب الفيل، أبابيل، كعبة، أبرهة، مكة، فيل",
-      "prompt_en": "Dramatic sunlit golden desert valley beneath rolling amber clouds filled with colossal sweeping flocks of swift dark birds flying dynamically across the bright horizon, no people, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Dramatic sunlit golden desert valley beneath rolling amber clouds filled with colossal sweeping flocks of swift dark birds flying dynamically across the bright horizon toward ancient stone valley, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "islamic_cave_sleepers",
       "scope": "islamic",
       "kind": "world",
       "keywords_ar": "أهل الكهف، فتية الكهف، كهف، كلب، شمس، غار",
-      "prompt_en": "Serene ancient rocky cave sanctuary framed by lush green vines swaying in breeze with golden sunlight beams shifting gently across the entrance and a loyal brown dog breathing calmly at the threshold, no people, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Serene ancient rocky cave sanctuary framed by lush green vines swaying in breeze with golden sunlight beams shifting gently across the entrance and a loyal brown dog resting calmly at the threshold, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "islamic_sea_parting",
       "scope": "islamic",
       "kind": "world",
-      "keywords_ar": "موسى، بحر، انشقاق، يقين، نجاة",
-      "prompt_en": "Colossal sunlit ocean waves parting dynamically into towering churning walls of crystal turquoise water with sea spray mist revealing a clean dry sunlit sandy path between them, no people, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "keywords_ar": "موسى، بحر، انشقاق، يقين، نجاة، فرعون",
+      "prompt_en": "Colossal sunlit ocean waves parting dynamically into towering churning walls of crystal turquoise water with sea spray mist revealing a clean dry sunlit sandy seabed path between them beneath dramatic golden skies, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "islamic_ark_flood",
       "scope": "islamic",
       "kind": "world",
       "keywords_ar": "نوح، سفينة، طوفان، موج، نجاة، قوس قزح",
-      "prompt_en": "Colossal ancient handcrafted wooden ark pitching and gliding steadily across towering foaming ocean waves beneath parting storm clouds and a vibrant rainbow at golden dawn, no human figures visible, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Colossal ancient handcrafted wooden ark pitching and gliding steadily across towering foaming ocean waves beneath parting storm clouds and a vibrant rainbow at golden dawn, no human figures visible, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "islamic_desert_spring",
       "scope": "islamic",
       "kind": "world",
-      "keywords_ar": "زمزم، إبراهيم، أيوب، عين ماء، شفاء، سعي",
-      "prompt_en": "Pure crystal-clear sparkling spring water gushing forcefully out of warm golden desert stone into a fast-flowing oasis stream framed by sunlit cliffs, no people, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "keywords_ar": "زمزم، إبراهيم، إسماعيل، هاجر، عين ماء، شفاء، سعي",
+      "prompt_en": "Pure crystal-clear sparkling spring water gushing forcefully out of warm golden desert stone into a fast-flowing oasis stream framed by sunlit Makkah cliffs, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "islamic_fire_to_roses",
       "scope": "islamic",
       "kind": "world",
-      "keywords_ar": "إبراهيم، بردا وسلاما، نار، ورد، سلام",
-      "prompt_en": "Vast sunlit garden blooming with thousands of fresh dewy crimson and ivory roses swaying gently in cool morning breeze with drifting petals and golden sunbeams, no people, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "keywords_ar": "إبراهيم، بردا وسلاما، نار، ورد، سلام، منجنيق",
+      "prompt_en": "Vast sunlit sanctuary blooming with thousands of fresh dewy crimson and ivory roses swaying gently in cool morning breeze with drifting petals and golden sunbeams replacing fading embers, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "islamic_stone_well",
       "scope": "islamic",
       "kind": "world",
-      "keywords_ar": "يوسف، بئر، صحراء، صبر، أمانة، سقيا",
-      "prompt_en": "Ancient carved stone oasis water well surrounded by swaying desert wildflowers and palm trees casting moving shadows beneath golden sunset clouds, no people, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "keywords_ar": "يوسف، بئر، جب، صحراء، صبر، أمانة، سقيا",
+      "prompt_en": "Ancient carved stone desert water well surrounded by swaying wildflowers and palm trees casting moving shadows beneath dramatic golden sunset clouds, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "islamic_river_basket",
       "scope": "islamic",
       "kind": "world",
-      "keywords_ar": "موسى، صندوق، نيل، نهر، حفظ",
-      "prompt_en": "Small handcrafted woven wooden basket floating and bobbing gently down a wide shimmering turquoise river lined with swaying emerald reeds and blooming lotus flowers at dawn, no people, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "keywords_ar": "موسى، تابوت، صندوق، نيل، نهر، حفظ",
+      "prompt_en": "Small handcrafted woven wooden basket floating and bobbing gently down a wide shimmering turquoise Nile river lined with swaying emerald reeds and blooming lotus flowers at dawn, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_hellfire_chains_abyss",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "عذاب النار، جهنم، سلاسل، أغلال، جحيم، سقر، هاوية، عذاب",
+      "prompt_en": "Terrifying monumental subterranean chasm of pitch-black darkness and roaring crimson-amber hellfire walls with massive glowing red-hot iron chains hanging above churning molten ash clouds and rising sparks, solemn awe-inspiring terror, zero human bodies or faces, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_hellfire_zaqqum_boiling",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "زقوم، شجرة الزقوم، حميم، غليان، نار، جحيم، عذاب",
+      "prompt_en": "Terrifying dark volcanic floor in the depths of a fiery abyss where a twisted charred black thorny tree glows with inner molten embers beside boiling rivers of dark scalding liquid and dense black smoke clouds, zero human figures, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_cosmic_explosion",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "انفجار كوني، يوم القيامة، انشقاق السماء، كواكب، مجرة، كون، قدرة الله",
+      "prompt_en": "Colossal cataclysmic cosmic supernova explosion in deep dark space tearing open shimmering crimson-and-gold celestial nebulae like a blazing rose in the sky, expanding shockwaves of golden stardust and radiant energy beams, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_stars_planets_collision",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "تصادم النجوم، تصادم الكواكب، انكدرت، انتثرت، نيازك، شهب، قيامة",
+      "prompt_en": "Awe-inspiring cataclysm in deep cosmos where two massive glowing planets and blazing stars collide violently, shattering into millions of fiery golden meteors, shockwave rings and burning cosmic debris drifting across darkness, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_solar_flare_collapse",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "انفجار شمسي، تكوير الشمس، شمس، لهب كوني، نار السماء، قيامة",
+      "prompt_en": "Immense terrifying close-up of a colossal blazing sun erupting with towering supersonic arcs of plasma fire and solar flares spiraling violently into black space, blinding golden-crimson light, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_volcano_eruption",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "براكين، بركان، حمم، نار، سُجرت، غضب، عذاب، زلزال",
+      "prompt_en": "Cataclysmic violent volcanic eruption shattering a towering dark mountain peak, shooting colossal fountains of molten magma into black ash clouds illuminated by fierce jagged volcanic lightning bolts, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_earthquake_earth_split",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "زلزال، زلازل، انشقاق الأرض، خسف، قارون، زلزلت الأرض، قيامة",
+      "prompt_en": "Terrifying massive earthquake splitting dry rocky ground open into a deep bottomless glowing chasm as giant boulders tumble into rising dust clouds beneath stormy crimson-grey clouds, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_mountains_crumbling",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "دك الجبال، جبال تدك دكا، العهن المنفوش، بس، زلزال، قيامة",
+      "prompt_en": "Colossal towering granite mountain range violently crumbling and shattering into billowing avalanches of pulverized rock and flying dust clouds dissolving like floating wool in dramatic twilight storm sky, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_tsunami_boiling_seas",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "تسونامي، بحار، موج كالجبال، تفجير البحار، فيضان، غرق، غضب",
+      "prompt_en": "Terrifying monstrous tsunami mega-wave towering like a dark mountain wall crashing fiercely across stormy dark ocean waters with explosive white sea foam beneath thunderous storm clouds, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_super_tornado_hurricane",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "أعاصير، إعصار، ريح عقيم، عاد، عاصفة، دمار، غضب",
+      "prompt_en": "Colossal pitch-dark supercell tornado vortex swirling fiercely from ominous black storm clouds down onto barren desert plains, uprooting dust and lightning flashing inside the funnel, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_thunderstorm_saiqah",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "عاصفة رعدية، صاعقة، برق، رعد، صيحة، ثمود، مدين، إنذار",
+      "prompt_en": "Fierce terrifying dark night thunderstorm with blinding jagged bolts of lightning striking barren rocky desert cliffs repeatedly amidst torrential windblown rain and roaring dark storm clouds, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_blizzard_hailstorm",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "عواصف ثلجية، ثلج، برد، زمهرير، رياح عاتية، شتاء، خندق",
+      "prompt_en": "Fierce howling frozen blizzard storm blasting across jagged dark icy mountain ridges with blinding swirling snow squalls and freezing wind gusts under dark slate clouds, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_sandstorm_sarsar",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "عاصفة رملية، صرصر، ريح عاتية، غبار، صحراء، عاد، هلاك",
+      "prompt_en": "Towering apocalyptic wall of dark crimson-amber sandstorm haboob rolling rapidly across an ancient desert plateau swallowing sunlight in swirling violent winds, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_kingdom_ruins_collapse",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "انهيار مدن، ممالك، إرم، دمار، آثار، عاقبة الظالمين، قرية",
+      "prompt_en": "Monumental ancient stone palace columns, arches and proud carved temples collapsing and cracking amidst violent tremors, falling masonry dust and dark ominous storm clouds, zero visible humans, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_moon_splitting",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "انشقاق القمر، القمر، معجزة، محمد، مكة، سماء، ليل، حراء",
+      "prompt_en": "Dramatic starry night sky above dark Makkah mountain silhouettes where a colossal radiant silver full moon splits cleanly into two luminous halves separated by a blazing stream of heavenly golden-white stardust and cosmic light, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_adam_clay_garden",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "آدم، خلق، طين، صلصال، سجود، جنة، بداية الخلق، إبليس",
+      "prompt_en": "Pure primeval paradise valley where radiant white-gold heavenly light beams descend gently onto glistening clean sculpted river clay beside crystal streams and blooming first-creation trees, zero human figures, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_idris_celestial_wisdom",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "إدريس، مكانا عليا، فلك، نجوم، حكمة، علم، سماء",
+      "prompt_en": "Soaring ethereal view high above sunlit silver clouds ascending toward shimmering starry heavens and golden brass astronomical armillary rings glowing softly in celestial mist, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_hud_wind_columns",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "هود، عاد، إرم ذات العماد، عماد، ريح، أحقاف",
+      "prompt_en": "Colossal ancient towering carved sandstone pillars of Iram standing tall in a windswept red desert canyon as fierce roaring desert winds and swirling sandstorms sweep between the mighty columns, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_salih_stone_camel",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "صالح، ثمود، الحجر، صخرة، ناقة، جبل، بيوت منحوتة",
+      "prompt_en": "Magnificent ancient rock-cut facades carved into towering golden Hegra sandstone cliffs as a massive glowing cliff rock splits open beside a calm desert oasis spring, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_lut_upside_stones",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "لوط، سجيل، حجارة، سدوم، عذاب، فجر",
+      "prompt_en": "Dark ominous twilight sky raining glowing blazing brimstone fire-stones streaking downward onto desolate cracked salt flats and toppled silent stone ruins near a dark still sea, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_ibrahim_stars_moon_sun",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "إبراهيم، كوكب، قمر، شمس، أفول، تفكر، توحيد",
+      "prompt_en": "Time-lapse cosmic transition over tranquil desert hills showing a brilliant shining star fading, a glowing silver moon setting, and a radiant golden sun rising majestically over ancient valleys, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_ibrahim_birds_four_hills",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "إبراهيم، طيور، أربعة، جبال، إحياء، إشارة، يقين",
+      "prompt_en": "Four sunlit emerald mountain peaks separated by misty valleys as four flocks of luminous white doves soar rapidly together across golden light rays toward the horizon, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_yusuf_dream_stars",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "يوسف، رؤيا، أحد عشر كوكبا، شمس، قمر، سماء، بشارة",
+      "prompt_en": "Mesmerizing deep sapphire-gold celestial sky where eleven luminous glowing planets, a radiant crescent moon and a golden sun align gracefully in shimmering cosmic stardust rings, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_yusuf_egypt_granaries",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "يوسف، مصر، سنابل، خزائن الأرض، قمح، سبع سنين، عزيز",
+      "prompt_en": "Grand ancient Egyptian sunlit courtyard granaries overflowing with golden sheaves of wheat beside shimmering Nile canals and lush green harvest fields stretching to the horizon, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_ayyub_healing_spring",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "أيوب، صبر، مغتسل بارد، شراب، شفاء، عين ماء، رحمة",
+      "prompt_en": "Pure crystal-clear icy turquoise spring water bubbling up fresh from golden desert bedrock surrounded by blooming healing wild herbs and golden morning mist, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_musa_burning_bush_tur",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "موسى، طور، طوى، شجرة، نار، نور، وحي، نداء",
+      "prompt_en": "Sacred silent rocky desert valley at night at Mount Sinai where a lush green desert bush radiates dazzling pure white-gold divine light without burning its fresh green leaves, awe-inspiring serenity, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_musa_staff_serpent",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "موسى، عصا، حية، ثعبان، سحرة، برهان، معجزة",
+      "prompt_en": "Grand ancient Egyptian sandstone temple hall illuminated by dramatic sunbeams as a massive glowing golden light-serpent energy coils majestically across the sunlit marble floor amidst rising golden dust, zero human faces, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_musa_twelve_springs",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "موسى، اثنتا عشرة عينا، حجر، ماء، صحراء، سقيا",
+      "prompt_en": "Massive desert boulder splitting cleanly as twelve crystal-clear sparkling streams burst outward across warm golden Sinai sands turning barren dust into blooming green moss, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_musa_manna_salwa",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "من وسلوى، طيور، ندى، رزق، غمام، تيه",
+      "prompt_en": "Tranquil golden desert valley shaded by soft white drifting clouds at dawn while flocks of gentle quail birds glide low over dewy glistening white manna blossoms, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_khidr_two_seas",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "الخضر، موسى، مجمع البحرين، بحران، حوت، سفينة، علم لدني",
+      "prompt_en": "Aerial breathtaking shot of two vast oceans meeting cleanly side by side—one deep sapphire blue and one luminous emerald turquoise—with a small wooden sailboat gliding along the shimmering line between them, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_dawud_iron_mountains",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "داود، تسبيح الجبال، أوبى، طير، حديد، دروع، زبور",
+      "prompt_en": "Majestic soaring mountain peaks glowing in pink-gold dawn light surrounded by circling flocks of singing birds while glowing molten iron ribbons bend effortlessly in golden light below, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_sulaiman_glass_palace",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "سليمان، صرح ممرد، قوارير، زجاج، سمك، ماء، ملك",
+      "prompt_en": "Dazzling royal palace hall floored completely with crystal-clear polished glass panels revealing vibrant swimming fish and rippling turquoise water flowing directly underneath sunlit golden arches, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_sulaiman_ant_valley",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "سليمان، وادي النمل، نملة، مساكن، جنود، تبسم",
+      "prompt_en": "Sunlit lush wildflower valley floor seen from a dramatic low macro perspective showing intricate natural earthen ant-hill paths and shimmering golden dew on tall grass blades swaying in breeze, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_yunus_whale_depths",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "يونس، ذو النون، حوت، ظلمات ثلاث، لا إله إلا أنت، بحر، تسبيح",
+      "prompt_en": "Deep mysterious sapphire ocean abyss pierced by a single radiant heavenly silver-blue light shaft illuminating a colossal gentle whale swimming gracefully amidst glowing underwater plankton particles, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_uzair_hundred_years",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "عزير، مائة عام، قرية خاوية، إحياء، تين، عنب، حمار",
+      "prompt_en": "Ancient ruined stone village overgrown with silent dry vines suddenly bursting into lush green fig trees, blooming grapevines and golden sunrise mist as life returns to the valley, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_zakariya_mihrab_light",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "زكريا، مريم، محراب، رزق، فاكهة، دعاء، يحيى",
+      "prompt_en": "Tranquil sunlit carved limestone temple sanctuary alcove (mihrab) bathed in golden morning light shafts with woven baskets of fresh glistening pomegranates, grapes and figs beside an incense burner, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_maryam_palm_dates",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "مريم، نخلة، رطب جني، سري، عيسى، طهارة",
+      "prompt_en": "Tall solitary date palm tree in a peaceful sunlit valley gently shaking as fresh glistening golden dates drop softly toward a pure crystal stream flowing beneath its roots, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_isa_table_heaven",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "عيسى، حواريون، مائدة من السماء، عيد، نور، بركة",
+      "prompt_en": "Serene olive grove terrace at golden dusk bathed in soft shimmering white-gold light beams descending gracefully from parted luminous clouds over a pure clean white stone table, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_dhul_qarnayn_iron_wall",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "ذو القرنين، السدين، يأجوج ومأجوج، زبر الحديد، نحاس، ردم",
+      "prompt_en": "Colossal monumental wall forged of dark iron blocks and glowing molten bronze sealing a narrow pass between two towering sheer dark granite mountain cliffs beneath dramatic twilight clouds, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_saba_gardens_dam",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "سبأ، سد مأرب، سيل العرم، جنتين، شكر، كفر، فيضان",
+      "prompt_en": "Massive ancient stone mountain dam holding back shimmering turquoise reservoir waters between two lush terraced orchards as storm clouds gather and rushing floodwaters surge over the sluice, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_sabbath_fishers",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "أصحاب السبت، صيد، سمك، حيتان، ابتلاء، بحر",
+      "prompt_en": "Rocky coastal cove at golden dawn where hundreds of shimmering silver fish leap playfully above crystal turquoise waves lapping against ancient stone sea walls, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_qarun_swallowed_earth",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "قارون، كنوز، مفاتيح، خسف، أرض، غرور، مال",
+      "prompt_en": "Opulent ancient palace floor piled with overflowing golden chests and jeweled treasure vaults cracking open and sinking rapidly into a dark chasm of swirling earth dust, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_owner_two_gardens",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "صاحب الجنتين، كهف، عنب، نخيل، حسبان، بستان، شكر",
+      "prompt_en": "Magnificent twin paradise vineyards lush with hanging purple grapes and date palms beside a clear river suddenly illuminated by fierce storm lightning on the horizon, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_badr_angel_aid",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "غزوة بدر، بدر، ملائكة، نصر، مدد، فرقان، صحابة",
+      "prompt_en": "Sweeping golden desert plain of Badr at first light of dawn as thousands of brilliant pure white-gold light shafts descend majestically from parted clouds amidst windblown sand and fluttering green-gold banners, zero faces, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_uhud_mountain_archers",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "غزوة أحد، جبل أحد، الرماة، ثبات، شهداء، حمزة",
+      "prompt_en": "Majestic towering rose-red Mount Uhud rising starkly over Madinah desert plains bathed in warm golden dawn light with swirling windblown sand and distant cloth standards fluttering, zero faces, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_khandaq_trench_storm",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "غزوة الخندق، الأحزاب، خندق، ريح، حصار، سلمان، مدينة",
+      "prompt_en": "Deep rocky defensive trench cut across dark volcanic basalt ground outside Madinah at night as fierce freezing gale winds blow sparks from distant campfires beneath stormy skies, zero faces, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_hudaybiyyah_tree_oath",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "الحديبية، بيعة الرضوان، شجرة، صلح، فتح مبين، سكينة",
+      "prompt_en": "Ancient solitary acacia tree in a serene sun-drenched desert plain bathed in calm golden afternoon light shafts with gentle dust motes and peaceful stillness descending from clear sky, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_fath_makkah_banners",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "فتح مكة، مكة، مشاعل، نصر، عفو، تلاوة، كعبة",
+      "prompt_en": "Breathtaking night panorama of rugged mountain ridges around Makkah glowing with thousands of warm golden campfires under starry sky transitioning toward radiant dawn light over the sacred valley, zero faces, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_qadisiyyah_yarmouk_conquests",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "الفتوحات، اليرموك، القادسية، خالد، سعد، صحابة، رايات، عدل",
+      "prompt_en": "Vast sweeping plains and river valley at fiery golden sunrise with tall dark-emerald and ivory silk banners fluttering dynamically in wind over swirling horizon dust, zero visible faces, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_isra_buraq_jerusalem",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "الإسراء والمعراج، المسجد الأقصى، قدس، صخرة، معراج، سماء",
+      "prompt_en": "Breathtaking moonlit aerial view of historic Jerusalem Old City and golden Dome of the Rock shining under a starry night sky pierced by a radiant vertical beam of white-gold heavenly light ascending into cosmos, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_sidrat_al_muntaha",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "سدرة المنتهى، معراج، سماء سابعة، نور، جنة المأوى، لؤلؤ",
+      "prompt_en": "Transcendent breathtaking cosmic heavenly canopy of shimmering golden-emerald light, luminous pearl-like stars and unimaginable iridescent aurora colors radiating peaceful divine majesty beyond clouds, no human or winged figures, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_quran_night_qadr",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "ليلة القدر، تنزل الملائكة، سلام، فجر، قرآن، رمضان، رحمة",
+      "prompt_en": "Ultra-serene luminous crystal-clear night sky pouring gentle silver and golden stardust light rays softly down upon tranquil olive groves and calm waters until golden dawn breaks on the horizon, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_grave_garden_light",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "القبر، روضة من رياض الجنة، برزخ، ثبات، نور، عمل صالح",
+      "prompt_en": "Peaceful subterranean stone chamber opening suddenly into an infinite glowing green paradise meadow filled with luminous wildflowers, flowing clear spring water and radiant golden sunlight beams, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
+    },
+    {
+      "tag": "islamic_sirat_bridge_light",
+      "scope": "islamic",
+      "kind": "world",
+      "keywords_ar": "الصراط، يوم القيامة، حشر، نور، عبور، نجاة، جنة",
+      "prompt_en": "Awe-inspiring long slender luminous bridge of pure white-gold light spanning high across a vast dark smoky abyss toward radiant pearl-gold paradise gates shining brilliantly on the distant horizon, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "romance_damascus_rain_alley",
       "scope": "romance",
       "kind": "world",
       "keywords_ar": "دمشق القديمة، حارة، مطر، ياسمين، فوانيس، عشق، رومانسية",
-      "prompt_en": "Poetic Old Damascus cobblestone alley during real evening rain, historic limestone arches and wooden Mashrabiya windows glowing with warm brass lanterns, wet white jasmine and crimson Damask roses swaying in rain with rippling puddles, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Poetic Old Damascus cobblestone alley during real evening rain, historic limestone arches and wooden Mashrabiya windows glowing with warm brass lanterns, wet white jasmine and crimson Damask roses swaying in rain with rippling puddles, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "romance_damascus_courtyard",
       "scope": "romance",
       "kind": "world",
       "keywords_ar": "أرض الديار، دمشق، بحرة، ياسمين، نارنج، مطر، حب",
-      "prompt_en": "Historic Old Damascus courtyard house at twilight under falling rain, octagonal marble fountain rippling actively with raindrops, swaying bitter-orange trees and jasmine vines beside glowing lanterns reflecting on wet stone tiles, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Historic Old Damascus courtyard house at twilight under falling rain, octagonal marble fountain rippling actively with raindrops, swaying bitter-orange trees and jasmine vines beside glowing lanterns reflecting on wet stone tiles, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "romance_rose_arch_rain",
       "scope": "romance",
       "kind": "world",
       "keywords_ar": "ورود، أزهار، مطر، قوس، شغف، سحر، ربيع",
-      "prompt_en": "Ancient stone garden archway draped in thousands of crimson Damask roses and ivory jasmine blossoms swaying in falling evening rain, warm lantern bokeh lights shimmering through mist, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Ancient stone garden archway draped in thousands of crimson Damask roses and ivory jasmine blossoms swaying in falling evening rain, warm lantern bokeh lights shimmering through mist, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "romance_puddle_lanterns",
       "scope": "romance",
       "kind": "world",
       "keywords_ar": "قطرات، مطر، انعكاس، أضواء، ليل، غرام",
-      "prompt_en": "Low-angle real macro cinema shot of silver raindrops splashing and creating concentric ripples in a wet Old Damascus stone puddle reflecting warm golden lanterns and drifting crimson rose petals, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Low-angle real macro cinema shot of silver raindrops splashing and creating concentric ripples in a wet Old Damascus stone puddle reflecting warm golden lanterns and drifting crimson rose petals, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "romance_couple_umbrella_rain",
@@ -394,7 +826,7 @@
       "scope": "romance",
       "kind": "world",
       "keywords_ar": "جنيات، حب، سحر، أجنحة، ليل، أزهار، خيال",
-      "prompt_en": "Mesmerizing twilight rose garden where tiny glowing ethereal light-fireflies and luminous butterfly wisps dance actively amidst swaying Damask roses and drifting petals in soft mist, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Mesmerizing twilight rose garden where tiny glowing ethereal light-fireflies and luminous butterfly wisps dance actively amidst swaying Damask roses and drifting petals in soft mist, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "romance_hand_butterfly_finger",
@@ -457,84 +889,84 @@
       "scope": "kids",
       "kind": "story_elem",
       "keywords_ar": "نملة، سليمان، وادي، حشرة، تحذير",
-      "prompt_en": "Hyper-detailed real macro documentary shot of a glistening brown ant walking steadily along a swaying emerald leaf covered in sparkling morning dewdrops against a sunlit wildflower valley, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Hyper-detailed real macro documentary shot of a glistening brown ant walking steadily along a swaying emerald leaf covered in sparkling morning dewdrops against a sunlit wildflower valley, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "story_hoopoe_flight",
       "scope": "kids",
       "kind": "story_elem",
       "keywords_ar": "هدهد، طير، طيور، سليمان، سبأ، طيران",
-      "prompt_en": "Photorealistic hoopoe bird with feathered crest flapping its wings and soaring swiftly across a golden sunlit desert oasis and flowing waterfalls, camera tracking flight, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Photorealistic hoopoe bird with feathered crest flapping its wings and soaring swiftly across a golden sunlit desert oasis and flowing waterfalls, camera tracking flight, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "story_whale_ocean",
       "scope": "kids",
       "kind": "story_elem",
       "keywords_ar": "حوت، يونس، أعماق، تسبيح، بحر",
-      "prompt_en": "Real colossal gentle whale swimming gracefully through deep luminous turquoise ocean waters pierced by shimmering silver light shafts and drifting underwater bubbles, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Real colossal gentle whale swimming gracefully through deep luminous turquoise ocean waters pierced by shimmering silver light shafts and drifting underwater bubbles, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "story_elephants_valley",
       "scope": "kids",
       "kind": "story_elem",
       "keywords_ar": "فيل، أبرهة، طير أبابيل، كعبة، حماية",
-      "prompt_en": "Real majestic elephant walking slowly and pausing in a vast golden desert canyon beneath moving sunlit clouds and flocks of birds soaring high above, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Real majestic elephant walking slowly and pausing in a vast golden desert canyon beneath moving sunlit clouds and flocks of birds soaring high above, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "story_crow_hillside",
       "scope": "kids",
       "kind": "story_elem",
       "keywords_ar": "غراب، تعلم، تراب، جبل، صخور",
-      "prompt_en": "Real sleek black crow landing softly and hopping on rocky hillside moss overlooking a misty mountain valley and flowing waterfall at dawn, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Real sleek black crow landing softly and hopping on rocky hillside moss overlooking a misty mountain valley and flowing waterfall at dawn, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "story_kitten_fountain",
       "scope": "kids",
       "kind": "story_elem",
       "keywords_ar": "قطة، هرة، رفق، حيوان، عصفور",
-      "prompt_en": "Real fluffy tabby kitten lapping water gently beside a rippling carved stone courtyard fountain surrounded by swaying jasmine in warm golden sunbeams, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Real fluffy tabby kitten lapping water gently beside a rippling carved stone courtyard fountain surrounded by swaying jasmine in warm golden sunbeams, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "story_songbirds_garden",
       "scope": "kids",
       "kind": "story_elem",
       "keywords_ar": "عصفور، نغير، طيور، حديقة، مواساة",
-      "prompt_en": "Real colorful delicate songbirds hopping and fluttering wings on a sunlit blooming almond branch in a lush flower garden with drifting petals, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Real colorful delicate songbirds hopping and fluttering wings on a sunlit blooming almond branch in a lush flower garden with drifting petals, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "story_dog_oasis",
       "scope": "kids",
       "kind": "story_elem",
       "keywords_ar": "كلب، عطشان، بئر، سقيا، كهف، وفي",
-      "prompt_en": "Real gentle loyal brown dog drinking water and wagging its tail beside a cool crystal oasis stone basin shaded by swaying palm trees in warm golden light, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Real gentle loyal brown dog drinking water and wagging its tail beside a cool crystal oasis stone basin shaded by swaying palm trees in warm golden light, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "story_sheep_meadow",
       "scope": "kids",
       "kind": "story_elem",
       "keywords_ar": "غنم، أغنام، بقرة، مرعى، مدين، رعي",
-      "prompt_en": "Real flock of fluffy white sheep walking and grazing across sunlit emerald hills dotted with swaying wildflowers beneath sweeping mountain peaks, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Real flock of fluffy white sheep walking and grazing across sunlit emerald hills dotted with swaying wildflowers beneath sweeping mountain peaks, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "story_camel_canyon",
       "scope": "kids",
       "kind": "story_elem",
       "keywords_ar": "ناقة، إبل، جمل، صالح، ثمود، ماء",
-      "prompt_en": "Real majestic gentle camel walking calmly beside a rippling desert canyon spring pool bathed in warm sunset light, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Real majestic gentle camel walking calmly beside a rippling desert canyon spring pool bathed in warm sunset light, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "story_wooden_boat",
       "scope": "kids",
       "kind": "story_elem",
       "keywords_ar": "قارب، سفينة، خشبة، بحر، الخضر، سفر",
-      "prompt_en": "Real handcrafted wooden sailboat gliding smoothly across rippling diamond-sparkling turquoise ocean waves toward a glowing golden horizon, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Real handcrafted wooden sailboat gliding smoothly across rippling diamond-sparkling turquoise ocean waves toward a glowing golden horizon, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "story_fruit_picnic",
       "scope": "kids",
       "kind": "story_elem",
       "keywords_ar": "طعام، تمر، فاكهة، بسم الله، صدقة، إيثار",
-      "prompt_en": "Woven baskets overflowing with glistening ripe dates, figs, pomegranates and fresh fruit on a sunlit garden mat beneath swaying olive tree shadows and drifting sunlight motes, no people, raw real-life 35mm National Geographic documentary film footage, continuous smooth gimbal camera push-in, active natural physical motion in flowing water, swaying foliage, drifting mist and natural sunlight rays, authentic real-world textures, photorealistic optics, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D render, no plastic look, no painting, no static image, no text, no watermark"
+      "prompt_en": "Woven baskets overflowing with glistening ripe dates, figs, pomegranates and fresh fruit on a sunlit garden mat beneath swaying olive tree shadows and drifting sunlight motes, no people, hyper-detailed photorealistic IMAX 65mm live-action cinema, breathtaking awe-inspiring colossal scale, real physical simulation of water, fire, wind, mist and radiant volumetric light rays, vertical 9:16 portrait composition, no cartoon, no CGI toy, no 3D plastic look, no static image, no text, no watermark"
     },
     {
       "tag": "char_zayd_hook_base",
@@ -639,294 +1071,6 @@
       "role": "girl",
       "keywords_ar": "نور، قراءة، كتاب، علم، مكتبة، استماع",
       "prompt_en": "Medium live-action shot of a real-life natural 6-year-old Middle Eastern girl wearing a neat modest ivory-white hijab headscarf completely covering all her hair and neck and a modest long-sleeved cream embroidered dress sitting gracefully on a sunlit wooden bench overlooking a blooming orchard while turning pages of an open storybook, raw live-action ARRI Alexa 50mm cinema footage, gentle natural breathing, blinking and subtle hair and fabric motion in breeze, 100% natural photorealistic human skin and linen fabric textures, warm real sunlight, vertical 9:16 portrait composition, no cartoon, no CGI, no 3D plastic look, no painting, no text, no watermark"
-    },
-    {
-      "tag": "asma_allah_rahman_mercy",
-      "scope": "islamic",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "الرحمن، الرحيم، رحمة، الله، فجر، طمأنينة، هداية، نعمة، سكينة",
-      "prompt_en": "Ultra-luxury cinematic sacred atmosphere, majestic white marble Andalusian palace arches overlooking a serene crystal river at golden rose dawn, delicate morning mist, glowing emerald and 24k gold geometric arabesque inlays, soft volumetric sunbeams of mercy, floating golden dew, pure architectural and natural majesty, zero humans, zero text, 8k photorealistic film still"
-    },
-    {
-      "tag": "asma_allah_malik_sovereignty",
-      "scope": "islamic",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "الملك، القدوس، مالك الملك، العزيز، الجبار، عظمة، ملكوت، الله",
-      "prompt_en": "Grand royal Islamic sanctuary hall built of obsidian black marble and solid 24k gold geometric muqarnas domes, monumental towering arched gates opening to infinite golden light rays, intricate symmetric star arabesque carvings, regal dramatic rim lighting, awe-inspiring silence, no people, no statues, no text, ultra-detailed photorealistic cinema"
-    },
-    {
-      "tag": "asma_allah_noor_celestial",
-      "scope": "islamic",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "النور، نور السماوات والأرض، ضياء، مشكاة، هدى، يقين، الله",
-      "prompt_en": "Breathtaking divine-inspired light prism inside a dark lapis lazuli and gold Islamic dome, radiant pure white and golden sunbeams piercing through intricate crystal geometric latticework, suspended glass niche glowing like a brilliant star, shimmering golden dust particles floating in slow motion, no humans, no text, ethereal luxury cinema"
-    },
-    {
-      "tag": "asma_allah_khaliq_cosmos",
-      "scope": "islamic",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "الخالق، البارئ، المصور، البديع، الكون، السماوات، خلق الله، تفكر",
-      "prompt_en": "Epic deep space cosmic creation scene, swirling emerald teal and pure gold nebulae forming harmonious sacred orbital rings and shimmering star clusters, celestial galaxies reflecting across an infinite dark sapphire cosmos, awe-inspiring grandeur of creation, zero human figures, zero text, IMAX 8k hyper-detailed space cinematography"
-    },
-    {
-      "tag": "asma_allah_salam_serenity",
-      "scope": "islamic",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "السلام، المؤمن، المهيمن، أمان، سلام، سكينة، خشوع، طمأنينة",
-      "prompt_en": "Mirror-still alpine sanctuary lake under a peaceful deep indigo starry night sky, glowing golden crescent moon reflected flawlessly on calm turquoise water, pure white jasmine petals floating gently above the surface, soft silver-gold mist, absolute serenity and safety, zero humans, zero text"
-    },
-    {
-      "tag": "asma_allah_razzaq_bounty",
-      "scope": "islamic",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "الرزاق، الوهاب، الكريم، الفتاح، رزق، بركة، عطاء، خير، غيث",
-      "prompt_en": "Lush paradisiacal valley with crystal clear flowing springs, terraced emerald olive and pomegranate orchards bathed in warm golden rain light beams breaking through soft clouds, sparkling water droplets and abundant blossoming greenery, sense of pure divine blessing and provision, no people, no text"
-    },
-    {
-      "tag": "asma_allah_azim_majesty",
-      "scope": "islamic",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "العظيم، الكبير، العلي، المتعال، الجليل، هيبة، جلال، عظمة",
-      "prompt_en": "Colossal snow-capped granite mountain peaks rising far above a sea of golden sunlit clouds, towering dramatic skyward light shafts piercing through vast atmospheric layers, overwhelming sense of scale majesty and sublimity, crisp golden hour light, no humans, no text, epic aerial shot"
-    },
-    {
-      "tag": "asma_allah_latif_sublimity",
-      "scope": "islamic",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "اللطيف، الخبير، الحليم، الرؤوف، لطف، رفق، فرج، يسر",
-      "prompt_en": "Delicate translucent ivory silk and fine golden threads drifting gracefully in gentle air over luxury Damascene mother-of-pearl geometric inlay panels, soft warm pearl lighting, floating white blossoms and gentle golden shimmer, refined peaceful elegance, no humans, no text"
-    },
-    {
-      "tag": "asma_allah_badi_wonder",
-      "scope": "islamic",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "البديع، الجميل، المبدع، جمال، إتقان، فن، زخرفة",
-      "prompt_en": "Symmetrical upward view of an ornate Islamic sapphire turquoise and 24k gold muqarnas honeycomb dome with glowing crystal facets catching warm sunrays, breathtaking mathematical geometry and iridescent reflections, museum-grade architectural luxury, no people, no text"
-    },
-    {
-      "tag": "asma_allah_ghafur_dawn",
-      "scope": "islamic",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "الغفور، الغفار، التواب، العفو، مغفرة، توبة، فجر، أمل، رحمة",
-      "prompt_en": "Pure luminous silver-gold dawn breaking swiftly across a dark calm ocean horizon, dark storm clouds parting gracefully to reveal radiant peaceful amber and pearl sunlight washing over gentle waves, symbol of renewal forgiveness and pure light, zero humans, zero text"
-    },
-    {
-      "tag": "asma_allah_wadud_warmth",
-      "scope": "islamic",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "الودود، الحبيب، المحبة، مودة، أنس، قلب، حب الله، قرب",
-      "prompt_en": "Intimate warm courtyard of polished cream marble and emerald tilework illuminated by ornate handcrafted brass lanterns casting golden star patterns, gentle fountain ripples in the center, fragrant white roses along arched alcoves, warm comforting twilight glow, no humans, no text"
-    },
-    {
-      "tag": "asma_allah_qayyum_eternal",
-      "scope": "islamic",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "الحي، القيوم، الأول، الآخر، الباقي، الدائم، ثبات، يقين",
-      "prompt_en": "Monumental pillar of eternal golden-white light ascending vertically into deep cosmos through slowly rotating concentric rings of emerald crystal and brushed gold astrolabe geometry, timeless stillness and infinite depth, zero humans, zero text, photorealistic luxury render"
-    },
-    {
-      "tag": "asma_allah_muizz_kiswah",
-      "scope": "islamic",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "المعز، القوي، المتين، الصمد، الوكيل، عزة، كسوة، ذهب",
-      "prompt_en": "Extreme macro luxury shot of pitch-black heavy pure silk fabric richly embroidered with raised 24k gold geometric Islamic arabesque borders and octagonal medallions, dramatic warm museum spotlight gliding across gleaming gold threads in slow motion, royal dignity, no text, no people"
-    },
-    {
-      "tag": "asma_allah_hakim_astrolabe",
-      "scope": "islamic",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "الحكيم، العليم، البصير، السميع، حكمة، علم، تقدير، تدبير",
-      "prompt_en": "Antique masterwork solid gold and lapis lazuli celestial astrolabe slowly turning in mid-air against a velvety deep obsidian starry sky, precise glowing golden geometric orbits and delicate light particles drifting around it, wisdom and cosmic precision, no humans, no text"
-    },
-    {
-      "tag": "nabawi_green_dome_dawn",
-      "scope": "islamic",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "محمد، النبي، رسول الله، القبة الخضراء، المدينة المنورة، المسجد النبوي، صلاة على النبي",
-      "prompt_en": "Reverent cinematic shot of the iconic Green Dome and graceful white-and-gold minarets of Al-Masjid an-Nabawi in Madinah rising above soft golden dawn mist, warm amber sunrise glow touching marble parapets, peaceful birds soaring far in the morning sky, pure dignity and devotion, zero faces, zero text"
-    },
-    {
-      "tag": "nabawi_rawdah_pillars",
-      "scope": "islamic",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "الروضة الشريفة، المسجد النبوي، النبي محمد، صلوات، محراب، خشوع، مدينة",
-      "prompt_en": "Empty tranquil interior view of sacred white marble columns crowned with intricate 24k gold geometric capitals, emerald green woven luxury carpet, warm glowing chandelier lamps suspended under high arched ceilings, beams of morning sunlight streaming softly across polished marble, no people, no text"
-    },
-    {
-      "tag": "nabawi_medina_lanterns",
-      "scope": "islamic",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "الرسول، المصطفى، محمد، نور النبوة، قنديل، مشكاة، سراج منير، صلي",
-      "prompt_en": "Close-up cinematic shot of majestic ornate golden brass Islamic mosque lanterns hanging in perspective along carved marble arches, warm candle-like radiant golden glow casting delicate geometric shadows, fine golden dust motes floating in tranquil air, symbolizing the illuminating lamp, no people, no text"
-    },
-    {
-      "tag": "nabawi_makkah_kaaba_night",
-      "scope": "islamic",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "مكة، الكعبة، الحرم المكي، النبي، بعثة، قبلة، طواف، شرف",
-      "prompt_en": "Majestic night architectural view of the sacred black-and-gold draped Kaaba structure from an elevated reverent angle surrounded by glowing white marble colonnades under a crystal-clear deep navy sky, soft ethereal golden aura light, serene atmosphere, no visible faces, no text"
-    },
-    {
-      "tag": "nabawi_hira_cave_light",
-      "scope": "islamic",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "غار حراء، الوحي، مكة، جبل النور، سيرة، اقرأ، فجر الإسلام، محمد",
-      "prompt_en": "View looking outward from inside a rugged natural stone mountain cave high above Makkah desert peaks at the first radiant moment of golden dawn, brilliant amber sunrays pouring across misty mountain ridges and valleys below, awe-inspiring silence and revelation atmosphere, zero humans, zero text"
-    },
-    {
-      "tag": "nabawi_hijrah_moonlight",
-      "scope": "islamic",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "الهجرة، النبي، المدينة، صحراء، قمر، بدر، طلع البدر علينا، طريق",
-      "prompt_en": "Vast tranquil Arabian desert sand dunes bathed in luminous silver-gold full moonlight under a canopy of brilliant stars and the Milky Way, gentle wind ripples drifting across fine sand dunes in calm night stillness, poetic spiritual journey mood, no humans, no text"
-    },
-    {
-      "tag": "nabawi_quba_white_arches",
-      "scope": "islamic",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "مسجد قباء، المدينة، طيبة، سنة، مسجد، نور، صبح، نقاء",
-      "prompt_en": "Pure sunlit white Islamic arches and graceful domes of an ancient white mosque framed by swaying date palms in bright golden morning light, crisp peaceful shadows on clean white stone courtyard, serene spiritual purity, no people, no text"
-    },
-    {
-      "tag": "nabawi_seal_medallion_gold",
-      "scope": "islamic",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "سيدنا محمد، خاتم الأنبياء، حبيب الله، شفيع، صلوات، مدح، شعار، اسم النبي",
-      "prompt_en": "Ultra-luxury centered royal Islamic ornamental medallion frame crafted from brushed 24k gold, deep emerald enamel, and dark carnelian gemstone filigree resting on dark velvet, clean luminous empty golden inner center glowing softly for title overlay, dramatic rim lights, zero letters, zero text"
-    },
-    {
-      "tag": "nabawi_madinah_palms_breeze",
-      "scope": "islamic",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "نخيل المدينة، طيبة الطيبة، واحة، بركة، تمر، سيرة نبوية، غروب",
-      "prompt_en": "Lush historic date palm oasis in Madinah during golden sunset hour, slender crystal water stream gliding between mossy stones and towering palm groves, warm amber sunbeams filtering through fronds with gentle golden mist, timeless peace, no humans, no text"
-    },
-    {
-      "tag": "nabawi_isra_miraj_sky",
-      "scope": "islamic",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "الإسراء والمعراج، سدرة المنتهى، السماء، معجزة، صعود، أقصى، قدس",
-      "prompt_en": "Soaring upward cinematic journey above luminous silver-blue clouds toward celestial golden-white heavenly gates of pure radiant light and shimmering starlight, ethereal atmospheric depth and spiritual wonder, zero human silhouettes, zero text, 8k film quality"
-    },
-    {
-      "tag": "world_miracle_aurora_waterfall",
-      "scope": "shared",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "خارق، سحر، جمال، شلال، شفق قطبي، جنة، طبيعة ساحرة، مدهش",
-      "prompt_en": "Breathtaking surreal natural wonder, towering turquoise crystal waterfalls cascading down mossy emerald cliffs beneath vibrant dancing emerald and golden aurora borealis ribbons in a starry night sky, mist glowing softly with aurora reflections, pure nature wonder, zero people, zero text"
-    },
-    {
-      "tag": "world_miracle_bioluminescent_canyon",
-      "scope": "shared",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "نهر مضيء، نجوم، ليل ساحر، وادي، عجائب، لمعان، فيروزي",
-      "prompt_en": "Surreal nocturnal canyon where a winding bioluminescent sapphire river glows like liquid starlight between dark obsidian rock walls and crystalline quartz formations, shimmering blue-gold ripples reflecting the starry night sky above, magical calm atmosphere, no humans, no text"
-    },
-    {
-      "tag": "world_miracle_golden_desert_galaxy",
-      "scope": "shared",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "مجرة، صحراء، مرآة، سماء، نجوم، تأمل، كون، ذهب",
-      "prompt_en": "Mind-blowing surreal desert salt flat covered in a thin sheet of crystal water reflecting the entire golden-violet Milky Way galaxy seamlessly between sky and ground, glowing amber horizon and drifting silky mist, hyper-realistic dreamlike cinema, no humans, no text"
-    },
-    {
-      "tag": "world_miracle_crystal_lotus_lake",
-      "scope": "shared",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "لوتس، كريستال، بحيرة، زهرة، نقاء، ضوء، سكينة، جمال",
-      "prompt_en": "Enchanted midnight sanctuary lake where a luminous translucent crystal lotus blossom rests atop mirror dark water, radiating soft concentric ripples of liquid gold and tiny floating fireflies into mist, surreal luxury botanical beauty, zero humans, zero text"
-    },
-    {
-      "tag": "world_miracle_floating_emerald_sanctuary",
-      "scope": "shared",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "حدائق معلقة، سحاب، جنان، رخام، زمرد، قصر سماوي، جمال خارق",
-      "prompt_en": "Dreamlike surreal floating marble and emerald garden terraces suspended high above sunlit white clouds, slender silver waterfalls pouring into mist below, golden sunlight illuminating lush hanging vines and white marble arches, ultra-detailed fantasy realism, zero people, zero text"
-    },
-    {
-      "tag": "world_miracle_time_sand_nebula",
-      "scope": "shared",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "وقت، زمن، ساعة رملية، ذهب، قدر، عمر، فضاء، تأمل",
-      "prompt_en": "Hyper-detailed luxury crystal and 24k gold hourglass floating in deep sapphire space, luminous golden sand grains pouring downward and dissolving into glowing stardust nebulae, dramatic cinematic rim lighting and bokeh stars, profound beauty, zero text, zero humans"
-    },
-    {
-      "tag": "world_miracle_amber_forest_sunbeams",
-      "scope": "shared",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "غابة ذهبية، أشعة، أوراق، خريف، سحر، هدوء، طبيعة",
-      "prompt_en": "Ancient majestic cathedral forest of towering silver-bark trees where shimmering golden leaves drift in slow motion through dramatic volumetric emerald-and-amber sunbeams piercing soft morning fog, magical peaceful wonder, zero people, zero text"
-    },
-    {
-      "tag": "world_miracle_sapphire_ice_palace",
-      "scope": "shared",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "كهف جليدي، ألماس، ياقوت، ضوء، بلور، شتاء ساحر، نقاء",
-      "prompt_en": "Inside a monumental natural sapphire glacier cavern of translucent diamond-clear blue ice arches, warm golden sunrise rays refracting through faceted ice ceilings creating dazzling prismatic golden sparkles, crystal silence, no people, no text"
-    },
-    {
-      "tag": "world_miracle_pearl_ocean_sky",
-      "scope": "shared",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "محيط، لؤلؤ، موج، قمر، سماء، ليل، سكون، أفق",
-      "prompt_en": "Translucent bioluminescent turquoise ocean waves glowing with pearlescent golden sparkles rolling gently toward dark volcanic glass sands under a luminous giant silver moon and twilight violet-gold clouds, hypnotic calm beauty, no humans, no text"
-    },
-    {
-      "tag": "world_miracle_golden_peacock_feather_prism",
-      "scope": "shared",
-      "kind": "world",
-      "strict_islamic": true,
-      "keywords_ar": "ريشة، ألوان، بريق، فخامة، زمرد، ذهب، ضوء، إبداع",
-      "prompt_en": "Extreme macro surreal luxury visual of shimmering emerald sapphire and 24k gold crystalline feather-like iridescent petals catching warm sunbeams with tiny floating dew pearls and bokeh light orbs against deep velvet darkness, mesmerizing optical beauty, no humans, no text"
-    },
-    {
-      "tag": "fx_islamic_golden_noor_dust",
-      "scope": "shared",
-      "kind": "overlay",
-      "strict_islamic": true,
-      "keywords_ar": "مؤثرات، نور، ذهب، غبار مضيء، بريق، هالة",
-      "prompt_en": "Pure pitch black background #000000, delicate slow-moving glowing 24k golden dust motes and tiny warm luminous light orbs gently ascending upward with soft optical bokeh shimmer, designed for screen blend overlay, no ground, no sky, no objects, no text"
-    },
-    {
-      "tag": "fx_miracle_aurora_sparkles",
-      "scope": "shared",
-      "kind": "overlay",
-      "strict_islamic": true,
-      "keywords_ar": "مؤثرات، شرارات، فيروزي، سحر، إضاءة، لمعان",
-      "prompt_en": "Pure pitch black background #000000, subtle slow drifting turquoise-emerald and pearl white luminous sparkles and delicate silky light wisps floating peacefully across frame for screen blend overlay, no scenery, no landscape, no text"
     }
   ],
   "kids_65_coverage": {
@@ -936,9 +1080,9 @@
         "world_tasbih_beads",
         "world_golden_wheat",
         "islamic_bilqis_sheba",
-        "story_ant_leaf",
-        "story_hoopoe_flight",
-        "story_kitten_fountain"
+        "islamic_mountains_crumbling",
+        "islamic_sulaiman_glass_palace",
+        "islamic_sulaiman_ant_valley"
       ]
     },
     "k02_hoopoe": {
@@ -960,7 +1104,7 @@
         "world_tasbih_beads",
         "islamic_pharaoh_palace",
         "islamic_sea_parting",
-        "story_whale_ocean"
+        "islamic_khidr_two_seas"
       ]
     },
     "k04_elephant": {
@@ -969,9 +1113,9 @@
         "world_tasbih_beads",
         "world_lantern_courtyard",
         "islamic_ababil_elephant",
-        "story_hoopoe_flight",
-        "story_elephants_valley",
-        "char_kids_stargazing_wonder"
+        "islamic_cosmic_explosion",
+        "islamic_dawud_iron_mountains",
+        "islamic_fath_makkah_banners"
       ]
     },
     "k05_crow": {
@@ -993,7 +1137,7 @@
         "islamic_okhdood_trench",
         "islamic_cave_sleepers",
         "islamic_river_basket",
-        "story_dog_oasis"
+        "islamic_thunderstorm_saiqah"
       ]
     },
     "k07_two_gardens": {
@@ -1025,8 +1169,8 @@
         "world_tasbih_beads",
         "world_lantern_courtyard",
         "fx_stardust_shimmer",
-        "story_camel_canyon",
-        "char_kids_sharing_courtyard"
+        "islamic_mountains_crumbling",
+        "islamic_super_tornado_hurricane"
       ]
     },
     "k10_sharing": {
@@ -1059,7 +1203,7 @@
         "islamic_paradise_gates",
         "islamic_angels_light",
         "islamic_martyrs_ascension",
-        "story_kitten_fountain"
+        "islamic_mountains_crumbling"
       ]
     },
     "k13_truth": {
@@ -1076,10 +1220,10 @@
       "recommended_tags": [
         "world_fruit_orchard",
         "world_library_sunlit",
-        "story_fruit_picnic",
-        "char_kids_garden_walk",
-        "char_kids_stargazing_wonder",
-        "char_kids_sharing_courtyard"
+        "islamic_salih_stone_camel",
+        "islamic_musa_twelve_springs",
+        "islamic_saba_gardens_dam",
+        "islamic_owner_two_gardens"
       ]
     },
     "k15_dua_night": {
@@ -1101,7 +1245,7 @@
         "fx_golden_fireflies",
         "fx_flower_petals",
         "islamic_stone_well",
-        "char_kids_sharing_courtyard"
+        "islamic_isa_table_heaven"
       ]
     },
     "k17_cave_p2": {
@@ -1145,7 +1289,7 @@
         "world_rainy_mist",
         "islamic_stone_well",
         "islamic_river_basket",
-        "story_dog_oasis"
+        "islamic_yusuf_dream_stars"
       ]
     },
     "k21_yusuf_p3": {
@@ -1165,9 +1309,9 @@
         "world_lantern_courtyard",
         "islamic_desert_spring",
         "islamic_stone_well",
-        "story_fruit_picnic",
-        "char_kids_stargazing_wonder",
-        "char_kids_sharing_courtyard"
+        "islamic_super_tornado_hurricane",
+        "islamic_sandstorm_sarsar",
+        "islamic_hud_wind_columns"
       ]
     },
     "k23_three_cave_p1": {
@@ -1197,10 +1341,10 @@
       "recommended_tags": [
         "world_lantern_courtyard",
         "world_library_sunlit",
+        "islamic_stone_well",
         "story_kitten_fountain",
         "story_songbirds_garden",
-        "char_kids_stargazing_wonder",
-        "char_kids_sharing_courtyard"
+        "char_kids_stargazing_wonder"
       ]
     },
     "k26_cloud_garden": {
@@ -1265,8 +1409,8 @@
         "world_library_sunlit",
         "fx_golden_fireflies",
         "islamic_okhdood_trench",
-        "story_fruit_picnic",
-        "char_kids_stargazing_wonder"
+        "islamic_idris_celestial_wisdom",
+        "story_fruit_picnic"
       ]
     },
     "k32_musa_p1": {
@@ -1277,7 +1421,7 @@
         "islamic_pharaoh_palace",
         "islamic_sea_parting",
         "islamic_river_basket",
-        "story_camel_canyon"
+        "islamic_super_tornado_hurricane"
       ]
     },
     "k33_musa_p2": {
@@ -1299,7 +1443,7 @@
         "islamic_pharaoh_palace",
         "islamic_sea_parting",
         "islamic_river_basket",
-        "story_whale_ocean"
+        "islamic_mountains_crumbling"
       ]
     },
     "k35_musa_p4": {
@@ -1317,6 +1461,8 @@
       "title": "شكر النعمة في قصة الثلاثة",
       "recommended_tags": [
         "world_library_sunlit",
+        "islamic_saba_gardens_dam",
+        "islamic_owner_two_gardens",
         "story_sheep_meadow",
         "story_camel_canyon",
         "char_kids_stargazing_wonder"
@@ -1349,8 +1495,9 @@
         "world_mosque_courtyard",
         "world_golden_wheat",
         "world_library_sunlit",
-        "char_kids_stargazing_wonder",
-        "char_nour_reading_courtyard"
+        "islamic_idris_celestial_wisdom",
+        "islamic_salih_stone_camel",
+        "islamic_qarun_swallowed_earth"
       ]
     },
     "k40_luqman_p2": {
@@ -1360,6 +1507,7 @@
         "world_lantern_courtyard",
         "world_rainy_mist",
         "islamic_stone_well",
+        "islamic_ayyub_healing_spring",
         "char_kids_sharing_courtyard"
       ]
     },
@@ -1379,8 +1527,8 @@
         "world_rainy_mist",
         "islamic_ark_flood",
         "islamic_stone_well",
-        "story_wooden_boat",
-        "char_kids_boat_ride"
+        "islamic_mountains_crumbling",
+        "islamic_ayyub_healing_spring"
       ]
     },
     "k43_nuh_p2": {
@@ -1423,8 +1571,8 @@
         "world_library_sunlit",
         "islamic_nimrod_babylon",
         "islamic_bilqis_sheba",
-        "story_ant_leaf",
-        "story_hoopoe_flight"
+        "islamic_idris_celestial_wisdom",
+        "islamic_hud_wind_columns"
       ]
     },
     "k47_dhulqarnain_p1": {
@@ -1455,9 +1603,9 @@
         "world_crystal_waterfall",
         "world_lantern_courtyard",
         "world_calm_river",
-        "story_camel_canyon",
-        "char_kids_seashore_play",
-        "char_kids_stargazing_wonder"
+        "islamic_cosmic_explosion",
+        "islamic_thunderstorm_saiqah",
+        "islamic_moon_splitting"
       ]
     },
     "k50_dawud": {
@@ -1489,8 +1637,8 @@
         "world_tasbih_beads",
         "world_library_sunlit",
         "islamic_river_basket",
-        "story_crow_hillside",
-        "char_nour_reading_courtyard"
+        "islamic_idris_celestial_wisdom",
+        "islamic_quran_night_qadr"
       ]
     },
     "k53_abu_talha": {
@@ -1508,6 +1656,7 @@
       "title": "التاجر السهل المتسامح",
       "recommended_tags": [
         "world_lantern_courtyard",
+        "islamic_qarun_swallowed_earth",
         "char_kids_stargazing_wonder",
         "char_kids_sharing_courtyard"
       ]
@@ -1517,10 +1666,10 @@
       "recommended_tags": [
         "world_lantern_courtyard",
         "world_golden_wheat",
+        "islamic_maryam_palm_dates",
         "char_kids_stargazing_wonder",
         "char_kids_sharing_courtyard",
-        "char_mayar_butterfly_finger",
-        "char_kids_playing_birds"
+        "char_mayar_butterfly_finger"
       ]
     },
     "k56_boy_ditch": {
@@ -1530,8 +1679,8 @@
         "islamic_angels_light",
         "islamic_okhdood_trench",
         "islamic_sea_parting",
-        "story_sheep_meadow",
-        "char_kids_stargazing_wonder"
+        "islamic_thunderstorm_saiqah",
+        "islamic_ibrahim_stars_moon_sun"
       ]
     },
     "k57_cow_israel": {
@@ -1540,9 +1689,9 @@
         "world_tasbih_beads",
         "world_lantern_courtyard",
         "world_fruit_orchard",
-        "story_dog_oasis",
-        "story_sheep_meadow",
-        "char_kids_stargazing_wonder"
+        "islamic_mountains_crumbling",
+        "islamic_musa_manna_salwa",
+        "islamic_zakariya_mihrab_light"
       ]
     },
     "k58_qarun": {
@@ -1561,10 +1710,10 @@
       "recommended_tags": [
         "world_tasbih_beads",
         "world_golden_wheat",
-        "story_camel_canyon",
-        "story_fruit_picnic",
-        "char_kids_stargazing_wonder",
-        "char_kids_sharing_courtyard"
+        "islamic_stone_well",
+        "islamic_cosmic_explosion",
+        "islamic_super_tornado_hurricane",
+        "islamic_sandstorm_sarsar"
       ]
     },
     "k60_ayyub": {
@@ -1586,7 +1735,7 @@
         "world_golden_wheat",
         "world_library_sunlit",
         "islamic_paradise_gates",
-        "story_crow_hillside"
+        "islamic_idris_celestial_wisdom"
       ]
     },
     "k62_wudu_light": {
@@ -1617,9 +1766,9 @@
         "world_mosque_courtyard",
         "world_fruit_orchard",
         "world_library_sunlit",
-        "story_fruit_picnic",
-        "char_kids_sharing_courtyard",
-        "char_mayar_react_garden"
+        "islamic_musa_burning_bush_tur",
+        "islamic_hudaybiyyah_tree_oath",
+        "story_fruit_picnic"
       ]
     },
     "k65_permission": {
@@ -1629,8 +1778,8 @@
         "world_tasbih_beads",
         "world_lantern_courtyard",
         "world_library_sunlit",
-        "story_crow_hillside",
-        "char_nour_reading_courtyard"
+        "islamic_idris_celestial_wisdom",
+        "islamic_quran_night_qadr"
       ]
     }
   }
