@@ -6,7 +6,7 @@ scripts/test_quran_wrath_reel.py
 - يسحب حصرياً الشرائح المطابقة من البنك (أو من Pixabay / Pexels فئة الطبيعة فقط).
 - يمنع دخول أي فيديو يحتوي أشخاصاً أو وجوهاً عبر كاشف OpenCV + فلتر الكلمات المحظورة.
 - يجلب صوت رعد/مطر/نار حقيقي ملموس من Wikimedia Audio ويتحقق من مستواه الصوتي عبر volumedetect.
-- يدمج تلاوة الشيخ ياسر الدوسري مع الآيات بخط Amiri وشعار «ملاك المعرفة» بحجم ~6MB.
+- يدمج تلاوة الشيخ ياسر الدوسري مع الآيات بخط Amiri بحجم ~6MB.
 """
 
 from __future__ import annotations
@@ -117,7 +117,6 @@ def _send_tg_text(text: str):
 
 
 def _purge_bad_auto_stock_from_state():
-    """ينظف أي شرائح استُوردت سابقاً بمصدر stock_auto لتفادي تكرار الشرائح الخاطئة."""
     state = telegram_bank.load_bank_state()
     clips = state.get("clips", {})
     changed = False
@@ -146,17 +145,13 @@ def _get_dur(path: Path) -> float:
 
 
 def _has_audible_track(path: Path) -> bool:
-    """يتحقق فعلياً عبر volumedetect أن الملف يحتوي صوتاً مسموعاً وليس مساراً صامتاً."""
     try:
         r = subprocess.run(
             ["ffmpeg", "-v", "info", "-i", str(path), "-t", "5", "-af", "volumedetect", "-f", "null", "-"],
             capture_output=True, text=True, timeout=20,
         )
         m = re.search(r"mean_volume:\s*([-\d.]+)\s*dB", r.stderr or "")
-        if not m:
-            return False
-        mean_db = float(m.group(1))
-        return mean_db > -55.0
+        return bool(m and float(m.group(1)) > -55.0)
     except Exception:
         return False
 
@@ -176,7 +171,6 @@ def _is_clean_text_meta(blob: str) -> bool:
 
 
 def _contains_human_or_face(mp4_path: Path) -> bool:
-    """يفحص 3 إطارات عبر OpenCV لرفض أي مقطع يظهر فيه شخص أو وجه نهائياً."""
     try:
         import cv2
     except Exception:
@@ -206,14 +200,10 @@ def _contains_human_or_face(mp4_path: Path) -> bool:
             if img is None:
                 continue
             gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-            if face_cas is not None:
-                faces = face_cas.detectMultiScale(gray, 1.15, 4, minSize=(36, 36))
-                if len(faces) > 0:
-                    return True
-            if prof_cas is not None:
-                profs = prof_cas.detectMultiScale(gray, 1.15, 4, minSize=(36, 36))
-                if len(profs) > 0:
-                    return True
+            if face_cas is not None and len(face_cas.detectMultiScale(gray, 1.15, 4, minSize=(36, 36))) > 0:
+                return True
+            if prof_cas is not None and len(prof_cas.detectMultiScale(gray, 1.15, 4, minSize=(36, 36))) > 0:
+                return True
             bodies, weights = hog.detectMultiScale(img, winStride=(8, 8), padding=(8, 8), scale=1.05)
             if len(bodies) > 0 and any(float(w) > 0.65 for w in weights):
                 return True
@@ -367,18 +357,13 @@ def _download_clean_clip(url: str, out_mp4: Path, target_dur: float = 5.5) -> bo
 
 
 def _import_stock_videos_direct(work_dir: Path, cfg: dict, needed: int, preset_name: str) -> tuple[list[Path], list[str]]:
-    """يستورد شرائح طبيعة نقية 100% خالية من الأشخاص والكتابات من Pixabay و Pexels فقط."""
     imported: list[Path] = []
     imported_tags: list[str] = []
     used_urls: set[str] = set()
 
-    pixabay_key = (os.getenv("PIXABAY_KEY") or os.getenv("PIXABAY_API_KEY") or _CFG_PIXABAY_KEY or "").strip()
+    pixabay_key = (os.getenv("PIXABAY_API_KEY") or os.getenv("PIXABAY_KEY") or _CFG_PIXABAY_KEY or "").strip()
     pexels_key = (os.getenv("PEXELS_API_KEY") or os.getenv("PEXELS_KEY") or "").strip()
 
-    if not pixabay_key and not pexels_key:
-        print("⚠️ PIXABAY_KEY غير ممرّر للسكربت! تأكد من تمرير secrets.PIXABAY_KEY في ملف الـ Workflow.", flush=True)
-
-    # 1) Pixabay Videos (فئة nature + فيلم فقط)
     if pixabay_key:
         for q in cfg["stock_queries"]:
             if len(imported) >= needed:
@@ -416,13 +401,11 @@ def _import_stock_videos_direct(work_dir: Path, cfg: dict, needed: int, preset_n
                     if _download_clean_clip(url, out_p):
                         used_urls.add(url)
                         imported.append(out_p)
-                        tag_name = f"stock_{preset_name}_{hit['id']}"
-                        imported_tags.append(tag_name)
+                        imported_tags.append(f"stock_{preset_name}_{hit['id']}")
                         print(f"   ✅ فيديو طبيعي نظيف من Pixabay ({tags_str[:45]})", flush=True)
             except Exception:
                 continue
 
-    # 2) Pexels Videos (إن وُجد المفتاح)
     if pexels_key and len(imported) < needed:
         for q in cfg["stock_queries"]:
             if len(imported) >= needed:
@@ -460,7 +443,6 @@ def _import_stock_videos_direct(work_dir: Path, cfg: dict, needed: int, preset_n
 
 
 def _fetch_real_sfx_from_wikimedia(work_dir: Path, cfg: dict, target_dur: float) -> Path | None:
-    """يجلب صوت رعد/مطر أو نار/بركان حقيقي ومسموع من Wikimedia Commons مجاناً."""
     candidates: list[str] = []
 
     for cat in cfg.get("wiki_audio_categories", []):
@@ -682,10 +664,7 @@ def main():
             used_tags.extend(imp_tags)
 
         if not bank_clips:
-            _send_tg_text(
-                f"❌ [تجربة {args.preset}] لم تتوفر شرائح مطابقة بالبنك أو عبر Pixabay.\n"
-                f"تأكد من تمرير PIXABAY_KEY في ملف تجربة القرآن (test_quran_wrath.yml)."
-            )
+            _send_tg_text(f"❌ [تجربة {args.preset}] لم تتوفر شرائح مطابقة بالبنك أو عبر Pixabay.")
             return
 
         needed_clips = max(2, int(total_dur // 4.5) + 1)
@@ -695,9 +674,10 @@ def main():
             flip = (i >= len(bank_clips)) and ((i // len(bank_clips)) % 2 == 1)
             timeline_clips.append((bank_clips[clip_idx], flip))
 
-        # 3) فحص الصوت الحقيقي أو جلب صوت رعد/نار مسموع فعلياً من Wikimedia
+        # 3) تحديد مصدر الصوت الخلفي بدون ترك أي مخرج غير متصل في ffmpeg
         has_real_clip_audio = any(_has_audible_track(cp) for cp, _ in timeline_clips)
         sfx_bed_wav = None if has_real_clip_audio else _fetch_real_sfx_from_wikimedia(work_dir, cfg, total_dur)
+        use_clip_audio = bool(has_real_clip_audio and not sfx_bed_wav)
 
         vid_inputs = ["-i", str(recitation_wav)]
         norm_parts = []
@@ -709,25 +689,36 @@ def main():
             norm_parts.append(
                 f"[{idx}:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280{flip_f},fps=24,setsar=1,format=yuv420p[v{idx}];"
             )
-            if has_real_clip_audio and _has_audible_track(cp):
-                norm_parts.append(f"[{idx}:a]aresample=44100,aformat=channel_layouts=stereo[a{idx}];")
+            if use_clip_audio:
+                if _has_audible_track(cp):
+                    norm_parts.append(f"[{idx}:a]aresample=44100,aformat=channel_layouts=stereo[a{idx}];")
+                else:
+                    cdur = _get_dur(cp)
+                    norm_parts.append(f"anullsrc=r=44100:cl=stereo:d={cdur:.3f}[a{idx}];")
+                concat_pairs.append(f"[v{idx}][a{idx}]")
             else:
-                cdur = _get_dur(cp)
-                norm_parts.append(f"anullsrc=r=44100:cl=stereo:d={cdur:.3f}[a{idx}];")
-            concat_pairs.append(f"[v{idx}][a{idx}]")
+                concat_pairs.append(f"[v{idx}]")
 
         n_seg = len(timeline_clips)
         fc_parts = "".join(norm_parts)
-        fc_parts += "".join(concat_pairs) + f"concat=n={n_seg}:v=1:a=1[rawv][rawsfx];"
+        if use_clip_audio:
+            fc_parts += "".join(concat_pairs) + f"concat=n={n_seg}:v=1:a=1[rawv][rawsfx];"
+            sfx_idx_label = "[rawsfx]"
+        else:
+            fc_parts += "".join(concat_pairs) + f"concat=n={n_seg}:v=1:a=0[rawv];"
+            sfx_idx_label = ""
 
         extra_inputs = []
         next_in_idx = 1 + n_seg
 
-        sfx_idx_label = "[rawsfx]"
-        if sfx_bed_wav and sfx_bed_wav.exists():
-            extra_inputs.extend(["-i", str(sfx_bed_wav)])
-            sfx_idx_label = f"[{next_in_idx}:a]"
-            next_in_idx += 1
+        if not use_clip_audio:
+            if sfx_bed_wav and sfx_bed_wav.exists():
+                extra_inputs.extend(["-i", str(sfx_bed_wav)])
+                sfx_idx_label = f"[{next_in_idx}:a]"
+                next_in_idx += 1
+            else:
+                fc_parts += f"anullsrc=r=44100:cl=stereo:d={total_dur:.3f}[sil];"
+                sfx_idx_label = "[sil]"
 
         header_png = work_dir / "header.png"
         has_header = _render_subtitle_png(cfg["title_ar"], header_png, is_header=True)
@@ -776,7 +767,7 @@ def main():
 
         mb = out_path.stat().st_size / (1024 * 1024)
         tags_txt = " ، ".join(f"#{t}" for t in dict.fromkeys(used_tags))
-        has_sfx_txt = "🔊 صوت رعد/طبيعة حقيقي" if (has_real_clip_audio or sfx_bed_wav) else "🔇 بدون مؤثرات"
+        has_sfx_txt = "🔊 صوت رعد/طبيعة حقيقي" if (use_clip_audio or sfx_bed_wav) else "🔇 بدون مؤثرات"
         print(f"✅ تم إنتاج الفيديو التجريبي ({total_dur:.1f}ث | {mb:.1f} MB): {out_path}", flush=True)
         cap = (
             f"🎬 تجربة قرآنية ({args.preset}) | {cfg['title_ar']}\n"
