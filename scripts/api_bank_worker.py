@@ -2,11 +2,10 @@
 """
 scripts/api_bank_worker.py
 ==========================
-مصنع الشرائح الشامل لـ «ملاك المعرفة»:
-- خط قرآني مذهّب 3D (Amiri + Pango/HarfBuzz) ثابت تماماً (صفر ارتجاج، صفر أشكال هندسية) مع بريق ضوئي مهيب داخل الحروف.
-- شعار «ملاك المعرفة» شفاف وصغير بدون أي مستطيل أو خلفية تحجب الفيديو.
-- أوصاف حركة مخصصة ودقيقة لكل نوع: عذاب النار، الكوارث الكونية والطبيعية، معجزات الأنبياء، العوالم السحرية، والمؤثرات.
-- اختيار متوازن تلقائياً في كل دفعة وتناوب ذكي على كل توكنات Hugging Face.
+مصنع الشرائح المتكامل (فيديو + صوت متزامن إطاراً بإطار) لـ «ملاك المعرفة»:
+- فيديو خيالي واقعي / كوارث وعذاب مهيب / خط قرآني مذهّب ثابت بدون شوائب + شعار «ملاك المعرفة» الشفاف.
+- صوت طبيعي متزامن 100% مع حركة الفيديو (MMAudio / HunyuanVideo-Foley) بدون موسيقى أو كلام.
+- تناوب ذكي على كل توكنات Hugging Face (الـ 11 توكن) + دعم deAPI.
 """
 
 from __future__ import annotations
@@ -42,6 +41,7 @@ DEAPI_MODEL = os.getenv("DEAPI_VIDEO_MODEL", "Ltx2_5_22B_Dist_INT8").strip()
 BATCH_SIZE = max(1, min(30, int(os.getenv("API_BANK_BATCH_SIZE", "12"))))
 BATCH_MODE = os.getenv("API_BATCH_MODE", "auto").strip().lower()
 REBUILD_SACRED = os.getenv("API_REBUILD_SACRED", "0").strip().lower() in ("1", "true", "yes")
+ENABLE_SYNC_AUDIO = os.getenv("API_ENABLE_SYNC_AUDIO", "1").strip().lower() in ("1", "true", "yes")
 CHANNEL_NAME_AR = os.getenv("CHANNEL_BRAND_AR", "ملاك المعرفة").strip()
 
 WORK_DIR = Path(tempfile.mkdtemp(prefix="api_bank_"))
@@ -56,6 +56,11 @@ HF_I2V_SPACES = [
 HF_T2V_SPACES = [
     "OpenKing/wan2-video-generation",
     "vaibhavpandeyvpz/wan2.2-text-image-to-video",
+]
+HF_V2A_SPACES = [
+    "hkchengrex/MMAudio",
+    "tencent/HunyuanVideo-Foley",
+    "LPDoctor/MMAudio",
 ]
 
 MAGICAL_PALETTES = [
@@ -307,7 +312,6 @@ def _render_mask_with_pango(text: str, font_desc: str, width_px: int, out_png: P
 
 
 def _build_channel_logo_png() -> Path | None:
-    """شعار قناة «ملاك المعرفة» شفاف وصغير بدون أي مستطيل أو خلفية تحجب الفيديو."""
     logo_path = WORK_DIR / "brand_logo_clean.png"
     if logo_path.exists():
         return logo_path
@@ -356,7 +360,6 @@ def _build_luxury_calligraphy_assets(
     subtitle_ar: str,
     is_asma: bool,
 ) -> tuple[Path, Path, Path] | None:
-    """الخط العربي القرآني المذهّب 3D بدون أي رسم هندسي أو شوائب، مع هالة نورانية مهيبة فقط."""
     try:
         import numpy as np
         from PIL import Image, ImageFilter
@@ -445,7 +448,6 @@ def _compose_sacred_calligraphy_video(
     is_asma: bool,
     out_mp4: Path,
 ) -> bool:
-    """يدمج الخط الثابت تماماً (صفر ارتجاج) مع موجتين متتابعتين من البريق الذهبي وشعار القناة الشفاف."""
     assets = _build_luxury_calligraphy_assets(title_ar, subtitle_ar, is_asma)
     logo_png = _build_channel_logo_png()
     if not assets:
@@ -544,7 +546,6 @@ def _clean_positive_prompt(task: dict) -> str:
         )
 
     if is_wrath:
-        # مشاهد غضب الله وعذاب النار والكوارث الكونية: مهيبة ومرعبة بوقار كامل دون أي زخارف مبهجة
         return (
             f"Awe-inspiring solemn cataclysmic IMAX 65mm live-action cinema footage: {raw}. "
             "Dramatic apocalyptic lighting, colossal scale, realistic physical fire, ash, lightning, debris and turbulent atmosphere, "
@@ -575,7 +576,6 @@ def _clean_positive_prompt(task: dict) -> str:
 
 
 def _motion_prompt_for_i2v(task: dict) -> str:
-    """وصف حركة فيزيائية مطابقة بدقة لكل قصة ولكل كارثة كونية أو معجزة."""
     tag = str(task.get("tag", "")).lower()
     kind = task.get("kind", "world")
 
@@ -690,6 +690,36 @@ def _motion_prompt_for_i2v(task: dict) -> str:
     )
 
 
+def _audio_prompt_for_clip(task: dict) -> str:
+    """وصف المؤثرات الصوتية الطبيعية الصافية المتزامنة مع حركة الشريحة (بدون موسيقى)."""
+    tag = str(task.get("tag", "")).lower()
+    if any(k in tag for k in ("thunderstorm", "saiqah", "owner_two_gardens")):
+        return "loud crashing thunderclap, sharp lightning crack, heavy pouring rain and howling storm wind"
+    if "volcano" in tag:
+        return "deep violent volcanic eruption rumble, sizzling molten lava, rock explosions and thunderous ash blast"
+    if any(k in tag for k in ("hellfire", "zaqqum", "okhdood")):
+        return "fierce roaring subterranean fire flames, crackling embers and deep ominous wind rumble"
+    if any(k in tag for k in ("tsunami", "sea_parting", "ark_flood", "saba_gardens", "ocean", "sabbath")):
+        return "massive crashing ocean waves, roaring surging water, sea spray splash and strong wind"
+    if any(k in tag for k in ("earthquake", "earth_split", "mountains_crumbling", "ruins_collapse", "qarun")):
+        return "deep earth-shattering earthquake rumble, loud cracking rock and massive tumbling boulder avalanche"
+    if any(k in tag for k in ("cosmic_explosion", "stars_planets", "solar_flare")):
+        return "deep colossal cosmic explosion boom, low sub-bass shockwave rumble and crackling celestial energy"
+    if any(k in tag for k in ("tornado", "sandstorm", "hud_wind", "blizzard", "khandaq")):
+        return "fierce howling windstorm gusts, roaring gale wind whistling violently"
+    if any(k in tag for k in ("waterfall", "spring", "ayyub", "twelve_springs", "river", "courtyard", "fountain")):
+        return "rushing crystal waterfall cascading, splashing stream water and gentle peaceful nature breeze"
+    if any(k in tag for k in ("rain", "damascus", "puddle")):
+        return "realistic steady rainfall pattering on stone puddles and soft evening wind"
+    if any(k in tag for k in ("ababil", "hoopoe", "songbird", "birds", "dawud", "ibrahim_birds")):
+        return "birds flapping wings in flight, natural songbird chirps and gentle outdoor breeze"
+    if any(k in tag for k in ("battle", "uhud", "fath_makkah", "qadisiyyah")):
+        return "cloth banners flapping loudly in desert wind, crackling torches and sweeping sand wind"
+    if tag.startswith(("asma_", "nabawi_")) or any(k in tag for k in ("paradise", "angels", "night_qadr", "sidrat", "sirat")):
+        return "soft serene wind breeze, gentle tranquil nature ambience and subtle shimmering breeze"
+    return "natural ambient outdoor wind breeze, subtle water ripples and gentle nature sounds"
+
+
 def _negative_prompt(task: dict) -> str:
     base = (
         "camera shake, shaky camera, jitter, trembling, flickering, strobe, static frozen frame, still image, "
@@ -789,11 +819,11 @@ def _new_gradio_client(space_id: str, hf_token: str):
     return Client(space_id, **kw)
 
 
-def _extract_video_from_gradio_result(res) -> str | None:
+def _extract_media_from_gradio_result(res) -> str | None:
     if isinstance(res, str) and Path(res).exists():
         return res
     if isinstance(res, dict):
-        for k in ("video", "value", "path", "url"):
+        for k in ("video", "audio", "value", "path", "url"):
             v = res.get(k)
             if isinstance(v, str) and Path(v).exists():
                 return v
@@ -801,10 +831,130 @@ def _extract_video_from_gradio_result(res) -> str | None:
                 return v["path"]
     if isinstance(res, (list, tuple)):
         for item in res:
-            found = _extract_video_from_gradio_result(item)
+            found = _extract_media_from_gradio_result(item)
             if found:
                 return found
     return None
+
+
+def _has_audio_stream(media_path: Path) -> bool:
+    try:
+        r = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(media_path)],
+            capture_output=True, text=True, timeout=15,
+        )
+        return "audio" in (r.stdout or "").lower()
+    except Exception:
+        return False
+
+
+def _mux_synced_audio_onto_video(video_mp4: Path, audio_media: Path, final_mp4: Path) -> bool:
+    """يدمج الصوت المولّد المتزامن مع الفيديو النظيف 720p مع fade ناعم لتجنب الطقطقة."""
+    if not _has_audio_stream(audio_media):
+        return False
+    try:
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-loglevel", "error",
+                "-i", str(video_mp4),
+                "-i", str(audio_media),
+                "-map", "0:v:0", "-map", "1:a:0",
+                "-c:v", "copy",
+                "-c:a", "aac", "-b:a", "160k", "-ar", "44100",
+                "-af", "loudnorm=I=-16:TP=-1.5:LRA=11,afade=t=in:st=0:d=0.15,afade=t=out:st=4.65:d=0.35",
+                "-shortest",
+                str(final_mp4),
+            ],
+            check=True, timeout=90,
+        )
+        return final_mp4.exists() and final_mp4.stat().st_size > 25000
+    except Exception as e:
+        print(f"⚠️ فشل دمج الصوت المتزامن: {str(e)[:100]}", flush=True)
+        return False
+
+
+def _attach_synced_audio_via_hf(
+    video_mp4: Path,
+    task: dict,
+    hf_tokens: list[str],
+    exhausted_tokens: set[str],
+    dead_v2a_spaces: set[str],
+    out_with_audio_mp4: Path,
+) -> bool:
+    """يولّد صوتاً متزامناً إطاراً بإطار مع الفيديو عبر MMAudio / HunyuanVideo-Foley."""
+    from gradio_client import handle_file
+
+    audio_prompt = _audio_prompt_for_clip(task)
+    audio_neg = "music, song, singing, melody, instruments, guitar, piano, speech, talking, human voice, vocals"
+    active_tokens = [t for t in hf_tokens if t not in exhausted_tokens]
+    if not active_tokens:
+        return False
+
+    for tok in active_tokens:
+        for sp in HF_V2A_SPACES:
+            if sp in dead_v2a_spaces:
+                continue
+            try:
+                client = _new_gradio_client(sp, tok)
+                api_dict = client.view_api(return_format="dict")
+                endpoints = api_dict.get("named_endpoints") or {}
+                if not endpoints:
+                    dead_v2a_spaces.add(sp)
+                    continue
+
+                chosen_ep = None
+                chosen_spec = None
+                for ep_name, ep_spec in endpoints.items():
+                    params = ep_spec.get("parameters") or []
+                    pnames = " ".join(str(p.get("parameter_name", "")).lower() for p in params)
+                    if "video" in pnames:
+                        chosen_ep = ep_name
+                        chosen_spec = ep_spec
+                        break
+
+                if not chosen_ep or not chosen_spec:
+                    dead_v2a_spaces.add(sp)
+                    continue
+
+                call_kw = {}
+                for p in chosen_spec.get("parameters") or []:
+                    pname = str(p.get("parameter_name") or "")
+                    plabel = str(p.get("label") or "").lower()
+                    py_type = str(p.get("python_type") or "").lower()
+                    low = pname.lower()
+
+                    if "video" in low or "video" in plabel:
+                        vf = handle_file(str(video_mp4))
+                        call_kw[pname] = {"video": vf} if ("dict" in py_type or "videodata" in py_type) else vf
+                    elif "negative" in low or "negative" in plabel:
+                        call_kw[pname] = audio_neg
+                    elif "prompt" in low or "caption" in low or "text" in low or "prompt" in plabel:
+                        call_kw[pname] = audio_prompt
+                    elif "duration" in low:
+                        call_kw[pname] = 5
+                    elif "step" in low:
+                        call_kw[pname] = 25
+                    elif "cfg" in low or "guidance" in low:
+                        call_kw[pname] = 4.5
+                    elif "seed" in low:
+                        call_kw[pname] = 1000 + _stable_idx(task["tag"], 90000)
+                    elif p.get("parameter_has_default"):
+                        call_kw[pname] = p.get("parameter_default")
+
+                res = client.predict(**call_kw, api_name=chosen_ep)
+                media_file = _extract_media_from_gradio_result(res)
+                if media_file and Path(media_file).exists():
+                    if _mux_synced_audio_onto_video(video_mp4, Path(media_file), out_with_audio_mp4):
+                        return True
+            except Exception as e:
+                err = _mask_secrets(str(e)).lower()
+                if any(k in err for k in ("quota", "exceeded", "zerogpu", "429", "401", "unauthorized")):
+                    exhausted_tokens.add(tok)
+                    break
+                if any(k in err for k in ("not found", "404", "sleep", "runtime error", "build error")):
+                    dead_v2a_spaces.add(sp)
+                print(f"⚠️ V2A ({sp}): {err[:120]}", flush=True)
+    return False
 
 
 def _make_keyframe_image(task: dict, hf_token: str, out_jpg: Path) -> bool:
@@ -906,7 +1056,7 @@ def _call_hf_space_dynamic(
                 call_kw[pname] = p.get("parameter_default")
 
         res = client.predict(**call_kw, api_name=chosen_ep)
-        vid_file = _extract_video_from_gradio_result(res)
+        vid_file = _extract_media_from_gradio_result(res)
         if vid_file and Path(vid_file).exists():
             shutil.copy2(vid_file, out_raw)
             return True, f"hf:{space_id}", False
@@ -1145,19 +1295,21 @@ def main():
 
         engine_name = f"HF ZeroGPU ×{len(hf_tokens)} توكن" if not deapi_key else f"deAPI + HF ×{len(hf_tokens)}"
         _send_report(
-            f"🚀 [{CHANNEL_NAME_AR} | {engine_name}] بدء توليد {len(batch)} شريحة متنوعة (قصص الأنبياء + كوارث وعذاب + أسماء + عوالم) | المتبقي: {total_pending}/{total_items}"
+            f"🚀 [{CHANNEL_NAME_AR} | {engine_name}] بدء توليد {len(batch)} شريحة (فيديو + صوت متزامن) | المتبقي: {total_pending}/{total_items}"
         )
 
         ok_tags = []
         failed = []
         exhausted_tokens: set[str] = set()
         dead_spaces: set[str] = set()
+        dead_v2a_spaces: set[str] = set()
 
         for idx, task in enumerate(batch, 1):
             tag = task["tag"]
             is_overlay = task.get("kind") == "overlay"
             raw_mp4 = WORK_DIR / f"raw_{tag}.mp4"
             hd_mp4 = WORK_DIR / f"{tag}.mp4"
+            hd_audio_mp4 = WORK_DIR / f"{tag}_av.mp4"
             t0 = time.time()
 
             ok = False
@@ -1199,14 +1351,23 @@ def main():
             if sacred_txt:
                 title_ar, sub_ar, is_asma = sacred_txt
                 encoded_ok = _compose_sacred_calligraphy_video(raw_mp4, title_ar, sub_ar, is_asma, hd_mp4)
-                style_tag = "خط قرآني مهيب بدون شوائب"
+                style_tag = "خط قرآني مهيب"
             else:
                 encoded_ok = _encode_vertical_hd(raw_mp4, hd_mp4, is_overlay=is_overlay, tag=tag)
-                style_tag = "كوارث/عذاب مهيب" if _is_wrath_or_hellfire(tag) else "قصة/عالم سحري + شعار شفاف"
+                style_tag = "كوارث/عذاب مهيب" if _is_wrath_or_hellfire(tag) else "قصة/عالم سحري"
 
             if encoded_ok:
+                final_upload = hd_mp4
+                audio_badge = "🔇 صامت"
+                if is_overlay:
+                    audio_badge = "✨ طبقة صامتة"
+                elif ENABLE_SYNC_AUDIO and hf_tokens:
+                    if _attach_synced_audio_via_hf(hd_mp4, task, hf_tokens, exhausted_tokens, dead_v2a_spaces, hd_audio_mp4):
+                        final_upload = hd_audio_mp4
+                        audio_badge = "🔊 صوت متزامن"
+
                 rec = telegram_bank.upload_clip_to_bank(
-                    hd_mp4,
+                    final_upload,
                     tag=tag,
                     scope=task.get("scope", "shared"),
                     kind=task.get("kind", "world"),
@@ -1218,7 +1379,7 @@ def main():
                     ok_tags.append(tag)
                     _publish_pinned_index()
                     _send_report(
-                        f"✅ [{idx}/{len(batch)}] #{tag} ({style_tag} | {src_used} | حركة={mad} | {(time.time()-t0):.0f} ث)"
+                        f"✅ [{idx}/{len(batch)}] #{tag} ({style_tag} | {audio_badge} | حركة={mad} | {(time.time()-t0):.0f} ث)"
                     )
                 else:
                     failed.append(f"#{tag}: فشل الرفع لتلجرام")
@@ -1227,6 +1388,7 @@ def main():
 
             raw_mp4.unlink(missing_ok=True)
             hd_mp4.unlink(missing_ok=True)
+            hd_audio_mp4.unlink(missing_ok=True)
 
             if deapi_key and idx < len(batch):
                 elapsed = time.time() - t0
