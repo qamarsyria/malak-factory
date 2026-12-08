@@ -5,6 +5,7 @@ scripts/daily_quran_reel.py
 المصنع اليومي الأوتوماتيكي للريلز القرآني المهيب لـ «ملاك المعرفة»:
 - إنتاج يومي تلقائي يدور على 33 مقطعاً قرآنياً مهيباً ومرعباً + 10 قرّاء كبار.
 - مدة ديناميكية بمتوسط دقيقة (~60 ثانية) بدون قطع أي آية مطلقاً.
+- وصل انسيابي بين الآيات (قص الصمت الزائد من البداية والنهاية مع ترك نَفَس طبيعي ~0.22ث).
 - نص القرآن الكريم حصرياً من المصادر الموثوقة (quran-simple-enhanced / text_imlaei)
   مع ضبط هوامش الخط تلقائياً لمنع قص أي حرف على أطراف الشاشة.
 - شرائح مرعبة وقوية بدون تكرار نفس الشريحة داخل الفيديو، وبدون أي كتابة مطبوعة أو وجوه.
@@ -49,7 +50,7 @@ try:
 except Exception:
     _repo_is_safe_tag = None
 
-UA_HEADER = {"User-Agent": "MalakAlMarifa/2.2 (https://github.com/qamarsyria/malak-factory)"}
+UA_HEADER = {"User-Agent": "MalakAlMarifa/2.3 (https://github.com/qamarsyria/malak-factory)"}
 DAILY_STATE_FILE = _REPO_ROOT / "state" / "quran_daily_state.json"
 CHANNEL_NAME_AR = os.getenv("CHANNEL_BRAND_AR", "ملاك المعرفة").strip()
 
@@ -498,7 +499,6 @@ def _contains_human_or_face(mp4_path: Path) -> bool:
 
 
 def _contains_burned_text(mp4_path: Path) -> bool:
-    """يكتشف أي كتابة أو شعار أو علامة مائية مطبوعة داخل إطارات الفيديو."""
     if not shutil.which("tesseract"):
         return False
 
@@ -530,7 +530,6 @@ def _contains_burned_text(mp4_path: Path) -> bool:
 
 
 def _is_intense_wrath_clip(mp4_path: Path) -> bool:
-    """يرفض المقاطع المضيئة/اللطيفة أو عديمة التباين عند اختيار مشاهد الغضب والرهبة."""
     try:
         import numpy as np
         from PIL import Image
@@ -685,7 +684,6 @@ def _download_ayah_audio_for_reciter(surah: int, ayah: int, reciter_cfg: dict, o
 # 5) تصميم الشعار «ملاك المعرفة» + ضبط هوامش الخط لمنع قص أي حرف نهائياً
 # =====================================================================
 def _render_pango_trimmed(text: str, font_desc: str, wrap_width: int, max_fit_width: int, out_png: Path, margin_px: int = 28) -> bool:
-    """يرسم النص عبر pango-view بهوامش أمان كافية ثم يقص الفراغات ويضمن عدم تجاوز العرض المسموح."""
     from PIL import Image
 
     if not shutil.which("pango-view"):
@@ -860,7 +858,6 @@ def _render_ayah_subtitle_png(text: str, out_png: Path) -> bool:
 
     tlen = len(text)
     fsize = 29 if tlen <= 75 else (26 if tlen <= 130 else 23)
-    # --width=540 و max_fit_width=600 يضمنان هامشاً آمناً لا يقل عن 60px من اليمين واليسار فلا يختفي أي حرف!
     if not _render_pango_trimmed(text, f"Amiri Bold {fsize}", 540, 600, tmp_mask, margin_px=28):
         return False
 
@@ -958,12 +955,10 @@ def _fetch_unique_clips_for_theme(
     bank_available_tags: set[str],
     use_bank: bool = True,
 ) -> list[tuple[Path, str]]:
-    """يجلب شرائح فريدة 100% (لا تُستخدم أي شريحة مرتين داخل نفس الفيديو)."""
     prof = AYAH_SCENE_PROFILES[theme]
     is_wrath = bool(prof.get("is_wrath", True))
     found: list[tuple[Path, str]] = []
 
-    # 1) فحص شرائح البنك المطابقة بشرط نجاحها في فحص الأشخاص والكتابة وقوة الظلام
     if use_bank and telegram_bank is not None:
         for tg in prof["bank_tags"]:
             if len(found) >= needed:
@@ -980,7 +975,6 @@ def _fetch_unique_clips_for_theme(
                 found.append((res, f"bank:{tg}"))
                 print(f"   🎞️ [{theme}] شريحة موثقة من البنك: #{tg}", flush=True)
 
-    # 2) NASA للآيات الكونية
     if len(found) < needed and prof.get("nasa_queries"):
         for nq in prof["nasa_queries"]:
             if len(found) >= needed:
@@ -1018,7 +1012,6 @@ def _fetch_unique_clips_for_theme(
             except Exception:
                 continue
 
-    # 3) Pixabay عبر صفحات متعددة لضمان عدم تكرار أي شريحة طوال الفيديو
     pixabay_key = (os.getenv("PIXABAY_API_KEY") or os.getenv("PIXABAY_KEY") or _CFG_PIXABAY_KEY or "").strip()
     if pixabay_key and len(found) < needed:
         cat_modes = ["nature", None] if prof.get("allow_uncategorized_pixabay") else ["nature"]
@@ -1065,7 +1058,6 @@ def _fetch_unique_clips_for_theme(
                     except Exception:
                         continue
 
-    # 4) Pexels احتياطي
     pexels_key = (os.getenv("PEXELS_API_KEY") or os.getenv("PEXELS_KEY") or "").strip()
     if pexels_key and len(found) < needed:
         for page in (1, 2):
@@ -1378,6 +1370,7 @@ def _prepare_dynamic_ayahs(
     for ay in range(start_ayah, hard_max_ayah + 1):
         mp3_raw = work_dir / f"ay_{surah}_{ay}.mp3"
         wav_clean = work_dir / f"ay_{surah}_{ay}_clean.wav"
+        wav_smooth = work_dir / f"ay_{surah}_{ay}_smooth.wav"
 
         ok = _download_ayah_audio_for_reciter(surah, ay, reciter_cfg, mp3_raw)
         if not ok and len(segments) == 0:
@@ -1393,10 +1386,17 @@ def _prepare_dynamic_ayahs(
                 break
             raise RuntimeError(f"تعذر تحميل تلاوة {surah}:{ay}")
 
+        # قص الصمت الطويل من البداية والنهاية معاً وترك نَفَس طبيعي قصير (0.18ث) لوصل الآيات بانسيابية
         subprocess.run(
             [
                 "ffmpeg", "-y", "-loglevel", "error", "-i", str(mp3_raw),
-                "-af", "silenceremove=start_periods=1:start_silence=0.12:start_threshold=-45dB,aresample=44100",
+                "-af", (
+                    "silenceremove=start_periods=1:start_silence=0.04:start_threshold=-42dB,"
+                    "areverse,"
+                    "silenceremove=start_periods=1:start_silence=0.18:start_threshold=-42dB,"
+                    "areverse,"
+                    "aresample=44100"
+                ),
                 str(wav_clean),
             ],
             check=True, timeout=60,
@@ -1414,6 +1414,19 @@ def _prepare_dynamic_ayahs(
                     wav_clean.unlink(missing_ok=True)
                     mp3_raw.unlink(missing_ok=True)
                     break
+
+        fade_out_st = max(0.0, dur - 0.03)
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-loglevel", "error", "-i", str(wav_clean),
+                "-af", f"afade=t=in:st=0:d=0.02,afade=t=out:st={fade_out_st:.3f}:d=0.03",
+                str(wav_smooth),
+            ],
+            check=True, timeout=30,
+        )
+        wav_clean.unlink(missing_ok=True)
+        wav_smooth.rename(wav_clean)
+        dur = _get_dur(wav_clean)
 
         txt = _fetch_ayah_exact_quran_text(surah, ay)
         theme = _classify_ayah_theme(txt, default_theme=default_theme)
@@ -1494,13 +1507,13 @@ def main():
         )
         reciter_name_ar = RECITERS[final_reciter]["name_ar"]
         end_ayah = ayah_segments[-1]["ayah"]
-        total_dur = ayah_segments[-1]["end"] + 0.7
+        total_dur = ayah_segments[-1]["end"] + 0.6
 
         recitation_wav = work_dir / "full_recitation.wav"
         aud_inputs = []
         for seg in ayah_segments:
             aud_inputs.extend(["-i", str(seg["wav"])])
-        fc_aud = "".join(f"[{i}:a]" for i in range(len(ayah_segments))) + f"concat=n={len(ayah_segments)}:v=0:a=1,apad=pad_dur=0.7[a]"
+        fc_aud = "".join(f"[{i}:a]" for i in range(len(ayah_segments))) + f"concat=n={len(ayah_segments)}:v=0:a=1,apad=pad_dur=0.6[a]"
         subprocess.run(
             ["ffmpeg", "-y", "-loglevel", "error", *aud_inputs, "-filter_complex", fc_aud, "-map", "[a]", "-t", f"{total_dur:.3f}", str(recitation_wav)],
             check=True, timeout=60,
@@ -1523,7 +1536,7 @@ def main():
 
         for s_idx, seg in enumerate(ayah_segments):
             theme = seg["theme"]
-            seg_dur = seg["dur"] + (0.7 if s_idx == len(ayah_segments) - 1 else 0.0)
+            seg_dur = seg["dur"] + (0.6 if s_idx == len(ayah_segments) - 1 else 0.0)
             n_clips = max(1, round(seg_dur / 4.8))
             sub_dur = seg_dur / n_clips
 
@@ -1540,7 +1553,6 @@ def main():
                 )
                 queue.extend(fetched)
 
-            # إذا احتجنا المزيد لهذا الثيم، نجلب من أقرب ثيمات الرعب بدون تكرار أي شريحة!
             if len(queue) < n_clips:
                 for fb_t in ("hellfire", "thunder", "rain", "wind", "earthquake", "flood", "cosmos"):
                     if fb_t == theme:
@@ -1567,7 +1579,6 @@ def main():
                         break
 
                 if chosen_pair is None:
-                    # ملاذ أخير فقط إذا نفدت كل المصادر الخارجية بالكامل
                     if not fallback_archive:
                         raise RuntimeError("لم تتوفر أي شرائح فيديو مطابقة من المصادر.")
                     chosen_pair = fallback_archive[len(timeline_segments) % len(fallback_archive)]
