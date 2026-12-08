@@ -375,6 +375,102 @@
         "duration": 5.0,
         "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
       }
+    ],
+    "islamic_thunderstorm_saiqah": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADyGsX8g-Aq4Gs8NTWSS4fH7CpiT_uAAJWIgACz63BUJJEuieHuKoTPQQ",
+        "msg_id": 200,
+        "duration": 5.0,
+        "source": "stock:pixabay"
+      }
+    ],
+    "islamic_hellfire_chains_abyss": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADymsX8iNeCZmUKpJ5-_QtGqYWYFTQAAJYIgACz63BUPz5MO1zVL8AAT0E",
+        "msg_id": 202,
+        "duration": 6.0,
+        "source": "stock:pixabay"
+      }
+    ],
+    "islamic_sea_parting": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwADzWsX8pkY3bn9RTpT1Zqpb8TTSTsCAAJbIgACz63BUE4PVE7WSXTnPQQ",
+        "msg_id": 205,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
+    ],
+    "nabawi_rawdah_pillars": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwAD0GsX8wXtbY4UFbixreTXNEvsW_AHAAJiIgACz63BUGDuhpRKIm0xPQQ",
+        "msg_id": 208,
+        "duration": 5.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
+    ],
+    "world_enchanted_forest": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwAD02sX8xpTmz6_zg3kleKtTHmEjCsQAAJkIgACz63BUF3A7aJLRjC9PQQ",
+        "msg_id": 211,
+        "duration": 6.0,
+        "source": "stock:pixabay"
+      }
+    ],
+    "char_zayd_hook_base": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwAD1msX83l4sQ19KDTXnLeGdQABOVpGmgACZyIAAs-twVB_LBi1_iKYEz0E",
+        "msg_id": 214,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
+    ],
+    "islamic_hellfire_zaqqum_boiling": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwAD2WsX85Lf_WihM3brNgABYhTfjJhJbgACaiIAAs-twVCObTd9NkJG5z0E",
+        "msg_id": 217,
+        "duration": 6.0,
+        "source": "stock:pixabay"
+      }
+    ],
+    "islamic_volcano_eruption": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwAD3GsX86jSfX5R0VZwXBrD3VkXaGrUAAJsIgACz63BUItbbqJkoIqoPQQ",
+        "msg_id": 220,
+        "duration": 6.0,
+        "source": "stock:pixabay"
+      }
+    ],
+    "islamic_moon_splitting": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwAD32sX9AjYcUF2vSRWdrEPFKIoGopqAAJwIgACz63BUNx5AAGP-PqDPj0E",
+        "msg_id": 223,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
+    ],
+    "nabawi_medina_lanterns": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwAD4msX9F2KaV8ZLzFTMoBaJDtMQzl-AAJ0IgACz63BUH-QIO2CaBZtPQQ",
+        "msg_id": 226,
+        "duration": 5.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
+    ],
+    "world_crystal_waterfall": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwAD5WsX9HQlhs9qoraoBB1X1tERmbQnAAJ2IgACz63BUONkyZvdvgytPQQ",
+        "msg_id": 229,
+        "duration": 6.0,
+        "source": "stock:pixabay"
+      }
+    ],
+    "char_nour_hook_base": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwAD6GsX9MXUch0lw_PrwJhorHyKwEWgAAJ7IgACz63BUEHvkS8OGQABsz0E",
+        "msg_id": 232,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      }
     ]
   },
   "last_update_id": 268978933
