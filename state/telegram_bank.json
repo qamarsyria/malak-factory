@@ -599,7 +599,23 @@
         "duration": 6.0,
         "source": "stock:pixabay_hd"
       }
+    ],
+    "islamic_sandstorm_sarsar": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACARtrGEn9TKg-_J9tS44HVDYGN8r3ygACxx4AAs-tyVCNIZh0YxjUKz0E",
+        "msg_id": 283,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd"
+      }
+    ],
+    "islamic_blizzard_hailstorm": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAR5rGEr6OZnKU2dUT2AVytbGmZUUgAACzh4AAs-tyVBrOBh7jyTb4T0E",
+        "msg_id": 286,
+        "duration": 4.0,
+        "source": "hf:Lightricks/LTX-2-3"
+      }
     ]
   },
-  "last_update_id": 268979031
+  "last_update_id": 268979034
 }
