@@ -6,13 +6,6 @@ scripts/daily_quran_reel.py
 1) نسخة «ملاك المعرفة»: تدور تلقائياً بين 9 قراء وتأخذ مقطعاً يومياً.
 2) نسخة «لاحول ولاقوة الا بالله 🌖»: متفردة كلياً (حصراً بصوت الشيخ ماهر المعيقلي،
    بمقطع مستقل في الوضع التلقائي، وشرائح فيديو منفصلة، وتوقيت ومؤثرات متطابقة).
-
-المزايا التقنية والفنية:
-- الأولوية لبنك تلجرام أولاً ثم المواقع (NASA / Pexels / Pixabay) كبديل فقط عند النقص.
-- منع تكرار الشرائح نهائياً (0% تكرار داخل المقطع أو بين النسختين عبر MD5 و IDs).
-- كاشف ذكي ودقيق للنصوص والأرقام (بدون هلوسة على الشرر والمطر والغيوم).
-- فحص صوتي وطيفي صارم للمؤثرات الطبيعية (أو تلاوة صافية عند غياب المطابقة).
-- مونتاج سينمائي بانتقالات ناعمة (xfade) وموقع آيات آمن لـ Reels / Shorts / TikTok.
 """
 from __future__ import annotations
 
@@ -53,7 +46,7 @@ try:
 except Exception:
     _repo_is_safe_tag = None
 
-UA_HEADER = {"User-Agent": "MalakAlMarifa/5.1 (https://github.com/qamarsyria/malak-factory)"}
+UA_HEADER = {"User-Agent": "MalakAlMarifa/5.2 (https://github.com/qamarsyria/malak-factory)"}
 DAILY_STATE_FILE = _REPO_ROOT / "state" / "quran_daily_state.json"
 CHANNEL_NAME_AR = os.getenv("CHANNEL_BRAND_AR", "ملاك المعرفة").strip()
 HAWQALA_TEXT_AR = "لاحول ولاقوة الا بالله"
@@ -134,40 +127,37 @@ TORMENT_BANK_TAGS = {
     "islamic_qarun_swallowed_earth", "islamic_sirat_bridge_light",
 }
 
+# مقاطع غنية ومهيبة تضمن مدة مناسبة للريلز (45-65 ثانية)
 QURAN_PASSAGES: list[dict] = [
-    {"id": "thunder_13_12", "category": "thunder", "surah": 13, "start": 12, "max_end": 16},
-    {"id": "hellfire_67_6", "category": "hellfire", "surah": 67, "start": 6, "max_end": 11},
+    {"id": "thunder_13_12", "category": "thunder", "surah": 13, "start": 12, "max_end": 18},
+    {"id": "hellfire_67_6", "category": "hellfire", "surah": 67, "start": 6, "max_end": 14},
     {"id": "haqqah_69_13", "category": "earthquake", "surah": 69, "start": 13, "max_end": 37},
-    {"id": "zalzalah_99_1", "category": "earthquake", "surah": 99, "start": 1, "max_end": 8},
-    {"id": "qariah_101_1", "category": "hellfire", "surah": 101, "start": 1, "max_end": 11},
-    {"id": "takwir_81_1", "category": "cosmos", "surah": 81, "start": 1, "max_end": 14},
+    {"id": "takwir_81_1", "category": "cosmos", "surah": 81, "start": 1, "max_end": 19},
     {"id": "infitar_82_1", "category": "cosmos", "surah": 82, "start": 1, "max_end": 19},
-    {"id": "inshiqaq_84_1", "category": "cosmos", "surah": 84, "start": 1, "max_end": 15},
+    {"id": "inshiqaq_84_1", "category": "cosmos", "surah": 84, "start": 1, "max_end": 19},
     {"id": "naba_78_17", "category": "hellfire", "surah": 78, "start": 17, "max_end": 30},
-    {"id": "ghashiyah_88_1", "category": "hellfire", "surah": 88, "start": 1, "max_end": 7},
-    {"id": "dukhan_44_43", "category": "hellfire", "surah": 44, "start": 43, "max_end": 50},
-    {"id": "saffat_37_62", "category": "hellfire", "surah": 37, "start": 62, "max_end": 68},
+    {"id": "ghashiyah_88_1", "category": "hellfire", "surah": 88, "start": 1, "max_end": 16},
+    {"id": "dukhan_44_43", "category": "hellfire", "surah": 44, "start": 43, "max_end": 56},
+    {"id": "saffat_37_62", "category": "hellfire", "surah": 37, "start": 62, "max_end": 74},
     {"id": "ibrahim_14_42", "category": "hellfire", "surah": 14, "start": 42, "max_end": 52},
-    {"id": "hajj_22_1", "category": "earthquake", "surah": 22, "start": 1, "max_end": 4},
-    {"id": "hajj_22_19", "category": "hellfire", "surah": 22, "start": 19, "max_end": 22},
-    {"id": "hud_11_40", "category": "flood", "surah": 11, "start": 40, "max_end": 44},
+    {"id": "hajj_22_1", "category": "earthquake", "surah": 22, "start": 1, "max_end": 7},
+    {"id": "hajj_22_19", "category": "hellfire", "surah": 22, "start": 19, "max_end": 25},
+    {"id": "hud_11_40", "category": "flood", "surah": 11, "start": 40, "max_end": 46},
     {"id": "qamar_54_11", "category": "rain", "surah": 54, "start": 11, "max_end": 22},
-    {"id": "haqqah_69_4", "category": "wind", "surah": 69, "start": 4, "max_end": 10},
-    {"id": "araf_7_133", "category": "flood", "surah": 7, "start": 133, "max_end": 136},
-    {"id": "qasas_28_78", "category": "earthquake", "surah": 28, "start": 78, "max_end": 82},
-    {"id": "buruj_85_1", "category": "hellfire", "surah": 85, "start": 1, "max_end": 12},
-    {"id": "humazah_104_1", "category": "hellfire", "surah": 104, "start": 1, "max_end": 9},
-    {"id": "muddathir_74_26", "category": "hellfire", "surah": 74, "start": 26, "max_end": 31},
-    {"id": "waqiah_56_41", "category": "hellfire", "surah": 56, "start": 41, "max_end": 56},
-    {"id": "maarij_70_8", "category": "cosmos", "surah": 70, "start": 8, "max_end": 18},
-    {"id": "mursalat_77_8", "category": "cosmos", "surah": 77, "start": 8, "max_end": 15},
-    {"id": "mursalat_77_29", "category": "hellfire", "surah": 77, "start": 29, "max_end": 37},
-    {"id": "rahman_55_31", "category": "cosmos", "surah": 55, "start": 31, "max_end": 44},
-    {"id": "naml_27_87", "category": "earthquake", "surah": 27, "start": 87, "max_end": 90},
-    {"id": "fatir_35_36", "category": "hellfire", "surah": 35, "start": 36, "max_end": 38},
-    {"id": "fussilat_41_13", "category": "thunder", "surah": 41, "start": 13, "max_end": 17},
-    {"id": "yasin_36_49", "category": "earthquake", "surah": 36, "start": 49, "max_end": 54},
-    {"id": "fil_105_1", "category": "wind", "surah": 105, "start": 1, "max_end": 5},
+    {"id": "haqqah_69_4", "category": "wind", "surah": 69, "start": 4, "max_end": 14},
+    {"id": "araf_7_133", "category": "flood", "surah": 7, "start": 133, "max_end": 138},
+    {"id": "qasas_28_78", "category": "earthquake", "surah": 28, "start": 78, "max_end": 84},
+    {"id": "buruj_85_1", "category": "hellfire", "surah": 85, "start": 1, "max_end": 16},
+    {"id": "muddathir_74_26", "category": "hellfire", "surah": 74, "start": 26, "max_end": 38},
+    {"id": "waqiah_56_41", "category": "hellfire", "surah": 56, "start": 41, "max_end": 59},
+    {"id": "maarij_70_8", "category": "cosmos", "surah": 70, "start": 8, "max_end": 21},
+    {"id": "mursalat_77_8", "category": "cosmos", "surah": 77, "start": 8, "max_end": 24},
+    {"id": "mursalat_77_29", "category": "hellfire", "surah": 77, "start": 29, "max_end": 40},
+    {"id": "rahman_55_31", "category": "cosmos", "surah": 55, "start": 31, "max_end": 45},
+    {"id": "naml_27_87", "category": "earthquake", "surah": 27, "start": 87, "max_end": 93},
+    {"id": "fatir_35_36", "category": "hellfire", "surah": 35, "start": 36, "max_end": 41},
+    {"id": "fussilat_41_13", "category": "thunder", "surah": 41, "start": 13, "max_end": 22},
+    {"id": "yasin_36_49", "category": "earthquake", "surah": 36, "start": 49, "max_end": 58},
 ]
 
 AYAH_SCENE_PROFILES: dict[str, dict] = {
@@ -181,10 +171,9 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
             "islamic_volcano_eruption", "world_volcano_canyon",
         ],
         "fallback_themes": ["earthquake", "thunder", "cosmos"],
-        "stock_queries": ["volcano lava", "lava eruption", "molten lava", "wildfire flames", "burning embers", "dark smoke fire"],
-        "required_tags": {"fire", "flame", "flames", "lava", "volcano", "volcanic", "magma", "crater", "inferno", "wildfire", "burning", "ember", "embers", "eruption", "smoke", "ash"},
-        "forbidden_tags": {"candle", "birthday", "wedding", "fireplace", "bbq", "kitchen", "stove", "match", "lighter", "abstract", "confetti", "firework", "sparkler", "neon", "lamp", "lantern", "campfire", "bonfire"},
-        "nasa_queries": [],
+        "stock_queries": ["lava eruption", "molten lava", "wildfire fire", "burning embers", "forest fire flames", "volcano eruption lava"],
+        "required_tags": {"fire", "flame", "flames", "lava", "magma", "inferno", "wildfire", "burning", "ember", "embers", "eruption", "ash"},
+        "forbidden_tags": {"candle", "birthday", "wedding", "fireplace", "bbq", "kitchen", "stove", "match", "lighter", "abstract", "confetti", "firework", "sparkler", "neon", "lamp", "lantern", "campfire", "bonfire", "fuji", "snow", "snowy", "glacier", "winter", "ice", "tourist", "hiking", "flower", "rose", "roses", "garden", "sunrise", "sunset"},
         "allow_uncategorized_pixabay": True,
         "sfx_queries": ["inferno fire blaze", "wildfire flames crackling"],
         "sfx_required": {"fire", "flame", "flames", "inferno", "wildfire", "blaze", "burning"},
@@ -202,7 +191,6 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         "stock_queries": ["lightning storm", "thunderstorm lightning", "lightning bolt", "storm lightning", "dark storm clouds"],
         "required_tags": {"lightning", "thunder", "thunderstorm", "bolt", "storm", "clouds", "dark"},
         "forbidden_tags": {"city", "skyline", "building", "traffic", "highway", "airplane", "neon", "abstract", "particle"},
-        "nasa_queries": [],
         "allow_uncategorized_pixabay": False,
         "sfx_queries": ["thunderclap loud", "thunderstorm thunder"],
         "sfx_required": {"thunder", "thunderclap", "thunderstorm", "lightning"},
@@ -220,7 +208,6 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         "stock_queries": ["heavy rain", "rainstorm forest", "rain storm", "pouring rain", "dark rain clouds"],
         "required_tags": {"rain", "rainstorm", "rainy", "downpour", "raindrops", "storm", "clouds"},
         "forbidden_tags": {"umbrella", "window", "car", "traffic", "city", "street", "coffee", "indoor", "glass"},
-        "nasa_queries": [],
         "allow_uncategorized_pixabay": False,
         "sfx_queries": ["heavy rainstorm pouring", "pouring rain"],
         "sfx_required": {"rain", "rainfall", "rainstorm", "downpour", "pouring"},
@@ -242,7 +229,6 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         "stock_queries": ["tornado storm", "hurricane storm", "sandstorm desert", "blizzard snow", "dust storm desert"],
         "required_tags": {"tornado", "hurricane", "cyclone", "sandstorm", "dust", "blizzard", "wind", "storm", "twister", "desert", "snow"},
         "forbidden_tags": {"turbine", "windmill", "kite", "beach", "umbrella", "city", "traffic", "house", "roof"},
-        "nasa_queries": [],
         "allow_uncategorized_pixabay": True,
         "sfx_queries": ["howling wind storm", "hurricane wind gale"],
         "sfx_required": {"wind", "gale", "howl", "howling", "hurricane", "tornado", "blizzard", "sandstorm"},
@@ -263,8 +249,7 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         "fallback_themes": ["hellfire", "thunder", "cosmos"],
         "stock_queries": ["avalanche mountain", "rockslide cliff", "volcano ash", "cracked earth", "landslide rocks", "crumbling mountain"],
         "required_tags": {"avalanche", "rockslide", "landslide", "earthquake", "volcano", "eruption", "ash", "cracked", "cliff", "rocks", "collapse", "mountain", "dust"},
-        "forbidden_tags": {"ski", "snowboard", "climber", "hiker", "road", "car", "excavator", "construction"},
-        "nasa_queries": [],
+        "forbidden_tags": {"ski", "snowboard", "climber", "hiker", "road", "car", "excavator", "construction", "fuji", "tourist"},
         "allow_uncategorized_pixabay": True,
         "sfx_queries": ["earthquake tremor", "rockslide avalanche", "volcano eruption"],
         "sfx_required": {"earthquake", "avalanche", "rockslide", "landslide", "tremor", "volcano", "eruption"},
@@ -286,7 +271,6 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         "stock_queries": ["tsunami wave", "ocean storm", "stormy waves", "raging flood water", "dark ocean waves"],
         "required_tags": {"tsunami", "wave", "waves", "ocean", "sea", "flood", "storm", "water"},
         "forbidden_tags": {"surfer", "surfing", "boat", "yacht", "cruise", "ship", "beach", "resort", "bikini", "swim", "pool", "calm", "sunny"},
-        "nasa_queries": [],
         "allow_uncategorized_pixabay": False,
         "sfx_queries": ["ocean waves crashing storm", "stormy sea waves"],
         "sfx_required": {"ocean", "wave", "waves", "sea", "surf", "tsunami", "flood"},
@@ -305,10 +289,9 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
             "islamic_quran_night_qadr", "world_starry_aurora",
         ],
         "fallback_themes": ["thunder", "hellfire", "earthquake"],
-        "stock_queries": ["supernova space", "meteor asteroid", "solar flare", "galaxy nebula", "deep space stars", "solar eclipse"],
-        "required_tags": {"space", "galaxy", "nebula", "supernova", "asteroid", "meteor", "sun", "solar", "planet", "cosmos", "stars", "eclipse", "aurora", "night"},
-        "forbidden_tags": {"astronaut", "rocket", "satellite", "iss", "spaceship", "ufo", "sci-fi", "hud", "interface", "diagram"},
-        "nasa_queries": ["supernova nebula", "solar flare sdo", "asteroid collision"],
+        "stock_queries": ["galaxy nebula", "deep space stars", "milky way night", "solar eclipse", "meteor asteroid", "aurora night sky"],
+        "required_tags": {"space", "galaxy", "nebula", "supernova", "asteroid", "meteor", "sun", "solar", "planet", "cosmos", "stars", "eclipse", "aurora", "milky", "night"},
+        "forbidden_tags": {"astronaut", "rocket", "satellite", "iss", "spaceship", "ufo", "sci-fi", "hud", "interface", "diagram", "sdo", "nasa", "wavelength"},
         "allow_uncategorized_pixabay": True,
         "sfx_queries": [],
         "sfx_required": set(),
@@ -330,7 +313,6 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         "stock_queries": ["waterfall forest", "sunbeams forest", "emerald river", "misty green forest"],
         "required_tags": {"waterfall", "forest", "river", "stream", "sunbeams", "trees", "nature", "green"},
         "forbidden_tags": {"city", "park", "bench", "bridge", "tourist", "road"},
-        "nasa_queries": [],
         "allow_uncategorized_pixabay": False,
         "sfx_queries": ["waterfall stream", "flowing river water"],
         "sfx_required": {"waterfall", "river", "stream"},
@@ -353,7 +335,7 @@ BAD_STOCK_WORDS = {
     "satellite", "radar", "map", "forecast", "reporter", "street", "car", "city", "traffic",
     "dance", "wedding", "fashion", "office", "game", "hand",
     "bonfire", "campfire", "fireplace", "candle", "bbq", "grill", "toy", "miniature", "model",
-    "countdown", "timer", "number", "numbers", "digits", "clock",
+    "countdown", "timer", "number", "numbers", "digits", "clock", "sdo", "nasa",
 }
 
 BAD_AUDIO_GLOBAL = {
@@ -562,11 +544,12 @@ def _extract_ocr_tokens(img_path: Path, ocr_lang: str, psm: str = "11") -> list[
     return tokens
 
 
-def _check_tokens_for_real_text(tokens: list[dict], edge_strip: bool = False) -> list[str]:
-    """يميز بين النصوص/الأرقام الحقيقية وبين هلوسة Tesseract على الشرر والغيوم والأمواج."""
+def _check_tokens_for_real_text(tokens: list[dict], edge_strip: bool = False, giant_mode: bool = False) -> list[str]:
+    """يميز بين النصوص/الأرقام (بما فيها الحروف العملاقة الخافتة) وبين ضجيج النار والغيوم."""
     strong_hits: list[str] = []
     aligned_candidates: list[dict] = []
     spaced_chars: list[dict] = []
+    giant_letters: list[dict] = []
 
     single_conf_min = 78.0 if edge_strip else 83.0
     line_conf_min = 68.0 if edge_strip else 71.0
@@ -576,6 +559,10 @@ def _check_tokens_for_real_text(tokens: list[dict], edge_strip: bool = False) ->
         conf = tk["conf"]
         is_noise = _is_stroke_noise(c)
 
+        # صيد الحروف العملاقة الخافتة (مثل S D O / a r في الشاشة)
+        if giant_mode and tk["h"] >= 38 and conf >= 58.0 and re.fullmatch(r"[A-Za-z0-9]", c):
+            giant_letters.append(tk)
+
         if len(c) == 1:
             if conf >= 64.0 and tk["h"] >= 14 and not is_noise:
                 spaced_chars.append(tk)
@@ -583,7 +570,6 @@ def _check_tokens_for_real_text(tokens: list[dict], edge_strip: bool = False) ->
                 spaced_chars.append(tk)
             continue
 
-        # رفض فوري لكلمة واضحة (>=3 أحرف/أرقام) أو رقم واضح (>=2 خانات غير متشابهة) أو شارة (4K / HD)
         is_multi_digit = bool(re.fullmatch(r"[0-9\u0660-\u0669]{2,}", c)) and not re.fullmatch(r"[1١]+", c)
         is_badge = c.upper() in KNOWN_2CHAR_BADGES
         if conf >= single_conf_min and tk["w"] >= 16:
@@ -597,7 +583,9 @@ def _check_tokens_for_real_text(tokens: list[dict], edge_strip: bool = False) ->
     if strong_hits:
         return strong_hits
 
-    # فحص المحاذاة الأفقية لكلمتين أو رقمين على نفس السطر
+    if len(giant_letters) >= 2:
+        return [g["raw"] for g in giant_letters[:5]]
+
     for i, t1 in enumerate(aligned_candidates):
         row = [t1]
         for j, t2 in enumerate(aligned_candidates):
@@ -606,7 +594,6 @@ def _check_tokens_for_real_text(tokens: list[dict], edge_strip: bool = False) ->
         if len(row) >= 2:
             return [r["raw"] for r in row[:4]]
 
-    # فحص الأحرف المتباعدة على نفس السطر الأفقي مثل H E L I O P أو 2 0 2 5
     for i, s1 in enumerate(spaced_chars):
         row = [s1]
         for j, s2 in enumerate(spaced_chars):
@@ -620,7 +607,7 @@ def _check_tokens_for_real_text(tokens: list[dict], edge_strip: bool = False) ->
 
 
 def _contains_burned_text(mp4_path: Path) -> bool:
-    """كاشف نصوص وأرقام متعدد الفريمات والمناطق بدون هلوسة على textures الطبيعة."""
+    """كاشف نصوص وأرقام متعدد الفريمات والمقاييس (يصيد الشعارات العادية والعملاقة الخافتة)."""
     if not shutil.which("tesseract"):
         return False
     tmp_dir = mp4_path.parent / f"ocr_{mp4_path.stem}"
@@ -639,7 +626,6 @@ def _contains_burned_text(mp4_path: Path) -> bool:
         except Exception:
             has_cv2 = False
 
-        # لتتبع الكلمات/الأرقام المتكررة عبر أكثر من فريم (تصيد الشعارات الشفافة)
         cross_frame_counts: dict[str, set[int]] = {}
 
         for f_idx, img_p in enumerate(sorted(tmp_dir.glob("t_*.png"))):
@@ -664,7 +650,18 @@ def _contains_burned_text(mp4_path: Path) -> bool:
                 h_im, w_im = img.shape[:2]
                 gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
 
-                # فحص النص الأبيض الساطع جداً فقط (بدون CLAHE التي تشوش الغيوم والنار)
+                # تمرير مصغر 360px + موازنة السطوع لصيد الحروف الذهبية/الداكنة العملاقة مثل S D O / a r
+                small = cv2.resize(gray, (360, max(1, int(h_im * 360 / w_im))), interpolation=cv2.INTER_AREA)
+                small_norm = cv2.normalize(small, None, 0, 255, cv2.NORM_MINMAX)
+                small_inv = 255 - small_norm
+                sm_p = tmp_dir / f"{img_p.stem}_sm.png"
+                cv2.imwrite(str(sm_p), small_inv)
+                sm_tokens = _extract_ocr_tokens(sm_p, "eng", psm="11")
+                sm_hits = _check_tokens_for_real_text(sm_tokens, edge_strip=False, giant_mode=True)
+                if sm_hits:
+                    print(f"   🚫 رُفضت شريحة لوجود حروف عملاقة/خافتة ({' '.join(sm_hits[:5])}).", flush=True)
+                    return True
+
                 _, bright_mask = cv2.threshold(gray, 222, 255, cv2.THRESH_BINARY_INV)
                 bm_p = tmp_dir / f"{img_p.stem}_bm.png"
                 cv2.imwrite(str(bm_p), bright_mask)
@@ -674,7 +671,6 @@ def _contains_burned_text(mp4_path: Path) -> bool:
                     print(f"   🚫 رُفضت شريحة لوجود نص أبيض ساطع ({' '.join(bm_hits[:5])}).", flush=True)
                     return True
 
-                # فحص الشريطين العلوي والسفلي (18%) بـ psm 11 على الصورة الرمادية الطبيعية مكبّرة 1.5x
                 strip_h = max(72, int(h_im * 0.18))
                 for s_name, crop_arr in (("top", gray[:strip_h, :]), ("bot", gray[h_im - strip_h:, :])):
                     up = cv2.resize(crop_arr, (int(w_im * 1.5), int(strip_h * 1.5)), interpolation=cv2.INTER_CUBIC)
@@ -1049,29 +1045,6 @@ def _download_clean_stock_clip(
         tmp_dl.unlink(missing_ok=True)
 
 
-def _dynamic_bank_tags_for_theme(theme: str, bank_available_tags: set[str]) -> list[str]:
-    ordered: list[str] = list(AYAH_SCENE_PROFILES[theme]["bank_tags"])
-    seen = set(ordered)
-    if telegram_bank is not None:
-        try:
-            trig_norm = [_normalize_for_matching(t) for t in AYAH_SCENE_PROFILES[theme]["triggers"]]
-            for it in telegram_bank._load_manifest_items():
-                tg = str(it.get("tag") or "")
-                if not tg or tg in seen or tg not in bank_available_tags:
-                    continue
-                if it.get("kind") in ("overlay", "char_portrait", "char_action"):
-                    continue
-                if it.get("scope") not in ("islamic", "shared"):
-                    continue
-                kw_blob = _normalize_for_matching(f"{it.get('keywords_ar', '')} {tg.replace('_', ' ')}")
-                if any(t and t in kw_blob for t in trig_norm):
-                    ordered.append(tg)
-                    seen.add(tg)
-        except Exception:
-            pass
-    return [t for t in ordered if t in bank_available_tags]
-
-
 def _fetch_unique_clips_for_theme(
     theme: str,
     needed: int,
@@ -1089,11 +1062,11 @@ def _fetch_unique_clips_for_theme(
     bank_clips = bank_state.get("clips", {})
     bank_available_tags = set(bank_clips.keys())
 
-    # 1) الأولوية لبنك تلجرام أولاً
+    # 1) الأولوية لبنك تلجرام أولاً (حصراً بالوسوم المخصصة لكل ثيم بدون تخمين عشوائي)
     if use_bank and telegram_bank is not None and bank_available_tags:
-        for tg in _dynamic_bank_tags_for_theme(theme, bank_available_tags):
-            if len(found) >= needed:
-                break
+        for tg in prof["bank_tags"]:
+            if len(found) >= needed or tg not in bank_available_tags:
+                continue
             entries = bank_clips.get(tg)
             if isinstance(entries, dict):
                 entries = [entries]
@@ -1118,40 +1091,7 @@ def _fetch_unique_clips_for_theme(
                 found.append((out_p, f"bank:{tg}"))
                 print(f"   🎞️ [{theme}] من المخزن: #{tg}", flush=True)
 
-    # 2) NASA لمشاهد الكون (بعد قص أول 11 ثانية لتفادي شاشات النصوص)
-    if len(found) < needed and prof.get("nasa_queries"):
-        for nq in prof["nasa_queries"]:
-            if len(found) >= needed:
-                break
-            try:
-                r = requests.get("https://images-api.nasa.gov/search", params={"q": nq, "media_type": "video"}, timeout=20)
-                if r.status_code != 200:
-                    continue
-                for item in ((r.json().get("collection") or {}).get("items") or [])[:15]:
-                    if len(found) >= needed:
-                        break
-                    d0 = (item.get("data") or [{}])[0]
-                    nasa_id = str(d0.get("nasa_id") or item.get("href") or "")
-                    if f"nasa:{nasa_id}" in used_stock_ids:
-                        continue
-                    if not _is_theme_matched_metadata(f"{d0.get('title', '')} {' '.join(d0.get('keywords') or [])}", theme) or not item.get("href"):
-                        continue
-                    ar = requests.get(item["href"], timeout=15)
-                    urls = ar.json() if (ar.status_code == 200 and isinstance(ar.json(), list)) else []
-                    for u in [u for u in urls if isinstance(u, str) and u.lower().endswith(".mp4") and ("orig" in u or "medium" in u)][:2]:
-                        if u in used_urls:
-                            continue
-                        out_p = work_dir / f"nasa_{theme}_{len(found)}_{random.randint(1000,9999)}.mp4"
-                        if _download_clean_stock_clip(u, out_p, is_wrath=is_wrath, trim_start=11.0, target_dur=5.4, min_dur=18.0, used_hashes=used_hashes):
-                            used_urls.add(u)
-                            used_stock_ids.add(f"nasa:{nasa_id}")
-                            found.append((out_p, "nasa"))
-                            print(f"   🎥 [{theme}] شريحة HD من NASA", flush=True)
-                            break
-            except Exception:
-                continue
-
-    # 3) Pexels كبديل عند النقص (حتى 6 صفحات)
+    # 2) Pexels كبديل عند النقص (حتى 6 صفحات)
     pexels_key = (os.getenv("PEXELS_API_KEY") or os.getenv("PEXELS_KEY") or "").strip()
     if pexels_key and len(found) < needed:
         for page in range(1, 7):
@@ -1194,7 +1134,7 @@ def _fetch_unique_clips_for_theme(
                 except Exception:
                     continue
 
-    # 4) Pixabay كبديل عند النقص (حتى 6 صفحات)
+    # 3) Pixabay كبديل عند النقص (حتى 6 صفحات)
     pixabay_key = (os.getenv("PIXABAY_API_KEY") or os.getenv("PIXABAY_KEY") or _CFG_PIXABAY_KEY or "").strip()
     if pixabay_key and len(found) < needed:
         cat_modes = ["nature", None] if prof.get("allow_uncategorized_pixabay") else ["nature"]
@@ -1392,7 +1332,7 @@ def _build_per_ayah_sfx_track(ayah_segments: list[dict], total_dur: float, work_
     return full_sfx if (full_sfx.exists() and mean_db > -58.0) else None
 
 
-def _pick_passage_for_slot(args, state: dict, slot_key: str, exclude_id: str = "") -> dict:
+def _pick_passage_for_slot(args, state: dict, slot_key: str, exclude_ids: set[str] | None = None) -> dict:
     if args.surah and args.start_ayah:
         return {
             "id": f"custom_{args.surah}_{args.start_ayah}",
@@ -1402,14 +1342,15 @@ def _pick_passage_for_slot(args, state: dict, slot_key: str, exclude_id: str = "
             "max_end": int(args.start_ayah) + 25,
         }
 
+    excl = exclude_ids or set()
     used = set(state.get(slot_key, []))
     pool = [p for p in QURAN_PASSAGES if p["category"] == args.preset] if (args.preset and args.preset not in ("auto", "random")) else QURAN_PASSAGES
     pool = pool or QURAN_PASSAGES
-    fresh = [p for p in pool if p["id"] not in used and p["id"] != exclude_id]
+    fresh = [p for p in pool if p["id"] not in used and p["id"] not in excl]
     if not fresh:
         if pool is QURAN_PASSAGES:
             state[slot_key] = []
-        fresh = [p for p in pool if p["id"] != exclude_id] or pool
+        fresh = [p for p in pool if p["id"] not in excl] or pool
 
     if args.preset == "random":
         chosen = random.choice(fresh)
@@ -1436,7 +1377,7 @@ def _prepare_dynamic_ayahs(
     hard_max_ayah = min(surah_total_ayahs, max(max_end_ayah, start_ayah + 25))
     reciter_cfg, used_reciter_key = RECITERS[reciter_key], reciter_key
     segments, cur_t = [], 0.0
-    min_acceptable, max_cap = max(32.0, target_dur * 0.65), max(target_dur + 20.0, 82.0)
+    min_acceptable, max_cap = max(36.0, target_dur * 0.65), max(target_dur + 20.0, 82.0)
 
     for ay in range(start_ayah, hard_max_ayah + 1):
         mp3_raw = work_dir / f"{tag_prefix}_ay_{surah}_{ay}.mp3"
@@ -1517,23 +1458,40 @@ def _assemble_single_reel_variant(
     used_stock_ids: set[str],
     used_bank_fids: set[str],
     used_hashes: set[str],
+    state: dict | None = None,
+    slot_key: str = "",
+    exclude_ids: set[str] | None = None,
 ) -> dict:
-    surah = passage["surah"]
+    # ضمان مدة >= 38 ثانية في الوضع التلقائي (إذا انتهت سورة قصيرة نختار مقطعاً أطول)
+    chosen_passage = passage
+    ayah_segments: list[dict] = []
+    final_reciter = reciter_key
+    for attempt in range(3):
+        surah = chosen_passage["surah"]
+        surah_name, _ = _fetch_surah_info(surah)
+        print(f"\n🕌 [{brand_lbl}] المقطع: {surah_name} (من الآية {chosen_passage['start']}) | القارئ: {RECITERS[reciter_key]['name_ar']}", flush=True)
+
+        ayah_segments, final_reciter = _prepare_dynamic_ayahs(
+            surah=surah,
+            start_ayah=chosen_passage["start"],
+            max_end_ayah=chosen_passage["max_end"],
+            reciter_key=reciter_key,
+            target_dur=args.target_dur,
+            work_dir=work_dir,
+            default_theme=chosen_passage["category"],
+            strict_reciter=strict_reciter,
+            tag_prefix=brand_mode,
+        )
+        if args.surah or ayah_segments[-1]["end"] >= 36.0 or attempt == 2 or state is None:
+            break
+        print(f"   ⏱️ المقطع قصير ({ayah_segments[-1]['end']:.1f}ث)، جاري اختيار مقطع أطول...", flush=True)
+        excl = set(exclude_ids or set())
+        excl.add(chosen_passage["id"])
+        chosen_passage = _pick_passage_for_slot(args, state, slot_key, exclude_ids=excl)
+        _save_daily_state(state)
+
+    surah = chosen_passage["surah"]
     surah_name, _ = _fetch_surah_info(surah)
-    print(f"\n🕌 [{brand_lbl}] المقطع: {surah_name} (من الآية {passage['start']}) | القارئ: {RECITERS[reciter_key]['name_ar']}", flush=True)
-
-    ayah_segments, final_reciter = _prepare_dynamic_ayahs(
-        surah=surah,
-        start_ayah=passage["start"],
-        max_end_ayah=passage["max_end"],
-        reciter_key=reciter_key,
-        target_dur=args.target_dur,
-        work_dir=work_dir,
-        default_theme=passage["category"],
-        strict_reciter=strict_reciter,
-        tag_prefix=brand_mode,
-    )
-
     reciter_name_ar = RECITERS[final_reciter]["name_ar"]
     end_ayah = ayah_segments[-1]["ayah"]
     total_dur = ayah_segments[-1]["end"] + 0.6
@@ -1589,7 +1547,7 @@ def _assemble_single_reel_variant(
 
     sfx_wav = _build_per_ayah_sfx_track(ayah_segments, total_dur, work_dir, sfx_cache, brand_mode) if args.sfx_vol > 0 else None
     header_png = work_dir / f"{brand_mode}_header.png"
-    has_header = _render_header_png(f"{surah_name} ({_to_arabic_digits(passage['start'])}-{_to_arabic_digits(end_ayah)})", reciter_name_ar, header_png)
+    has_header = _render_header_png(f"{surah_name} ({_to_arabic_digits(chosen_passage['start'])}-{_to_arabic_digits(end_ayah)})", reciter_name_ar, header_png)
     logo_png = work_dir / f"{brand_mode}_logo.png"
     has_logo = _build_brand_logo_png(brand_mode, logo_png)
     visual_cards = [card for seg in ayah_segments for card in _split_long_ayah_visuals(seg["raw_text"], seg["ayah"], seg["start"], seg["end"])]
@@ -1695,7 +1653,7 @@ def _assemble_single_reel_variant(
     themes_used = " • ".join(dict.fromkeys(s["theme"] for s in ayah_segments))
     sfx_badge = "🔊 مؤثرات طبيعية متطابقة" if sfx_wav else "🔇 تلاوة صافية خشوعاً"
     caption = (
-        f"📖 {surah_name} (الآيات {passage['start']}–{end_ayah})\n"
+        f"📖 {surah_name} (الآيات {chosen_passage['start']}–{end_ayah})\n"
         f"🎙️ بصوت القارئ: {reciter_name_ar}\n"
         f"🏷️ الشعار: {brand_lbl}\n"
         f"⏱ المدة: {total_dur:.1f}ث | 🎞️ {len(timeline_segments)} مشهد فريد | 📦 {mb:.1f} MB\n"
@@ -1707,9 +1665,9 @@ def _assemble_single_reel_variant(
     return {
         "date": datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M"),
         "variant": brand_mode,
-        "passage_id": passage["id"],
+        "passage_id": chosen_passage["id"],
         "surah": surah,
-        "ayahs": f"{passage['start']}-{end_ayah}",
+        "ayahs": f"{chosen_passage['start']}-{end_ayah}",
         "reciter": final_reciter,
         "clips_count": len(timeline_segments),
         "duration": round(total_dur, 1),
@@ -1739,7 +1697,7 @@ def main():
         state["reciter_idx"] = (r_idx + 1) % len(RECITER_ROTATION_ORDER)
 
     passage_malak = _pick_passage_for_slot(args, state, "used_passages")
-    passage_hawqala = _pick_passage_for_slot(args, state, "used_passages_hawqala", exclude_id=passage_malak["id"])
+    passage_hawqala = _pick_passage_for_slot(args, state, "used_passages_hawqala", exclude_ids={passage_malak["id"]})
     _save_daily_state(state)
 
     bank_state: dict = {"clips": {}}
@@ -1778,6 +1736,9 @@ def main():
             used_stock_ids=used_stock_ids,
             used_bank_fids=used_bank_fids,
             used_hashes=used_hashes,
+            state=state,
+            slot_key="used_passages",
+            exclude_ids=set(),
         )
 
         hist_2 = _assemble_single_reel_variant(
@@ -1795,6 +1756,9 @@ def main():
             used_stock_ids=used_stock_ids,
             used_bank_fids=used_bank_fids,
             used_hashes=used_hashes,
+            state=state,
+            slot_key="used_passages_hawqala",
+            exclude_ids={hist_1["passage_id"]},
         )
 
         st = _load_daily_state()
