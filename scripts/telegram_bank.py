@@ -3,17 +3,11 @@
 scripts/telegram_bank.py
 ========================
 مدير «بنك الشرائح الموحّد» على تلجرام لجميع المشاريع:
-- قصص الأطفال (kids)
-- قصص الأنبياء والقرآن والكوارث والجنة والنار (islamic)
-- أسماء الله الحسنى والنبي محمد ﷺ بالخط القرآني المذهّب (islamic)
-- الحديث والفقه ويوميات عدول والخلفيات السحرية (shared)
-
-المزايا المحدّثة:
-1) يقرأ الفهرس المثبّت (Pinned bank_index.json) في قناة تلجرام عبر getChat لضمان عدم ضياع أي file_id.
-2) يلتقط أي شرائح مرفوعة يدوياً عبر getUpdates.
-3) يستبدل النسخ القديمة المشوّهة بالنسخة الجديدة تلقائياً (replace=True) عند إعادة التوليد.
-4) يحافظ على الصوت المتزامن للشريحة داخل compose_world_with_fx عند الدمج مع المؤثرات.
-5) كاش ثابت عبر md5 بدل hash() العشوائي بين التشغيلات.
+1) يتحقق صامتاً من بقاء كل شريحة منشورة فعلياً في قناة المخزن (ويحذف المحذوف تلقائياً).
+2) يقرأ الفهرس المثبّت (Pinned bank_index.json) بعد فلترة أي رسائل محذوفة.
+3) يلتقط أي شرائح مرفوعة يدوياً عبر getUpdates.
+4) يمنع التكرار بحفظ بصمات (file_id / file_unique_id / md5 / stock_id).
+5) يعيد المحاولة تلقائياً عند انقطاعات الشبكة المؤقتة.
 """
 
 from __future__ import annotations
@@ -27,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import requests
@@ -55,6 +50,14 @@ def _normalize_ar(text: str) -> str:
     text = text.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
     text = text.replace("ة", "ه").replace("ى", "ي")
     return text.lower().strip()
+
+
+def _file_md5(path: Path) -> str:
+    h = hashlib.md5()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def _get_media_dur(path: Path, fallback: float = 5.0) -> float:
@@ -110,6 +113,25 @@ def reset_bank_state():
     print("🧹 تم تصفير state/telegram_bank.json بالكامل.", flush=True)
 
 
+def get_used_media_fingerprints(state: dict | None = None) -> tuple[set[str], set[str], set[str]]:
+    """يرجع البصمات المخزنة (file_unique_ids, md5s, stock_ids) لمنع تكرار رفع نفس الفيديو."""
+    st = state if state is not None else load_bank_state()
+    f_uids: set[str] = set()
+    md5s: set[str] = set()
+    stock_ids: set[str] = set()
+    for entries in (st.get("clips") or {}).values():
+        if isinstance(entries, dict):
+            entries = [entries]
+        for e in entries:
+            if e.get("file_unique_id"):
+                f_uids.add(str(e["file_unique_id"]))
+            if e.get("md5"):
+                md5s.add(str(e["md5"]))
+            if e.get("stock_id"):
+                stock_ids.add(str(e["stock_id"]))
+    return f_uids, md5s, stock_ids
+
+
 def _load_extra_catalog_items() -> list[dict]:
     try:
         scripts_dir = str(Path(__file__).resolve().parent)
@@ -138,6 +160,110 @@ def _load_manifest_items() -> list[dict]:
     return items
 
 
+def is_telegram_clip_alive(
+    tok: str,
+    bank_cid: str,
+    msg_id: int = 0,
+    file_id: str = "",
+    session: requests.Session | None = None,
+) -> bool:
+    """
+    يتحقق صامتاً وبدون أي أثر ظاهر في القناة مما إذا كانت الرسالة لا تزال موجودة ولم تُحذف.
+    """
+    if not tok:
+        return True
+    sess = session or requests
+
+    if bank_cid and int(msg_id or 0) > 0:
+        for attempt in range(2):
+            try:
+                r = sess.post(
+                    f"https://api.telegram.org/bot{tok}/editMessageReplyMarkup",
+                    json={
+                        "chat_id": bank_cid,
+                        "message_id": int(msg_id),
+                        "reply_markup": {"inline_keyboard": []},
+                    },
+                    timeout=12,
+                )
+                if r.status_code == 200:
+                    return True
+                if r.status_code == 429 and attempt == 0:
+                    wait_s = min(10, int((r.json().get("parameters") or {}).get("retry_after", 3)))
+                    time.sleep(wait_s)
+                    continue
+                desc = (r.json().get("description") or "").lower()
+                if "message is not modified" in desc or "not enough rights" in desc:
+                    return True
+                if any(k in desc for k in ("not found", "message_id_invalid", "deleted", "identifier is not specified")):
+                    return False
+                return True
+            except Exception:
+                return True
+
+    if file_id:
+        try:
+            r2 = sess.get(
+                f"https://api.telegram.org/bot{tok}/getFile",
+                params={"file_id": file_id},
+                timeout=12,
+            )
+            if r2.status_code == 200 and r2.json().get("ok"):
+                return True
+            desc2 = (r2.json().get("description") or "").lower()
+            if "file is too big" in desc2:
+                return True
+            if any(k in desc2 for k in ("wrong file_id", "invalid file_id", "file not found")):
+                return False
+        except Exception:
+            return True
+
+    return True
+
+
+def prune_deleted_clips() -> int:
+    """يفحص جميع الشرائح المسجلة في telegram_bank.json ويحذف أي شريحة حُذفت من قناة تلجرام."""
+    tok = _get_bot_token()
+    bank_cid = _get_bank_chat_id()
+    if not tok or not bank_cid:
+        return 0
+
+    state = load_bank_state()
+    clips = state.get("clips", {})
+    if not clips:
+        return 0
+
+    removed = 0
+    sess = requests.Session()
+    try:
+        for tag in list(clips.keys()):
+            entries = clips.get(tag)
+            if isinstance(entries, dict):
+                entries = [entries]
+            if not entries:
+                del clips[tag]
+                continue
+            kept = []
+            for e in entries:
+                mid = int(e.get("msg_id") or 0)
+                fid = str(e.get("file_id") or "")
+                if is_telegram_clip_alive(tok, bank_cid, msg_id=mid, file_id=fid, session=sess):
+                    kept.append(e)
+                else:
+                    removed += 1
+            if kept:
+                clips[tag] = kept
+            else:
+                del clips[tag]
+    finally:
+        sess.close()
+
+    if removed > 0:
+        save_bank_state(state)
+        print(f"🧹 [تنظيف المخزن] تم إزالة {removed} شريحة محذوفة من قناة تلجرام.", flush=True)
+    return removed
+
+
 def register_clip_entry(
     state: dict,
     tag: str,
@@ -146,6 +272,9 @@ def register_clip_entry(
     duration: float = 5.0,
     source: str = "api_bank",
     replace: bool = False,
+    file_unique_id: str = "",
+    media_md5: str = "",
+    stock_id: str = "",
 ):
     clips = state.setdefault("clips", {})
     new_entry = {
@@ -154,6 +283,13 @@ def register_clip_entry(
         "duration": round(float(duration or 5.0), 2),
         "source": source,
     }
+    if file_unique_id:
+        new_entry["file_unique_id"] = file_unique_id
+    if media_md5:
+        new_entry["md5"] = media_md5
+    if stock_id:
+        new_entry["stock_id"] = stock_id
+
     if replace:
         clips[tag] = [new_entry]
         return
@@ -162,7 +298,11 @@ def register_clip_entry(
     if isinstance(entries, dict):
         entries = [entries]
         clips[tag] = entries
-    if any(e.get("file_id") == file_id for e in entries):
+    if any(
+        e.get("file_id") == file_id
+        or (file_unique_id and e.get("file_unique_id") == file_unique_id)
+        for e in entries
+    ):
         return
     entries.append(new_entry)
 
@@ -176,6 +316,7 @@ def upload_clip_to_bank(
     source: str = "api_bank",
     save_state: bool = True,
     replace: bool = True,
+    stock_id: str = "",
 ) -> dict | None:
     tok = _get_bot_token()
     cid = _get_bank_chat_id()
@@ -186,70 +327,112 @@ def upload_clip_to_bank(
 
     clean_tag = re.sub(r"[^a-zA-Z0-9_]", "", tag.strip())
     caption = f"#{clean_tag} | scope:{scope} | kind:{kind} | src:{source}"
+    media_md5 = _file_md5(vp)
 
-    try:
-        with open(vp, "rb") as vf:
-            r = requests.post(
-                f"https://api.telegram.org/bot{tok}/sendVideo",
-                data={"chat_id": cid, "caption": caption, "supports_streaming": "true"},
-                files={"video": vf},
-                timeout=120,
-            )
-        data = r.json() if r.status_code == 200 else {}
-        if not data.get("ok"):
-            print(f"❌ فشل رفع الشريحة ({clean_tag}): {r.text[:160]}", flush=True)
+    for attempt in range(3):
+        try:
+            with open(vp, "rb") as vf:
+                r = requests.post(
+                    f"https://api.telegram.org/bot{tok}/sendVideo",
+                    data={"chat_id": cid, "caption": caption, "supports_streaming": "true"},
+                    files={"video": vf},
+                    timeout=120,
+                )
+            if r.status_code == 429 and attempt < 2:
+                wait_s = min(20, int((r.json().get("parameters") or {}).get("retry_after", 5)))
+                time.sleep(wait_s)
+                continue
+            data = r.json() if r.status_code == 200 else {}
+            if not data.get("ok"):
+                print(f"❌ فشل رفع الشريحة ({clean_tag}): {r.text[:160]}", flush=True)
+                return None
+
+            msg = data["result"]
+            vid_obj = msg.get("video") or msg.get("document") or {}
+            file_id = vid_obj.get("file_id")
+            file_uid = vid_obj.get("file_unique_id") or ""
+            msg_id = msg.get("message_id", 0)
+            vid_dur = float(vid_obj.get("duration") or duration or 5.0)
+            if not file_id:
+                return None
+
+            if save_state:
+                state = load_bank_state()
+                register_clip_entry(
+                    state,
+                    clean_tag,
+                    file_id,
+                    msg_id=msg_id,
+                    duration=vid_dur,
+                    source=source,
+                    replace=replace,
+                    file_unique_id=file_uid,
+                    media_md5=media_md5,
+                    stock_id=stock_id,
+                )
+                save_bank_state(state)
+
+            print(f"   ☁️ [Bank Upload] #{clean_tag} -> file_id محفوظ ({vid_dur:.1f}ث)", flush=True)
+            return {
+                "tag": clean_tag,
+                "file_id": file_id,
+                "file_unique_id": file_uid,
+                "md5": media_md5,
+                "stock_id": stock_id,
+                "msg_id": msg_id,
+                "duration": vid_dur,
+                "source": source,
+            }
+        except Exception as e:
+            if attempt < 2:
+                time.sleep(3)
+                continue
+            print(f"⚠️ خطأ أثناء رفع {clean_tag} لتلجرام: {str(e)[:100]}", flush=True)
             return None
-
-        msg = data["result"]
-        vid_obj = msg.get("video") or msg.get("document") or {}
-        file_id = vid_obj.get("file_id")
-        msg_id = msg.get("message_id", 0)
-        vid_dur = float(vid_obj.get("duration") or duration or 5.0)
-        if not file_id:
-            return None
-
-        if save_state:
-            state = load_bank_state()
-            register_clip_entry(
-                state,
-                clean_tag,
-                file_id,
-                msg_id=msg_id,
-                duration=vid_dur,
-                source=source,
-                replace=replace,
-            )
-            save_bank_state(state)
-
-        print(f"   ☁️ [Bank Upload] #{clean_tag} -> file_id محفوظ ({vid_dur:.1f}ث)", flush=True)
-        return {"tag": clean_tag, "file_id": file_id, "msg_id": msg_id, "duration": vid_dur, "source": source}
-    except Exception as e:
-        print(f"⚠️ خطأ أثناء رفع {clean_tag} لتلجرام: {str(e)[:100]}", flush=True)
-        return None
+    return None
 
 
-def merge_uploaded_records(records: list[dict], replace_older: bool = False) -> int:
+def merge_uploaded_records(records: list[dict], replace_older: bool = False, verify_alive: bool = False) -> int:
     if not records:
         return 0
+    tok = _get_bot_token()
+    bank_cid = _get_bank_chat_id()
     state = load_bank_state()
     added = 0
-    for rec in records:
-        tag = rec.get("tag")
-        fid = rec.get("file_id")
-        if tag and fid:
+    sess = requests.Session() if verify_alive else None
+    try:
+        for rec in records:
+            tag = rec.get("tag")
+            fid = rec.get("file_id")
+            mid = int(rec.get("msg_id") or 0)
+            if not tag or not fid:
+                continue
+            if verify_alive and tok and bank_cid:
+                if not is_telegram_clip_alive(tok, bank_cid, msg_id=mid, file_id=fid, session=sess):
+                    continue
             existing_entries = state.get("clips", {}).get(tag, [])
-            already_has = any(e.get("file_id") == fid for e in (existing_entries if isinstance(existing_entries, list) else [existing_entries]))
+            already_has = any(
+                e.get("file_id") == fid
+                for e in (existing_entries if isinstance(existing_entries, list) else [existing_entries])
+            )
             register_clip_entry(
                 state,
                 tag=tag,
                 file_id=fid,
-                msg_id=rec.get("msg_id", 0),
+                msg_id=mid,
                 duration=rec.get("duration", 5.0),
                 source=rec.get("source", "api_bank"),
                 replace=replace_older,
+                file_unique_id=str(rec.get("file_unique_id") or ""),
+                media_md5=str(rec.get("md5") or ""),
+                stock_id=str(rec.get("stock_id") or ""),
             )
             if not already_has:
                 added += 1
+    finally:
+        if sess is not None:
+            sess.close()
+
     if added > 0:
         save_bank_state(state)
     return added
@@ -259,33 +442,37 @@ def download_file_id(file_id: str, out_path: Path) -> bool:
     tok = _get_bot_token()
     if not tok or not file_id:
         return False
-    try:
-        r = requests.get(
-            f"https://api.telegram.org/bot{tok}/getFile",
-            params={"file_id": file_id},
-            timeout=20,
-        )
-        if r.status_code != 200 or not r.json().get("ok"):
-            return False
-        fpath = (r.json().get("result") or {}).get("file_path")
-        if not fpath:
-            return False
+    for attempt in range(3):
+        try:
+            r = requests.get(
+                f"https://api.telegram.org/bot{tok}/getFile",
+                params={"file_id": file_id},
+                timeout=20,
+            )
+            if r.status_code != 200 or not r.json().get("ok"):
+                return False
+            fpath = (r.json().get("result") or {}).get("file_path")
+            if not fpath:
+                return False
 
-        dl = requests.get(f"https://api.telegram.org/file/bot{tok}/{fpath}", timeout=60, stream=True)
-        if dl.status_code != 200:
-            return False
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(out_path, "wb") as f:
-            for chunk in dl.iter_content(32768):
-                f.write(chunk)
-        return out_path.exists() and out_path.stat().st_size > 10
-    except Exception as e:
-        print(f"⚠️ تعذر تنزيل الملف من تلجرام: {str(e)[:80]}", flush=True)
-        return False
+            dl = requests.get(f"https://api.telegram.org/file/bot{tok}/{fpath}", timeout=60, stream=True)
+            if dl.status_code != 200:
+                continue
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            with open(out_path, "wb") as f:
+                for chunk in dl.iter_content(32768):
+                    f.write(chunk)
+            if out_path.exists() and out_path.stat().st_size > 10:
+                return True
+        except Exception as e:
+            if attempt == 2:
+                print(f"⚠️ تعذر تنزيل الملف من تلجرام: {str(e)[:80]}", flush=True)
+            time.sleep(2)
+    return False
 
 
 def sync_pinned_index_from_telegram() -> int:
-    """يقرأ الرسالة المثبّتة (bank_index.json) في قناة البنك لالتقاط الشرائح."""
+    """يقرأ الرسالة المثبّتة (bank_index.json) في قناة البنك مع التحقق من عدم حذف الرسائل."""
     tok = _get_bot_token()
     bank_cid = _get_bank_chat_id()
     if not tok or not bank_cid:
@@ -313,7 +500,7 @@ def sync_pinned_index_from_telegram() -> int:
                 return 0
             data = json.loads(idx_path.read_text(encoding="utf-8"))
             recs = data if isinstance(data, list) else data.get("records", [])
-            return merge_uploaded_records(recs)
+            return merge_uploaded_records(recs, verify_alive=True)
         finally:
             shutil.rmtree(tmp_dir, ignore_errors=True)
     except Exception as e:
@@ -321,8 +508,11 @@ def sync_pinned_index_from_telegram() -> int:
         return 0
 
 
-def sync_from_bot_updates() -> int:
-    """يزامن الرسالة المثبّتة + أي شرائح مرسلة يدوياً عبر getUpdates."""
+def sync_from_bot_updates(prune_deleted: bool = True) -> int:
+    """ينظف المحذوف أولاً، ثم يزامن الرسالة المثبّتة + أي شرائح مرفوعة يدوياً عبر getUpdates."""
+    if prune_deleted:
+        prune_deleted_clips()
+
     added = sync_pinned_index_from_telegram()
 
     tok = _get_bot_token()
@@ -356,12 +546,16 @@ def sync_from_bot_updates() -> int:
             if not vid_obj:
                 continue
             fid = vid_obj.get("file_id")
+            fuid = vid_obj.get("file_unique_id") or ""
             cap = msg.get("caption") or ""
             tags = re.findall(r"#([a-zA-Z0-9_]+)", cap)
             if fid and tags:
                 for tg in tags:
                     entries = state.get("clips", {}).get(tg, [])
-                    already = any(e.get("file_id") == fid for e in (entries if isinstance(entries, list) else [entries]))
+                    already = any(
+                        e.get("file_id") == fid or (fuid and e.get("file_unique_id") == fuid)
+                        for e in (entries if isinstance(entries, list) else [entries])
+                    )
                     register_clip_entry(
                         state,
                         tag=tg,
@@ -370,6 +564,7 @@ def sync_from_bot_updates() -> int:
                         duration=float(vid_obj.get("duration") or 5.0),
                         source="telegram_sync",
                         replace=True,
+                        file_unique_id=fuid,
                     )
                     if not already:
                         added += 1
@@ -520,10 +715,6 @@ def compose_world_with_fx(
     fps: int = FPS,
     keep_audio: bool = True,
 ) -> bool:
-    """
-    يدمج فيديو خلفية مع طبقة المؤثرات (فراشات / نور ذهبي / يراعات) بوضع screen blend،
-    ويحافظ تلقائياً على الصوت المتزامن للشريحة (إن وُجد) بتمديد/تلاشي ناعم دون أي طقطقة.
-    """
     wp = Path(world_mp4)
     op = Path(out_mp4)
     if not wp.exists():
@@ -607,8 +798,12 @@ def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
     if cmd == "reset":
         reset_bank_state()
+    elif cmd in ("prune", "verify"):
+        rem = prune_deleted_clips()
+        st = load_bank_state()
+        print(f"🧹 تم التحقق من القناة: حُذف {rem} سجل غير موجود | المتبقي الفعلي: {len(st.get('clips', {}))} وسم", flush=True)
     elif cmd == "sync":
-        added = sync_from_bot_updates()
+        added = sync_from_bot_updates(prune_deleted=True)
         st = load_bank_state()
         print(f"🔄 تمت المزامنة: +{added} شريحة جديدة | إجمالي الوسوم المخزنة: {len(st.get('clips', {}))}", flush=True)
     elif cmd == "catalog":
