@@ -1,14 +1,9 @@
 {
   "active_slug": "malak-factory-bank-worker",
-  "pushed_at": 1796776488,
-  "first_seen_at": 1796776488,
+  "pushed_at": 0,
+  "first_seen_at": 0,
   "rotation_count": 0,
-  "last_tags": [
-    "world_miracle_sapphire_ice_palace",
-    "world_miracle_time_sand_nebula",
-    "world_calm_river",
-    "islamic_ababil_elephant"
-  ],
+  "last_tags": [],
   "fail_counts": {
     "asma_allah_ghafur_dawn": 3,
     "asma_allah_hakim_astrolabe": 3,
@@ -21,7 +16,10 @@
     "asma_allah_wadud_warmth": 3,
     "nabawi_green_dome_dawn": 3,
     "nabawi_hijrah_moonlight": 3,
-    "nabawi_hira_cave_light": 3
+    "nabawi_hira_cave_light": 3,
+    "islamic_hellfire_chains_abyss": 1,
+    "islamic_hellfire_faces_tar": 1,
+    "islamic_ark_flood": 1
   },
   "adaptive": {
     "width": 480,
@@ -30,6 +28,6 @@
     "num_inference_steps": 26,
     "sequential_offload": false,
     "consecutive_ok": 0,
-    "last_diagnosis": "كاجل ألغى/أوقف الجلسة في الطابور؛ سيتم إعادة الدفع"
+    "last_diagnosis": "أُلغيت الجلسة/تأخر الطابور؛ الانتقال للتالية"
   }
 }
