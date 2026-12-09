@@ -2,12 +2,12 @@
 """
 scripts/kaggle_bank_worker.py
 =============================
-العامل التنفيذي المحدّث على Kaggle GPU (والمتوافق مع Google Colab):
-- يرسل جميع تقاريره وإشعاراته لقناة المخزن (TELEGRAM_BANK_CHAT_ID) فوراً عند كل خطوة أو خطأ.
+العامل التنفيذي الموحّد على Kaggle GPU و Google Colab:
+- يرسل جميع تقاريره وإشعاراته لقناة المخزن (TELEGRAM_BANK_CHAT_ID).
 - يعالج النصوص عبر UMT5-XXL في مرحلة أولى منفصلة ثم يحذف UMT5 من الذاكرة بالكامل (~11.4GB)
-  قبل تحميل موديل الفيديو Wan2.1-T2V-1.3B لمنع القتل الصامت للذاكرة (Linux OOM SIGKILL) نهائياً.
+  قبل تحميل مولّد الفيديو Wan2.1-T2V-1.3B لمنع Linux OOM Kill نهائياً.
 - يحافظ على أوصاف الجحيم والعذاب والزلازل وتجسيد الكفار بالشر المطلق المظلم (بدون حقن نباتات أو مياه!).
-- يفحص حركة البكسلات تلقائياً ويرفع الشرائح خاماً بدون لوجو القناة.
+- يدعم التشغيل المباشر من Google Colab أو Kaggle (Save & Run All) عبر --batch N بنفس أولوية الـ AI.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ DEBUG_LOG_FILE = WORK_DIR / "worker_debug.log"
 VIDEO_W = 720
 VIDEO_H = 1280
 OUT_FPS = 24
-SAFE_MAX_RUNTIME_SEC = 2400  # 40 دقيقة حد آمن لتسليم النتائج قبل مهلة المتابعة
+SAFE_MAX_RUNTIME_SEC = 2400
 
 WRATH_KEYWORDS = (
     "hellfire", "zaqqum", "cosmic_explosion", "stars_planets", "solar_flare",
@@ -51,6 +51,55 @@ WRATH_KEYWORDS = (
     "qarun", "okhdood", "khandaq", "ark_flood", "sea_parting", "saba_gardens",
     "hud_wind", "yunus_whale", "sirat_bridge", "ababil", "yajuj", "pharaoh_army",
 )
+
+AI_ONLY_WRATH_PRIORITY = [
+    "islamic_hellfire_black_darkness",
+    "islamic_hellfire_chains_abyss",
+    "islamic_hellfire_faces_tar",
+    "islamic_hellfire_sparks_smoke",
+    "islamic_hellfire_zaqqum_boiling",
+    "islamic_hellfire_gates_zamharir",
+    "islamic_ark_flood",
+    "islamic_yajuj_majuj_swarm",
+    "islamic_pharaoh_army_drowning",
+    "islamic_qarun_swallowed_earth",
+    "islamic_sirat_bridge_light",
+    "islamic_ababil_elephant",
+    "islamic_yunus_whale",
+    "islamic_khandaq_trench",
+    "islamic_hud_wind",
+    "islamic_lut_upside_stones",
+    "islamic_sea_parting",
+    "islamic_moon_splitting",
+    "islamic_earthquake_earth_split",
+    "islamic_mountains_crumbling",
+    "islamic_kingdom_ruins_collapse",
+    "islamic_okhdood_trench",
+]
+
+STOCK_COVERED_TAGS = {
+    "islamic_volcano_eruption", "world_volcano_canyon", "islamic_hellfire_warning",
+    "islamic_thunderstorm_saiqah", "islamic_tsunami_boiling_seas",
+    "islamic_saba_gardens_dam", "islamic_super_tornado_hurricane",
+    "islamic_sandstorm_sarsar", "islamic_blizzard_hailstorm",
+    "islamic_cosmic_explosion", "islamic_stars_planets_collision",
+    "islamic_solar_flare_collapse", "islamic_desert_spring",
+    "islamic_ayyub_healing_spring", "islamic_adam_clay_garden",
+    "islamic_ibrahim_stars_moon_sun", "islamic_quran_night_qadr",
+    "islamic_yusuf_egypt_granaries", "islamic_uhud_mountain_archers",
+    "islamic_hudaybiyyah_tree_oath", "islamic_fire_to_roses",
+    "islamic_paradise_gates", "islamic_angels_light",
+    "world_enchanted_forest", "world_crystal_waterfall", "world_desert_oasis",
+    "world_desert_sunrise", "world_ocean_day", "world_ocean_night",
+    "world_starry_aurora", "world_mosque_courtyard", "world_tasbih_beads",
+    "world_lantern_courtyard", "world_fruit_orchard", "world_golden_wheat",
+    "world_rainy_mist", "world_calm_river", "world_library_sunlit",
+    "story_ant_leaf", "story_hoopoe_flight", "story_whale_ocean",
+    "story_elephants_valley", "story_crow_hillside", "story_kitten_fountain",
+    "story_songbirds_garden", "story_dog_oasis", "story_sheep_meadow",
+    "story_camel_canyon", "story_wooden_boat", "story_fruit_picnic",
+    "romance_puddle_lanterns", "romance_rose_arch_rain",
+}
 
 
 def _pick_cache_dir() -> Path:
@@ -114,6 +163,19 @@ def _load_runtime_config() -> dict:
     except Exception:
         pass
 
+    try:
+        from google.colab import userdata  # type: ignore
+        for key in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_BANK_CHAT_ID", "TELEGRAM_REPORT_CHAT_ID", "TELEGRAM_CHAT_ID", "HF_TOKEN"):
+            if not cfg.get(key):
+                try:
+                    val = userdata.get(key)
+                    if val and str(val).strip():
+                        cfg[key] = str(val).strip()
+                except Exception:
+                    pass
+    except Exception:
+        pass
+
     if cfg.get("HF_TOKEN"):
         os.environ["HF_TOKEN"] = cfg["HF_TOKEN"]
     return cfg
@@ -171,7 +233,6 @@ def _get_sys_health() -> str:
 
 
 def _ensure_deps():
-    """يثبت المكتبات الناقصة فقط دون ترقية حزم النظام الأساسية لتجنب تعارض CUDA / C-Extensions."""
     missing = []
     try:
         import diffusers
@@ -414,8 +475,8 @@ def _record_local(rec: dict, all_records: list[dict]):
             session_recs = []
     session_recs.append(rec)
     UPLOADED_LOG.write_text(json.dumps(session_recs, ensure_ascii=False, indent=2), encoding="utf-8")
-    if not any(r.get("file_id") == rec["file_id"] for r in all_records):
-        all_records.append(rec)
+    all_records[:] = [r for r in all_records if r.get("tag") != rec["tag"]]
+    all_records.append(rec)
 
 
 def _is_wrath_tag(tag: str) -> bool:
@@ -482,7 +543,6 @@ def _build_wan_prompts_for_task(task: dict, try_idx: int = 1) -> tuple[str, str]
         )
         return pos, neg_strict_islamic if is_sacred else neg_world
 
-    # مشاهد الطبيعة والقصص الهادئة فقط
     motion_boost = "Smooth continuous camera glide forward, active dynamic natural motion, wind swaying plants and flowing water, " if try_idx == 1 else "Fast sweeping drone tracking shot with strong continuous physical movement, "
     pos = f"{motion_boost}{raw_prompt}, ultra-realistic 70mm IMAX cinema, zero text"
     return pos, (neg_strict_islamic if is_sacred else neg_world)
@@ -500,15 +560,10 @@ def _enable_smart_offload(pipe, use_sequential: bool):
 
 
 def _clean_prompt_str(txt: str) -> str:
-    txt = re.sub(r"\s+", " ", txt or "").strip()
-    return txt
+    return re.sub(r"\s+", " ", txt or "").strip()
 
 
 def _encode_all_prompts_stage1(model_id: str, prompt_pairs: list[tuple[str, str]], model_dtype) -> list[tuple]:
-    """
-    المرحلة 1 (حماية ضد OOM): تحميل UMT5-XXL وحده، تشفير كل النصوص إلى متجهات صغيرة على CPU،
-    ثم حذف UMT5 من الرام وكرت الشاشة تماماً قبل تحميل محرك الفيديو!
-    """
     import torch
     from transformers import AutoTokenizer, UMT5EncoderModel
 
@@ -530,7 +585,6 @@ def _encode_all_prompts_stage1(model_id: str, prompt_pairs: list[tuple[str, str]
         text_encoder = None
 
     if text_encoder is None:
-        # في غياب 4-bit: إذا كان الكرت فارغاً (15GB) نحمّل UMT5 FP16 مباشرة على GPU لتجنب تضخم رام النظام!
         free_vram_gb = 0.0
         try:
             free_bytes, _ = torch.cuda.mem_get_info(0)
@@ -575,9 +629,7 @@ def _encode_all_prompts_stage1(model_id: str, prompt_pairs: list[tuple[str, str]
             emb_slice = torch.cat([emb_slice, pad], dim=0)
         return emb_slice.unsqueeze(0).to(dtype=model_dtype, device="cpu")
 
-    encoded_pairs = []
-    for pos, neg in prompt_pairs:
-        encoded_pairs.append((_encode_one(pos), _encode_one(neg)))
+    encoded_pairs = [(_encode_one(pos), _encode_one(neg)) for pos, neg in prompt_pairs]
 
     del text_encoder, tokenizer
     _trim_memory()
@@ -609,7 +661,7 @@ def _run_wan_t2v_batch(
 
     model_dtype = torch.bfloat16 if major >= 8 else torch.float16
     seq_offload = bool(adaptive.get("sequential_offload", False))
-    steps = max(20, min(32, int(adaptive.get("num_inference_steps", 26))))
+    steps = max(20, min(32, int(adaptive.get("num_inference_steps", 24))))
     num_frames = _align_wan_frames(int(adaptive.get("num_frames", 81)))
     vid_w, vid_h = 480, 832
 
@@ -617,10 +669,9 @@ def _run_wan_t2v_batch(
     _send_report(
         bot_token,
         report_chat_id,
-        f"🎬 [Kaggle Wan2.1] المرحلة 1: تشفير أوصاف {len(tasks)} شريحة | {_get_sys_health()}",
+        f"🎬 [GPU Wan2.1] المرحلة 1: تشفير أوصاف {len(tasks)} شريحة | {_get_sys_health()}",
     )
 
-    # تجهيز نصوص المحاولة 1 والمحاولة 2 وتشفيرها كلها ثم حذف UMT5 فوراً
     prompt_pairs_1 = [_build_wan_prompts_for_task(t, try_idx=1) for t in tasks]
     prompt_pairs_2 = [_build_wan_prompts_for_task(t, try_idx=2) for t in tasks]
     embeds_1 = _encode_all_prompts_stage1(model_id, prompt_pairs_1, model_dtype)
@@ -629,7 +680,7 @@ def _run_wan_t2v_batch(
     _send_report(
         bot_token,
         report_chat_id,
-        f"🎥 [Kaggle Wan2.1] المرحلة 2: تحميل مولّد الفيديو ({vid_w}x{vid_h}, {num_frames}f, {steps}s) | {_get_sys_health()}",
+        f"🎥 [GPU Wan2.1] المرحلة 2: تحميل مولّد الفيديو ({vid_w}x{vid_h}, {num_frames}f, {steps}s) | {_get_sys_health()}",
     )
 
     vae = AutoencoderKLWan.from_pretrained(model_id, subfolder="vae", torch_dtype=torch.float32, low_cpu_mem_usage=True)
@@ -646,7 +697,7 @@ def _run_wan_t2v_batch(
 
     for i, task in enumerate(tasks, 1):
         if (time.time() - start_ts) > SAFE_MAX_RUNTIME_SEC:
-            _send_report(bot_token, report_chat_id, "⏱️ [Kaggle] إيقاف آمن قبل انتهاء مهلة الجلسة.")
+            _send_report(bot_token, report_chat_id, "⏱️ [Worker] إيقاف آمن قبل انتهاء مهلة الجلسة.")
             break
 
         tag = task["tag"]
@@ -757,7 +808,7 @@ def _run_ltx_i2v_batch(
     vid_w, vid_h, num_frames = 512, 896, 81
     seq_offload = bool(adaptive.get("sequential_offload", False))
 
-    _send_report(bot_token, report_chat_id, f"📸 [Kaggle I2V] رسم صور الشخصيات بـ RealVisXL لـ {len(tasks)} شريحة...")
+    _send_report(bot_token, report_chat_id, f"📸 [GPU I2V] رسم صور الشخصيات بـ RealVisXL لـ {len(tasks)} شريحة...")
     sdxl = StableDiffusionXLPipeline.from_pretrained("SG161222/RealVisXL_V4.0_Lightning", torch_dtype=torch.float16, use_safetensors=True)
     sdxl.scheduler = EulerAncestralDiscreteScheduler.from_config(sdxl.scheduler.config)
     _enable_smart_offload(sdxl, seq_offload)
@@ -874,6 +925,70 @@ def _run_ltx_i2v_batch(
     _clear_hf_cache()
 
 
+def _pick_interactive_batch(limit: int, bot_token: str, bank_chat_id: str) -> tuple[list[dict], list[dict]]:
+    """يختار دفعة للتشغيل المباشر من Colab / Save&Run بنفس أولوية الـ AI ويمنع التكرار."""
+    scripts_dir = str(Path(__file__).resolve().parent)
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+
+    all_records = _load_existing_pinned_records(bot_token, bank_chat_id)
+    existing_tags = {r.get("tag") for r in all_records if r.get("tag")}
+
+    try:
+        import telegram_bank
+        telegram_bank.sync_from_bot_updates(prune_deleted=True)
+        st_clips = telegram_bank.load_bank_state().get("clips", {})
+        existing_tags |= set(st_clips.keys())
+    except Exception:
+        pass
+
+    manifest_p = Path("state/bank_manifest.json")
+    if not manifest_p.exists() and Path("scripts/bank_manifest.py").exists():
+        subprocess.run([sys.executable, "scripts/bank_manifest.py"], check=False)
+
+    items = json.loads(manifest_p.read_text(encoding="utf-8")).get("items", []) if manifest_p.exists() else []
+    try:
+        import bank_extra_catalog
+        seen = {it.get("tag") for it in items if it.get("tag")}
+        for ex in bank_extra_catalog.get_extra_items():
+            if ex.get("tag") and ex["tag"] not in seen:
+                items.append(ex)
+                seen.add(ex["tag"])
+    except Exception:
+        pass
+
+    pending = [
+        it for it in items
+        if it.get("tag")
+        and not str(it.get("tag", "")).startswith(("asma_", "nabawi_"))
+        and it["tag"] not in existing_tags
+    ]
+
+    def _prio(it: dict) -> tuple[int, str]:
+        tg = str(it.get("tag", ""))
+        if tg in AI_ONLY_WRATH_PRIORITY:
+            return (AI_ONLY_WRATH_PRIORITY.index(tg), tg)
+        if tg.startswith("world_miracle_"):
+            return (30, tg)
+        if it.get("scope") == "islamic" and tg not in STOCK_COVERED_TAGS:
+            return (35, tg)
+        if it.get("kind") == "overlay":
+            return (45, tg)
+        if it.get("kind") == "char_portrait":
+            return (55, tg)
+        if tg not in STOCK_COVERED_TAGS:
+            return (65, tg)
+        return (90, tg)
+
+    pending.sort(key=_prio)
+    if not pending:
+        return [], all_records
+
+    first_i2v = pending[0].get("kind") in ("char_portrait", "char_action")
+    homo = [it for it in pending if (it.get("kind") in ("char_portrait", "char_action")) == first_i2v]
+    return (homo or pending)[:limit], all_records
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--batch", type=int, default=0, help="تشغيل مباشر من Colab/Notebook لعدد N شرائح غير مرفوعة")
@@ -883,14 +998,13 @@ def main():
     cfg = _load_runtime_config()
     bot_token = cfg.get("TELEGRAM_BOT_TOKEN", "")
     bank_chat_id = cfg.get("TELEGRAM_BANK_CHAT_ID") or cfg.get("TELEGRAM_CHAT_ID", "")
-    # توجيه تقارير مصنع كاجل أولاً لقناة المخزن حتى تكون مرئية مع تقارير المصنع المباشر
     report_chat_id = bank_chat_id or cfg.get("TELEGRAM_REPORT_CHAT_ID") or cfg.get("TELEGRAM_CHAT_ID", "")
-    adaptive = cfg.get("adaptive") or {"num_frames": 81, "num_inference_steps": 26, "sequential_offload": False}
+    adaptive = cfg.get("adaptive") or {"num_frames": 81, "num_inference_steps": 24, "sequential_offload": False}
 
     stats: dict = {"ok": [], "failed": []}
     crash_err = ""
 
-    _send_report(bot_token, report_chat_id, f"⚙️ [Kaggle Worker] بدء الجلسة ({_get_sys_health()})...")
+    _send_report(bot_token, report_chat_id, f"⚙️ [Worker] بدء الجلسة ({_get_sys_health()})...")
 
     try:
         _ensure_deps()
@@ -902,26 +1016,19 @@ def main():
         vram_gb = torch.cuda.get_device_properties(0).total_memory / (1024**3)
 
         tasks = cfg.get("tasks", [])
+        all_records: list[dict] = []
         if not tasks and args.batch > 0:
-            manifest_p = Path("state/bank_manifest.json")
-            if not manifest_p.exists():
-                subprocess.run([sys.executable, "scripts/bank_manifest.py"], check=False)
-            if manifest_p.exists():
-                items = json.loads(manifest_p.read_text(encoding="utf-8")).get("items", [])
-                items = [it for it in items if not str(it.get("tag", "")).startswith(("asma_", "nabawi_"))]
-                existing = {r.get("tag") for r in _load_existing_pinned_records(bot_token, bank_chat_id)}
-                pending = [it for it in items if it.get("tag") not in existing]
-                t2v = [it for it in pending if it.get("kind") not in ("char_portrait", "char_action")]
-                tasks = (t2v or pending)[: args.batch]
+            tasks, all_records = _pick_interactive_batch(args.batch, bot_token, bank_chat_id)
+        else:
+            all_records = _load_existing_pinned_records(bot_token, bank_chat_id)
 
         if not tasks:
-            _send_report(bot_token, report_chat_id, "ℹ️ [Kaggle Worker] لا توجد مهام توليد جديدة.")
+            _send_report(bot_token, report_chat_id, "ℹ️ [Worker] لا توجد مهام توليد جديدة.")
             return
 
         tags_str = " ، ".join(f"#{t['tag']}" for t in tasks)
         _send_report(bot_token, report_chat_id, f"🚀 [{gpu_name} | {vram_gb:.1f}GB] تنفيذ {len(tasks)} شريحة: {tags_str}")
 
-        all_records = _load_existing_pinned_records(bot_token, bank_chat_id)
         i2v_tasks = [t for t in tasks if t.get("kind") in ("char_portrait", "char_action")]
         wan_tasks = [t for t in tasks if t.get("kind") not in ("char_portrait", "char_action")]
 
@@ -935,7 +1042,7 @@ def main():
     finally:
         mins = (time.time() - start_ts) / 60.0
         summary = (
-            f"🏁 [Kaggle] انتهت الدفعة ({mins:.1f} د)\n"
+            f"🏁 [Worker] انتهت الدفعة ({mins:.1f} د)\n"
             f"✅ نجح: {len(stats['ok'])} ({', '.join(stats['ok']) or 'لا يوجد'})\n"
             f"❌ فشل: {len(stats['failed'])}"
         )
