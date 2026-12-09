@@ -10,7 +10,7 @@ scripts/daily_quran_reel.py
 المزايا التقنية والفنية:
 - الأولوية لبنك تلجرام أولاً ثم المواقع (NASA / Pexels / Pixabay) كبديل فقط عند النقص.
 - منع تكرار الشرائح نهائياً (0% تكرار داخل المقطع أو بين النسختين عبر MD5 و IDs).
-- كاشف صارم للنصوص والأرقام (عربي/إنجليزي/أرقام) عبر Tesseract متعدد الفريمات والمناطق.
+- كاشف ذكي ودقيق للنصوص والأرقام (بدون هلوسة على الشرر والمطر والغيوم).
 - فحص صوتي وطيفي صارم للمؤثرات الطبيعية (أو تلاوة صافية عند غياب المطابقة).
 - مونتاج سينمائي بانتقالات ناعمة (xfade) وموقع آيات آمن لـ Reels / Shorts / TikTok.
 """
@@ -53,7 +53,7 @@ try:
 except Exception:
     _repo_is_safe_tag = None
 
-UA_HEADER = {"User-Agent": "MalakAlMarifa/5.0 (https://github.com/qamarsyria/malak-factory)"}
+UA_HEADER = {"User-Agent": "MalakAlMarifa/5.1 (https://github.com/qamarsyria/malak-factory)"}
 DAILY_STATE_FILE = _REPO_ROOT / "state" / "quran_daily_state.json"
 CHANNEL_NAME_AR = os.getenv("CHANNEL_BRAND_AR", "ملاك المعرفة").strip()
 HAWQALA_TEXT_AR = "لاحول ولاقوة الا بالله"
@@ -121,13 +121,11 @@ RECITERS: dict[str, dict] = {
     },
 }
 
-# تدوير نسخة «ملاك المعرفة» بين 9 قراء (وإبقاء المعيقلي حصراً لنسخة لاحول ولا قوة إلا بالله 🌖)
 RECITER_ROTATION_ORDER = [
     "dussary", "qatami", "abdulbasit", "afasy", "sudais",
     "ghamdi", "tablawi", "husary", "ibrahim",
 ]
 
-# وسوم المخزن المسموح بها لتجسيد العذاب دون رفضها بكاشف الوجوه
 TORMENT_BANK_TAGS = {
     "islamic_hellfire_black_darkness", "islamic_hellfire_sparks_smoke",
     "islamic_hellfire_chains_abyss", "islamic_hellfire_faces_tar",
@@ -369,6 +367,9 @@ BAD_AUDIO_GLOBAL = {
     "relax", "sleep", "meditation", "cozy", "asmr", "morning",
 }
 
+KNOWN_2CHAR_BADGES = {"4K", "8K", "2K", "HD", "SD", "TV", "CH", "FX", "AI", "3D", "2D", "VS", "NO", "ID"}
+STROKE_NOISE_CHARS = set("Il1|i!.,-_'\";:ا١")
+
 ARABIC_SURAH_FALLBACK = {
     1: "الفاتحة", 2: "البقرة", 3: "آل عمران", 4: "النساء", 5: "المائدة", 6: "الأنعام", 7: "الأعراف", 8: "الأنفال",
     9: "التوبة", 10: "يونس", 11: "هود", 12: "يوسف", 13: "الرعد", 14: "إبراهيم", 15: "الحجر", 16: "النحل",
@@ -502,7 +503,7 @@ def _contains_human_or_face(mp4_path: Path) -> bool:
     tmp_dir.mkdir(parents=True, exist_ok=True)
     try:
         subprocess.run(
-            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp4_path), "-vf", "fps=1.2,scale=480:-1", "-frames:v", "5", str(tmp_dir / "f_%02d.jpg")],
+            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp4_path), "-vf", "fps=1,scale=480:-1", "-frames:v", "4", str(tmp_dir / "f_%02d.jpg")],
             check=True, timeout=25,
         )
         face_cas = cv2.CascadeClassifier(str(Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"))
@@ -514,10 +515,10 @@ def _contains_human_or_face(mp4_path: Path) -> bool:
             if img is None:
                 continue
             gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-            if len(face_cas.detectMultiScale(gray, 1.15, 4, minSize=(28, 28))) > 0 or len(prof_cas.detectMultiScale(gray, 1.15, 4, minSize=(28, 28))) > 0:
+            if len(face_cas.detectMultiScale(gray, 1.15, 5, minSize=(36, 36))) > 0 or len(prof_cas.detectMultiScale(gray, 1.15, 5, minSize=(36, 36))) > 0:
                 return True
             bodies, weights = hog.detectMultiScale(img, winStride=(8, 8), padding=(8, 8), scale=1.05)
-            if len(bodies) > 0 and any(float(w) > 0.56 for w in weights):
+            if len(bodies) > 0 and any(float(w) > 0.65 for w in weights):
                 return True
         return False
     except Exception:
@@ -526,63 +527,108 @@ def _contains_human_or_face(mp4_path: Path) -> bool:
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
-def _scan_image_for_text_or_digits(img_path: Path, ocr_lang: str, psm: str = "11", edge_strip: bool = False) -> list[str]:
+def _is_stroke_noise(clean: str) -> bool:
+    return bool(clean) and all(ch in STROKE_NOISE_CHARS for ch in clean)
+
+
+def _extract_ocr_tokens(img_path: Path, ocr_lang: str, psm: str = "11") -> list[dict]:
     res = subprocess.run(
         ["tesseract", str(img_path), "stdout", "-l", ocr_lang, "--psm", psm, "tsv"],
         capture_output=True, text=True, timeout=15,
     )
-    hits: list[str] = []
-    spaced_chars: list[str] = []
-    min_word_conf = 56.0 if edge_strip else 66.0
-
+    tokens: list[dict] = []
     for line in (res.stdout or "").splitlines()[1:]:
         cols = line.split("\t")
         if len(cols) < 12:
             continue
         try:
             conf = float(cols[10])
-            w_px, h_px = int(cols[8]), int(cols[9])
+            x_px, y_px, w_px, h_px = int(cols[6]), int(cols[7]), int(cols[8]), int(cols[9])
         except Exception:
             continue
-        word = cols[11].strip()
-        if not word or h_px < 10 or w_px < 6:
+        raw = cols[11].strip()
+        clean = re.sub(r"[^A-Za-z0-9\u0600-\u06FF]", "", raw)
+        if not clean or h_px < 11 or w_px < 6:
+            continue
+        tokens.append({
+            "raw": raw,
+            "clean": clean,
+            "conf": conf,
+            "x": x_px,
+            "yc": y_px + h_px / 2.0,
+            "w": w_px,
+            "h": h_px,
+        })
+    return tokens
+
+
+def _check_tokens_for_real_text(tokens: list[dict], edge_strip: bool = False) -> list[str]:
+    """يميز بين النصوص/الأرقام الحقيقية وبين هلوسة Tesseract على الشرر والغيوم والأمواج."""
+    strong_hits: list[str] = []
+    aligned_candidates: list[dict] = []
+    spaced_chars: list[dict] = []
+
+    single_conf_min = 78.0 if edge_strip else 83.0
+    line_conf_min = 68.0 if edge_strip else 71.0
+
+    for tk in tokens:
+        c = tk["clean"]
+        conf = tk["conf"]
+        is_noise = _is_stroke_noise(c)
+
+        if len(c) == 1:
+            if conf >= 64.0 and tk["h"] >= 14 and not is_noise:
+                spaced_chars.append(tk)
+            elif conf >= 72.0 and tk["h"] >= 15 and re.fullmatch(r"[A-Z0-9]", c):
+                spaced_chars.append(tk)
             continue
 
-        # حظر أي رقم أو رمز يحوي أرقاماً (مثل 2025, 4K, 100%, 00:15, ١٢٣)
-        if re.search(r"[0-9\u0660-\u0669]", word):
-            if len(re.sub(r"[^A-Za-z0-9\u0600-\u06FF]", "", word)) >= 2 and conf >= (50.0 if edge_strip else 58.0):
-                hits.append(word)
+        # رفض فوري لكلمة واضحة (>=3 أحرف/أرقام) أو رقم واضح (>=2 خانات غير متشابهة) أو شارة (4K / HD)
+        is_multi_digit = bool(re.fullmatch(r"[0-9\u0660-\u0669]{2,}", c)) and not re.fullmatch(r"[1١]+", c)
+        is_badge = c.upper() in KNOWN_2CHAR_BADGES
+        if conf >= single_conf_min and tk["w"] >= 16:
+            if (len(c) >= 3 and not is_noise) or is_multi_digit or is_badge:
+                strong_hits.append(tk["raw"])
                 continue
-            if conf >= 58.0 and h_px >= 13 and re.fullmatch(r"[0-9\u0660-\u0669]", word):
-                spaced_chars.append(word)
-                continue
 
-        # حظر الأحرف المتباعدة مثل H E L I O P
-        if conf >= 55.0 and h_px >= 13 and re.fullmatch(r"[A-Za-z0-9\u0600-\u06FF]", word):
-            spaced_chars.append(word)
-            continue
+        if conf >= line_conf_min and tk["w"] >= 14 and (not is_noise or len(c) >= 3):
+            aligned_candidates.append(tk)
 
-        # حظر الكلمات الإنجليزية والعربية والرموز المختلطة
-        clean_w = re.sub(r"[^A-Za-z0-9\u0600-\u06FF]", "", word)
-        if len(clean_w) >= 2 and w_px >= 14 and conf >= min_word_conf:
-            if len(clean_w) >= 3 or conf >= 74.0 or edge_strip:
-                hits.append(word)
+    if strong_hits:
+        return strong_hits
 
-    if len(spaced_chars) >= 2:
-        hits.extend(spaced_chars[:4])
-    return hits
+    # فحص المحاذاة الأفقية لكلمتين أو رقمين على نفس السطر
+    for i, t1 in enumerate(aligned_candidates):
+        row = [t1]
+        for j, t2 in enumerate(aligned_candidates):
+            if i != j and abs(t1["yc"] - t2["yc"]) <= max(t1["h"], t2["h"]) * 0.7:
+                row.append(t2)
+        if len(row) >= 2:
+            return [r["raw"] for r in row[:4]]
+
+    # فحص الأحرف المتباعدة على نفس السطر الأفقي مثل H E L I O P أو 2 0 2 5
+    for i, s1 in enumerate(spaced_chars):
+        row = [s1]
+        for j, s2 in enumerate(spaced_chars):
+            if i != j and abs(s1["yc"] - s2["yc"]) <= max(s1["h"], s2["h"]) * 0.6 and 0.5 <= (min(s1["h"], s2["h"]) / max(s1["h"], s2["h"])):
+                row.append(s2)
+        if len(row) >= 3:
+            row.sort(key=lambda t: t["x"])
+            return [r["raw"] for r in row[:6]]
+
+    return []
 
 
 def _contains_burned_text(mp4_path: Path) -> bool:
-    """كاشف صارم جداً يلتقط أي كتابة أو أرقام أو علامات مائية في كامل الشريحة وفي الهوامش."""
+    """كاشف نصوص وأرقام متعدد الفريمات والمناطق بدون هلوسة على textures الطبيعة."""
     if not shutil.which("tesseract"):
         return False
     tmp_dir = mp4_path.parent / f"ocr_{mp4_path.stem}"
     tmp_dir.mkdir(parents=True, exist_ok=True)
     try:
         subprocess.run(
-            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp4_path), "-vf", "fps=1.8,scale=720:-1", "-frames:v", "8", str(tmp_dir / "t_%02d.png")],
-            check=True, timeout=30,
+            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp4_path), "-vf", "fps=1.2,scale=720:-1", "-frames:v", "6", str(tmp_dir / "t_%02d.png")],
+            check=True, timeout=28,
         )
         langs_out = subprocess.run(["tesseract", "--list-langs"], capture_output=True, text=True, timeout=10).stdout or ""
         ocr_lang = "eng+ara" if "ara" in langs_out else "eng"
@@ -593,38 +639,52 @@ def _contains_burned_text(mp4_path: Path) -> bool:
         except Exception:
             has_cv2 = False
 
-        for img_p in sorted(tmp_dir.glob("t_*.png")):
-            hits = _scan_image_for_text_or_digits(img_p, ocr_lang, psm="11", edge_strip=False)
-            if len(hits) >= 1:
+        # لتتبع الكلمات/الأرقام المتكررة عبر أكثر من فريم (تصيد الشعارات الشفافة)
+        cross_frame_counts: dict[str, set[int]] = {}
+
+        for f_idx, img_p in enumerate(sorted(tmp_dir.glob("t_*.png"))):
+            tokens = _extract_ocr_tokens(img_p, ocr_lang, psm="11")
+            hits = _check_tokens_for_real_text(tokens, edge_strip=False)
+            if hits:
                 print(f"   🚫 رُفضت شريحة لوجود كتابة/أرقام ({' '.join(hits[:5])}).", flush=True)
                 return True
 
-            if has_cv2:
-                img = cv2.imread(str(img_p))
-                if img is not None:
-                    h_im, w_im = img.shape[:2]
-                    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-
-                    # نسخة تباين عالٍ معكوسة لالتقاط النصوص البيضاء والشفافة فوق الخلفيات المعتمة أو الساطعة
-                    clahe = cv2.createCLAHE(clipLimit=2.5, tileGridSize=(8, 8)).apply(gray)
-                    _, th_light = cv2.threshold(clahe, 200, 255, cv2.THRESH_BINARY_INV)
-                    th_p = tmp_dir / f"{img_p.stem}_th.png"
-                    cv2.imwrite(str(th_p), th_light)
-                    th_hits = _scan_image_for_text_or_digits(th_p, ocr_lang, psm="11", edge_strip=False)
-                    if len(th_hits) >= 2:
-                        print(f"   🚫 رُفضت شريحة لوجود كتابة/أرقام (تباين عالٍ: {' '.join(th_hits[:5])}).", flush=True)
+            for tk in tokens:
+                c = tk["clean"].lower()
+                if len(c) >= 3 and not _is_stroke_noise(tk["clean"]) and tk["conf"] >= 66.0:
+                    cross_frame_counts.setdefault(c, set()).add(f_idx)
+                    if len(cross_frame_counts[c]) >= 2:
+                        print(f"   🚫 رُفضت شريحة لوجود نص/رقم متكرر ({tk['raw']}).", flush=True)
                         return True
 
-                    # فحص الشريطين العلوي والسفلي مكبّرين 2x لصيد الشعارات والعدادات المائية
-                    strip_h = max(80, int(h_im * 0.22))
-                    for s_name, crop_arr in (("top", clahe[:strip_h, :]), ("bot", clahe[h_im - strip_h:, :])):
-                        up = cv2.resize(crop_arr, (w_im * 2, strip_h * 2), interpolation=cv2.INTER_CUBIC)
-                        sp = tmp_dir / f"{img_p.stem}_{s_name}.png"
-                        cv2.imwrite(str(sp), up)
-                        s_hits = _scan_image_for_text_or_digits(sp, ocr_lang, psm="6", edge_strip=True)
-                        if len(s_hits) >= 1:
-                            print(f"   🚫 رُفضت شريحة لوجود نص/رقم بالهامش ({s_name}: {' '.join(s_hits[:5])}).", flush=True)
-                            return True
+            if has_cv2:
+                img = cv2.imread(str(img_p))
+                if img is None:
+                    continue
+                h_im, w_im = img.shape[:2]
+                gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+
+                # فحص النص الأبيض الساطع جداً فقط (بدون CLAHE التي تشوش الغيوم والنار)
+                _, bright_mask = cv2.threshold(gray, 222, 255, cv2.THRESH_BINARY_INV)
+                bm_p = tmp_dir / f"{img_p.stem}_bm.png"
+                cv2.imwrite(str(bm_p), bright_mask)
+                bm_tokens = _extract_ocr_tokens(bm_p, ocr_lang, psm="11")
+                bm_hits = _check_tokens_for_real_text(bm_tokens, edge_strip=False)
+                if bm_hits:
+                    print(f"   🚫 رُفضت شريحة لوجود نص أبيض ساطع ({' '.join(bm_hits[:5])}).", flush=True)
+                    return True
+
+                # فحص الشريطين العلوي والسفلي (18%) بـ psm 11 على الصورة الرمادية الطبيعية مكبّرة 1.5x
+                strip_h = max(72, int(h_im * 0.18))
+                for s_name, crop_arr in (("top", gray[:strip_h, :]), ("bot", gray[h_im - strip_h:, :])):
+                    up = cv2.resize(crop_arr, (int(w_im * 1.5), int(strip_h * 1.5)), interpolation=cv2.INTER_CUBIC)
+                    sp = tmp_dir / f"{img_p.stem}_{s_name}.png"
+                    cv2.imwrite(str(sp), up)
+                    s_tokens = _extract_ocr_tokens(sp, ocr_lang, psm="11")
+                    s_hits = _check_tokens_for_real_text(s_tokens, edge_strip=True)
+                    if s_hits:
+                        print(f"   🚫 رُفضت شريحة لوجود نص/رقم بالهامش ({s_name}: {' '.join(s_hits[:5])}).", flush=True)
+                        return True
         return False
     except Exception:
         return False
@@ -650,7 +710,10 @@ def _is_intense_wrath_clip(mp4_path: Path) -> bool:
         shutil.rmtree(tmp_dir, ignore_errors=True)
         if not vals:
             return True
-        if (sum(vals) / len(vals)) > 178.0 or (sum(stds) / len(stds)) < 17.0:
+        mean_v = sum(vals) / len(vals)
+        std_v = sum(stds) / len(stds)
+        if mean_v > 185.0 or std_v < 9.0:
+            print(f"   🚫 رُفضت شريحة لعدم ملاءمة الإضاءة/التباين (mean={mean_v:.0f}, std={std_v:.0f}).", flush=True)
             return False
         return True
     except Exception:
@@ -674,7 +737,11 @@ def _verify_video_motion(mp4_path: Path) -> bool:
         arrs = [np.asarray(Image.open(p).convert("L"), dtype=np.float32) for p in imgs]
         diffs = [float(np.mean(np.abs(arrs[i + 1] - arrs[i]))) for i in range(len(arrs) - 1)]
         shutil.rmtree(tmp_frames, ignore_errors=True)
-        return (sum(diffs) / max(1, len(diffs))) >= 1.4
+        mad = sum(diffs) / max(1, len(diffs))
+        if mad < 1.0:
+            print(f"   🚫 رُفضت شريحة لضعف الحركة (mad={mad:.2f}).", flush=True)
+            return False
+        return True
     except Exception:
         return True
 
@@ -895,7 +962,6 @@ def _render_ayah_subtitle_png(text: str, out_png: Path) -> bool:
     m = Image.open(tmp_mask).convert("RGBA")
     canvas = Image.new("RGBA", (720, 1280), (0, 0, 0, 0))
     draw = ImageDraw.Draw(canvas, "RGBA")
-    # هامش أمان سفلي 285px حتى لا تغطي أزرار Reels / Shorts / TikTok النص القرآني
     tx, ty = (720 - m.width) // 2, max(230, 1280 - m.height - 285)
     box = (max(26, tx - 26), ty - 18, min(694, tx + m.width + 26), ty + m.height + 18)
     draw.rounded_rectangle(box, radius=22, fill=(0, 0, 0, 162), outline=(255, 215, 110, 105), width=2)
@@ -922,9 +988,9 @@ def _download_clean_stock_clip(
     url: str,
     out_mp4: Path,
     is_wrath: bool = True,
-    trim_start: float = 1.2,
+    trim_start: float = 1.0,
     target_dur: float = 5.4,
-    min_dur: float = 4.2,
+    min_dur: float = 3.8,
     used_hashes: set[str] | None = None,
 ) -> bool:
     tmp_dl = out_mp4.with_suffix(".rawdl")
@@ -951,9 +1017,8 @@ def _download_clean_stock_clip(
         if dur < min_dur or (h > 0 and h < 700):
             return False
 
-        # قص البداية والنهاية لتفادي مقدمات وخواتيم الشعارات، مع الحفاظ على مدة >= 4.2ث
-        ss = trim_start if dur >= (target_dur + trim_start + 1.0) else (0.5 if dur >= (target_dur + 0.8) else 0.0)
-        grab_dur = min(target_dur, max(4.2, dur - ss - (0.6 if dur - ss > 5.0 else 0.0)))
+        ss = trim_start if dur >= (target_dur + trim_start + 0.8) else (0.4 if dur >= (target_dur + 0.6) else 0.0)
+        grab_dur = min(target_dur, max(3.8, dur - ss - (0.4 if dur - ss > 4.6 else 0.0)))
         subprocess.run(
             [
                 "ffmpeg", "-y", "-loglevel", "error", "-ss", f"{ss:.2f}", "-i", str(tmp_dl),
@@ -965,7 +1030,11 @@ def _download_clean_stock_clip(
         )
         if not out_mp4.exists() or out_mp4.stat().st_size < 35000:
             return False
-        if _contains_human_or_face(out_mp4) or _contains_burned_text(out_mp4) or not _verify_video_motion(out_mp4):
+        if _contains_human_or_face(out_mp4):
+            print("   🚫 رُفضت شريحة لوجود شخص/وجه.", flush=True)
+            out_mp4.unlink(missing_ok=True)
+            return False
+        if _contains_burned_text(out_mp4) or not _verify_video_motion(out_mp4):
             out_mp4.unlink(missing_ok=True)
             return False
         if is_wrath and not _is_intense_wrath_clip(out_mp4):
@@ -1106,7 +1175,6 @@ def _fetch_unique_clips_for_theme(
                         vid_key = f"pexels:{v.get('id')}"
                         if vid_key in used_stock_ids:
                             continue
-                        # Pexels لا يرجع tags وإنما slug بالرابط؛ نفحص الكلمات الممنوعة بصرامة + الكلمات المطلوبة بمرونة مع الاستعلام
                         if not _is_theme_matched_metadata(v.get("url", ""), theme, strict_required=False):
                             continue
                         files = sorted(
@@ -1117,7 +1185,7 @@ def _fetch_unique_clips_for_theme(
                             u = vf.get("link")
                             if u and u not in used_urls:
                                 out_p = work_dir / f"pxl_{theme}_{len(found)}_{v.get('id', 0)}_{random.randint(10,99)}.mp4"
-                                if _download_clean_stock_clip(u, out_p, is_wrath=is_wrath, trim_start=1.2, target_dur=5.4, min_dur=4.2, used_hashes=used_hashes):
+                                if _download_clean_stock_clip(u, out_p, is_wrath=is_wrath, trim_start=1.0, target_dur=5.4, min_dur=3.8, used_hashes=used_hashes):
                                     used_urls.add(u)
                                     used_stock_ids.add(vid_key)
                                     found.append((out_p, vid_key))
@@ -1164,14 +1232,14 @@ def _fetch_unique_clips_for_theme(
                             if hit_key in used_stock_ids:
                                 continue
                             dur, tags_str = float(hit.get("duration") or 0), str(hit.get("tags") or "")
-                            if dur < 4.5 or dur > 45 or not _is_theme_matched_metadata(tags_str, theme, strict_required=True):
+                            if dur < 4.0 or dur > 45 or not _is_theme_matched_metadata(tags_str, theme, strict_required=True):
                                 continue
                             vids = hit.get("videos", {})
                             url = vids.get("large", {}).get("url") or vids.get("medium", {}).get("url")
                             if not url or url in used_urls:
                                 continue
                             out_p = work_dir / f"px_{theme}_{len(found)}_{hit['id']}_{random.randint(10,99)}.mp4"
-                            if _download_clean_stock_clip(url, out_p, is_wrath=is_wrath, trim_start=1.2, target_dur=5.4, min_dur=4.2, used_hashes=used_hashes):
+                            if _download_clean_stock_clip(url, out_p, is_wrath=is_wrath, trim_start=1.0, target_dur=5.4, min_dur=3.8, used_hashes=used_hashes):
                                 used_urls.add(url)
                                 used_stock_ids.add(hit_key)
                                 found.append((out_p, hit_key))
@@ -1286,7 +1354,6 @@ def _fetch_sfx_sample_for_theme(theme: str, work_dir: Path, cache: dict[str, Pat
         except Exception:
             raw_aud.unlink(missing_ok=True)
 
-    # إذا لم يتوفر صوت مطابق ومفحوص 100% نتركه صامتاً لتبقى التلاوة صافية بدون أي أصوات شاذة
     cache[theme] = None
     return None
 
@@ -1479,14 +1546,12 @@ def _assemble_single_reel_variant(
         check=True, timeout=60,
     )
 
-    # سحب شرائح فريدة بالكامل (من البنك أولاً ثم المواقع، وبصفر تكرار)
     theme_unused_queue: dict[str, list[tuple[Path, str]]] = {}
     timeline_segments: list[dict] = []
 
     for s_idx, seg in enumerate(ayah_segments):
         theme = seg["theme"]
         seg_dur = seg["dur"] + (0.6 if s_idx == len(ayah_segments) - 1 else 0.0)
-        # تحديد عدد المشاهد بحيث لا تتجاوز الشريحة الواحدة ~5.2 ثانية ولا تقل عن 2.5 ثانية
         n_clips = max(1, math.ceil(seg_dur / 5.2))
         if n_clips > 1 and (seg_dur / n_clips) < 2.6:
             n_clips = max(1, int(seg_dur // 2.8))
@@ -1536,7 +1601,6 @@ def _assemble_single_reel_variant(
         sfx_in_idx = next_idx
         next_idx += 1
 
-    # حساب انتقالات xfade الناعمة بدقة زمنية 100%
     min_seg_d = min(t["dur"] for t in timeline_segments)
     xf_d = min(0.35, min_seg_d * 0.25) if len(timeline_segments) > 1 else 0.0
 
@@ -1553,7 +1617,6 @@ def _assemble_single_reel_variant(
             speed_f = ""
             in_opts = ["-t", f"{need_d + 0.15:.3f}"]
         elif need_d <= clip_dur * 1.45:
-            # إبطاء ناعم جداً لتفادي تكرار الإطارات في الشرائح ذات 4–5 ثوانٍ
             pts_factor = (need_d + 0.08) / max(0.5, clip_dur)
             speed_f = f"setpts={pts_factor:.4f}*PTS,"
             in_opts = []
@@ -1668,7 +1731,6 @@ def main():
 
     state = _load_daily_state()
 
-    # اختيار القارئ والمقطع للنسخة الأولى (ملاك المعرفة)
     if args.reciter and args.reciter != "auto" and args.reciter in RECITERS:
         malak_reciter = args.reciter
     else:
@@ -1677,7 +1739,6 @@ def main():
         state["reciter_idx"] = (r_idx + 1) % len(RECITER_ROTATION_ORDER)
 
     passage_malak = _pick_passage_for_slot(args, state, "used_passages")
-    # اختيار مقطع مستقل كلياً لنسخة ماهر المعيقلي (إلا عند تحديد سورة وآية يدوياً)
     passage_hawqala = _pick_passage_for_slot(args, state, "used_passages_hawqala", exclude_id=passage_malak["id"])
     _save_daily_state(state)
 
@@ -1696,7 +1757,6 @@ def main():
 
     work_dir = Path(tempfile.mkdtemp(prefix="quran_daily_"))
     try:
-        # سجلات منع التكرار مشتركة طوال الجلسة حتى لا تشترك النسختان في أي شريحة فيديو!
         used_urls: set[str] = set()
         used_stock_ids: set[str] = set()
         used_bank_fids: set[str] = set()
