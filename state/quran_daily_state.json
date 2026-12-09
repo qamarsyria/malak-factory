@@ -1,5 +1,5 @@
 {
-  "reciter_idx": 5,
+  "reciter_idx": 6,
   "used_passages": [
     "thunder_13_12",
     "hellfire_67_6",
@@ -7,7 +7,8 @@
     "zalzalah_99_1",
     "qariah_101_1",
     "takwir_81_1",
-    "infitar_82_1"
+    "infitar_82_1",
+    "inshiqaq_84_1"
   ],
   "history": [
     {
@@ -73,6 +74,14 @@
       "ayahs": "19-22",
       "reciter": "dussary",
       "duration": 58.5
+    },
+    {
+      "date": "2026-12-09 01:29",
+      "passage_id": "inshiqaq_84_1",
+      "surah": 84,
+      "ayahs": "1-12",
+      "reciter": "ghamdi",
+      "duration": 58.0
     }
   ]
 }
