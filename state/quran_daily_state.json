@@ -1,5 +1,5 @@
 {
-  "reciter_idx": 6,
+  "reciter_idx": 7,
   "used_passages": [
     "thunder_13_12",
     "hellfire_67_6",
@@ -8,7 +8,8 @@
     "qariah_101_1",
     "takwir_81_1",
     "infitar_82_1",
-    "inshiqaq_84_1"
+    "inshiqaq_84_1",
+    "naba_78_17"
   ],
   "history": [
     {
@@ -82,6 +83,29 @@
       "ayahs": "1-12",
       "reciter": "ghamdi",
       "duration": 58.0
+    },
+    {
+      "date": "2026-12-09 09:00",
+      "variant": "malak",
+      "passage_id": "naba_78_17",
+      "surah": 78,
+      "ayahs": "17-25",
+      "reciter": "tablawi",
+      "clips_count": 17,
+      "duration": 57.5
+    },
+    {
+      "date": "2026-12-09 09:05",
+      "variant": "hawqala",
+      "passage_id": "fil_105_1",
+      "surah": 105,
+      "ayahs": "1-5",
+      "reciter": "muaiqly",
+      "clips_count": 5,
+      "duration": 22.3
     }
+  ],
+  "used_passages_hawqala": [
+    "fil_105_1"
   ]
 }
