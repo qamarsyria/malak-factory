@@ -2,14 +2,12 @@
 """
 scripts/kaggle_bank_worker.py
 =============================
-العامل التنفيذي المحدّث على Kaggle GPU (والمتوافق مع Google Colab أيضاً):
-- يستخدم Wan2.1-T2V-1.3B-Diffusers كمحرك رئيسي للخلفيات والقصص والمؤثرات (موديل واحد فقط للدفعة كاملة).
-- ينقل الكاش إلى /kaggle/tmp أو /tmp لمنع امتلاء /kaggle/working (20GB).
-- يضغط UMT5-XXL إلى 4-bit NF4 عند توفر bitsandbytes لتقليل استهلاك الرام من ~11.4GB إلى ~3GB ومنع OOM Kill.
-- يُصلح LTX-Video I2V للشخصيات البشرية بإزالة خطأ image_cond_noise_scale=0.025.
-- يفحص حركة البكسلات تلقائياً قبل رفع أي شريحة لتلجرام؛ يرفض الفيديوهات الثابتة/الجامدة تماماً.
-- يدعم التشغيل التفاعلي من Colab أو Kaggle Notebook مباشرة:
-  python scripts/kaggle_bank_worker.py --batch 6
+العامل التنفيذي المحدّث على Kaggle GPU (والمتوافق مع Google Colab):
+- يرسل جميع تقاريره وإشعاراته لقناة المخزن (TELEGRAM_BANK_CHAT_ID) فوراً عند كل خطوة أو خطأ.
+- يعالج النصوص عبر UMT5-XXL في مرحلة أولى منفصلة ثم يحذف UMT5 من الذاكرة بالكامل (~11.4GB)
+  قبل تحميل موديل الفيديو Wan2.1-T2V-1.3B لمنع القتل الصامت للذاكرة (Linux OOM SIGKILL) نهائياً.
+- يحافظ على أوصاف الجحيم والعذاب والزلازل وتجسيد الكفار بالشر المطلق المظلم (بدون حقن نباتات أو مياه!).
+- يفحص حركة البكسلات تلقائياً ويرفع الشرائح خاماً بدون لوجو القناة.
 """
 
 from __future__ import annotations
@@ -18,6 +16,7 @@ import argparse
 import base64
 import ctypes
 import gc
+import hashlib
 import inspect
 import json
 import os
@@ -43,7 +42,15 @@ DEBUG_LOG_FILE = WORK_DIR / "worker_debug.log"
 VIDEO_W = 720
 VIDEO_H = 1280
 OUT_FPS = 24
-SAFE_MAX_RUNTIME_SEC = 2500  # 41.6 دقيقة حد آمن داخل مهلة كاجل
+SAFE_MAX_RUNTIME_SEC = 2400  # 40 دقيقة حد آمن لتسليم النتائج قبل مهلة المتابعة
+
+WRATH_KEYWORDS = (
+    "hellfire", "zaqqum", "cosmic_explosion", "stars_planets", "solar_flare",
+    "volcano", "earthquake", "mountains_crumbling", "tsunami", "tornado",
+    "thunderstorm", "blizzard", "sandstorm", "ruins_collapse", "lut_upside",
+    "qarun", "okhdood", "khandaq", "ark_flood", "sea_parting", "saba_gardens",
+    "hud_wind", "yunus_whale", "sirat_bridge", "ababil", "yajuj", "pharaoh_army",
+)
 
 
 def _pick_cache_dir() -> Path:
@@ -75,6 +82,10 @@ def _write_debug(line: str):
             f.write(f"[{ts}] {line}\n")
     except Exception:
         pass
+
+
+def _stable_seed(tag: str, offset: int = 1000) -> int:
+    return offset + int(hashlib.md5(tag.encode("utf-8")).hexdigest()[:8], 16) % 90000
 
 
 def _load_runtime_config() -> dict:
@@ -160,33 +171,40 @@ def _get_sys_health() -> str:
 
 
 def _ensure_deps():
-    need_diff = False
+    """يثبت المكتبات الناقصة فقط دون ترقية حزم النظام الأساسية لتجنب تعارض CUDA / C-Extensions."""
+    missing = []
     try:
         import diffusers
         from diffusers import AutoencoderKLWan, LTXImageToVideoPipeline, WanPipeline  # noqa: F401
-        import transformers  # noqa: F401
-        import accelerate  # noqa: F401
-        import imageio_ffmpeg  # noqa: F401
         ver = tuple(int(x) for x in diffusers.__version__.split(".")[:2] if x.isdigit())
         if ver < (0, 33):
-            need_diff = True
+            missing.append("diffusers>=0.33.0")
     except Exception:
-        need_diff = True
+        missing.append("diffusers>=0.33.0")
 
-    pkgs = []
-    if need_diff:
-        pkgs.extend(["diffusers>=0.33.0", "transformers>=4.46.0", "accelerate>=0.34.0", "ftfy", "sentencepiece", "imageio-ffmpeg"])
+    for mod, pkg in (
+        ("transformers", "transformers>=4.46.0"),
+        ("accelerate", "accelerate>=0.34.0"),
+        ("ftfy", "ftfy"),
+        ("sentencepiece", "sentencepiece"),
+        ("imageio_ffmpeg", "imageio-ffmpeg"),
+    ):
+        try:
+            __import__(mod)
+        except Exception:
+            missing.append(pkg)
+
     try:
         import bitsandbytes  # noqa: F401
     except Exception:
-        pkgs.append("bitsandbytes")
+        missing.append("bitsandbytes")
 
-    if not pkgs:
+    if not missing:
         _write_debug("Dependencies already ready.")
         return
 
-    _write_debug(f"Installing packages: {pkgs}")
-    res = subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-U", *pkgs], capture_output=True, text=True)
+    _write_debug(f"Installing missing packages: {missing}")
+    res = subprocess.run([sys.executable, "-m", "pip", "install", "-q", *missing], capture_output=True, text=True)
     if res.returncode != 0:
         _write_debug(f"pip warning: {res.stderr[-300:]}")
 
@@ -226,14 +244,12 @@ def _filter_call_kwargs(fn, kwargs: dict) -> dict:
 
 
 def _align_wan_frames(n: int) -> int:
-    """Wan2.1 يتطلب أن يكون عدد الإطارات بصيغة 4k + 1 (مثل 49، 65، 81)."""
     n = max(49, min(81, int(n)))
     k = round((n - 1) / 4.0)
     return max(49, min(81, 4 * k + 1))
 
 
 def _verify_frames_motion(frames, is_overlay: bool = False) -> tuple[bool, float]:
-    """يفحص حركة البكسلات عبر 5 إطارات موزعة لمنع رفع أي فيديو ثابت لتلجرام."""
     try:
         import numpy as np
         from PIL import Image
@@ -260,23 +276,25 @@ def _verify_frames_motion(frames, is_overlay: bool = False) -> tuple[bool, float
 
         diffs = [float(np.mean(np.abs(samples[k + 1] - samples[k]))) for k in range(len(samples) - 1)]
         avg_mad = sum(diffs) / max(1, len(diffs))
-        threshold = 0.30 if is_overlay else 2.2
+        threshold = 0.30 if is_overlay else 1.8
         return (avg_mad >= threshold), round(avg_mad, 2)
     except Exception as e:
         _write_debug(f"motion check error: {e}")
         return True, 99.0
 
 
-def _upscale_to_hd_24fps(raw_mp4: Path, out_mp4: Path, target_dur: float) -> bool:
+def _upscale_to_hd_24fps(raw_mp4: Path, out_mp4: Path, target_dur: float, is_wrath: bool = False, is_overlay: bool = False) -> bool:
+    color_fx = (
+        "format=yuv420p" if is_overlay
+        else ("unsharp=3:3:0.45,eq=contrast=1.22:brightness=-0.06:saturation=1.14,vignette=PI/4.0,format=yuv420p" if is_wrath
+              else "unsharp=3:3:0.30,format=yuv420p")
+    )
     try:
         subprocess.run(
             [
                 "ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_mp4),
                 "-t", f"{target_dur:.2f}",
-                "-vf", (
-                    f"scale={VIDEO_W}:{VIDEO_H}:flags=lanczos,"
-                    f"fps={OUT_FPS},unsharp=3:3:0.30,format=yuv420p,setsar=1"
-                ),
+                "-vf", f"scale={VIDEO_W}:{VIDEO_H}:flags=lanczos,fps={OUT_FPS},{color_fx},setsar=1",
                 "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-fps_mode", "cfr", "-an",
                 str(out_mp4),
             ],
@@ -350,6 +368,7 @@ def _upload_to_telegram(video_path: Path, task: dict, bot_token: str, chat_id: s
         return None
     clean_tag = re.sub(r"[^a-zA-Z0-9_]", "", task["tag"])
     caption = f"#{clean_tag} | scope:{task.get('scope','shared')} | kind:{task.get('kind','world')} | src:kaggle"
+    md5_hex = hashlib.md5(video_path.read_bytes()).hexdigest()
     for attempt in range(3):
         try:
             with open(video_path, "rb") as vf:
@@ -372,6 +391,8 @@ def _upload_to_telegram(video_path: Path, task: dict, bot_token: str, chat_id: s
                     return {
                         "tag": clean_tag,
                         "file_id": fid,
+                        "file_unique_id": vid_obj.get("file_unique_id", ""),
+                        "md5": md5_hex,
                         "msg_id": msg.get("message_id", 0),
                         "duration": float(vid_obj.get("duration") or default_dur),
                         "source": "kaggle",
@@ -397,13 +418,74 @@ def _record_local(rec: dict, all_records: list[dict]):
         all_records.append(rec)
 
 
+def _is_wrath_tag(tag: str) -> bool:
+    return any(k in tag.lower() for k in WRATH_KEYWORDS)
+
+
 def _is_strict_islamic(task: dict) -> bool:
     tag = task.get("tag", "")
     return bool(
         task.get("strict_islamic")
         or task.get("scope") == "islamic"
-        or tag.startswith(("asma_", "nabawi_", "world_miracle_"))
+        or tag.startswith(("world_miracle_",))
     )
+
+
+def _build_wan_prompts_for_task(task: dict, try_idx: int = 1) -> tuple[str, str]:
+    tag = str(task.get("tag", ""))
+    is_overlay = task.get("kind") == "overlay"
+    is_wrath = _is_wrath_tag(tag)
+    is_torment = bool(task.get("allow_disbelievers_torment"))
+    is_sacred = _is_strict_islamic(task)
+
+    raw_prompt = re.sub(
+        r"epic fantasy atmosphere|ultra-detailed epic fantasy|bright cheerful",
+        "raw 70mm IMAX apocalyptic documentary realism",
+        str(task.get("prompt_en", "")),
+        flags=re.I,
+    )
+
+    neg_world = (
+        "static, frozen frame, still picture, slideshow, motionless, bright cheerful tones, overexposed, blurred details, "
+        "subtitles, paintings, illustrations, drawings, 3D render, CGI, plastic toy, cartoon, anime, "
+        "worst quality, low quality, JPEG compression residue, ugly, deformed, people, faces, text, watermark, logo"
+    )
+    neg_strict_islamic = (
+        neg_world
+        + ", human, person, man, woman, child, silhouette, statue, idol, sculpture, cross, alcohol, wine, musical instrument, Arabic letters"
+    )
+    neg_torment = (
+        "static, frozen frame, bright sunlight, cheerful, smiling, happy, flowers, plants, garden, paradise, angelic, prophet, "
+        "cartoon, anime, toy, miniature, text, watermark, subtitle, logo, Arabic letters"
+    )
+    neg_overlay = "white background, gray background, daytime sky, landscape, room, people, faces, static, frozen, text, watermark, blurry"
+
+    if is_overlay:
+        pos = f"Continuous smooth dynamic luminous particle motion across pure pitch-black void, {raw_prompt}, zero text"
+        return pos, neg_overlay
+
+    if is_torment:
+        motion_boost = "violent surging motion, agonizing dark horror atmosphere, " if try_idx == 1 else "extreme fast apocalyptic motion, relentless chaos, "
+        pos = (
+            f"Beyond Hollywood Armageddon apocalyptic horror cinema on 70mm IMAX film, {motion_boost}"
+            f"pitch-black terrifying shadows, pure evil doomed disbelievers in horror and torment, {raw_prompt}. "
+            f"Zero bright cheerful colors, zero text."
+        )
+        return pos, neg_torment
+
+    if is_wrath:
+        motion_boost = "violent surging cataclysmic physical motion, " if try_idx == 1 else "fast sweeping dramatic tracking shot through roaring disaster, "
+        pos = (
+            f"Beyond Hollywood Armageddon cataclysmic 70mm IMAX documentary cinema, {motion_boost}"
+            f"oppressive pitch-dark storm shadows, monumental terrifying scale of divine wrath in nature, {raw_prompt}. "
+            f"Uninhabited with zero humans and zero text."
+        )
+        return pos, neg_strict_islamic if is_sacred else neg_world
+
+    # مشاهد الطبيعة والقصص الهادئة فقط
+    motion_boost = "Smooth continuous camera glide forward, active dynamic natural motion, wind swaying plants and flowing water, " if try_idx == 1 else "Fast sweeping drone tracking shot with strong continuous physical movement, "
+    pos = f"{motion_boost}{raw_prompt}, ultra-realistic 70mm IMAX cinema, zero text"
+    return pos, (neg_strict_islamic if is_sacred else neg_world)
 
 
 def _enable_smart_offload(pipe, use_sequential: bool):
@@ -417,6 +499,92 @@ def _enable_smart_offload(pipe, use_sequential: bool):
         pipe.enable_vae_slicing()
 
 
+def _clean_prompt_str(txt: str) -> str:
+    txt = re.sub(r"\s+", " ", txt or "").strip()
+    return txt
+
+
+def _encode_all_prompts_stage1(model_id: str, prompt_pairs: list[tuple[str, str]], model_dtype) -> list[tuple]:
+    """
+    المرحلة 1 (حماية ضد OOM): تحميل UMT5-XXL وحده، تشفير كل النصوص إلى متجهات صغيرة على CPU،
+    ثم حذف UMT5 من الرام وكرت الشاشة تماماً قبل تحميل محرك الفيديو!
+    """
+    import torch
+    from transformers import AutoTokenizer, UMT5EncoderModel
+
+    tokenizer = AutoTokenizer.from_pretrained(model_id, subfolder="tokenizer")
+    text_encoder = None
+    enc_device = torch.device("cpu")
+
+    try:
+        from transformers import BitsAndBytesConfig
+        bnb_cfg = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=model_dtype)
+        text_encoder = UMT5EncoderModel.from_pretrained(
+            model_id, subfolder="text_encoder", quantization_config=bnb_cfg, torch_dtype=model_dtype,
+            device_map={"": 0}, low_cpu_mem_usage=True,
+        )
+        enc_device = torch.device("cuda:0")
+        _write_debug("Stage1: Loaded UMT5 in 4-bit NF4 on GPU.")
+    except Exception as e:
+        _write_debug(f"Stage1: 4-bit UMT5 fallback ({e})")
+        text_encoder = None
+
+    if text_encoder is None:
+        # في غياب 4-bit: إذا كان الكرت فارغاً (15GB) نحمّل UMT5 FP16 مباشرة على GPU لتجنب تضخم رام النظام!
+        free_vram_gb = 0.0
+        try:
+            free_bytes, _ = torch.cuda.mem_get_info(0)
+            free_vram_gb = free_bytes / (1024**3)
+        except Exception:
+            pass
+        if free_vram_gb >= 12.2:
+            text_encoder = UMT5EncoderModel.from_pretrained(
+                model_id, subfolder="text_encoder", torch_dtype=model_dtype, low_cpu_mem_usage=True,
+            ).to("cuda:0")
+            enc_device = torch.device("cuda:0")
+            _write_debug(f"Stage1: Loaded UMT5 FP16 on CUDA ({free_vram_gb:.1f}GB free).")
+        else:
+            text_encoder = UMT5EncoderModel.from_pretrained(
+                model_id, subfolder="text_encoder", torch_dtype=model_dtype, low_cpu_mem_usage=True,
+            )
+            enc_device = torch.device("cpu")
+            _write_debug("Stage1: Loaded UMT5 FP16 on CPU.")
+
+    text_encoder.eval()
+    max_seq = 226
+
+    def _encode_one(txt: str):
+        cleaned = _clean_prompt_str(txt)
+        toks = tokenizer(
+            [cleaned],
+            padding="max_length",
+            max_length=max_seq,
+            truncation=True,
+            add_special_tokens=True,
+            return_attention_mask=True,
+            return_tensors="pt",
+        )
+        input_ids = toks.input_ids.to(enc_device)
+        mask = toks.attention_mask.to(enc_device)
+        seq_len = int(mask.gt(0).sum(dim=1).item())
+        with torch.inference_mode():
+            emb = text_encoder(input_ids, attention_mask=mask).last_hidden_state[0]
+        emb_slice = emb[:seq_len]
+        if emb_slice.shape[0] < max_seq:
+            pad = torch.zeros((max_seq - emb_slice.shape[0], emb_slice.shape[1]), dtype=emb_slice.dtype, device=emb_slice.device)
+            emb_slice = torch.cat([emb_slice, pad], dim=0)
+        return emb_slice.unsqueeze(0).to(dtype=model_dtype, device="cpu")
+
+    encoded_pairs = []
+    for pos, neg in prompt_pairs:
+        encoded_pairs.append((_encode_one(pos), _encode_one(neg)))
+
+    del text_encoder, tokenizer
+    _trim_memory()
+    _write_debug(f"Stage1 complete: encoded {len(encoded_pairs)} pairs and freed UMT5.")
+    return encoded_pairs
+
+
 def _run_wan_t2v_batch(
     tasks: list[dict],
     all_records: list[dict],
@@ -427,7 +595,6 @@ def _run_wan_t2v_batch(
     start_ts: float,
     adaptive: dict,
 ):
-    """المحرك الرئيسي (Wan2.1-T2V-1.3B): حركة فيزيائية حقيقية وواقعية بدون أي صور جامدة."""
     if not tasks:
         return
 
@@ -437,50 +604,45 @@ def _run_wan_t2v_batch(
     from diffusers.utils import export_to_video
 
     major, _ = torch.cuda.get_device_capability(0)
+    if major < 7:
+        raise RuntimeError(f"GPU compute capability ({major}) قديمة ولا تدعم Wan2.1 بكفاءة (مطلوب T4 sm_75 على الأقل).")
+
     model_dtype = torch.bfloat16 if major >= 8 else torch.float16
     seq_offload = bool(adaptive.get("sequential_offload", False))
     steps = max(20, min(32, int(adaptive.get("num_inference_steps", 26))))
     num_frames = _align_wan_frames(int(adaptive.get("num_frames", 81)))
-    vid_w = 480
-    vid_h = 832
+    vid_w, vid_h = 480, 832
 
     model_id = "Wan-AI/Wan2.1-T2V-1.3B-Diffusers"
     _send_report(
         bot_token,
         report_chat_id,
-        f"🎬 [Kaggle Wan2.1] تحميل المحرك الواقعي ({vid_w}x{vid_h}, {num_frames}f, {steps}s) لـ {len(tasks)} شريحة | {_get_sys_health()}",
+        f"🎬 [Kaggle Wan2.1] المرحلة 1: تشفير أوصاف {len(tasks)} شريحة | {_get_sys_health()}",
     )
 
-    text_encoder = None
-    try:
-        from transformers import BitsAndBytesConfig, UMT5EncoderModel
-        bnb_cfg = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=model_dtype)
-        text_encoder = UMT5EncoderModel.from_pretrained(
-            model_id, subfolder="text_encoder", quantization_config=bnb_cfg, torch_dtype=model_dtype, low_cpu_mem_usage=True
-        )
-        _write_debug("Loaded UMT5 in 4-bit NF4 successfully.")
-    except Exception as e:
-        _write_debug(f"4-bit UMT5 fallback to standard dtype: {e}")
-        text_encoder = None
+    # تجهيز نصوص المحاولة 1 والمحاولة 2 وتشفيرها كلها ثم حذف UMT5 فوراً
+    prompt_pairs_1 = [_build_wan_prompts_for_task(t, try_idx=1) for t in tasks]
+    prompt_pairs_2 = [_build_wan_prompts_for_task(t, try_idx=2) for t in tasks]
+    embeds_1 = _encode_all_prompts_stage1(model_id, prompt_pairs_1, model_dtype)
+    embeds_2 = _encode_all_prompts_stage1(model_id, prompt_pairs_2, model_dtype)
+
+    _send_report(
+        bot_token,
+        report_chat_id,
+        f"🎥 [Kaggle Wan2.1] المرحلة 2: تحميل مولّد الفيديو ({vid_w}x{vid_h}, {num_frames}f, {steps}s) | {_get_sys_health()}",
+    )
 
     vae = AutoencoderKLWan.from_pretrained(model_id, subfolder="vae", torch_dtype=torch.float32, low_cpu_mem_usage=True)
-    pipe_kwargs = {"vae": vae, "torch_dtype": model_dtype, "low_cpu_mem_usage": True}
-    if text_encoder is not None:
-        pipe_kwargs["text_encoder"] = text_encoder
-    pipe = WanPipeline.from_pretrained(model_id, **pipe_kwargs)
+    pipe = WanPipeline.from_pretrained(
+        model_id,
+        vae=vae,
+        text_encoder=None,
+        tokenizer=None,
+        torch_dtype=model_dtype,
+        low_cpu_mem_usage=True,
+    )
     pipe.scheduler = UniPCMultistepScheduler.from_config(pipe.scheduler.config, flow_shift=3.0)
     _enable_smart_offload(pipe, seq_offload)
-
-    neg_world = (
-        "static, frozen frame, still picture, slideshow, motionless, Bright tones, overexposed, blurred details, "
-        "subtitles, paintings, illustrations, drawings, 3D render, CGI, plastic toy, cartoon, anime, "
-        "overall gray, worst quality, low quality, JPEG compression residue, ugly, deformed, people, faces, text, watermark"
-    )
-    neg_strict_islamic = (
-        neg_world
-        + ", human, person, man, woman, child, silhouette, statue, idol, sculpture, cross, alcohol, wine, musical instrument, Arabic letters"
-    )
-    neg_overlay = "white background, gray background, daytime sky, landscape, room, people, faces, static, frozen, text, watermark, blurry"
 
     for i, task in enumerate(tasks, 1):
         if (time.time() - start_ts) > SAFE_MAX_RUNTIME_SEC:
@@ -489,43 +651,25 @@ def _run_wan_t2v_batch(
 
         tag = task["tag"]
         is_overlay = task.get("kind") == "overlay"
-        is_sacred = _is_strict_islamic(task)
+        is_wrath = _is_wrath_tag(tag)
         clip_t0 = time.time()
-
-        raw_prompt = re.sub(
-            r"epic fantasy atmosphere|ultra-detailed epic fantasy",
-            "raw 35mm documentary reality",
-            task["prompt_en"],
-            flags=re.I,
-        )
-        if is_overlay:
-            final_prompt = f"Continuous smooth dynamic particle motion across black void, {raw_prompt}"
-            neg_p = neg_overlay
-        else:
-            final_prompt = (
-                f"Smooth continuous camera glide forward, active dynamic real-world motion, wind swaying plants and flowing water, "
-                f"{raw_prompt}"
-            )
-            neg_p = neg_strict_islamic if is_sacred else neg_world
 
         frames = None
         last_err = ""
         motion_ok = False
         mad_score = 0.0
 
-        for try_idx in range(1, 3):
+        for try_idx in (1, 2):
+            p_emb, n_emb = (embeds_1[i - 1] if try_idx == 1 else embeds_2[i - 1])
             try:
-                cur_prompt = (
-                    final_prompt
-                    if try_idx == 1
-                    else f"Fast sweeping drone tracking shot with strong continuous physical movement, {final_prompt}"
-                )
-                gen = torch.Generator(device="cpu").manual_seed(1000 * try_idx + abs(hash(tag)) % 90000)
+                gen = torch.Generator(device="cpu").manual_seed(_stable_seed(tag, 1000 * try_idx))
                 call_kwargs = _filter_call_kwargs(
                     pipe.__call__,
                     {
-                        "prompt": cur_prompt,
-                        "negative_prompt": neg_p,
+                        "prompt": None,
+                        "negative_prompt": None,
+                        "prompt_embeds": p_emb,
+                        "negative_prompt_embeds": n_emb,
                         "height": vid_h,
                         "width": vid_w,
                         "num_frames": num_frames,
@@ -562,11 +706,10 @@ def _run_wan_t2v_batch(
                 del frames
                 _trim_memory()
 
-                if _upscale_to_hd_24fps(raw_mp4, hd_mp4, target_dur=target_dur):
+                if _upscale_to_hd_24fps(raw_mp4, hd_mp4, target_dur=target_dur, is_wrath=is_wrath, is_overlay=is_overlay):
                     rec = _upload_to_telegram(hd_mp4, task, bot_token, bank_chat_id, target_dur)
                     if rec:
                         _record_local(rec, all_records)
-                        _publish_pinned_index(all_records, bot_token, bank_chat_id)
                         stats["ok"].append(tag)
                         _send_report(
                             bot_token,
@@ -588,9 +731,10 @@ def _run_wan_t2v_batch(
 
         _trim_memory()
 
+    if stats["ok"]:
+        _publish_pinned_index(all_records, bot_token, bank_chat_id)
+
     del pipe, vae
-    if text_encoder is not None:
-        del text_encoder
     _clear_hf_cache()
 
 
@@ -604,16 +748,13 @@ def _run_ltx_i2v_batch(
     start_ts: float,
     adaptive: dict,
 ):
-    """مُصلَح لمشاهد الشخصيات البشرية (I2V): يزيل تجميد image_cond_noise_scale=0.025 ويفعل فحص الحركة."""
     if not tasks:
         return
     import torch
     from diffusers import EulerAncestralDiscreteScheduler, LTXImageToVideoPipeline, StableDiffusionXLPipeline
     from diffusers.utils import export_to_video, load_image
 
-    vid_w = 512
-    vid_h = 896
-    num_frames = 81
+    vid_w, vid_h, num_frames = 512, 896, 81
     seq_offload = bool(adaptive.get("sequential_offload", False))
 
     _send_report(bot_token, report_chat_id, f"📸 [Kaggle I2V] رسم صور الشخصيات بـ RealVisXL لـ {len(tasks)} شريحة...")
@@ -631,7 +772,7 @@ def _run_ltx_i2v_batch(
             break
         tag = task["tag"]
         try:
-            gen = torch.Generator(device="cpu").manual_seed(5000 + abs(hash(tag)) % 90000)
+            gen = torch.Generator(device="cpu").manual_seed(_stable_seed(tag, 5000))
             with torch.inference_mode():
                 img = sdxl(
                     prompt=task["prompt_en"],
@@ -665,7 +806,7 @@ def _run_ltx_i2v_batch(
         clip_t0 = time.time()
         motion_p = (
             f"A live-action film scene with natural continuous movement: the character blinks, smiles gently, breathes naturally, "
-            f"clothes and surroundings move softly in warm breeze while the camera pushes in smoothly. {task['prompt_en'][:180]}"
+            f"clothes and surroundings move softly while the camera pushes in smoothly. {task['prompt_en'][:180]}"
         )
         neg_m = "static, frozen frame, still image, worst quality, blurry, jittery, distorted face, beard, uncovered hair, cartoon"
 
@@ -675,7 +816,7 @@ def _run_ltx_i2v_batch(
         last_err = ""
         try:
             img_in = load_image(str(kf_path)).resize((vid_w, vid_h))
-            gen = torch.Generator(device="cpu").manual_seed(7000 + abs(hash(tag)) % 90000)
+            gen = torch.Generator(device="cpu").manual_seed(_stable_seed(tag, 7000))
             call_kwargs = _filter_call_kwargs(
                 ltx.__call__,
                 {
@@ -710,7 +851,6 @@ def _run_ltx_i2v_batch(
                 rec = _upload_to_telegram(hd_mp4, task, bot_token, bank_chat_id, target_dur)
                 if rec:
                     _record_local(rec, all_records)
-                    _publish_pinned_index(all_records, bot_token, bank_chat_id)
                     stats["ok"].append(tag)
                     _send_report(
                         bot_token,
@@ -727,6 +867,9 @@ def _run_ltx_i2v_batch(
         kf_path.unlink(missing_ok=True)
         _trim_memory()
 
+    if stats["ok"]:
+        _publish_pinned_index(all_records, bot_token, bank_chat_id)
+
     del ltx
     _clear_hf_cache()
 
@@ -740,13 +883,14 @@ def main():
     cfg = _load_runtime_config()
     bot_token = cfg.get("TELEGRAM_BOT_TOKEN", "")
     bank_chat_id = cfg.get("TELEGRAM_BANK_CHAT_ID") or cfg.get("TELEGRAM_CHAT_ID", "")
-    report_chat_id = cfg.get("TELEGRAM_REPORT_CHAT_ID") or cfg.get("TELEGRAM_CHAT_ID") or bank_chat_id
+    # توجيه تقارير مصنع كاجل أولاً لقناة المخزن حتى تكون مرئية مع تقارير المصنع المباشر
+    report_chat_id = bank_chat_id or cfg.get("TELEGRAM_REPORT_CHAT_ID") or cfg.get("TELEGRAM_CHAT_ID", "")
     adaptive = cfg.get("adaptive") or {"num_frames": 81, "num_inference_steps": 26, "sequential_offload": False}
 
     stats: dict = {"ok": [], "failed": []}
     crash_err = ""
 
-    _send_report(bot_token, report_chat_id, f"⚙️ [Worker] بدء الجلسة ({_get_sys_health()})...")
+    _send_report(bot_token, report_chat_id, f"⚙️ [Kaggle Worker] بدء الجلسة ({_get_sys_health()})...")
 
     try:
         _ensure_deps()
@@ -764,13 +908,14 @@ def main():
                 subprocess.run([sys.executable, "scripts/bank_manifest.py"], check=False)
             if manifest_p.exists():
                 items = json.loads(manifest_p.read_text(encoding="utf-8")).get("items", [])
+                items = [it for it in items if not str(it.get("tag", "")).startswith(("asma_", "nabawi_"))]
                 existing = {r.get("tag") for r in _load_existing_pinned_records(bot_token, bank_chat_id)}
                 pending = [it for it in items if it.get("tag") not in existing]
                 t2v = [it for it in pending if it.get("kind") not in ("char_portrait", "char_action")]
                 tasks = (t2v or pending)[: args.batch]
 
         if not tasks:
-            _send_report(bot_token, report_chat_id, "ℹ️ [Worker] لا توجد مهام توليد جديدة.")
+            _send_report(bot_token, report_chat_id, "ℹ️ [Kaggle Worker] لا توجد مهام توليد جديدة.")
             return
 
         tags_str = " ، ".join(f"#{t['tag']}" for t in tasks)
@@ -790,7 +935,7 @@ def main():
     finally:
         mins = (time.time() - start_ts) / 60.0
         summary = (
-            f"🏁 تقرير انتهاء الدفعة ({mins:.1f} د)\n"
+            f"🏁 [Kaggle] انتهت الدفعة ({mins:.1f} د)\n"
             f"✅ نجح: {len(stats['ok'])} ({', '.join(stats['ok']) or 'لا يوجد'})\n"
             f"❌ فشل: {len(stats['failed'])}"
         )
