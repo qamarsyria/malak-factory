@@ -2,11 +2,11 @@
 """
 scripts/api_bank_worker.py
 ==========================
-مصنع الشرائح الهجين لمخزن تلجرام (مواقع خارجية ذكية + AI احتياطي + منع تكرار بالبصمات):
-- يتحقق أولاً من الشرائح الموجودة فعلياً في قناة تلجرام ويمنع تكرار أي فيديو (MD5 / Stock ID).
-- يغطي شرائح الطبيعة والكوارث والكون والحمم والشرر والزلازل من Pexels / Pixabay (حتى 4 صفحات).
-- عند نفاد حصة توكنات HF/deAPI، يتحول تلقائياً لاستكمال الدفعة من المواقع الخارجية دون فشل.
-- يفحص كل شريحة بكاشف النصوص والأرقام (Tesseract) والأشخاص والحركة + فحص طيفي للأصوات.
+مصنع الشرائح الهجين لمخزن تلجرام:
+- المواقع الخارجية (Pexels / Pixabay): مخصصة حصراً لظواهر الطبيعة المهولة والكون والقصص،
+  مع اشتراط كلمات الكوارث الضخمة ومنع تام للشموع وأعواد الثقاب والمشاهد المصغّرة.
+- شرائح جهنم القرآنية وتجسيد الكفار المعذبين ويأجوج ومأجوج وسفينة نوح: للذكاء الاصطناعي (HF / deAPI / Kaggle).
+- فحص صوتي منطقي وطيفي دقيق + منع التكرار بالبصمات + كاشف النصوص والأرقام والأشخاص.
 """
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ try:
 except Exception:
     _repo_is_safe_tag = None
 
-UA_HEADER = {"User-Agent": "MalakAlMarifa/5.3 (https://github.com/qamarsyria/malak-factory)"}
+UA_HEADER = {"User-Agent": "MalakAlMarifa/5.4 (https://github.com/qamarsyria/malak-factory)"}
 DEAPI_BASE = "https://api.deapi.ai"
 DEAPI_MODEL = os.getenv("DEAPI_VIDEO_MODEL", "Ltx2_5_22B_Dist_INT8").strip()
 BATCH_SIZE = max(1, min(40, int(os.getenv("API_BANK_BATCH_SIZE", "12"))))
@@ -72,30 +72,29 @@ HF_I2V_SPACES = [
 ]
 HF_T2V_SPACES = ["Lightricks/LTX-2-3"]
 
-# خرائط المواقع الخارجية الموسعة: شرائح طبيعية وكارثية وكونية حقيقية بدقة HD بدون الاعتماد على التوكنات فقط
+# شرائح المواقع الخارجية: فقط الكوارث الطبيعية الكبرى والعوالم الحقيقية (بلا شموع أو أعواد ثقاب)
+# أما جهنم القرآنية والكفار المعذبون ويأجوج ومأجوج وسفينة نوح فتُترك للذكاء الاصطناعي (Kaggle / HF)
 STOCK_QUERY_MAP: dict[str, list[str]] = {
-    "islamic_hellfire_black_darkness": ["dark fire smoke", "wildfire night", "burning embers dark"],
-    "islamic_hellfire_sparks_smoke": ["burning embers sparks", "fire sparks dark", "volcano ash sparks"],
-    "islamic_hellfire_zaqqum_boiling": ["molten lava", "lava eruption", "bubbling magma"],
-    "islamic_hellfire_warning": ["wildfire fire flames", "raging forest fire"],
-    "islamic_okhdood_trench": ["raging wildfire fire", "lava canyon fire"],
-    "islamic_volcano_eruption": ["lava eruption", "molten lava", "volcano lava eruption"],
-    "islamic_earthquake_earth_split": ["cracked dry earth", "volcanic fissure", "cracked canyon ground"],
+    "islamic_volcano_eruption": ["lava eruption", "molten lava", "volcano eruption"],
+    "world_volcano_canyon": ["lava eruption", "molten lava", "volcano eruption"],
+    "islamic_hellfire_warning": ["wildfire forest", "forest wildfire", "lava eruption"],
+    "islamic_okhdood_trench": ["wildfire forest", "lava eruption", "molten lava"],
+    "islamic_earthquake_earth_split": ["cracked dry earth", "volcanic fissure", "cracked canyon"],
     "islamic_mountains_crumbling": ["avalanche mountain", "rockslide cliff", "landslide rocks"],
-    "islamic_lut_upside_stones": ["falling rocks cliff", "volcanic ash sky"],
+    "islamic_lut_upside_stones": ["avalanche rocks", "volcanic ash eruption"],
     "islamic_kingdom_ruins_collapse": ["ancient desert ruins", "ruins sandstorm"],
     "islamic_thunderstorm_saiqah": ["lightning storm", "thunderstorm lightning", "lightning bolt"],
-    "islamic_tsunami_boiling_seas": ["tsunami wave", "ocean storm", "stormy waves"],
-    "islamic_sea_parting": ["crashing ocean waves", "stormy sea waves"],
+    "islamic_tsunami_boiling_seas": ["tsunami wave", "stormy ocean waves", "giant ocean wave"],
+    "islamic_sea_parting": ["stormy ocean waves", "crashing ocean waves"],
     "islamic_saba_gardens_dam": ["raging flood", "flood water", "waterfall storm"],
     "islamic_super_tornado_hurricane": ["tornado storm", "hurricane storm"],
     "islamic_sandstorm_sarsar": ["sandstorm desert", "dust storm"],
-    "islamic_hud_wind": ["sandstorm desert", "desert wind dust"],
+    "islamic_hud_wind": ["sandstorm desert", "desert dust storm"],
     "islamic_blizzard_hailstorm": ["blizzard snow", "snowstorm mountains"],
     "islamic_cosmic_explosion": ["galaxy nebula", "supernova space"],
     "islamic_stars_planets_collision": ["asteroid meteor", "deep space stars"],
     "islamic_solar_flare_collapse": ["solar eclipse", "sun space"],
-    "islamic_moon_splitting": ["lunar eclipse", "blood moon night", "full moon clouds"],
+    "islamic_moon_splitting": ["lunar eclipse", "blood moon night", "full moon dark clouds"],
     "islamic_fire_to_roses": ["red roses garden", "blooming roses"],
     "islamic_paradise_gates": ["emerald waterfall forest", "sunbeams forest stream"],
     "islamic_angels_light": ["sunbeams clouds sky", "golden light rays"],
@@ -121,7 +120,6 @@ STOCK_QUERY_MAP: dict[str, list[str]] = {
     "world_golden_wheat": ["golden wheat", "wheat sunset"],
     "world_rainy_mist": ["heavy rain", "rainstorm forest"],
     "world_calm_river": ["calm river", "lotus river"],
-    "world_volcano_canyon": ["lava eruption", "molten lava"],
     "world_library_sunlit": ["open book", "antique book"],
     "story_ant_leaf": ["ant leaf", "insect dew"],
     "story_hoopoe_flight": ["bird flying", "colorful bird"],
@@ -139,24 +137,42 @@ STOCK_QUERY_MAP: dict[str, list[str]] = {
     "romance_rose_arch_rain": ["red roses", "roses raindrops"],
 }
 
+# كلمات مطلوبة إلزامياً لكل وسم كارثي لمنع دخول لقطات مصغرة أو لا علاقة لها بالحجم الكوني/الطبيعي
+TAG_REQUIRED_WORDS: dict[str, set[str]] = {
+    "islamic_volcano_eruption": {"lava", "volcano", "volcanic", "magma", "eruption", "crater"},
+    "world_volcano_canyon": {"lava", "volcano", "volcanic", "magma", "eruption", "crater"},
+    "islamic_hellfire_warning": {"wildfire", "lava", "volcano", "volcanic", "magma", "eruption", "bushfire"},
+    "islamic_okhdood_trench": {"wildfire", "lava", "volcano", "volcanic", "magma", "eruption"},
+    "islamic_earthquake_earth_split": {"earthquake", "cracked", "fissure", "canyon", "desert", "dry", "ground"},
+    "islamic_mountains_crumbling": {"avalanche", "rockslide", "landslide", "rocks", "cliff", "mountain"},
+    "islamic_lut_upside_stones": {"avalanche", "rockslide", "rocks", "volcano", "ash", "eruption"},
+    "islamic_thunderstorm_saiqah": {"lightning", "thunder", "thunderstorm", "bolt", "storm"},
+    "islamic_tsunami_boiling_seas": {"tsunami", "wave", "waves", "ocean", "sea", "storm"},
+    "islamic_sea_parting": {"wave", "waves", "ocean", "sea", "storm"},
+    "islamic_saba_gardens_dam": {"flood", "waterfall", "raging", "river", "storm", "water"},
+    "islamic_super_tornado_hurricane": {"tornado", "hurricane", "cyclone", "twister", "storm"},
+    "islamic_sandstorm_sarsar": {"sandstorm", "dust", "desert", "sand", "storm"},
+    "islamic_hud_wind": {"sandstorm", "dust", "desert", "sand", "storm"},
+    "islamic_blizzard_hailstorm": {"blizzard", "snowstorm", "snow", "storm"},
+    "islamic_cosmic_explosion": {"space", "galaxy", "nebula", "supernova", "cosmos", "stars"},
+    "islamic_stars_planets_collision": {"space", "asteroid", "meteor", "stars", "galaxy", "planet"},
+    "islamic_solar_flare_collapse": {"eclipse", "sun", "solar", "space"},
+    "islamic_moon_splitting": {"moon", "lunar", "eclipse"},
+}
+
 NON_NATURE_STOCK_TAGS = {
     "islamic_volcano_eruption", "islamic_cosmic_explosion", "islamic_stars_planets_collision",
     "islamic_solar_flare_collapse", "islamic_super_tornado_hurricane", "world_volcano_canyon",
     "world_mosque_courtyard", "world_tasbih_beads", "world_lantern_courtyard",
     "world_library_sunlit", "story_wooden_boat", "story_fruit_picnic",
-    "islamic_hellfire_black_darkness", "islamic_hellfire_sparks_smoke",
-    "islamic_hellfire_zaqqum_boiling", "islamic_okhdood_trench",
-    "islamic_kingdom_ruins_collapse", "islamic_moon_splitting",
+    "islamic_okhdood_trench", "islamic_kingdom_ruins_collapse", "islamic_moon_splitting",
 }
 
 TAG_EXTRA_FORBIDDEN: dict[str, set[str]] = {
-    "islamic_hellfire_black_darkness": {"candle", "birthday", "wedding", "bbq", "kitchen", "fuji", "snow", "flower", "rose", "campfire", "bonfire", "fireplace"},
-    "islamic_hellfire_sparks_smoke": {"candle", "birthday", "wedding", "firework", "sparkler", "confetti", "bbq", "kitchen", "campfire", "bonfire", "fireplace"},
-    "islamic_hellfire_zaqqum_boiling": {"fuji", "snow", "snowy", "glacier", "winter", "ice", "tourist", "hiking", "kitchen", "soup", "tea", "coffee"},
-    "islamic_hellfire_warning": {"candle", "birthday", "bbq", "campfire", "bonfire", "fireplace", "fuji", "snow"},
-    "islamic_okhdood_trench": {"candle", "bbq", "campfire", "bonfire", "fireplace", "fuji", "snow"},
     "islamic_volcano_eruption": {"fuji", "snow", "snowy", "glacier", "winter", "ice", "tourist", "hiking"},
     "world_volcano_canyon": {"fuji", "snow", "snowy", "glacier", "winter", "ice", "tourist", "hiking"},
+    "islamic_hellfire_warning": {"fuji", "snow", "flower", "rose", "sunset", "sunrise"},
+    "islamic_okhdood_trench": {"fuji", "snow", "flower", "rose"},
     "islamic_earthquake_earth_split": {"excavator", "construction", "road", "car", "farm", "tractor"},
     "islamic_mountains_crumbling": {"ski", "snowboard", "climber", "hiker", "tourist", "fuji"},
     "islamic_tsunami_boiling_seas": {"surfer", "surfing", "yacht", "cruise", "beach", "resort", "bikini", "swim", "pool", "calm"},
@@ -175,8 +191,12 @@ BAD_STOCK_WORDS = {
     "caption", "sign", "neon sign", "billboard", "screen", "laptop", "phone",
     "animation", "cartoon", "3d", "render", "briefing", "interview", "press",
     "military", "army", "soldier", "exercise", "idf", "war", "weapon",
-    "satellite", "radar", "map", "forecast", "reporter", "bonfire", "campfire",
-    "fireplace", "candle", "bbq", "grill", "toy", "miniature", "model",
+    "satellite", "radar", "map", "forecast", "reporter",
+    "bonfire", "campfire", "fireplace", "hearth", "candle", "candles", "wax", "wick",
+    "match", "matches", "matchstick", "lighter", "sparkler", "firework", "fireworks",
+    "cigarette", "cigar", "incense", "torch", "bbq", "grill", "kitchen", "stove",
+    "macro", "closeup", "close-up", "birthday", "romantic", "cozy",
+    "toy", "miniature", "model",
     "city", "traffic", "street", "car", "highway", "skyscraper", "office",
     "countdown", "timer", "number", "numbers", "digits", "clock", "sdo", "nasa",
 }
@@ -195,77 +215,78 @@ BAD_AUDIO_GLOBAL = {
 KNOWN_2CHAR_BADGES = {"4K", "8K", "2K", "HD", "SD", "TV", "CH", "FX", "AI", "3D", "2D", "VS", "NO", "ID"}
 STROKE_NOISE_CHARS = set("Il1|i!.,-_'\";:ا١")
 
+# استعلامات صوتية قصيرة (1-2 كلمة) لأن Freesound يعتمد AND، مع مدة 3–180ث وفحص طيفي متوازن
 AUDIO_PROFILES: dict[str, dict] = {
     "hellfire": {
-        "queries": ["inferno fire blaze", "wildfire flames crackling"],
+        "queries": ["wildfire", "fire roar", "flames burning", "fire crackling"],
         "required": {"fire", "flame", "flames", "inferno", "wildfire", "blaze", "burning"},
-        "forbidden": {"bird", "birds", "chirp", "tweet", "nature", "forest", "woods", "woodland", "water", "river", "stream", "creek", "brook", "rain", "ocean", "sea", "wave", "waterfall", "pond", "lake", "frog", "cricket", "insect", "splash", "bubble", "bubbling", "gurgle", "wind", "campfire", "bonfire", "fireplace"},
+        "forbidden": {"bird", "birds", "chirp", "tweet", "nature", "forest", "woods", "woodland", "water", "river", "stream", "creek", "brook", "rain", "ocean", "sea", "wave", "waterfall", "pond", "lake", "frog", "cricket", "insect", "splash", "bubble", "bubbling", "gurgle", "wind", "candle", "match", "lighter", "kitchen", "stove"},
         "wiki_cats": ["Category:Sounds of burning"],
-        "spectral_low_only": True,
-        "post_af": "lowpass=f=900,bass=g=6:f=80",
+        "spectral_mode": "fire_low",
+        "post_af": "lowpass=f=1800,bass=g=5:f=80",
     },
     "volcano": {
-        "queries": ["volcano eruption lava", "volcanic lava magma"],
+        "queries": ["volcano", "eruption", "lava", "volcanic"],
         "required": {"volcano", "volcanic", "lava", "magma", "eruption"},
         "forbidden": {"bird", "birds", "chirp", "tweet", "water", "ocean", "wave", "river", "stream", "creek", "brook", "waterfall", "rain", "forest", "woods", "nature", "splash", "steam", "bubble", "bubbling", "gurgle", "kettle", "fountain", "pond", "lake", "frog", "cricket", "wind"},
         "wiki_cats": [],
-        "spectral_low_only": True,
-        "post_af": "lowpass=f=580,bass=g=8:f=65",
+        "spectral_mode": "deep_rumble",
+        "post_af": "lowpass=f=700,bass=g=8:f=65",
     },
     "earthquake": {
-        "queries": ["earthquake tremor", "rockslide avalanche"],
+        "queries": ["earthquake", "avalanche", "rockslide", "landslide"],
         "required": {"earthquake", "avalanche", "rockslide", "landslide", "tremor"},
         "forbidden": {"bird", "birds", "chirp", "water", "rain", "ocean", "river", "stream", "waterfall", "forest", "nature", "car", "train", "traffic", "wind"},
         "wiki_cats": [],
-        "spectral_low_only": True,
-        "post_af": "lowpass=f=480,bass=g=8:f=58",
+        "spectral_mode": "deep_rumble",
+        "post_af": "lowpass=f=550,bass=g=8:f=58",
     },
     "thunder": {
-        "queries": ["thunderclap loud", "thunderstorm thunder"],
+        "queries": ["thunderclap", "thunderstorm", "thunder"],
         "required": {"thunder", "thunderstorm", "thunderclap", "lightning"},
         "forbidden": {"bird", "birds", "chirp", "tweet", "gentle", "nature", "forest", "chime", "cricket", "frog", "city", "traffic"},
         "wiki_cats": ["Category:Audio files of thunder"],
-        "spectral_low_only": True,
-        "post_af": "lowpass=f=1400,bass=g=5:f=80",
+        "spectral_mode": "deep_rumble",
+        "post_af": "lowpass=f=1500,bass=g=5:f=80",
     },
     "rain": {
-        "queries": ["heavy rainstorm pouring", "pouring rain"],
+        "queries": ["heavy rain", "rainstorm", "pouring rain"],
         "required": {"rain", "rainfall", "rainstorm", "downpour", "pouring"},
         "forbidden": {"bird", "birds", "chirp", "forest", "morning", "umbrella", "car", "traffic", "indoor", "window", "gentle"},
         "wiki_cats": ["Category:Sounds of rain"],
-        "spectral_low_only": False,
+        "spectral_mode": "broad_clean",
         "post_af": "lowpass=f=3800",
     },
     "wind": {
-        "queries": ["howling wind storm", "hurricane wind gale"],
+        "queries": ["howling wind", "strong wind", "wind storm"],
         "required": {"wind", "gale", "howl", "howling", "hurricane", "tornado", "blizzard", "sandstorm"},
         "forbidden": {"bird", "birds", "chirp", "water", "rain", "chime", "forest", "pine", "leaves", "cricket"},
         "wiki_cats": ["Category:Recordings of wind"],
-        "spectral_low_only": True,
-        "post_af": "lowpass=f=1200",
+        "spectral_mode": "deep_rumble",
+        "post_af": "lowpass=f=1400",
     },
     "flood": {
-        "queries": ["ocean waves crashing storm", "stormy sea waves"],
+        "queries": ["ocean waves", "sea waves", "storm waves"],
         "required": {"ocean", "wave", "waves", "sea", "surf", "tsunami", "flood"},
-        "forbidden": {"bird", "birds", "gull", "seagull", "chirp", "fire", "rain", "fountain", "stream", "creek", "brook", "trickle", "dripping", "tap", "sink", "toilet"},
+        "forbidden": {"bird", "birds", "gull", "seagull", "chirp", "fire", "fountain", "stream", "creek", "brook", "trickle", "dripping", "tap", "sink", "toilet"},
         "wiki_cats": [],
-        "spectral_low_only": False,
-        "post_af": "lowpass=f=2200,bass=g=4:f=90",
+        "spectral_mode": "ocean_surf",
+        "post_af": "lowpass=f=2800,bass=g=4:f=90",
     },
     "water_stream": {
-        "queries": ["waterfall stream", "flowing river water"],
+        "queries": ["waterfall", "flowing river", "river stream"],
         "required": {"waterfall", "river", "stream"},
         "forbidden": {"bird", "birds", "chirp", "frog", "cricket", "insect", "fire", "volcano", "city", "traffic", "crowd"},
         "wiki_cats": ["Category:Audio files of waterfalls", "Category:Sounds of rivers and streams"],
-        "spectral_low_only": False,
+        "spectral_mode": "broad_clean",
         "post_af": "lowpass=f=3400",
     },
     "birds": {
-        "queries": ["flock birds flying", "songbirds garden"],
+        "queries": ["birds", "songbirds"],
         "required": {"bird", "birds", "songbird", "songbirds", "flock"},
         "forbidden": {"fire", "hell", "volcano", "earthquake", "thunder", "city", "traffic", "car", "crowd"},
         "wiki_cats": [],
-        "spectral_low_only": False,
+        "spectral_mode": "broad_clean",
         "post_af": "anull",
     },
 }
@@ -450,6 +471,11 @@ def _is_clean_stock_metadata(text_blob: str, tag: str = "", no_people: bool = Tr
             return False
     for extra_bad in TAG_EXTRA_FORBIDDEN.get(tag, set()):
         if re.search(rf"\b{re.escape(extra_bad)}\b", low):
+            return False
+    req = TAG_REQUIRED_WORDS.get(tag)
+    if req:
+        tokens = set(re.findall(r"[a-z]+", low))
+        if not (tokens & req) and not any(rw in low for rw in req):
             return False
     if no_people:
         for pw in ("woman", "girl", "man", "boy", "child", "kid", "bikini", "model", "selfie", "party", "beer", "wine", "alcohol", "crowd", "concert", "people", "person", "human", "face", "portrait", "couple", "hand", "finger"):
@@ -925,17 +951,24 @@ def _passes_spectral_audit(media_path: Path, profile_cfg: dict) -> bool:
     overall_mean, _ = _measure_band_stats(media_path, "anull")
     if overall_mean <= -52.0:
         return False
-    if profile_cfg.get("spectral_low_only"):
-        low_mean, low_max = _measure_band_stats(media_path, "lowpass=f=450")
-        high_mean, high_max = _measure_band_stats(media_path, "highpass=f=1800")
-        if (high_mean - low_mean) > -14.0 or (high_max - low_max) > -8.0:
-            print(f"   🚫 رُفض صوت لترددات حادة غير منطقية (high_mean={high_mean:.1f}dB, high_max={high_max:.1f}dB vs low={low_mean:.1f}dB).", flush=True)
+    mode = profile_cfg.get("spectral_mode", "broad_clean")
+    if mode == "deep_rumble":
+        low_mean, _ = _measure_band_stats(media_path, "lowpass=f=480")
+        high_mean, _ = _measure_band_stats(media_path, "highpass=f=2200")
+        if (high_mean - low_mean) > -11.0:
+            print(f"   🚫 رُفض صوت لترددات حادة (high={high_mean:.1f}dB vs low={low_mean:.1f}dB).", flush=True)
             return False
-    else:
-        low_mean, low_max = _measure_band_stats(media_path, "lowpass=f=600")
-        shrill_mean, shrill_max = _measure_band_stats(media_path, "highpass=f=3200")
-        if (shrill_max - low_max) > -3.0 and (shrill_mean - low_mean) > -10.0:
-            print(f"   🚫 رُفض صوت لوجود ترددات صاخبة/نوارس (shrill={shrill_mean:.1f}dB).", flush=True)
+    elif mode == "fire_low":
+        low_mean, _ = _measure_band_stats(media_path, "lowpass=f=550")
+        bird_mean, _ = _measure_band_stats(media_path, "highpass=f=2600")
+        if (bird_mean - low_mean) > -9.0:
+            print(f"   🚫 رُفض صوت نار لترددات طيور/ماء عالية (high={bird_mean:.1f}dB vs low={low_mean:.1f}dB).", flush=True)
+            return False
+    elif mode == "ocean_surf":
+        low_mean, _ = _measure_band_stats(media_path, "lowpass=f=600")
+        shrill_mean, _ = _measure_band_stats(media_path, "highpass=f=4200")
+        if (shrill_mean - low_mean) > -4.0:
+            print(f"   🚫 رُفض صوت بحر لترددات صاخبة/نوارس (shrill={shrill_mean:.1f}dB vs low={low_mean:.1f}dB).", flush=True)
             return False
     return True
 
@@ -1017,11 +1050,16 @@ def _attach_sfx_from_freesound(video_mp4: Path, prof_name: str, out_with_audio_m
     prof = AUDIO_PROFILES[prof_name]
     if not fs_key or not prof.get("queries"):
         return False
-    for lic_filter in ('license:"Creative Commons 0" duration:[8 TO 180]', "duration:[8 TO 180]"):
+    for lic_filter in ('license:"Creative Commons 0" duration:[3 TO 180]', "duration:[3 TO 180]"):
         for q in prof["queries"]:
             try:
-                r = requests.get("https://freesound.org/apiv2/search/text/", params={"query": q, "filter": lic_filter, "fields": "id,name,previews,duration,tags,description", "page_size": 20, "token": fs_key}, timeout=20)
+                r = requests.get(
+                    "https://freesound.org/apiv2/search/text/",
+                    params={"query": q, "filter": lic_filter, "fields": "id,name,previews,duration,tags,description", "page_size": 25, "token": fs_key},
+                    timeout=20,
+                )
                 if r.status_code != 200:
+                    print(f"   ⚠️ Freesound ({q}): HTTP {r.status_code}", flush=True)
                     continue
                 results = r.json().get("results") or []
                 for s in results:
@@ -1039,7 +1077,7 @@ def _attach_sfx_from_freesound(video_mp4: Path, prof_name: str, out_with_audio_m
                         with open(tmp_mp3, "wb") as f:
                             for ch in dl.iter_content(32768):
                                 f.write(ch)
-                        if tmp_mp3.exists() and tmp_mp3.stat().st_size >= 55_000 and _get_audio_dur(tmp_mp3) >= 7.5:
+                        if tmp_mp3.exists() and tmp_mp3.stat().st_size >= 20_000 and _get_audio_dur(tmp_mp3) >= 3.0:
                             if _mux_synced_audio_onto_video(video_mp4, tmp_mp3, out_with_audio_mp4, prof):
                                 print(f"   🔊 [{prof_name}] صوت مطابق (Freesound): {str(s.get('name', ''))[:38]}", flush=True)
                                 return True
@@ -1063,12 +1101,12 @@ def _attach_sfx_from_wikimedia(video_mp4: Path, prof_name: str, out_with_audio_m
                 for pg in (r.json().get("query") or {}).get("pages", {}).values():
                     title = str(pg.get("title") or "")
                     ii = (pg.get("imageinfo") or [{}])[0]
-                    if _meta_matches_audio_profile(title, prof) and str(ii.get("mime") or "").startswith("audio/") and 55_000 <= int(ii.get("size") or 0) <= 12_000_000:
+                    if _meta_matches_audio_profile(title, prof) and str(ii.get("mime") or "").startswith("audio/") and 25_000 <= int(ii.get("size") or 0) <= 12_000_000:
                         urls.append((ii["url"], title))
         except Exception:
             pass
     random.shuffle(urls)
-    for idx, (u, title) in enumerate(urls[:5]):
+    for idx, (u, title) in enumerate(urls[:6]):
         tmp_aud = WORK_DIR / f"wk_aud_{idx}"
         try:
             dl = requests.get(u, headers=UA_HEADER, timeout=25, stream=True)
@@ -1077,7 +1115,7 @@ def _attach_sfx_from_wikimedia(video_mp4: Path, prof_name: str, out_with_audio_m
             with open(tmp_aud, "wb") as f:
                 for ch in dl.iter_content(32768):
                     f.write(ch)
-            if tmp_aud.exists() and tmp_aud.stat().st_size >= 55_000 and _get_audio_dur(tmp_aud) >= 8.0:
+            if tmp_aud.exists() and tmp_aud.stat().st_size >= 25_000 and _get_audio_dur(tmp_aud) >= 3.5:
                 if _mux_synced_audio_onto_video(video_mp4, tmp_aud, out_with_audio_mp4, prof):
                     print(f"   🔊 [{prof_name}] صوت مطابق (Wikimedia): {title[:38]}", flush=True)
                     return True
@@ -1283,21 +1321,21 @@ def _build_pending_lists(mode: str) -> tuple[list[dict], list[dict], int]:
     elif mode == "overlay":
         pending = [it for it in pending if it.get("kind") == "overlay"] or pending
     else:
-        # تقديم الشرائح القادرة على السحب من المواقع الخارجية لضمان النجاح المستمر حتى مع نفاد التوكنات
         priority_order = [
+            "islamic_volcano_eruption", "islamic_hellfire_warning",
+            "islamic_okhdood_trench", "islamic_earthquake_earth_split",
+            "islamic_mountains_crumbling", "islamic_thunderstorm_saiqah",
+            "islamic_tsunami_boiling_seas", "islamic_super_tornado_hurricane",
+            "islamic_sandstorm_sarsar", "islamic_blizzard_hailstorm",
+            "islamic_cosmic_explosion", "islamic_stars_planets_collision",
+            "islamic_solar_flare_collapse", "islamic_moon_splitting",
+            "islamic_sea_parting", "islamic_saba_gardens_dam",
+            "islamic_kingdom_ruins_collapse",
             "islamic_hellfire_black_darkness", "islamic_hellfire_sparks_smoke",
-            "islamic_hellfire_zaqqum_boiling", "islamic_volcano_eruption",
-            "islamic_earthquake_earth_split", "islamic_mountains_crumbling",
-            "islamic_thunderstorm_saiqah", "islamic_tsunami_boiling_seas",
-            "islamic_super_tornado_hurricane", "islamic_sandstorm_sarsar",
-            "islamic_blizzard_hailstorm", "islamic_cosmic_explosion",
-            "islamic_stars_planets_collision", "islamic_solar_flare_collapse",
-            "islamic_moon_splitting", "islamic_sea_parting",
-            "islamic_saba_gardens_dam", "islamic_kingdom_ruins_collapse",
-            "islamic_hellfire_chains_abyss", "islamic_hellfire_faces_tar",
-            "islamic_hellfire_gates_zamharir", "islamic_ark_flood",
-            "islamic_yajuj_majuj_swarm", "islamic_pharaoh_army_drowning",
-            "islamic_qarun_swallowed_earth",
+            "islamic_hellfire_zaqqum_boiling", "islamic_hellfire_chains_abyss",
+            "islamic_hellfire_faces_tar", "islamic_hellfire_gates_zamharir",
+            "islamic_ark_flood", "islamic_yajuj_majuj_swarm",
+            "islamic_pharaoh_army_drowning", "islamic_qarun_swallowed_earth",
         ]
         pending.sort(key=lambda x: (
             priority_order.index(x["tag"]) if x["tag"] in priority_order else (
@@ -1349,7 +1387,7 @@ def main():
 
         _send_report(
             f"🚀 [{CHANNEL_NAME_AR} | مصنع المخزن] دفعة حتى {BATCH_SIZE} شريحة | "
-            f"صوت={'مفعل' if ENABLE_SYNC_AUDIO else 'معطل'} | "
+            f"صوت={'مفعل' if ENABLE_SYNC_AUDIO else 'معطل'} | Freesound={bool(_get_freesound_key())} | "
             f"Pexels={bool(_get_pexels_key())} | Pixabay={bool(_get_pixabay_key())} | "
             f"بصمات مخزنة={len(used_stock_ids)} | HF×{len(hf_tokens)}"
         )
@@ -1366,7 +1404,6 @@ def main():
             if tag in attempted_tags:
                 continue
 
-            # إذا نفدت حصة AI وكان هذا الوسم غير متاح بالمواقع الخارجية، نتخطاه فوراً ونبدّله بوسم من المواقع الخارجية!
             if (not ai_available or BATCH_MODE == "stock") and tag not in STOCK_QUERY_MAP:
                 if not ai_exhausted_notified and has_ai and BATCH_MODE != "stock":
                     _send_report("⚠️ [المخزن] نفدت حصة توكنات HF/deAPI — تحويل تلقائي لاستكمال الدفعة من المواقع الخارجية (Pexels/Pixabay)!")
@@ -1406,7 +1443,6 @@ def main():
             if not ok:
                 failed.append(f"#{tag}: {err_msg or 'غير متاح'}")
                 _send_report(f"❌ [{idx}] فشل #{tag}: {(err_msg or 'غير متاح')[:180]}")
-                # إذا كانت أول شريحة AI فشلت بسبب نفاد التوكنات، نضمن إضافة باقي شرائح المواقع الخارجية لقائمة العمل
                 if not (bool(deapi_key) or len(exhausted_tokens) < len(hf_tokens)):
                     for st_it in stock_pool:
                         if st_it["tag"] not in attempted_tags and all(w["tag"] != st_it["tag"] for w in work_queue):
