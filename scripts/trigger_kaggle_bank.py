@@ -2,12 +2,13 @@
 """
 scripts/trigger_kaggle_bank.py
 ==============================
-المشغل المتسلسل الحي على Kaggle GPU (شريحة واحدة في كل مرحلة بدون انتظار):
-- يتحقق أولاً من الشرائح الموجودة فعلياً في قناة تلجرام ويحذف المحذوف من الفهرس.
-- يدفع شريحة واحدة فقط في كل مرحلة، ويراقبها كل 20 ثانية حتى يصدر تقرير النجاح أو الفشل،
-  ثم ينتقل مباشرة لتوليد الشريحة التالية في نفس التشغيل بدون انتظار ساعات!
-- يرسل جميع تقاريره لقناة المخزن (TELEGRAM_BANK_CHAT_ID).
-- يركز على شرائح جهنم والعذاب وتجسيد الكفار بالشر المطلق ويأجوج ومأجوج وسفينة نوح.
+المشغل المتكامل على Kaggle GPU (بدون تعارض مع المتصفح وبدون ضياع دور الطابور):
+- يستخدم Slug مخصصاً للـ API (malak-factory-bank-api) لمنع التصادم مع أي جلسة متصفح.
+- يتخصص أولاً في الشرائح التي تحتاج الذكاء الاصطناعي (جهنم، الكفار المعذبين، يأجوج ومأجوج،
+  سفينة نوح، جيش فرعون، قارون، المعجزات) حتى لا يكرر عمل المصنع المباشر.
+- يدفع دفعة متجانسة داخل جلسة GPU واحدة (تولّد وترفع شريحة تلو الأخرى بتقارير حية فورية)
+  لتفادي دخول طابور كاجل 4 مرات منفصلة.
+- يحفظ دور الطابور إن تأخر، ويراقب الجلسة لحظياً بمجرد بدء التنفيذ.
 """
 
 from __future__ import annotations
@@ -39,20 +40,19 @@ try:
 except Exception:
     bank_extra_catalog = None
 
-STAGES_COUNT = max(1, min(10, int(os.getenv("KAGGLE_BANK_BATCH_SIZE", "4"))))
+BATCH_SIZE = max(1, min(6, int(os.getenv("KAGGLE_BANK_BATCH_SIZE", "4"))))
 BATCH_MODE = os.getenv("KAGGLE_BATCH_MODE", "auto").strip().lower()
 FORCE_RESET_STUCK = os.getenv("KAGGLE_FORCE_RESET", "0").strip().lower() in ("1", "true", "yes")
 WAIT_FOR_COMPLETION = os.getenv("KAGGLE_WAIT", "1").strip().lower() not in ("0", "false", "no")
 
-POLL_INTERVAL_SEC = 20
-STAGE_MAX_WAIT_SEC = int(os.getenv("KAGGLE_STAGE_MAX_WAIT_SEC", "1680"))   # 28 دقيقة كحد أقصى للشريحة الواحدة
-STAGE_MAX_QUEUE_SEC = int(os.getenv("KAGGLE_STAGE_MAX_QUEUE_SEC", "1200")) # 20 دقيقة كحد أقصى للطابور
+POLL_INTERVAL_SEC = 25
+QUEUE_GRACE_SEC = int(os.getenv("KAGGLE_QUEUE_GRACE_SEC", "600"))          # ينتظر 10 د فإن لم يبدأ يحفظ الدور ويخرج
 RUN_BUDGET_SEC = int(os.getenv("KAGGLE_RUN_BUDGET_SEC", "2700"))           # 45 دقيقة سقف آمن داخل GitHub Actions
-STALE_RUNNING_SEC = int(os.getenv("KAGGLE_STALE_RUNNING_SEC", "2100"))     # 35 دقيقة للجلسة السابقة العالقة
-STALE_QUEUED_SEC = int(os.getenv("KAGGLE_STALE_QUEUED_SEC", "3600"))       # ساعة واحدة لطابور الجلسة السابقة
+STALE_RUNNING_SEC = int(os.getenv("KAGGLE_STALE_RUNNING_SEC", "3300"))     # 55 دقيقة
+STALE_QUEUED_SEC = int(os.getenv("KAGGLE_STALE_QUEUED_SEC", "10800"))      # 3 ساعات قبل اعتبار الطابور ميتاً
 MAX_ROTATIONS = 2
 
-BASE_KERNEL_SLUG = os.getenv("KAGGLE_KERNEL_SLUG", "malak-factory-bank-worker").strip().lower()
+BASE_KERNEL_SLUG = os.getenv("KAGGLE_KERNEL_SLUG", "malak-factory-bank-api").strip().lower()
 DISPATCH_FILE = _REPO_ROOT / "state" / "kaggle_dispatch.json"
 
 DEFAULT_ADAPTIVE = {
@@ -65,7 +65,8 @@ DEFAULT_ADAPTIVE = {
     "last_diagnosis": "",
 }
 
-AI_WRATH_PRIORITY = [
+# الشرائح التي تعتمد على AI وتخصّ كاجل أولاً (غير متوفرة بدقة قرآنية على مواقع الستوك)
+AI_ONLY_WRATH_PRIORITY = [
     "islamic_hellfire_black_darkness",
     "islamic_hellfire_chains_abyss",
     "islamic_hellfire_faces_tar",
@@ -77,16 +78,43 @@ AI_WRATH_PRIORITY = [
     "islamic_pharaoh_army_drowning",
     "islamic_qarun_swallowed_earth",
     "islamic_sirat_bridge_light",
+    "islamic_ababil_elephant",
+    "islamic_yunus_whale",
+    "islamic_khandaq_trench",
+    "islamic_hud_wind",
+    "islamic_lut_upside_stones",
     "islamic_sea_parting",
     "islamic_moon_splitting",
     "islamic_earthquake_earth_split",
     "islamic_mountains_crumbling",
     "islamic_kingdom_ruins_collapse",
     "islamic_okhdood_trench",
-    "islamic_lut_upside_stones",
-    "islamic_ababil_elephant",
-    "islamic_yunus_whale",
 ]
+
+# وسوم تتوفر مجاناً وبجودة ممتازة عبر المصنع المباشر (تُؤخَّر في كاجل لآخر الأولوية)
+STOCK_COVERED_TAGS = {
+    "islamic_volcano_eruption", "world_volcano_canyon", "islamic_hellfire_warning",
+    "islamic_thunderstorm_saiqah", "islamic_tsunami_boiling_seas",
+    "islamic_saba_gardens_dam", "islamic_super_tornado_hurricane",
+    "islamic_sandstorm_sarsar", "islamic_blizzard_hailstorm",
+    "islamic_cosmic_explosion", "islamic_stars_planets_collision",
+    "islamic_solar_flare_collapse", "islamic_desert_spring",
+    "islamic_ayyub_healing_spring", "islamic_adam_clay_garden",
+    "islamic_ibrahim_stars_moon_sun", "islamic_quran_night_qadr",
+    "islamic_yusuf_egypt_granaries", "islamic_uhud_mountain_archers",
+    "islamic_hudaybiyyah_tree_oath", "islamic_fire_to_roses",
+    "islamic_paradise_gates", "islamic_angels_light",
+    "world_enchanted_forest", "world_crystal_waterfall", "world_desert_oasis",
+    "world_desert_sunrise", "world_ocean_day", "world_ocean_night",
+    "world_starry_aurora", "world_mosque_courtyard", "world_tasbih_beads",
+    "world_lantern_courtyard", "world_fruit_orchard", "world_golden_wheat",
+    "world_rainy_mist", "world_calm_river", "world_library_sunlit",
+    "story_ant_leaf", "story_hoopoe_flight", "story_whale_ocean",
+    "story_elephants_valley", "story_crow_hillside", "story_kitten_fountain",
+    "story_songbirds_garden", "story_dog_oasis", "story_sheep_meadow",
+    "story_camel_canyon", "story_wooden_boat", "story_fruit_picnic",
+    "romance_puddle_lanterns", "romance_rose_arch_rain",
+}
 
 
 def _send_tg_report(text: str):
@@ -136,6 +164,14 @@ def _load_dispatch() -> dict:
                 base["fail_counts"] = dict(d.get("fail_counts") or {})
         except Exception:
             pass
+
+    # الانتقال النظيف إلى الـ Slug المخصص للـ API
+    if not str(base.get("active_slug") or "").startswith(BASE_KERNEL_SLUG):
+        base["active_slug"] = BASE_KERNEL_SLUG
+        base["pushed_at"] = 0
+        base["first_seen_at"] = 0
+        base["rotation_count"] = 0
+        base["last_tags"] = []
     return base
 
 
@@ -290,11 +326,11 @@ def _auto_adapt_from_failure(dispatch: dict, status_text: str, log_text: str) ->
         adap["num_frames"] = 65
         actions.append("تسريع التوليد إلى 20 خطوة و 65 فريم")
     elif "cancel" in low or "queued" in low:
-        actions.append("أُلغيت الجلسة/تأخر الطابور؛ الانتقال للتالية")
+        actions.append("توقفت الجلسة؛ إعادة الجدولة")
     else:
-        actions.append("تسجيل الفشل والانتقال للشريحة التالية")
+        actions.append("تسجيل الخطأ وإعادة المحاولة")
 
-    if "queued" not in low:
+    if "queued" not in low and "cancel" not in low:
         for tg in dispatch.get("last_tags") or []:
             fc = dispatch["fail_counts"]
             fc[tg] = int(fc.get(tg, 0)) + 1
@@ -330,9 +366,9 @@ def _verify_last_batch_delivery(dispatch: dict, status_text: str, log_text: str)
 
     if missing:
         diag = _auto_adapt_from_failure(dispatch, status_text, log_text)
-        snippet = log_text[-700:] if log_text else "(لم يكتب كاجل سجل أخطاء)"
+        snippet = log_text[-800:] if log_text else "(لم يُنتج كاجل سجل أخطاء)"
         _send_tg_report(
-            f"❌ [تقرير فشل مرحلة Kaggle] {', '.join('#'+t for t in missing)}\n"
+            f"🩺 [تشخيص Kaggle] ✅ وصل: {len(succeeded)} | ❌ لم يصل: {', '.join('#'+t for t in missing)}\n"
             f"📌 الحالة: {status_text}\n"
             f"🔧 التكيّف: {diag}\n"
             f"📄 المقتطف:\n{snippet}"
@@ -351,7 +387,7 @@ def _rescue_kernel_artifacts(kernel_ref: str) -> str:
             recs = json.loads(rec_file.read_text(encoding="utf-8"))
             added = telegram_bank.merge_uploaded_records(recs, replace_older=True)
             if added:
-                print(f"📥 [مزامنة Kaggle] استُلمت +{added} شريحة إلى فهرس المستودع.", flush=True)
+                _send_tg_report(f"📥 [مزامنة Kaggle] استُلمت +{added} شريحة جديدة إلى فهرس المستودع.")
         return _extract_error_text(tmp_out, kernel_ref)
     except Exception:
         return ""
@@ -367,7 +403,7 @@ def _delete_stuck_kernel(kernel_ref: str) -> bool:
         res = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
         out = ((res.stdout or "") + " " + (res.stderr or "")).strip()
         if res.returncode == 0 or "not found" in out.lower() or "404" in out.lower():
-            print(f"🧹 تم حذف الجلسة العالقة ({kernel_ref}): {out}", flush=True)
+            print(f"🧹 تم حذف الجلسة ({kernel_ref}): {out}", flush=True)
             return True
         if "unrecognized arguments" not in out.lower() and "no such option" not in out.lower():
             print(f"⚠️ تعذر حذف {kernel_ref}: {out}", flush=True)
@@ -409,7 +445,7 @@ def _inspect_and_heal_kaggle(kernel_ref: str, dispatch: dict) -> tuple[str, floa
 
         if FORCE_RESET_STUCK or age_sec >= stale_limit:
             reason = "Force Reset يدوي" if FORCE_RESET_STUCK else f"عالقة منذ {age_mins:.0f} دقيقة"
-            _send_tg_report(f"🛠️ [المعالج الذاتي] الجلسة السابقة {kernel_ref} في {'RUNNING' if is_running else 'QUEUED'} ({reason}). جاري الإنقاذ والإزالة...")
+            _send_tg_report(f"🛠️ [المعالج الذاتي] الجلسة {kernel_ref} في {'RUNNING' if is_running else 'QUEUED'} ({reason}). جاري الإنقاذ والإزالة...")
             log_txt = _rescue_kernel_artifacts(kernel_ref)
             telegram_bank.sync_from_bot_updates(prune_deleted=False)
             _verify_last_batch_delivery(dispatch, out_txt, log_txt)
@@ -437,35 +473,27 @@ def _inspect_and_heal_kaggle(kernel_ref: str, dispatch: dict) -> tuple[str, floa
     return "idle", 0.0
 
 
-def _pick_single_next_task(
-    manifest: dict,
-    bank_state: dict,
-    dispatch: dict,
-    mode: str = "auto",
-    exclude_tags: set[str] | None = None,
-) -> dict | None:
+def _pick_batch(manifest: dict, bank_state: dict, dispatch: dict, limit: int, mode: str = "auto") -> list[dict]:
     existing = bank_state.get("clips", {})
-    excl = exclude_tags or set()
-    items = [
+    pending = [
         it for it in manifest.get("items", [])
         if it.get("tag")
         and not str(it.get("tag", "")).startswith(("asma_", "nabawi_"))
-        and it["tag"] not in existing
-        and it["tag"] not in excl
+        and it.get("tag") not in existing
     ]
-    if not items:
-        return None
+    if not pending:
+        return []
 
     if mode == "miracles":
-        filtered = [it for it in items if str(it.get("tag", "")).startswith("world_miracle_")]
-        items = filtered or items
+        filtered = [it for it in pending if str(it.get("tag", "")).startswith("world_miracle_")]
+        pending = filtered or pending
     elif mode == "overlay":
-        filtered = [it for it in items if it.get("kind") == "overlay"]
-        items = filtered or items
+        filtered = [it for it in pending if it.get("kind") == "overlay"]
+        pending = filtered or pending
     elif mode == "wrath":
         wrath_keys = ("hellfire", "zaqqum", "ark_flood", "yajuj", "pharaoh", "qarun", "earthquake", "volcano", "tsunami", "tornado", "thunder")
-        filtered = [it for it in items if any(k in str(it.get("tag", "")).lower() for k in wrath_keys)]
-        items = filtered or items
+        filtered = [it for it in pending if any(k in str(it.get("tag", "")).lower() for k in wrath_keys)]
+        pending = filtered or pending
 
     fail_counts = dispatch.get("fail_counts") or {}
 
@@ -476,29 +504,34 @@ def _pick_single_next_task(
         fails = int(fail_counts.get(tg, 0))
         quarantine = 1 if fails >= 3 else 0
 
-        if tg in AI_WRATH_PRIORITY:
-            rank = AI_WRATH_PRIORITY.index(tg)
+        if tg in AI_ONLY_WRATH_PRIORITY:
+            rank = AI_ONLY_WRATH_PRIORITY.index(tg)
         elif tg.startswith("world_miracle_"):
             rank = 30
-        elif sc == "islamic":
-            rank = 40
-        elif sc == "shared" and kd == "world":
-            rank = 50
-        elif kd == "story_elem":
-            rank = 60
+        elif sc == "islamic" and tg not in STOCK_COVERED_TAGS:
+            rank = 35
         elif kd == "overlay":
-            rank = 70
+            rank = 45
         elif kd == "char_portrait":
-            rank = 80
+            rank = 55
+        elif tg not in STOCK_COVERED_TAGS:
+            rank = 65
         else:
             rank = 90
         return (quarantine, rank, tg)
 
-    items.sort(key=_priority)
-    return items[0]
+    pending.sort(key=_priority)
+
+    first_is_i2v = pending[0].get("kind") in ("char_portrait", "char_action")
+    if first_is_i2v:
+        homogeneous = [it for it in pending if it.get("kind") in ("char_portrait", "char_action")]
+    else:
+        homogeneous = [it for it in pending if it.get("kind") not in ("char_portrait", "char_action")]
+
+    return (homogeneous or pending)[:limit]
 
 
-def _build_kernel_dir(work: Path, username: str, slug: str, task: dict, adaptive: dict) -> Path:
+def _build_kernel_dir(work: Path, username: str, slug: str, batch: list[dict], adaptive: dict) -> Path:
     kdir = work / "kernel"
     kdir.mkdir(parents=True, exist_ok=True)
 
@@ -510,7 +543,7 @@ def _build_kernel_dir(work: Path, username: str, slug: str, task: dict, adaptive
     rep_cid = bank_cid or (os.getenv("TELEGRAM_REPORT_CHAT_ID") or os.getenv("TELEGRAM_CHAT_ID") or "").strip()
 
     runtime_payload = {
-        "tasks": [task],  # شريحة واحدة فقط في كل مرحلة
+        "tasks": batch,
         "adaptive": adaptive,
         "TELEGRAM_BOT_TOKEN": bot_tok,
         "TELEGRAM_BANK_CHAT_ID": bank_cid,
@@ -544,6 +577,7 @@ def _build_kernel_dir(work: Path, username: str, slug: str, task: dict, adaptive
 
 def _push_kernel(kdir: Path) -> subprocess.CompletedProcess:
     attempts = [
+        ["kaggle", "kernels", "push", "-p", str(kdir), "-t", "3600", "--accelerator", "NvidiaTeslaT4"],
         ["kaggle", "kernels", "push", "-p", str(kdir), "--accelerator", "NvidiaTeslaT4"],
         ["kaggle", "kernels", "push", "-p", str(kdir)],
     ]
@@ -554,60 +588,49 @@ def _push_kernel(kdir: Path) -> subprocess.CompletedProcess:
         if res.returncode == 0:
             return res
         err_low = (res.stderr or "").lower()
-        if not any(flag in err_low for flag in ("unrecognized arguments", "no such option", "accelerator")):
+        if not any(flag in err_low for flag in ("unrecognized arguments", "no such option", "accelerator", "-t")):
             return res
     return last_res
 
 
-def _wait_for_single_stage(kernel_ref: str, tag: str, dispatch: dict) -> tuple[bool, str]:
-    """يراقب الشريحة الواحدة حتى يصدر تقرير النجاح أو الفشل، ثم يرجع فوراً لتشغيل التالية."""
-    stage_t0 = time.time()
-    queued_since = 0.0
-    last_status_txt = ""
+def _monitor_active_kernel(kernel_ref: str, dispatch: dict, run_t0: float, queue_grace_sec: int) -> str:
+    """
+    يراقب الجلسة بعد الدفع:
+    - لو ظلت QUEUED بعد مهلة الحماية، لا يحذفها (يحفظ الدور في الطابور!) ويعيد 'queued_preserved'.
+    - لو دخلت RUNNING، يتابعها لحظياً حتى COMPLETE أو ERROR ويعيد 'finished'.
+    """
+    wait_start = time.time()
+    last_status = ""
+    entered_running = False
 
-    while True:
+    while (time.time() - run_t0) < RUN_BUDGET_SEC:
         time.sleep(POLL_INTERVAL_SEC)
-        elapsed = time.time() - stage_t0
         st_res = subprocess.run(["kaggle", "kernels", "status", kernel_ref], capture_output=True, text=True, timeout=60)
         out_txt = (st_res.stdout or st_res.stderr or "").strip()
         low = out_txt.lower()
-        if out_txt != last_status_txt:
-            print(f"   ⏱️ [{tag}] ({elapsed/60:.1f} د) -> {out_txt}", flush=True)
-            last_status_txt = out_txt
+        if out_txt != last_status:
+            print(f"   ⏱️ ({(time.time()-wait_start)/60:.1f} د) -> {out_txt}", flush=True)
+            last_status = out_txt
 
         if any(k in low for k in ("complete", "error", "cancel")):
             log_txt = _rescue_kernel_artifacts(kernel_ref)
             telegram_bank.sync_from_bot_updates(prune_deleted=False)
-            succ, _ = _verify_last_batch_delivery(dispatch, out_txt, log_txt)
+            _verify_last_batch_delivery(dispatch, out_txt, log_txt)
             dispatch["pushed_at"] = 0
             dispatch["first_seen_at"] = 0
             _save_dispatch(dispatch)
-            return (tag in succ), out_txt
+            return "finished_error" if ("error" in low or "cancel" in low) else "finished_ok"
 
-        if "queued" in low:
-            if queued_since <= 0:
-                queued_since = time.time()
-            if (time.time() - queued_since) >= STAGE_MAX_QUEUE_SEC:
-                _send_tg_report(f"⏳ [Kaggle] تأخر طابور #{tag} أكثر من {STAGE_MAX_QUEUE_SEC//60} دقيقة — إيقاف والانتقال.")
-                _delete_stuck_kernel(kernel_ref)
-                dispatch["pushed_at"] = 0
-                dispatch["first_seen_at"] = 0
-                dispatch["last_tags"] = []
-                _save_dispatch(dispatch)
-                return False, "queue_timeout"
-        else:
-            queued_since = 0.0
+        if "running" in low:
+            entered_running = True
+        elif "queued" in low and (not entered_running) and (time.time() - wait_start) >= queue_grace_sec:
+            _send_tg_report(
+                f"⏳ [Kaggle] الدفعة لا تزال في طابور كاجل (QUEUED) — تم حفظ دورها ولن تُحذف كي لا يضيع الدور.\n"
+                f"📌 ستبدأ تلقائياً فور توفر GPU، وسنستلم نتائجها في المراجعة القادمة (أو بمجرد انتهائها)."
+            )
+            return "queued_preserved"
 
-        if elapsed >= STAGE_MAX_WAIT_SEC:
-            _send_tg_report(f"⏱️ [Kaggle] تجاوزت #{tag} مهلة التنفيذ ({STAGE_MAX_WAIT_SEC//60} دقيقة) — إنقاذ وإغلاق.")
-            log_txt = _rescue_kernel_artifacts(kernel_ref)
-            telegram_bank.sync_from_bot_updates(prune_deleted=False)
-            succ, _ = _verify_last_batch_delivery(dispatch, "stage_timeout", log_txt)
-            _delete_stuck_kernel(kernel_ref)
-            dispatch["pushed_at"] = 0
-            dispatch["first_seen_at"] = 0
-            _save_dispatch(dispatch)
-            return (tag in succ), "stage_timeout"
+    return "budget_reached"
 
 
 def main():
@@ -617,23 +640,27 @@ def main():
     active_slug = (dispatch.get("active_slug") or BASE_KERNEL_SLUG).strip().lower()
     kernel_ref = f"{username}/{active_slug}"
 
-    # تنظيف أي شرائح محذوفة من قناة تلجرام أولاً لمنع التضارب والتكرار
     sync_added = telegram_bank.sync_from_bot_updates(prune_deleted=True)
     if sync_added:
-        _send_tg_report(f"🔄 [تلجرام] تمت مزامنة +{sync_added} شريحة من القناة.")
+        _send_tg_report(f"🔄 [تلجرام] تمت مزامنة +{sync_added} شريحة جديدة من القناة.")
 
     kaggle_state, age_sec = _inspect_and_heal_kaggle(kernel_ref, dispatch)
     manifest = _build_merged_manifest()
 
     if kaggle_state in ("running", "queued"):
         age_mins = int(age_sec / 60)
-        if not WAIT_FOR_COMPLETION:
-            _send_tg_report(f"⏳ [Kaggle] توجد جلسة سابقة نشطة ({kaggle_state}) منذ {age_mins} دقيقة.")
+        if kaggle_state == "queued":
+            _send_tg_report(
+                f"⏳ [Kaggle] الجلسة السابقة تحفظ دورها في الطابور منذ {age_mins} دقيقة (فحص سريع 5 د)..."
+            )
+            res = _monitor_active_kernel(kernel_ref, dispatch, run_t0, queue_grace_sec=300)
+        else:
+            _send_tg_report(
+                f"🎬 [Kaggle] الجلسة السابقة قيد التنفيذ الفعلي (RUNNING) منذ {age_mins} د — متابعة حية حتى التسليم..."
+            )
+            res = _monitor_active_kernel(kernel_ref, dispatch, run_t0, queue_grace_sec=QUEUE_GRACE_SEC)
+        if res in ("queued_preserved", "budget_reached"):
             return
-        # في الوضع التفاعلي المستمر: ننتظر الجلسة الجارية أو نفكها إذا علقت ثم نكمل فوراً
-        _send_tg_report(f"⏳ [Kaggle] متابعة الجلسة الجارية ({kaggle_state} منذ {age_mins} د) ثم استكمال الباقي فوراً...")
-        prev_tags = list(dispatch.get("last_tags") or [])
-        _wait_for_single_stage(kernel_ref, prev_tags[0] if prev_tags else "prev", dispatch)
 
     elif kaggle_state == "stale_delete_failed":
         rot = int(dispatch.get("rotation_count") or 0)
@@ -642,7 +669,7 @@ def main():
             active_slug = f"{BASE_KERNEL_SLUG}-r{rot}"
             kernel_ref = f"{username}/{active_slug}"
             dispatch["rotation_count"] = rot
-            _send_tg_report(f"🔄 تعذر حذف القديم، الانتقال إلى Slug جديد: {active_slug}")
+            _send_tg_report(f"🔄 تعذر حذف القديم، الانتقال تلقائياً إلى Slug جديد: {active_slug}")
         else:
             _send_tg_report(f"❌ تعذر حذف الجلسة العالقة وبلغنا حد التدوير ({rot}/{MAX_ROTATIONS}).")
             return
@@ -652,28 +679,18 @@ def main():
             kernel_ref = f"{username}/{active_slug}"
         dispatch["rotation_count"] = 0
 
-    attempted_in_run: set[str] = set()
-    ok_list: list[str] = []
-    fail_list: list[str] = []
-
-    for stage_i in range(1, STAGES_COUNT + 1):
-        if (time.time() - run_t0) >= RUN_BUDGET_SEC:
-            _send_tg_report(f"⏱️ [Kaggle] الوصول للحد الآمن للتشغيل ({RUN_BUDGET_SEC//60} د) — حفظ النتائج والانتظار للدورة التالية.")
-            break
-
+    while (time.time() - run_t0) < (RUN_BUDGET_SEC - 900):
         bank_state = telegram_bank.load_bank_state()
-        task = _pick_single_next_task(manifest, bank_state, dispatch, mode=BATCH_MODE, exclude_tags=attempted_in_run)
-        if not task:
+        batch = _pick_batch(manifest, bank_state, dispatch, BATCH_SIZE, mode=BATCH_MODE)
+        if not batch:
             _send_tg_report("🎉 [البنك] مبروك! كل شرائح الكتالوج مخزنة وجاهزة بالفعل في بنك تلجرام!")
             break
 
-        tag = task["tag"]
-        attempted_in_run.add(tag)
+        tags_str = " ، ".join(f"#{it['tag']}" for it in batch)
         adap = dispatch["adaptive"]
-
-        work = Path(tempfile.mkdtemp(prefix="kg_stage_"))
+        work = Path(tempfile.mkdtemp(prefix="kg_bank_"))
         try:
-            kdir = _build_kernel_dir(work, username, active_slug, task, adap)
+            kdir = _build_kernel_dir(work, username, active_slug, batch, adap)
             push_res = None
             for p_try in range(3):
                 push_res = _push_kernel(kdir)
@@ -688,45 +705,34 @@ def main():
             print((push_res.stdout or "").strip(), flush=True)
             if push_res.returncode != 0:
                 err_txt = (push_res.stderr or push_res.stdout or "").strip()
-                _send_tg_report(f"❌ [Kaggle مرحلة {stage_i}/{STAGES_COUNT}] فشل دفع #{tag}:\n{err_txt[:450]}")
-                fail_list.append(tag)
+                _send_tg_report(f"❌ [Kaggle] فشل دفع الدفعة ({kernel_ref}):\n{err_txt[:500]}")
                 if any(k in err_txt.lower() for k in ("maximum", "concurrent", "limit")):
                     break
-                continue
+                raise RuntimeError(f"❌ فشل دفع مهمة Kaggle:\n{err_txt}")
 
             dispatch.update({
                 "active_slug": active_slug,
                 "pushed_at": int(time.time()),
                 "first_seen_at": int(time.time()),
-                "last_tags": [tag],
+                "last_tags": [it["tag"] for it in batch],
             })
             _save_dispatch(dispatch)
 
             _send_tg_report(
-                f"📤 [Kaggle مرحلة {stage_i}/{STAGES_COUNT}] بدء توليد #{tag} ({adap['width']}x{adap['height']}, {adap['num_frames']}f)\n"
-                f"📊 المخزن: {len(bank_state.get('clips', {}))}/{manifest.get('total_clips', 0)} | الرصيد: {_get_kaggle_quota_text()}"
+                f"📤 [Kaggle API] تم دفع دفعة ({len(batch)} شرائح AI متتالية داخل نفس الجلسة):\n"
+                f"{tags_str}\n"
+                f"📊 المخزن: {len(bank_state.get('clips', {}))}/{manifest.get('total_clips', 0)} | الرصيد: {_get_kaggle_quota_text()}\n"
+                f"🔗 https://www.kaggle.com/code/{kernel_ref}"
             )
 
             if not WAIT_FOR_COMPLETION:
                 break
 
-            ok_stage, _ = _wait_for_single_stage(kernel_ref, tag, dispatch)
-            if ok_stage:
-                ok_list.append(tag)
-            else:
-                fail_list.append(tag)
-
-            # راحة 5 ثوانٍ فقط لإتاحة إعادة دفع المرحلة التالية فوراً بدون أي انتظار طويل
-            if stage_i < STAGES_COUNT:
-                time.sleep(5)
+            res = _monitor_active_kernel(kernel_ref, dispatch, run_t0, queue_grace_sec=QUEUE_GRACE_SEC)
+            if res != "finished_ok":
+                break
         finally:
             shutil.rmtree(work, ignore_errors=True)
-
-    if WAIT_FOR_COMPLETION and (ok_list or fail_list):
-        mins = (time.time() - run_t0) / 60.0
-        _send_tg_report(
-            f"🏁 [Kaggle] اكتملت المراحل ({mins:.1f} د) | ✅ نجح: {len(ok_list)} | ❌ فشل: {len(fail_list)}"
-        )
 
 
 if __name__ == "__main__":
