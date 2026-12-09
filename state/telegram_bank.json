@@ -812,7 +812,138 @@
         "md5": "49e1ae99681513799756d8d1c683188d",
         "stock_id": "pixabay:152174"
       }
+    ],
+    "islamic_hellfire_chains_abyss": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAl1rGUdz68Q88AkqZFmsk-NsZMe3cAACCSgAAkjp0VB7ZbrNJA3e9T0E",
+        "msg_id": 605,
+        "duration": 4.0,
+        "source": "hf:Lightricks/LTX-2-3",
+        "file_unique_id": "AgADCSgAAkjp0VA",
+        "md5": "5dd6cd80c3e0f21fba1a9e269c5c9595"
+      }
+    ],
+    "islamic_ark_flood": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAl9rGUfTfl7NTe_CNGH_lZt6gUfdcgACCigAAkjp0VAnX9Lff2c-2D0E",
+        "msg_id": 607,
+        "duration": 4.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "file_unique_id": "AgADCigAAkjp0VA",
+        "md5": "e46d65929a2084f7b19159609b7f12cb"
+      }
+    ],
+    "islamic_pharaoh_army_drowning": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAmFrGUgESZQsdb3hQYY1pPtwergW-wACCygAAkjp0VDyo-Lzmj7umT0E",
+        "msg_id": 609,
+        "duration": 4.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "file_unique_id": "AgADCygAAkjp0VA",
+        "md5": "e95cff333aa55da24d6c8a2af9980453"
+      }
+    ],
+    "islamic_ibrahim_stars_moon_sun": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAmNrGUhzoP5KfiHj8IGUaRZJcO9bzwACDygAAkjp0VBhfwekjGGgyD0E",
+        "msg_id": 611,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgADDygAAkjp0VA",
+        "md5": "4bd660c8deceb520bb2db1a62596ac1d",
+        "stock_id": "pixabay:212019"
+      }
+    ],
+    "islamic_ababil_elephant": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAmVrGUjiuly05pa4YCqgSZ5vydYsKgACECgAAkjp0VAIGiR6-IvdXT0E",
+        "msg_id": 613,
+        "duration": 4.0,
+        "source": "hf:Lightricks/LTX-2-3",
+        "file_unique_id": "AgADECgAAkjp0VA",
+        "md5": "3069e2111aef6329d42e4408130b99d4"
+      }
+    ],
+    "islamic_battle_horizon": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAmdrGUk-KgPGmp4XzxO_BbPh9MA1TwACESgAAkjp0VAv2kfK7hPTMz0E",
+        "msg_id": 615,
+        "duration": 4.0,
+        "source": "hf:Lightricks/LTX-2-3",
+        "file_unique_id": "AgADESgAAkjp0VA",
+        "md5": "51a25f6b092ff5212cfb7b6c3b0c840e"
+      }
+    ],
+    "islamic_cave_sleepers": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAmlrGUmZBLmGCZQNIRv0RAkOUoXDlQACEygAAkjp0VBwaZOEeutruD0E",
+        "msg_id": 617,
+        "duration": 4.0,
+        "source": "hf:Lightricks/LTX-2-3",
+        "file_unique_id": "AgADEygAAkjp0VA",
+        "md5": "19ec93c34cc4d3ec383e7d9cb6470a90"
+      }
+    ],
+    "islamic_dawud_iron_mountains": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAmtrGUnIddc_pLinL802LzSmW-0oFgACFCgAAkjp0VBB06Efi5bZNj0E",
+        "msg_id": 619,
+        "duration": 4.0,
+        "source": "hf:Lightricks/LTX-2-3",
+        "file_unique_id": "AgADFCgAAkjp0VA",
+        "md5": "8e2f9e0be3bff6f0b524c95ba85d8175"
+      }
+    ],
+    "islamic_grave_garden_light": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAm5rGUpF6v8F3g-xdOK6NoHri_puBwACFigAAkjp0VDx6mnodBLpTT0E",
+        "msg_id": 622,
+        "duration": 4.0,
+        "source": "hf:Lightricks/LTX-2-3",
+        "file_unique_id": "AgADFigAAkjp0VA",
+        "md5": "5ae5754638915f813700f202db7f4031"
+      }
+    ],
+    "islamic_hud_wind_columns": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAnBrGUqDDDX1zcvOEsehqGJNxx6xAwACFygAAkjp0VAUZGSNthfvFT0E",
+        "msg_id": 624,
+        "duration": 4.0,
+        "source": "hf:Lightricks/LTX-2-3",
+        "file_unique_id": "AgADFygAAkjp0VA",
+        "md5": "15e3b5289f61a2348883e4ff00991e8b"
+      }
+    ],
+    "islamic_ibrahim_birds_four_hills": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAnJrGUqzDM3w5mZ3MKmtmgvdl2zknAACGCgAAkjp0VANgfNW0LIMKz0E",
+        "msg_id": 626,
+        "duration": 4.0,
+        "source": "hf:Lightricks/LTX-2-3",
+        "file_unique_id": "AgADGCgAAkjp0VA",
+        "md5": "1c49f4fd89c07015905a050590662f9b"
+      }
+    ],
+    "islamic_isra_buraq_jerusalem": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAnRrGUtCFGmh8i08MekPWAXtwUpNWQACGSgAAkjp0VBxdHj29_HEXz0E",
+        "msg_id": 628,
+        "duration": 4.0,
+        "source": "hf:Lightricks/LTX-2-3",
+        "file_unique_id": "AgADGSgAAkjp0VA",
+        "md5": "e922fa5a6995134c99e90f27cafeef31"
+      }
+    ],
+    "islamic_khandaq_trench_storm": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAnZrGUtxP0tmQzZh2ZjxEBkUtTLkHQACGigAAkjp0VDCbMsDDnr77D0E",
+        "msg_id": 630,
+        "duration": 4.0,
+        "source": "hf:Lightricks/LTX-2-3",
+        "file_unique_id": "AgADGigAAkjp0VA",
+        "md5": "4e4d4eee4790ec850d8afe72198037c8"
+      }
     ]
   },
-  "last_update_id": 268979099
+  "last_update_id": 268979100
 }
