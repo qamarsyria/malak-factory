@@ -8,7 +8,7 @@ on:
         required: false
         default: "12"
       batch_mode:
-        description: "نوع الدفعة (auto / stock / wrath / islamic_sacred / miracles / overlay)"
+        description: "نوع الدفعة (auto / stock / wrath / miracles / overlay)"
         required: false
         default: "auto"
         type: choice
@@ -16,27 +16,26 @@ on:
           - auto
           - stock
           - wrath
-          - islamic_sacred
           - miracles
           - overlay
       rebuild_wrath:
-        description: "إعادة بناء شرائح الجحيم والغضب وسفينة نوح السابقة بشرائح مرعبة وعظيمة"
+        description: "إعادة بناء شرائح الجحيم والغضب وسفينة نوح السابقة بشرائح نظيفة وصوت مضبوط"
         required: false
         default: false
         type: boolean
-      rebuild_sacred:
-        description: "إعادة بناء شرائح الأسماء والسيرة السابقة بالخط القرآني المذهّب"
+      reset_bank:
+        description: "تصفير فهرس البنك المحلي بالكامل للبدء من الصفر بشرائح نظيفة بدون لوجو"
         required: false
         default: false
         type: boolean
       enable_sync_audio:
-        description: "إضافة صوت طبيعي متزامن للشرائح الصامتة (Freesound / Wikimedia / AI)"
+        description: "إضافة صوت طبيعي مفحوص للشرائح (Freesound / Wikimedia)"
         required: false
         default: true
         type: boolean
   schedule:
-    # يعمل تلقائياً كل 4 ساعات لتكملة البنك دون توقف
-    - cron: "0 */4 * * *"
+    # يعمل تلقائياً كل 4 ساعات (الدقيقة 20 لتفادي التصادم مع وركفلو كاجل)
+    - cron: "20 */4 * * *"
 
 concurrency:
   group: api-bank-factory
@@ -49,7 +48,6 @@ jobs:
   fill_telegram_bank_direct:
     runs-on: ubuntu-latest
     timeout-minutes: 55
-
     steps:
       - name: "📥 سحب المستودع"
         uses: actions/checkout@v4
@@ -59,15 +57,15 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: "📦 تثبيت مكتبات التشغيل والخط القرآني وكاشف الأشخاص والكتابات"
+      - name: "📦 تثبيت مكتبات التشغيل وكاشف الأشخاص والكتابات والأرقام"
         run: |
           pip install --upgrade -q pip
           pip install -q requests gradio_client huggingface_hub pillow numpy opencv-python-headless
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg pango1.0-tools fonts-hosny-amiri tesseract-ocr tesseract-ocr-eng
+          sudo apt-get install -y -qq ffmpeg pango1.0-tools fonts-hosny-amiri tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara
           fc-cache -f
 
-      - name: "🎬 استيراد/توليد الشرائح والخط القرآني المذهّب ورفعها لتلجرام"
+      - name: "🎬 استيراد/توليد الشرائح النظيفة وفحصها ورفعها لتلجرام"
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_BANK_CHAT_ID: ${{ secrets.TELEGRAM_BANK_CHAT_ID }}
@@ -82,9 +80,9 @@ jobs:
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           API_BANK_BATCH_SIZE: ${{ inputs.batch_size || '12' }}
           API_BATCH_MODE: ${{ inputs.batch_mode || 'auto' }}
-          API_REBUILD_WRATH: ${{ (inputs.rebuild_wrath == true || github.event.inputs.rebuild_wrath == 'true') && '1' || '0' }}
-          API_REBUILD_SACRED: ${{ (inputs.rebuild_sacred == true || github.event.inputs.rebuild_sacred == 'true') && '1' || '0' }}
-          API_ENABLE_SYNC_AUDIO: ${{ (inputs.enable_sync_audio == false || github.event.inputs.enable_sync_audio == 'false') && '0' || '1' }}
+          API_REBUILD_WRATH: ${{ (github.event_name == 'workflow_dispatch' && (inputs.rebuild_wrath == true || github.event.inputs.rebuild_wrath == 'true')) && '1' || '0' }}
+          API_RESET_BANK: ${{ (github.event_name == 'workflow_dispatch' && (inputs.reset_bank == true || github.event.inputs.reset_bank == 'true')) && '1' || '0' }}
+          API_ENABLE_SYNC_AUDIO: ${{ (github.event_name == 'workflow_dispatch' && (inputs.enable_sync_audio == false || github.event.inputs.enable_sync_audio == 'true' == false || github.event.inputs.enable_sync_audio == 'false')) && '0' || '1' }}
         run: |
           python -u scripts/api_bank_worker.py
           python -u scripts/telegram_bank.py status
@@ -99,7 +97,11 @@ jobs:
             git commit -m "chore(bank): update bank index from direct api [skip ci]"
             for attempt in 1 2 3; do
               echo "🔄 محاولة حفظ الفهرس ($attempt/3)..."
-              git pull --rebase --autostash || true
+              if ! git pull --rebase --autostash; then
+                git rebase --abort || true
+                sleep $((attempt * 8))
+                continue
+              fi
               if git push; then
                 echo "✅ تم حفظ فهرس بنك تلجرام بنجاح"
                 exit 0
@@ -107,4 +109,5 @@ jobs:
               sleep $((attempt * 10))
             done
             echo "⚠️ تعذر git push بعد 3 محاولات"
+            exit 1
           fi
