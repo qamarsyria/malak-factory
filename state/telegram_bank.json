@@ -592,7 +592,227 @@
         "md5": "a24ccb63d8b1d18917e756f4aa055e38",
         "stock_id": "pixabay:10767"
       }
+    ],
+    "romance_rose_arch_rain": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAjNrGULVqgMEwVs8RyX-nmyesB9AEgAC8CcAAkjp0VBLX0lw9D6m7j0E",
+        "msg_id": 563,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgAD8CcAAkjp0VA",
+        "md5": "bc4c13a354eff6adbdd6fde5f8768ab4",
+        "stock_id": "pixabay:162122"
+      }
+    ],
+    "story_ant_leaf": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAjVrGULvxbHu_fbjB-KzkT61PGqz_AAC8ScAAkjp0VD4qkYIIKfJCD0E",
+        "msg_id": 565,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgAD8ScAAkjp0VA",
+        "md5": "316ddc3cce846aa00667d07ae88435e1",
+        "stock_id": "pixabay:146741"
+      }
+    ],
+    "story_camel_canyon": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAjdrGUMOlQJa9TfYQK_UhSZXscD1qAAC8icAAkjp0VCfShNZclKqDz0E",
+        "msg_id": 567,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgAD8icAAkjp0VA",
+        "md5": "5f418e5df094d21089bb7290e3027a44",
+        "stock_id": "pixabay:290118"
+      }
+    ],
+    "story_crow_hillside": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAjhrGUMnXeK4-W55Y8-KlB2UJGOxdwAC8ycAAkjp0VDvNQH8Niz3JD0E",
+        "msg_id": 568,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgAD8ycAAkjp0VA",
+        "md5": "ac0e7380d4113ba13255d20fdfd628c5",
+        "stock_id": "pixabay:27278"
+      }
+    ],
+    "story_dog_oasis": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAjprGUM4LZDmKJn2sYPOzVRo1k1xWgAC9CcAAkjp0VDgS5IN2TweTz0E",
+        "msg_id": 570,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgAD9CcAAkjp0VA",
+        "md5": "4a7521ab2056fc27a2c334a3d3de6cd3",
+        "stock_id": "pixabay:65562"
+      }
+    ],
+    "story_elephants_valley": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAjxrGUNUZBavGeIrUnVfVu_TW_vzCwAC9ScAAkjp0VDYgGxR-rbqCj0E",
+        "msg_id": 572,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgAD9ScAAkjp0VA",
+        "md5": "1926738bf2de97899b09282eafd2cbf8",
+        "stock_id": "pixabay:81760"
+      }
+    ],
+    "story_hoopoe_flight": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAj5rGUOTJ4aIDIBtMBUjBSWFJCyd-wAC9icAAkjp0VDjmB3JJfGz8D0E",
+        "msg_id": 574,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgAD9icAAkjp0VA",
+        "md5": "63c1c33af88220852493d920809fce08",
+        "stock_id": "pixabay:200741"
+      }
+    ],
+    "story_kitten_fountain": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAkBrGUOqFEV-VMfKA9gTVSLC5hVDqgAC9ycAAkjp0VBg167-JWWSOz0E",
+        "msg_id": 576,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgAD9ycAAkjp0VA",
+        "md5": "2687132c1557af1b7df3de07c42ccbc2",
+        "stock_id": "pixabay:164420"
+      }
+    ],
+    "story_sheep_meadow": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAkJrGUPEuLXh3AmLiSsYrJntkjWbBAAC-CcAAkjp0VBGA9EfpAoeTD0E",
+        "msg_id": 578,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgAD-CcAAkjp0VA",
+        "md5": "a3ad170ec08dac8c34839573fa5c9d9a",
+        "stock_id": "pixabay:156965"
+      }
+    ],
+    "story_songbirds_garden": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAkRrGUPjQ3-cVRMNnrPDKbh3BatrUAAC-ScAAkjp0VB6Lqcghce52D0E",
+        "msg_id": 580,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgAD-ScAAkjp0VA",
+        "md5": "98babd7ffd348972dba02cf639128599",
+        "stock_id": "pixabay:268528"
+      }
+    ],
+    "story_whale_ocean": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAkZrGUQI09G-UBcG01-3zdcY7OopxAAC-icAAkjp0VCqqAEtyaUHTj0E",
+        "msg_id": 582,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgAD-icAAkjp0VA",
+        "md5": "d7bc245ed982e8c97b636a2637f593e4",
+        "stock_id": "pixabay:140111"
+      }
+    ],
+    "world_calm_river": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAkhrGURDeR-4rtSL9Kd5IQgmr7JW0AAC_CcAAkjp0VDbmhA1jGyiFT0E",
+        "msg_id": 584,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgAD_CcAAkjp0VA",
+        "md5": "168a11d9e5f0511b5e3c694fbadabaa0",
+        "stock_id": "pixabay:155030"
+      }
+    ],
+    "world_desert_sunrise": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAklrGURdPP2FVBAe3Q3ttE5zMU-WHwAC_ScAAkjp0VBg19hlM6ES4T0E",
+        "msg_id": 585,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgAD_ScAAkjp0VA",
+        "md5": "3f5c824ba98164659aa72f5c0217a144",
+        "stock_id": "pixabay:92837"
+      }
+    ],
+    "world_fruit_orchard": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAktrGUR4-oCGnGRMYmw0HE7z2mHE_wAC_icAAkjp0VC7paLKUkwCoD0E",
+        "msg_id": 587,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgAD_icAAkjp0VA",
+        "md5": "a6eccbd60a8e95a13b18d9c5b096d74b",
+        "stock_id": "pixabay:143635"
+      }
+    ],
+    "world_golden_wheat": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAk1rGUSg2wrLSdUSykNEFJO7D4xMpQAC_ycAAkjp0VDym74Xy_TQaT0E",
+        "msg_id": 589,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgAD_ycAAkjp0VA",
+        "md5": "e57197aa700140dd581f9feae0596972",
+        "stock_id": "pixabay:16685"
+      }
+    ],
+    "world_lantern_courtyard": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAk9rGUTCaN8xnfegbV8I4hlWlVITsAACASgAAkjp0VD6109xS1SRaz0E",
+        "msg_id": 591,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgADASgAAkjp0VA",
+        "md5": "bd4b84d15f5f5f38c515a989500dbf8e",
+        "stock_id": "pixabay:191441"
+      }
+    ],
+    "world_library_sunlit": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAlFrGUTZg2kCrb4POV-5G9azErJiwQACAigAAkjp0VB5ROarcO-PST0E",
+        "msg_id": 593,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgADAigAAkjp0VA",
+        "md5": "2955d94f43df05d26d1be335c24996ce",
+        "stock_id": "pixabay:20155"
+      }
+    ],
+    "world_starry_aurora": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAlNrGUTrCoT7MPZUz1f1FvGoXDYB6gACAygAAkjp0VBQz-cbmY0Lbz0E",
+        "msg_id": 595,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgADAygAAkjp0VA",
+        "md5": "6ed9172798f1c59d0a6fadcbc14ac695",
+        "stock_id": "pixabay:2267"
+      }
+    ],
+    "world_tasbih_beads": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAlVrGUUBNW3wi2t9qObfZdVum_cNiAACBCgAAkjp0VCY0Rmhkh4usj0E",
+        "msg_id": 597,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgADBCgAAkjp0VA",
+        "md5": "3a5990e3826404ea40e5563fa8db12eb",
+        "stock_id": "pixabay:132554"
+      }
+    ],
+    "world_volcano_canyon": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAldrGUUhMuv53vch_Gri7az8r2xMuQACBSgAAkjp0VDmiwVZDVUX-z0E",
+        "msg_id": 599,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgADBSgAAkjp0VA",
+        "md5": "49e1ae99681513799756d8d1c683188d",
+        "stock_id": "pixabay:152174"
+      }
     ]
   },
-  "last_update_id": 268979098
+  "last_update_id": 268979099
 }
