@@ -2,11 +2,11 @@
 """
 scripts/api_bank_worker.py
 ==========================
-مصنع الشرائح الهجين لمخزن تلجرام (نسخة نظيفة تماماً بلا لوجو أو نصوص أو أصوات شاذة):
-- يفحص كل شريحة بكاشف النصوص والأرقام متعدد المقاييس (Tesseract) وكاشف الأشخاص والحركة.
-- يربط كل شريحة بصوتها المنطقي حصراً عبر فلترة ميتاداتا صارمة + فحص طيفي (mean + max dB)،
-  وإذا لم يوجد صوت مطابق 100% تبقى الشريحة صامتة نقية بدون أي صوت تركيبي مشوّه.
-- يرفع الشرائح خاماً بدون لوجو القناة لقناة المخزن (TELEGRAM_BANK_CHAT_ID).
+مصنع الشرائح الهجين لمخزن تلجرام (مواقع خارجية ذكية + AI احتياطي + منع تكرار بالبصمات):
+- يتحقق أولاً من الشرائح الموجودة فعلياً في قناة تلجرام ويمنع تكرار أي فيديو (MD5 / Stock ID).
+- يغطي شرائح الطبيعة والكوارث والكون والحمم والشرر والزلازل من Pexels / Pixabay (حتى 4 صفحات).
+- عند نفاد حصة توكنات HF/deAPI، يتحول تلقائياً لاستكمال الدفعة من المواقع الخارجية دون فشل.
+- يفحص كل شريحة بكاشف النصوص والأرقام (Tesseract) والأشخاص والحركة + فحص طيفي للأصوات.
 """
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ try:
 except Exception:
     _repo_is_safe_tag = None
 
-UA_HEADER = {"User-Agent": "MalakAlMarifa/5.2 (https://github.com/qamarsyria/malak-factory)"}
+UA_HEADER = {"User-Agent": "MalakAlMarifa/5.3 (https://github.com/qamarsyria/malak-factory)"}
 DEAPI_BASE = "https://api.deapi.ai"
 DEAPI_MODEL = os.getenv("DEAPI_VIDEO_MODEL", "Ltx2_5_22B_Dist_INT8").strip()
 BATCH_SIZE = max(1, min(40, int(os.getenv("API_BANK_BATCH_SIZE", "12"))))
@@ -72,17 +72,33 @@ HF_I2V_SPACES = [
 ]
 HF_T2V_SPACES = ["Lightricks/LTX-2-3"]
 
+# خرائط المواقع الخارجية الموسعة: شرائح طبيعية وكارثية وكونية حقيقية بدقة HD بدون الاعتماد على التوكنات فقط
 STOCK_QUERY_MAP: dict[str, list[str]] = {
-    "islamic_thunderstorm_saiqah": ["lightning storm", "thunderstorm lightning", "lightning bolt"],
+    "islamic_hellfire_black_darkness": ["dark fire smoke", "wildfire night", "burning embers dark"],
+    "islamic_hellfire_sparks_smoke": ["burning embers sparks", "fire sparks dark", "volcano ash sparks"],
+    "islamic_hellfire_zaqqum_boiling": ["molten lava", "lava eruption", "bubbling magma"],
+    "islamic_hellfire_warning": ["wildfire fire flames", "raging forest fire"],
+    "islamic_okhdood_trench": ["raging wildfire fire", "lava canyon fire"],
     "islamic_volcano_eruption": ["lava eruption", "molten lava", "volcano lava eruption"],
+    "islamic_earthquake_earth_split": ["cracked dry earth", "volcanic fissure", "cracked canyon ground"],
+    "islamic_mountains_crumbling": ["avalanche mountain", "rockslide cliff", "landslide rocks"],
+    "islamic_lut_upside_stones": ["falling rocks cliff", "volcanic ash sky"],
+    "islamic_kingdom_ruins_collapse": ["ancient desert ruins", "ruins sandstorm"],
+    "islamic_thunderstorm_saiqah": ["lightning storm", "thunderstorm lightning", "lightning bolt"],
     "islamic_tsunami_boiling_seas": ["tsunami wave", "ocean storm", "stormy waves"],
+    "islamic_sea_parting": ["crashing ocean waves", "stormy sea waves"],
     "islamic_saba_gardens_dam": ["raging flood", "flood water", "waterfall storm"],
     "islamic_super_tornado_hurricane": ["tornado storm", "hurricane storm"],
     "islamic_sandstorm_sarsar": ["sandstorm desert", "dust storm"],
+    "islamic_hud_wind": ["sandstorm desert", "desert wind dust"],
     "islamic_blizzard_hailstorm": ["blizzard snow", "snowstorm mountains"],
     "islamic_cosmic_explosion": ["galaxy nebula", "supernova space"],
     "islamic_stars_planets_collision": ["asteroid meteor", "deep space stars"],
     "islamic_solar_flare_collapse": ["solar eclipse", "sun space"],
+    "islamic_moon_splitting": ["lunar eclipse", "blood moon night", "full moon clouds"],
+    "islamic_fire_to_roses": ["red roses garden", "blooming roses"],
+    "islamic_paradise_gates": ["emerald waterfall forest", "sunbeams forest stream"],
+    "islamic_angels_light": ["sunbeams clouds sky", "golden light rays"],
     "islamic_desert_spring": ["desert oasis", "spring water"],
     "islamic_ayyub_healing_spring": ["mountain spring", "forest stream"],
     "islamic_adam_clay_garden": ["forest river", "flowing stream", "misty river"],
@@ -128,16 +144,28 @@ NON_NATURE_STOCK_TAGS = {
     "islamic_solar_flare_collapse", "islamic_super_tornado_hurricane", "world_volcano_canyon",
     "world_mosque_courtyard", "world_tasbih_beads", "world_lantern_courtyard",
     "world_library_sunlit", "story_wooden_boat", "story_fruit_picnic",
+    "islamic_hellfire_black_darkness", "islamic_hellfire_sparks_smoke",
+    "islamic_hellfire_zaqqum_boiling", "islamic_okhdood_trench",
+    "islamic_kingdom_ruins_collapse", "islamic_moon_splitting",
 }
 
 TAG_EXTRA_FORBIDDEN: dict[str, set[str]] = {
+    "islamic_hellfire_black_darkness": {"candle", "birthday", "wedding", "bbq", "kitchen", "fuji", "snow", "flower", "rose", "campfire", "bonfire", "fireplace"},
+    "islamic_hellfire_sparks_smoke": {"candle", "birthday", "wedding", "firework", "sparkler", "confetti", "bbq", "kitchen", "campfire", "bonfire", "fireplace"},
+    "islamic_hellfire_zaqqum_boiling": {"fuji", "snow", "snowy", "glacier", "winter", "ice", "tourist", "hiking", "kitchen", "soup", "tea", "coffee"},
+    "islamic_hellfire_warning": {"candle", "birthday", "bbq", "campfire", "bonfire", "fireplace", "fuji", "snow"},
+    "islamic_okhdood_trench": {"candle", "bbq", "campfire", "bonfire", "fireplace", "fuji", "snow"},
     "islamic_volcano_eruption": {"fuji", "snow", "snowy", "glacier", "winter", "ice", "tourist", "hiking"},
     "world_volcano_canyon": {"fuji", "snow", "snowy", "glacier", "winter", "ice", "tourist", "hiking"},
+    "islamic_earthquake_earth_split": {"excavator", "construction", "road", "car", "farm", "tractor"},
+    "islamic_mountains_crumbling": {"ski", "snowboard", "climber", "hiker", "tourist", "fuji"},
     "islamic_tsunami_boiling_seas": {"surfer", "surfing", "yacht", "cruise", "beach", "resort", "bikini", "swim", "pool", "calm"},
+    "islamic_sea_parting": {"surfer", "surfing", "yacht", "cruise", "beach", "resort", "bikini", "swim", "pool"},
     "islamic_thunderstorm_saiqah": {"city", "skyline", "building", "traffic", "highway", "neon"},
     "islamic_cosmic_explosion": {"astronaut", "rocket", "satellite", "iss", "spaceship", "ufo", "sci-fi", "sdo", "nasa", "hud"},
     "islamic_stars_planets_collision": {"astronaut", "rocket", "satellite", "iss", "spaceship", "ufo", "sci-fi", "sdo", "nasa"},
     "islamic_solar_flare_collapse": {"astronaut", "rocket", "satellite", "iss", "spaceship", "ufo", "sdo", "nasa", "wavelength"},
+    "islamic_moon_splitting": {"astronaut", "rocket", "satellite", "telescope", "city", "skyline"},
 }
 
 BAD_STOCK_WORDS = {
@@ -167,7 +195,6 @@ BAD_AUDIO_GLOBAL = {
 KNOWN_2CHAR_BADGES = {"4K", "8K", "2K", "HD", "SD", "TV", "CH", "FX", "AI", "3D", "2D", "VS", "NO", "ID"}
 STROKE_NOISE_CHARS = set("Il1|i!.,-_'\";:ا١")
 
-# خرائط الصوت الصارمة: تمنع أي تداخل غير منطقي وتلغي الأصوات التركيبية المشوّهة
 AUDIO_PROFILES: dict[str, dict] = {
     "hellfire": {
         "queries": ["inferno fire blaze", "wildfire flames crackling"],
@@ -265,12 +292,19 @@ def _stable_idx(tag: str, modulo: int) -> int:
     return int(hashlib.md5(tag.encode("utf-8")).hexdigest()[:8], 16) % modulo
 
 
+def _file_md5(path: Path) -> str:
+    h = hashlib.md5()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def _is_wrath_or_hellfire(tag: str) -> bool:
     return any(k in tag.lower() for k in WRATH_KEYWORDS)
 
 
 def _audio_profile_for_task(task: dict) -> str | None:
-    """يربط كل شريحة بصوتها المنطقي حصراً، ويعيد None لأي شريحة صامتة منطقياً."""
     if task.get("kind") in ("overlay", "char_portrait"):
         return None
     tag = str(task.get("tag", "")).lower()
@@ -278,7 +312,7 @@ def _audio_profile_for_task(task: dict) -> str | None:
         return "volcano"
     if any(k in tag for k in ("hellfire", "zaqqum", "okhdood")):
         return "hellfire"
-    if any(k in tag for k in ("earthquake", "earth_split", "mountains_crumbling", "ruins_collapse", "qarun", "sirat")):
+    if any(k in tag for k in ("earthquake", "earth_split", "mountains_crumbling", "ruins_collapse", "qarun", "sirat", "lut_upside")):
         return "earthquake"
     if any(k in tag for k in ("thunder", "saiqah", "owner_two_gardens")):
         return "thunder"
@@ -288,7 +322,7 @@ def _audio_profile_for_task(task: dict) -> str | None:
         return "wind"
     if any(k in tag for k in ("tsunami", "sea_parting", "ark_flood", "saba_gardens", "ocean", "sabbath", "pharaoh_army")):
         return "flood"
-    if any(k in tag for k in ("waterfall", "spring", "ayyub", "twelve_springs", "calm_river")):
+    if any(k in tag for k in ("waterfall", "spring", "ayyub", "twelve_springs", "calm_river", "paradise_gates")):
         return "water_stream"
     if any(k in tag for k in ("ababil", "hoopoe", "songbird")):
         return "birds"
@@ -356,8 +390,14 @@ def _publish_pinned_index():
         for e in entries:
             if e.get("file_id"):
                 records.append({
-                    "tag": tag, "file_id": e["file_id"], "msg_id": e.get("msg_id", 0),
-                    "duration": e.get("duration", 5.0), "source": e.get("source", "api_bank"),
+                    "tag": tag,
+                    "file_id": e["file_id"],
+                    "file_unique_id": e.get("file_unique_id", ""),
+                    "md5": e.get("md5", ""),
+                    "stock_id": e.get("stock_id", ""),
+                    "msg_id": e.get("msg_id", 0),
+                    "duration": e.get("duration", 5.0),
+                    "source": e.get("source", "api_bank"),
                 })
     if not records:
         return
@@ -387,7 +427,6 @@ def _publish_pinned_index():
 
 
 def _purge_removed_sacred_tags():
-    """حذف وسوم asma_ و nabawi_ الملغاة من سجل البنك المحلي."""
     state = telegram_bank.load_bank_state()
     clips = state.get("clips", {})
     removed = [tg for tg in list(clips.keys()) if str(tg).startswith(("asma_", "nabawi_"))]
@@ -541,7 +580,6 @@ def _check_tokens_for_real_text(tokens: list[dict], edge_strip: bool = False, gi
 
 
 def _contains_burned_text(mp4_path: Path) -> bool:
-    """كاشف نصوص وأرقام متعدد المقاييس يمنع دخول أي شريحة مكتوب عليها للبنك."""
     if not shutil.which("tesseract"):
         return False
     tmp_dir = mp4_path.parent / f"ocr_{mp4_path.stem}"
@@ -648,6 +686,7 @@ def _download_valid_stock_mp4(
     trim_start: float = 1.0,
     target_dur: float = 5.2,
     min_dur: float = 3.8,
+    used_md5s: set[str] | None = None,
 ) -> bool:
     tmp_dl = WORK_DIR / f"dl_{out_raw.stem}.mp4"
     try:
@@ -659,6 +698,10 @@ def _download_valid_stock_mp4(
                 f.write(ch)
         if not tmp_dl.exists() or tmp_dl.stat().st_size < 70000:
             return False
+        dl_md5 = _file_md5(tmp_dl)
+        if used_md5s is not None and dl_md5 in used_md5s:
+            return False
+
         pr = subprocess.run(
             ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=height:format=duration", "-of", "json", str(tmp_dl)],
             capture_output=True, text=True, timeout=15,
@@ -682,6 +725,8 @@ def _download_valid_stock_mp4(
         if is_wrath and not _is_intense_wrath_clip(out_raw):
             out_raw.unlink(missing_ok=True)
             return False
+        if used_md5s is not None:
+            used_md5s.add(dl_md5)
         return True
     except Exception:
         return False
@@ -689,83 +734,98 @@ def _download_valid_stock_mp4(
         tmp_dl.unlink(missing_ok=True)
 
 
-def _fetch_stock_from_pexels(task: dict, out_raw: Path, used_urls: set[str]) -> tuple[bool, str]:
+def _fetch_stock_from_pexels(task: dict, out_raw: Path, used_urls: set[str], used_stock_ids: set[str], used_md5s: set[str]) -> tuple[bool, str, str]:
     key = _get_pexels_key()
     tag = str(task.get("tag", ""))
     queries = STOCK_QUERY_MAP.get(tag)
     if not key or not queries:
-        return False, ""
+        return False, "", ""
     no_people = (not task.get("allow_disbelievers_torment")) and (task.get("kind") not in ("char_portrait", "char_action"))
     is_wrath = _is_wrath_or_hellfire(tag)
-    for q in queries:
-        try:
-            r = requests.get("https://api.pexels.com/videos/search", headers={"Authorization": key}, params={"query": q, "orientation": "portrait", "per_page": 15}, timeout=20)
-            if r.status_code != 200:
-                continue
-            for v in r.json().get("videos", []):
-                dur = float(v.get("duration") or 0)
-                if dur < 4 or dur > 45 or not _is_clean_stock_metadata(v.get("url", ""), tag=tag, no_people=no_people):
+    for page in range(1, 5):
+        for q in queries:
+            try:
+                r = requests.get(
+                    "https://api.pexels.com/videos/search",
+                    headers={"Authorization": key},
+                    params={"query": q, "orientation": "portrait", "per_page": 15, "page": page},
+                    timeout=20,
+                )
+                if r.status_code != 200:
                     continue
-                files = sorted([f for f in (v.get("video_files") or []) if int(f.get("height") or 0) >= 960], key=lambda x: abs(int(x.get("width") or 0) - 1080))
-                for vf in files:
-                    u = vf.get("link")
-                    if u and u not in used_urls:
-                        if _download_valid_stock_mp4(u, out_raw, no_people=no_people, is_wrath=is_wrath, trim_start=1.0, target_dur=5.2):
-                            used_urls.add(u)
-                            return True, "stock:pexels_hd"
-                        break
-        except Exception:
-            continue
-    return False, ""
+                for v in r.json().get("videos", []):
+                    sid = f"pexels:{v.get('id')}"
+                    if sid in used_stock_ids:
+                        continue
+                    dur = float(v.get("duration") or 0)
+                    if dur < 4 or dur > 45 or not _is_clean_stock_metadata(v.get("url", ""), tag=tag, no_people=no_people):
+                        continue
+                    files = sorted([f for f in (v.get("video_files") or []) if int(f.get("height") or 0) >= 960], key=lambda x: abs(int(x.get("width") or 0) - 1080))
+                    for vf in files:
+                        u = vf.get("link")
+                        if u and u not in used_urls:
+                            if _download_valid_stock_mp4(u, out_raw, no_people=no_people, is_wrath=is_wrath, trim_start=1.0, target_dur=5.2, used_md5s=used_md5s):
+                                used_urls.add(u)
+                                used_stock_ids.add(sid)
+                                return True, "stock:pexels_hd", sid
+                            break
+            except Exception:
+                continue
+    return False, "", ""
 
 
-def _fetch_stock_from_pixabay(task: dict, out_raw: Path, used_urls: set[str]) -> tuple[bool, str]:
+def _fetch_stock_from_pixabay(task: dict, out_raw: Path, used_urls: set[str], used_stock_ids: set[str], used_md5s: set[str]) -> tuple[bool, str, str]:
     key = _get_pixabay_key()
     tag = str(task.get("tag", ""))
     queries = STOCK_QUERY_MAP.get(tag)
     if not key or not queries:
-        return False, ""
+        return False, "", ""
     no_people = (not task.get("allow_disbelievers_torment")) and (task.get("kind") not in ("char_portrait", "char_action"))
     is_wrath = _is_wrath_or_hellfire(tag)
-    for q in queries:
-        try:
-            params = {"key": key, "q": q, "video_type": "film", "order": "popular", "safesearch": "true", "per_page": 20, "min_width": 1080, "min_height": 720}
-            if tag not in NON_NATURE_STOCK_TAGS:
-                params["category"] = "nature"
-            r = requests.get("https://pixabay.com/api/videos/", params=params, timeout=20)
-            if r.status_code != 200:
-                continue
-            hits = r.json().get("hits", [])
-            hits.sort(
-                key=lambda h: (1 if int(h.get("videos", {}).get("large", {}).get("height", 0)) > int(h.get("videos", {}).get("large", {}).get("width", 0)) else 0, int(h.get("likes") or 0) + int(h.get("views") or 0) // 100),
-                reverse=True,
-            )
-            for hit in hits[:12]:
-                dur = float(hit.get("duration") or 0)
-                if dur < 4 or dur > 45 or not _is_clean_stock_metadata(hit.get("tags", ""), tag=tag, no_people=no_people):
+    for page in range(1, 5):
+        for q in queries:
+            try:
+                params = {"key": key, "q": q, "video_type": "film", "order": "popular", "safesearch": "true", "per_page": 20, "page": page, "min_width": 1080, "min_height": 720}
+                if tag not in NON_NATURE_STOCK_TAGS:
+                    params["category"] = "nature"
+                r = requests.get("https://pixabay.com/api/videos/", params=params, timeout=20)
+                if r.status_code != 200:
                     continue
-                vids = hit.get("videos", {})
-                url = vids.get("large", {}).get("url") or vids.get("medium", {}).get("url")
-                if url and url not in used_urls and _download_valid_stock_mp4(url, out_raw, no_people=no_people, is_wrath=is_wrath, trim_start=1.0, target_dur=5.2):
-                    used_urls.add(url)
-                    return True, "stock:pixabay_hd"
-        except Exception:
-            continue
-    return False, ""
+                hits = r.json().get("hits", [])
+                hits.sort(
+                    key=lambda h: (1 if int(h.get("videos", {}).get("large", {}).get("height", 0)) > int(h.get("videos", {}).get("large", {}).get("width", 0)) else 0, int(h.get("likes") or 0) + int(h.get("views") or 0) // 100),
+                    reverse=True,
+                )
+                for hit in hits[:15]:
+                    sid = f"pixabay:{hit.get('id')}"
+                    if sid in used_stock_ids:
+                        continue
+                    dur = float(hit.get("duration") or 0)
+                    if dur < 4 or dur > 45 or not _is_clean_stock_metadata(hit.get("tags", ""), tag=tag, no_people=no_people):
+                        continue
+                    vids = hit.get("videos", {})
+                    url = vids.get("large", {}).get("url") or vids.get("medium", {}).get("url")
+                    if url and url not in used_urls and _download_valid_stock_mp4(url, out_raw, no_people=no_people, is_wrath=is_wrath, trim_start=1.0, target_dur=5.2, used_md5s=used_md5s):
+                        used_urls.add(url)
+                        used_stock_ids.add(sid)
+                        return True, "stock:pixabay_hd", sid
+            except Exception:
+                continue
+    return False, "", ""
 
 
-def _fetch_open_stock_clip(task: dict, out_raw: Path, used_urls: set[str]) -> tuple[bool, str]:
+def _fetch_open_stock_clip(task: dict, out_raw: Path, used_urls: set[str], used_stock_ids: set[str], used_md5s: set[str]) -> tuple[bool, str, str]:
     tag = str(task.get("tag", ""))
     if task.get("kind") in ("overlay", "char_portrait", "char_action"):
-        return False, ""
+        return False, "", ""
     if tag in STOCK_QUERY_MAP:
-        ok, src = _fetch_stock_from_pexels(task, out_raw, used_urls)
+        ok, src, sid = _fetch_stock_from_pexels(task, out_raw, used_urls, used_stock_ids, used_md5s)
         if ok:
-            return True, src
-        ok, src = _fetch_stock_from_pixabay(task, out_raw, used_urls)
+            return True, src, sid
+        ok, src, sid = _fetch_stock_from_pixabay(task, out_raw, used_urls, used_stock_ids, used_md5s)
         if ok:
-            return True, src
-    return False, ""
+            return True, src, sid
+    return False, "", ""
 
 
 def _clean_positive_prompt(task: dict) -> str:
@@ -862,7 +922,6 @@ def _measure_band_stats(media_path: Path, af_filter: str) -> tuple[float, float]
 
 
 def _passes_spectral_audit(media_path: Path, profile_cfg: dict) -> bool:
-    """يرفض فيزيائياً أي ملف صوتي به زقزقة عصافير أو خرير ماء (>1800Hz) عبر قياس المتوسط والقمة."""
     overall_mean, _ = _measure_band_stats(media_path, "anull")
     if overall_mean <= -52.0:
         return False
@@ -873,7 +932,6 @@ def _passes_spectral_audit(media_path: Path, profile_cfg: dict) -> bool:
             print(f"   🚫 رُفض صوت لترددات حادة غير منطقية (high_mean={high_mean:.1f}dB, high_max={high_max:.1f}dB vs low={low_mean:.1f}dB).", flush=True)
             return False
     else:
-        # في البحار والأمواج نمنع القمم الشديدة الحادة (>3200Hz مثل صراخ النوارس)
         low_mean, low_max = _measure_band_stats(media_path, "lowpass=f=600")
         shrill_mean, shrill_max = _measure_band_stats(media_path, "highpass=f=3200")
         if (shrill_max - low_max) > -3.0 and (shrill_mean - low_mean) > -10.0:
@@ -1201,7 +1259,7 @@ def _generate_via_deapi(task: dict, api_key: str, out_raw: Path) -> tuple[bool, 
     return False, "deAPI timeout"
 
 
-def _pick_batch(limit: int, mode: str) -> tuple[list[dict], int, int]:
+def _build_pending_lists(mode: str) -> tuple[list[dict], list[dict], int]:
     items = [it for it in bank_manifest.build_manifest().get("items", []) if not str(it.get("tag", "")).startswith(("asma_", "nabawi_"))]
     seen = {it.get("tag") for it in items if it.get("tag")}
     if bank_extra_catalog is not None:
@@ -1215,7 +1273,6 @@ def _pick_batch(limit: int, mode: str) -> tuple[list[dict], int, int]:
         pending = [it for it in items if _is_wrath_or_hellfire(str(it.get("tag", "")))]
     else:
         pending = [it for it in items if it.get("tag") not in existing]
-    total_pending = len(pending)
 
     if mode == "stock":
         pending = [it for it in pending if it.get("tag") in STOCK_QUERY_MAP] or pending
@@ -1226,31 +1283,43 @@ def _pick_batch(limit: int, mode: str) -> tuple[list[dict], int, int]:
     elif mode == "overlay":
         pending = [it for it in pending if it.get("kind") == "overlay"] or pending
     else:
+        # تقديم الشرائح القادرة على السحب من المواقع الخارجية لضمان النجاح المستمر حتى مع نفاد التوكنات
         priority_order = [
-            "islamic_hellfire_black_darkness", "islamic_hellfire_chains_abyss",
-            "islamic_hellfire_faces_tar", "islamic_hellfire_sparks_smoke",
-            "islamic_hellfire_zaqqum_boiling", "islamic_hellfire_gates_zamharir",
+            "islamic_hellfire_black_darkness", "islamic_hellfire_sparks_smoke",
+            "islamic_hellfire_zaqqum_boiling", "islamic_volcano_eruption",
             "islamic_earthquake_earth_split", "islamic_mountains_crumbling",
-            "islamic_ark_flood", "islamic_sea_parting", "islamic_yajuj_majuj_swarm",
-            "islamic_pharaoh_army_drowning", "islamic_qarun_swallowed_earth",
-            "islamic_moon_splitting", "islamic_kingdom_ruins_collapse",
-            "islamic_volcano_eruption", "islamic_tsunami_boiling_seas",
-            "islamic_thunderstorm_saiqah", "islamic_cosmic_explosion",
+            "islamic_thunderstorm_saiqah", "islamic_tsunami_boiling_seas",
+            "islamic_super_tornado_hurricane", "islamic_sandstorm_sarsar",
+            "islamic_blizzard_hailstorm", "islamic_cosmic_explosion",
+            "islamic_stars_planets_collision", "islamic_solar_flare_collapse",
+            "islamic_moon_splitting", "islamic_sea_parting",
+            "islamic_saba_gardens_dam", "islamic_kingdom_ruins_collapse",
+            "islamic_hellfire_chains_abyss", "islamic_hellfire_faces_tar",
+            "islamic_hellfire_gates_zamharir", "islamic_ark_flood",
+            "islamic_yajuj_majuj_swarm", "islamic_pharaoh_army_drowning",
+            "islamic_qarun_swallowed_earth",
         ]
         pending.sort(key=lambda x: (
             priority_order.index(x["tag"]) if x["tag"] in priority_order else (
-                25 if x.get("scope") == "islamic" else (50 if x.get("kind") == "story_elem" else 80)
+                30 if (x.get("scope") == "islamic" and x["tag"] in STOCK_QUERY_MAP) else (
+                    45 if x["tag"] in STOCK_QUERY_MAP else (
+                        60 if x.get("scope") == "islamic" else 80
+                    )
+                )
             ),
             x["tag"],
         ))
-    return pending[:limit], total_pending, len(items)
+
+    stock_pool = [it for it in pending if it.get("tag") in STOCK_QUERY_MAP]
+    return pending, stock_pool, len(items)
 
 
 def main():
     try:
         deapi_key = (os.getenv("DEAPI_API_KEY") or os.getenv("DEAPI_KEY") or "").strip()
         hf_tokens = _parse_hf_tokens()
-        if not deapi_key and not hf_tokens and not (_get_pixabay_key() or _get_pexels_key()):
+        has_stock_keys = bool(_get_pixabay_key() or _get_pexels_key())
+        if not deapi_key and not hf_tokens and not has_stock_keys:
             raise RuntimeError("❌ لا توجد مفاتيح مصادر متاحة.")
 
         if RESET_BANK:
@@ -1258,28 +1327,66 @@ def main():
             _send_report("🧹 [المخزن] تم تصفير فهرس البنك المحلي للبدء النظيف.")
         else:
             _purge_removed_sacred_tags()
-            sync_added = telegram_bank.sync_from_bot_updates()
+            sync_added = telegram_bank.sync_from_bot_updates(prune_deleted=True)
             if sync_added:
-                _send_report(f"🔄 [المخزن] تمت مزامنة +{sync_added} شريحة.")
+                _send_report(f"🔄 [المخزن] تمت مزامنة +{sync_added} شريحة من القناة.")
 
-        batch, total_pending, total_items = _pick_batch(BATCH_SIZE, BATCH_MODE)
-        if not batch:
+        pending_all, stock_pool, total_items = _build_pending_lists(BATCH_MODE)
+        if not pending_all:
             _send_report("🎉 [المخزن] كل شرائح الكتالوج مكتملة ومرفوعة بالفعل في تلجرام!")
             return
 
-        _send_report(
-            f"🚀 [{CHANNEL_NAME_AR} | مصنع المخزن] {len(batch)} شريحة | "
-            f"صوت={'مفعل' if ENABLE_SYNC_AUDIO else 'معطل'} | "
-            f"Pexels={bool(_get_pexels_key())} | Pixabay={bool(_get_pixabay_key())} | HF×{len(hf_tokens)}"
-        )
-        ok_tags, failed, exhausted_tokens, dead_spaces, used_stock_urls = [], [], set(), set(), set()
+        has_ai = bool(deapi_key or hf_tokens)
+        work_queue = (list(pending_all) if (has_ai and BATCH_MODE != "stock") else list(stock_pool))
+        if not work_queue:
+            _send_report("ℹ️ [المخزن] لا توجد شرائح مناسبة للمحركات المتاحة حالياً.")
+            return
 
-        for idx, task in enumerate(batch, 1):
-            tag, is_overlay = task["tag"], task.get("kind") == "overlay"
+        _, used_md5s, used_stock_ids = telegram_bank.get_used_media_fingerprints()
+        used_stock_urls: set[str] = set()
+        exhausted_tokens: set[str] = set()
+        dead_spaces: set[str] = set()
+
+        _send_report(
+            f"🚀 [{CHANNEL_NAME_AR} | مصنع المخزن] دفعة حتى {BATCH_SIZE} شريحة | "
+            f"صوت={'مفعل' if ENABLE_SYNC_AUDIO else 'معطل'} | "
+            f"Pexels={bool(_get_pexels_key())} | Pixabay={bool(_get_pixabay_key())} | "
+            f"بصمات مخزنة={len(used_stock_ids)} | HF×{len(hf_tokens)}"
+        )
+
+        ok_tags, failed = [], []
+        attempted_tags: set[str] = set()
+        ai_exhausted_notified = False
+        idx = 0
+
+        while work_queue and len(ok_tags) < BATCH_SIZE and idx < BATCH_SIZE * 2:
+            ai_available = bool(deapi_key) or (len(exhausted_tokens) < len(hf_tokens))
+            task = work_queue.pop(0)
+            tag = task["tag"]
+            if tag in attempted_tags:
+                continue
+
+            # إذا نفدت حصة AI وكان هذا الوسم غير متاح بالمواقع الخارجية، نتخطاه فوراً ونبدّله بوسم من المواقع الخارجية!
+            if (not ai_available or BATCH_MODE == "stock") and tag not in STOCK_QUERY_MAP:
+                if not ai_exhausted_notified and has_ai and BATCH_MODE != "stock":
+                    _send_report("⚠️ [المخزن] نفدت حصة توكنات HF/deAPI — تحويل تلقائي لاستكمال الدفعة من المواقع الخارجية (Pexels/Pixabay)!")
+                    ai_exhausted_notified = True
+                replacement = next((it for it in stock_pool if it["tag"] not in attempted_tags), None)
+                if replacement:
+                    task = replacement
+                    tag = task["tag"]
+                else:
+                    continue
+
+            attempted_tags.add(tag)
+            idx += 1
+            is_overlay = task.get("kind") == "overlay"
             raw_mp4, hd_mp4, hd_audio_mp4 = WORK_DIR / f"raw_{tag}.mp4", WORK_DIR / f"{tag}.mp4", WORK_DIR / f"{tag}_av.mp4"
             t0 = time.time()
-            ok, src_used = _fetch_open_stock_clip(task, raw_mp4, used_stock_urls)
+
+            ok, src_used, stock_id = _fetch_open_stock_clip(task, raw_mp4, used_stock_urls, used_stock_ids, used_md5s)
             err_msg = ""
+
             if not ok and BATCH_MODE != "stock":
                 if deapi_key:
                     ok, res_msg = _generate_via_deapi(task, deapi_key, raw_mp4)
@@ -1289,15 +1396,21 @@ def main():
                         err_msg = res_msg
                         if any(k in res_msg.lower() for k in ("402", "insufficient", "balance", "daily limit", "quota")):
                             deapi_key = ""
-                if not ok and hf_tokens:
+                if not ok and len(exhausted_tokens) < len(hf_tokens):
                     ok, res_msg = _generate_via_hf_zerogpu(task, hf_tokens, exhausted_tokens, dead_spaces, raw_mp4)
                     if ok:
                         src_used = res_msg
                     else:
                         err_msg = res_msg
+
             if not ok:
                 failed.append(f"#{tag}: {err_msg or 'غير متاح'}")
-                _send_report(f"❌ [{idx}/{len(batch)}] فشل #{tag}: {(err_msg or 'غير متاح')[:220]}")
+                _send_report(f"❌ [{idx}] فشل #{tag}: {(err_msg or 'غير متاح')[:180]}")
+                # إذا كانت أول شريحة AI فشلت بسبب نفاد التوكنات، نضمن إضافة باقي شرائح المواقع الخارجية لقائمة العمل
+                if not (bool(deapi_key) or len(exhausted_tokens) < len(hf_tokens)):
+                    for st_it in stock_pool:
+                        if st_it["tag"] not in attempted_tags and all(w["tag"] != st_it["tag"] for w in work_queue):
+                            work_queue.append(st_it)
                 continue
 
             motion_ok, mad = _verify_video_motion(raw_mp4, is_overlay=is_overlay)
@@ -1318,11 +1431,22 @@ def main():
                     elif _attach_sfx_from_wikimedia(hd_mp4, prof_name, hd_audio_mp4):
                         final_upload, audio_badge = hd_audio_mp4, "🔊 صوت مفحوص (Wikimedia)"
 
-                if telegram_bank.upload_clip_to_bank(final_upload, tag=tag, scope=task.get("scope", "shared"), kind=task.get("kind", "world"), duration=5.0, source=src_used or "api_bank", save_state=True, replace=True):
+                if telegram_bank.upload_clip_to_bank(
+                    final_upload,
+                    tag=tag,
+                    scope=task.get("scope", "shared"),
+                    kind=task.get("kind", "world"),
+                    duration=5.0,
+                    source=src_used or "api_bank",
+                    save_state=True,
+                    replace=True,
+                    stock_id=stock_id,
+                ):
                     ok_tags.append(tag)
-                    _send_report(f"✅ [{idx}/{len(batch)}] #{tag} ({style_tag} | {src_used} | {audio_badge} | حركة={mad} | {(time.time()-t0):.0f} ث)")
+                    _send_report(f"✅ [{len(ok_tags)}/{BATCH_SIZE}] #{tag} ({style_tag} | {src_used} | {audio_badge} | حركة={mad} | {(time.time()-t0):.0f} ث)")
                 else:
                     failed.append(f"#{tag}: فشل الرفع للمخزن")
+
             raw_mp4.unlink(missing_ok=True)
             hd_mp4.unlink(missing_ok=True)
             hd_audio_mp4.unlink(missing_ok=True)
@@ -1330,7 +1454,7 @@ def main():
         if ok_tags:
             _publish_pinned_index()
 
-        _send_report(f"🏁 انتهت الدفعة! ✅ نجح: {len(ok_tags)} | ❌ فشل: {len(failed)} | المتبقي: {max(0, total_pending - len(ok_tags))}/{total_items}")
+        _send_report(f"🏁 انتهت الدفعة! ✅ نجح: {len(ok_tags)} | ❌ فشل: {len(failed)} | المتبقي: {max(0, len(pending_all) - len(ok_tags))}/{total_items}")
     finally:
         shutil.rmtree(WORK_DIR, ignore_errors=True)
 
