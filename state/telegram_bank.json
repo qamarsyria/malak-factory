@@ -1,4 +1,137 @@
 {
-  "clips": {},
+  "clips": {
+    "islamic_hellfire_black_darkness": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAdFrGSSRC6Zgm9s74_N4pJaT6SCjNwAC9igAAkjpyVDNLJhbpVs7Wj0E",
+        "msg_id": 465,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgAD9igAAkjpyVA",
+        "md5": "81a86f1c915d7e23b5ba187d672d0065",
+        "stock_id": "pixabay:13254"
+      }
+    ],
+    "islamic_hellfire_sparks_smoke": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAdNrGSSly7QScXPy8rB12mQIogoTiwAC9ygAAkjpyVCbBrVwY1Ovqj0E",
+        "msg_id": 467,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgAD9ygAAkjpyVA",
+        "md5": "d3a46846f2092632b2133f35b15d9519",
+        "stock_id": "pixabay:8625"
+      }
+    ],
+    "islamic_hellfire_zaqqum_boiling": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAdVrGSTgESR1Ac8GkcZIf3TdqVjkhwAC-CgAAkjpyVAXEZjFusP3ZD0E",
+        "msg_id": 469,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgAD-CgAAkjpyVA",
+        "md5": "e34f9740804a75f524d9abdbf9cc604b",
+        "stock_id": "pixabay:204899"
+      }
+    ],
+    "islamic_volcano_eruption": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAddrGSULMYpvtZtzmbVB4RIsT9N7OAAC-SgAAkjpyVDi00g-yijRlj0E",
+        "msg_id": 471,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgAD-SgAAkjpyVA",
+        "md5": "88db987e8d5a0ad17f126ccb25869798",
+        "stock_id": "pixabay:152174"
+      }
+    ],
+    "islamic_earthquake_earth_split": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAdlrGSUf_nJ-lfd_0rBMhZ6-GMrOsQAC-igAAkjpyVD5w5BTRFdr7D0E",
+        "msg_id": 473,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgAD-igAAkjpyVA",
+        "md5": "ffe42fea62bbef46ed3e4c286d7a244e",
+        "stock_id": "pixabay:6962"
+      }
+    ],
+    "islamic_mountains_crumbling": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAdtrGSVifpPjaeWIZFrYcWCX8GcuhQAC-ygAAkjpyVDt5gE5OKw-oT0E",
+        "msg_id": 475,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgAD-ygAAkjpyVA",
+        "md5": "54352c84ef157a96d2090a51b6072b54",
+        "stock_id": "pixabay:228847"
+      }
+    ],
+    "islamic_thunderstorm_saiqah": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAd1rGSWDgBIAAZIx96-5w4BOh4DymM4AAvwoAAJI6clQKqkFV14kvmc9BA",
+        "msg_id": 477,
+        "duration": 4.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgAD_CgAAkjpyVA",
+        "md5": "577d1406369fca695cb12902426702b8",
+        "stock_id": "pixabay:1344"
+      }
+    ],
+    "islamic_tsunami_boiling_seas": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAd9rGSWopKrmJGCdE_htMINDyf_qVQAC_SgAAkjpyVCkzPWYGIQQ5T0E",
+        "msg_id": 479,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgAD_SgAAkjpyVA",
+        "md5": "5e5bffd43f840298bf5a806bd7d2ec3b",
+        "stock_id": "pixabay:33194"
+      }
+    ],
+    "islamic_super_tornado_hurricane": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAeFrGSW-lsNKTYErVz5LJMrgVC6CQgAC_igAAkjpyVCXTNcd3B269j0E",
+        "msg_id": 481,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgAD_igAAkjpyVA",
+        "md5": "cd0195297bb37030595bcd02b1cb1c8c",
+        "stock_id": "pixabay:16160"
+      }
+    ],
+    "islamic_sandstorm_sarsar": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAeNrGSX5vYArp7omr4erqyzM7RY6CwAC_ygAAkjpyVApGGQKGGQ3mz0E",
+        "msg_id": 483,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgAD_ygAAkjpyVA",
+        "md5": "a4ecacbcd23a1a26e875d4625da76f10",
+        "stock_id": "pixabay:212019"
+      }
+    ],
+    "islamic_blizzard_hailstorm": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAeVrGSYcZ7UAAd7bBzt3YPgHM5xFztEAAykAAkjpyVCWGIkzZ3wTJD0E",
+        "msg_id": 485,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgAEKQACSOnJUA",
+        "md5": "9bc9ff88b1abe56d0fd5c45d580f339a",
+        "stock_id": "pixabay:2506"
+      }
+    ],
+    "islamic_cosmic_explosion": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAedrGSY0NiiGX87tGAnFc_x-E-iR5gACASkAAkjpyVB-vbggU28dxz0E",
+        "msg_id": 487,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgADASkAAkjpyVA",
+        "md5": "d193de7a5cf21d512e0f452663ef402b",
+        "stock_id": "pixabay:213804"
+      }
+    ]
+  },
   "last_update_id": 0
 }
