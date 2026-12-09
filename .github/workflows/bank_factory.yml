@@ -4,27 +4,31 @@ on:
   workflow_dispatch:
     inputs:
       batch_size:
-        description: "عدد الشرائح في هذه الدفعة (افتراضي 4)"
+        description: "عدد المراحل المتتالية (شريحة واحدة لكل مرحلة، افتراضي 4)"
         required: false
         default: "4"
       batch_mode:
-        description: "نوع الدفعة (auto / islamic_sacred / miracles / overlay)"
+        description: "نوع الشرائح (auto / wrath / miracles / overlay)"
         required: false
         default: "auto"
         type: choice
         options:
           - auto
-          - islamic_sacred
+          - wrath
           - miracles
           - overlay
       force_reset:
-        description: "إجبار إيقاف/حذف الجلسة الحالية في كاجل وإعادة الدفع فوراً"
+        description: "إجبار إيقاف/حذف الجلسة السابقة في كاجل وإعادة البدء فوراً"
         required: false
         default: false
         type: boolean
   schedule:
-    # يعمل كل ساعتين (24/7) بدفعة 4 شرائح متجانسة مع معالجة ذاتية كاملة للأخطاء والتعليق
+    # يعمل تلقائياً كل ساعتين (24/7) شريحة بشريحة مع مراقبة حية ومعالجة ذاتية للأخطاء
     - cron: "0 */2 * * *"
+
+concurrency:
+  group: kaggle-bank-factory
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -32,8 +36,7 @@ permissions:
 jobs:
   fill_telegram_bank:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-
+    timeout-minutes: 55
     steps:
       - name: "📥 سحب المستودع"
         uses: actions/checkout@v4
@@ -48,7 +51,7 @@ jobs:
           pip install --upgrade -q pip
           pip install -q requests kaggle six
 
-      - name: "🏭 مزامنة النتائج والتشخيص الذاتي ودفع دفعة Kaggle"
+      - name: "🏭 تشغيل مراحل Kaggle المتتالية (شريحة واحدة بكل مرحلة)"
         env:
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
           KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
@@ -60,12 +63,14 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           KAGGLE_BANK_BATCH_SIZE: ${{ inputs.batch_size || '4' }}
           KAGGLE_BATCH_MODE: ${{ inputs.batch_mode || 'auto' }}
-          KAGGLE_FORCE_RESET: ${{ (inputs.force_reset == true || github.event.inputs.force_reset == 'true') && '1' || '0' }}
+          KAGGLE_FORCE_RESET: ${{ (github.event_name == 'workflow_dispatch' && (inputs.force_reset == true || github.event.inputs.force_reset == 'true')) && '1' || '0' }}
+          KAGGLE_WAIT: "1"
         run: |
           python -u scripts/trigger_kaggle_bank.py
           python -u scripts/telegram_bank.py status
 
       - name: "💾 حفظ فهرس البنك والتشخيص وحالة الدفع"
+        if: always()
         run: |
           git config --global http.version HTTP/1.1
           git config user.name "github-actions[bot]"
@@ -75,7 +80,11 @@ jobs:
             git commit -m "chore(bank): update telegram bank index [skip ci]"
             for attempt in 1 2 3; do
               echo "🔄 محاولة حفظ الفهرس ($attempt/3)..."
-              git pull --rebase --autostash || true
+              if ! git pull --rebase --autostash; then
+                git rebase --abort || true
+                sleep $((attempt * 8))
+                continue
+              fi
               if git push; then
                 echo "✅ تم حفظ فهرس بنك تلجرام بنجاح"
                 exit 0
@@ -83,4 +92,5 @@ jobs:
               sleep $((attempt * 10))
             done
             echo "⚠️ تعذر git push بعد 3 محاولات"
+            exit 1
           fi
