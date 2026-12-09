@@ -1,9 +1,14 @@
 {
-  "active_slug": "malak-factory-bank-worker",
-  "pushed_at": 0,
-  "first_seen_at": 0,
+  "active_slug": "malak-factory-bank-api",
+  "pushed_at": 1796816028,
+  "first_seen_at": 1796816028,
   "rotation_count": 0,
-  "last_tags": [],
+  "last_tags": [
+    "islamic_hellfire_chains_abyss",
+    "islamic_hellfire_faces_tar",
+    "islamic_ark_flood",
+    "islamic_pharaoh_army_drowning"
+  ],
   "fail_counts": {
     "asma_allah_ghafur_dawn": 3,
     "asma_allah_hakim_astrolabe": 3,
