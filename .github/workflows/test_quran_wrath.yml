@@ -1,12 +1,13 @@
-name: "🕌 ريل قرآني يومي مهيب (ملاك المعرفة)"
+name: "🕌 ريل قرآني يومي مهيب (ملاك المعرفة + المعيقلي)"
 
 on:
   schedule:
-    - cron: "0 15 * * *" # يعمل تلقائياً كل يوم الساعة 06:00 مساءً بتوقيت دمشق ومكة
+    # يعمل تلقائياً كل يوم الساعة 06:00 مساءً بتوقيت دمشق ومكة (15:00 UTC)
+    - cron: "0 15 * * *"
   workflow_dispatch:
     inputs:
       reciter:
-        description: "القارئ (auto للتبديل اليومي التلقائي بين الـ 10 قراء)"
+        description: "قارئ نسخة ملاك المعرفة (auto للتدوير اليومي | نسخة الحوقلة دائماً بصوت المعيقلي)"
         required: true
         default: "auto"
         type: choice
@@ -23,7 +24,7 @@ on:
           - tablawi
           - muaiqly
       preset:
-        description: "نوع المشاهد (auto للتدوير اليومي بين الرعد وجهنم والزلازل والكون والطوفان)"
+        description: "نوع المشاهد (auto للتدوير بين الرعد وجهنم والزلازل والكون والطوفان)"
         required: true
         default: "auto"
         type: choice
@@ -38,13 +39,13 @@ on:
           - flood
           - cosmos
       sfx_vol:
-        description: "مستوى صوت المؤثرات الطبيعية بالخلفية (0.0 صامت إلى 0.40 قوي، الافتراضي 0.30)"
+        description: "مستوى صوت المؤثرات الطبيعية بالخلفية (0.0 صامت إلى 0.40، الافتراضي 0.25)"
         required: false
-        default: "0.30"
+        default: "0.25"
       skip_bank:
-        description: "تخطي شرائح البنك القديمة وسحب شرائح جديدة مطابقة ومفحوصة مباشرة"
+        description: "تخطي بنك تلجرام والسحب من المواقع مباشرة (اتركه غير مفعّل لاستخدام مستودعك أولاً)"
         required: false
-        default: true
+        default: false
         type: boolean
       surah:
         description: "رقم سورة مخصص (اختياري — اتركه 0 للاختيار التلقائي)"
@@ -55,14 +56,17 @@ on:
         required: false
         default: "0"
 
+concurrency:
+  group: daily-quran-reel
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
 jobs:
   build_daily_quran_reel:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-
+    timeout-minutes: 35
     steps:
       - name: "📥 سحب المستودع"
         uses: actions/checkout@v4
@@ -72,7 +76,7 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: "📦 تثبيت أدوات المونتاج والخط القرآني وكاشف الأشخاص والكتابات العربية والأجنبية"
+      - name: "📦 تثبيت أدوات المونتاج والخط القرآني وكاشف الأشخاص والكتابات والأرقام"
         run: |
           pip install --upgrade -q pip
           pip install -q requests pillow numpy opencv-python-headless
@@ -92,7 +96,7 @@ jobs:
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
         run: |
           EXTRA_FLAGS=""
-          if [ "${{ inputs.skip_bank }}" != "false" ]; then
+          if [ "${{ inputs.skip_bank }}" = "true" ]; then
             EXTRA_FLAGS="--skip-bank"
           fi
           python -u scripts/daily_quran_reel.py \
@@ -100,12 +104,18 @@ jobs:
             --reciter "${{ inputs.reciter || 'auto' }}" \
             --surah "${{ inputs.surah || '0' }}" \
             --start-ayah "${{ inputs.start_ayah || '0' }}" \
-            --sfx-vol "${{ inputs.sfx_vol || '0.30' }}" \
+            --sfx-vol "${{ inputs.sfx_vol || '0.25' }}" \
             --target-dur "60" \
             $EXTRA_FLAGS \
             --out-prefix "daily_quran_reel"
 
-      - name: "💾 حفظ سجل التدوير اليومي وتنظيف الفهرس"
+      - name: "📦 إرفاق النسختين في GitHub Artifacts"
+        uses: actions/upload-artifact@v4
+        with:
+          name: "daily-quran-reels-${{ github.run_number }}"
+          path: "daily_quran_reel_*.mp4"
+
+      - name: "💾 حفظ سجل التدوير اليومي وفهرس البنك"
         run: |
           git config --global http.version HTTP/1.1
           git config user.name "github-actions[bot]"
@@ -113,12 +123,19 @@ jobs:
           git add -f state/quran_daily_state.json state/telegram_bank.json || true
           if ! git diff --staged --quiet; then
             git commit -m "chore(quran): update daily rotation state [skip ci]"
-            git pull --rebase --autostash || true
-            git push || true
+            for attempt in 1 2 3; do
+              echo "🔄 محاولة حفظ سجل التدوير ($attempt/3)..."
+              if ! git pull --rebase --autostash; then
+                git rebase --abort || true
+                sleep $((attempt * 5))
+                continue
+              fi
+              if git push; then
+                echo "✅ تم حفظ سجل التدوير اليومي بنجاح"
+                exit 0
+              fi
+              sleep $((attempt * 8))
+            done
+            echo "❌ تعذر git push بعد 3 محاولات"
+            exit 1
           fi
-
-      - name: "📦 إرفاق النسختين في GitHub Artifacts"
-        uses: actions/upload-artifact@v4
-        with:
-          name: "daily-quran-reels-${{ github.run_number }}"
-          path: "daily_quran_reel_*.mp4"
