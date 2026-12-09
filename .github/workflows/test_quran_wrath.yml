@@ -63,7 +63,7 @@ permissions:
 jobs:
   build_daily_quran_reel:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - name: "📥 سحب المستودع"
         uses: actions/checkout@v4
@@ -109,10 +109,12 @@ jobs:
             --out-prefix "daily_quran_reel"
 
       - name: "📦 إرفاق النسختين في GitHub Artifacts"
+        if: "!cancelled()"
         uses: actions/upload-artifact@v4
         with:
           name: "daily-quran-reels-${{ github.run_number }}"
           path: "daily_quran_reel_*.mp4"
+          if-no-files-found: ignore
 
       - name: "💾 حفظ سجل التدوير اليومي وفهرس البنك"
         run: |
