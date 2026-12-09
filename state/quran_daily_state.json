@@ -1,5 +1,5 @@
 {
-  "reciter_idx": 8,
+  "reciter_idx": 4,
   "used_passages": [
     "thunder_13_12",
     "hellfire_67_6",
@@ -10,7 +10,13 @@
     "infitar_82_1",
     "inshiqaq_84_1",
     "naba_78_17",
-    "ghashiyah_88_1"
+    "ghashiyah_88_1",
+    "fatir_35_36"
+  ],
+  "used_passages_hawqala": [
+    "fil_105_1",
+    "yasin_36_49",
+    "ibrahim_14_42"
   ],
   "history": [
     {
@@ -124,10 +130,26 @@
       "reciter": "muaiqly",
       "clips_count": 15,
       "duration": 59.0
+    },
+    {
+      "date": "2026-12-09 17:16",
+      "variant": "malak",
+      "passage_id": "fatir_35_36",
+      "surah": 35,
+      "ayahs": "36-37",
+      "reciter": "dussary",
+      "clips_count": 6,
+      "duration": 66.0
+    },
+    {
+      "date": "2026-12-09 17:23",
+      "variant": "hawqala",
+      "passage_id": "ibrahim_14_42",
+      "surah": 14,
+      "ayahs": "42-44",
+      "reciter": "muaiqly",
+      "clips_count": 8,
+      "duration": 58.7
     }
-  ],
-  "used_passages_hawqala": [
-    "fil_105_1",
-    "yasin_36_49"
   ]
 }
