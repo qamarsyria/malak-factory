@@ -63,7 +63,9 @@ permissions:
 jobs:
   build_daily_quran_reel:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 40
+    outputs:
+      has_gemini_requests: ${{ steps.check_req.outputs.has_req }}
     steps:
       - name: "📥 سحب المستودع"
         uses: actions/checkout@v4
@@ -81,7 +83,7 @@ jobs:
           sudo apt-get install -y -qq ffmpeg pango1.0-tools fonts-hosny-amiri tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara
           fc-cache -f
 
-      - name: "🎙️ إنتاج نسختي الريل القرآني اليومي وإرسالهما لتلجرام"
+      - name: "🎙️ إنتاج نسختي الريل القرآني + تسجيل تخيّل Gemini للآيات"
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_BANK_CHAT_ID: ${{ secrets.TELEGRAM_BANK_CHAT_ID }}
@@ -108,6 +110,28 @@ jobs:
             $EXTRA_FLAGS \
             --out-prefix "daily_quran_reel"
 
+      - name: "🔍 فحص هل توجد شرائح جديدة تخيّلها Gemini لتوليدها"
+        id: check_req
+        run: |
+          python - << 'PY'
+          import json, os
+          from pathlib import Path
+          cat_p = Path("state/gemini_bank_catalog.json")
+          bank_p = Path("state/telegram_bank.json")
+          cat_tags = set()
+          if cat_p.exists():
+              d = json.loads(cat_p.read_text(encoding="utf-8"))
+              cat_tags = {it["tag"] for it in (d.get("items") or []) if it.get("tag")}
+          bank_tags = set()
+          if bank_p.exists():
+              b = json.loads(bank_p.read_text(encoding="utf-8"))
+              bank_tags = set((b.get("clips") or {}).keys())
+          pending = sorted(cat_tags - bank_tags)
+          print(f"طلبات Gemini المعلقة: {len(pending)} -> {pending}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write(f"has_req={'true' if pending else 'false'}\n")
+          PY
+
       - name: "📦 إرفاق النسختين في GitHub Artifacts"
         if: "!cancelled()"
         uses: actions/upload-artifact@v4
@@ -116,27 +140,94 @@ jobs:
           path: "daily_quran_reel_*.mp4"
           if-no-files-found: ignore
 
-      - name: "💾 حفظ سجل التدوير اليومي وفهرس البنك"
+      - name: "💾 حفظ سجل التدوير وطلبات تخيّل Gemini"
         run: |
           git config --global http.version HTTP/1.1
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f state/quran_daily_state.json state/telegram_bank.json || true
+          git add -f state/quran_daily_state.json state/telegram_bank.json state/gemini_bank_catalog.json state/bank_manifest.json || true
           if ! git diff --staged --quiet; then
-            git commit -m "chore(quran): update daily rotation state [skip ci]"
+            git commit -m "chore(quran): update rotation & gemini scene requests [skip ci]"
             for attempt in 1 2 3; do
-              echo "🔄 محاولة حفظ سجل التدوير ($attempt/3)..."
+              echo "🔄 محاولة الحفظ ($attempt/3)..."
               if ! git pull --rebase --autostash; then
                 git rebase --abort || true
                 sleep $((attempt * 5))
                 continue
               fi
               if git push; then
-                echo "✅ تم حفظ سجل التدوير اليومي بنجاح"
+                echo "✅ تم حفظ السجل وطلبات Gemini بنجاح"
                 exit 0
               fi
               sleep $((attempt * 8))
             done
             echo "❌ تعذر git push بعد 3 محاولات"
+            exit 1
+          fi
+
+  fulfill_gemini_scenes:
+    needs: build_daily_quran_reel
+    if: needs.build_daily_quran_reel.outputs.has_gemini_requests == 'true' && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: "📥 سحب المستودع مع طلبات Gemini"
+        uses: actions/checkout@v4
+
+      - name: "🐍 إعداد Python"
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: "📦 تثبيت مكتبات مصنع الشرائح (HF ZeroGPU + FFmpeg + OCR)"
+        run: |
+          pip install --upgrade -q pip
+          pip install -q requests gradio_client huggingface_hub pillow numpy opencv-python-headless
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg pango1.0-tools fonts-hosny-amiri tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara
+          fc-cache -f
+
+      - name: "🧠🎬 توليد المشاهد التي تخيّلها Gemini للآيات وحفظها في مخزن تلجرام"
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_BANK_CHAT_ID: ${{ secrets.TELEGRAM_BANK_CHAT_ID }}
+          TELEGRAM_REPORT_CHAT_ID: ${{ secrets.TELEGRAM_REPORT_CHAT_ID }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_TOKENS: ${{ secrets.HF_TOKENS }}
+          DEAPI_API_KEY: ${{ secrets.DEAPI_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          PIXABAY_KEY: ${{ secrets.PIXABAY_API_KEY || secrets.PIXABAY_KEY }}
+          FREESOUND_API_KEY: ${{ secrets.FREESOUND_API_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          API_BANK_BATCH_SIZE: "10"
+          API_BATCH_MODE: "gemini"
+          API_ENABLE_SYNC_AUDIO: "1"
+        run: |
+          python -u scripts/api_bank_worker.py
+          python -u scripts/telegram_bank.py status
+
+      - name: "💾 حفظ فهرس البنك المحدّث ليخدم كل المشاريع"
+        run: |
+          git config --global http.version HTTP/1.1
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f state/bank_manifest.json state/telegram_bank.json state/gemini_bank_catalog.json || true
+          if ! git diff --staged --quiet; then
+            git commit -m "chore(bank): fulfill gemini imagined quran scenes [skip ci]"
+            for attempt in 1 2 3; do
+              echo "🔄 محاولة حفظ فهرس البنك ($attempt/3)..."
+              if ! git pull --rebase --autostash; then
+                git rebase --abort || true
+                sleep $((attempt * 8))
+                continue
+              fi
+              if git push; then
+                echo "✅ تم حفظ فهرس البنك المحدّث بنجاح"
+                exit 0
+              fi
+              sleep $((attempt * 10))
+            done
+            echo "⚠️ تعذر git push بعد 3 محاولات"
             exit 1
           fi
