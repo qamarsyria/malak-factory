@@ -943,7 +943,128 @@
         "file_unique_id": "AgADGigAAkjp0VA",
         "md5": "4e4d4eee4790ec850d8afe72198037c8"
       }
+    ],
+    "islamic_quran_night_qadr": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAoZrGhtrwTikAaENNzQVAc-NuGW7cAACiikAAkjp0VCdpzU2sSOIoj0E",
+        "msg_id": 646,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgADiikAAkjp0VA",
+        "md5": "af3d0e4366301c9bcbb21a9245c35953",
+        "stock_id": "pixabay:6962"
+      }
+    ],
+    "islamic_badr_angel_aid": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAohrGhvU1ZG3-JypIP58xu-ceTJYDwACiykAAkjp0VDDUqjRAUHZ2j0E",
+        "msg_id": 648,
+        "duration": 4.0,
+        "source": "hf:Lightricks/LTX-2-3",
+        "file_unique_id": "AgADiykAAkjp0VA",
+        "md5": "d3b75d5574fbf2ef1c42004aca00c373"
+      }
+    ],
+    "islamic_bilqis_sheba": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAoprGhwFWMPUOaaXYfAfVEtMm7TkSQACjCkAAkjp0VBfPsdCYh3znD0E",
+        "msg_id": 650,
+        "duration": 4.0,
+        "source": "hf:Lightricks/LTX-2-3",
+        "file_unique_id": "AgADjCkAAkjp0VA",
+        "md5": "a5d4888144f6115fb523507ba511d791"
+      }
+    ],
+    "islamic_dhul_qarnayn_iron_wall": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAoxrGhw1Hyo-NB5u27BYzyXmu2iHzwACjSkAAkjp0VAJtRbu4n-2Kz0E",
+        "msg_id": 652,
+        "duration": 4.0,
+        "source": "hf:Lightricks/LTX-2-3",
+        "file_unique_id": "AgADjSkAAkjp0VA",
+        "md5": "06aabf00c30f5dd8d4cf9793d2da12ca"
+      }
+    ],
+    "islamic_idris_celestial_wisdom": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAo5rGhyU6NXltmLtqrFsqs2vv1h1xwACjikAAkjp0VDQudBQUeTNoT0E",
+        "msg_id": 654,
+        "duration": 4.0,
+        "source": "hf:Lightricks/LTX-2-3",
+        "file_unique_id": "AgADjikAAkjp0VA",
+        "md5": "03d5527a55db00838b8efc6c34e81447"
+      }
+    ],
+    "islamic_isa_table_heaven": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACApBrGhzHFM9oNv-pdquHmHR2sHAc9QACjykAAkjp0VBolFWPa5hd_j0E",
+        "msg_id": 656,
+        "duration": 4.0,
+        "source": "hf:Lightricks/LTX-2-3",
+        "file_unique_id": "AgADjykAAkjp0VA",
+        "md5": "6b770a49c0fb004a5d31f62f1207e6cc"
+      }
+    ],
+    "islamic_khidr_two_seas": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACApJrGh0FxkSlfDenjjmTszfwWiMFqgACkCkAAkjp0VBhT5-r3baWIj0E",
+        "msg_id": 658,
+        "duration": 4.0,
+        "source": "hf:Lightricks/LTX-2-3",
+        "file_unique_id": "AgADkCkAAkjp0VA",
+        "md5": "b069c49fc0974dce0e759b32453586b2"
+      }
+    ],
+    "islamic_maryam_palm_dates": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACApRrGh1ik3tc1_vDyLw7LOSuwTbIcAACkSkAAkjp0VCBhkPIDsDRnj0E",
+        "msg_id": 660,
+        "duration": 4.0,
+        "source": "hf:Lightricks/LTX-2-3",
+        "file_unique_id": "AgADkSkAAkjp0VA",
+        "md5": "4a7361f0efbc5ea641aec8730dfc2ce3"
+      }
+    ],
+    "islamic_musa_burning_bush_tur": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACApZrGh2UC1MTjtvs0d5IclN6iDWBwAACkikAAkjp0VCcjY8c2Y7HLj0E",
+        "msg_id": 662,
+        "duration": 4.0,
+        "source": "hf:Lightricks/LTX-2-3",
+        "file_unique_id": "AgADkikAAkjp0VA",
+        "md5": "1aa67b2fb461953fe132937d5ef8ce52"
+      }
+    ],
+    "islamic_musa_staff_serpent": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAphrGh3zb2ZY4Ffwb2nSBcBifZWsfgACkykAAkjp0VAzGAdG_mdRED0E",
+        "msg_id": 664,
+        "duration": 4.0,
+        "source": "hf:Lightricks/LTX-2-3",
+        "file_unique_id": "AgADkykAAkjp0VA",
+        "md5": "ac3d6a40bad832594aa39199e6f9486e"
+      }
+    ],
+    "islamic_nimrod_babylon": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACApprGh5PpN3nMtufYpvEmBp-s5sWwQAClCkAAkjp0VA70kpS2O1cMD0E",
+        "msg_id": 666,
+        "duration": 4.0,
+        "source": "hf:Lightricks/LTX-2-3",
+        "file_unique_id": "AgADlCkAAkjp0VA",
+        "md5": "479588e8f272d5fa6d97faa3cc1268ce"
+      }
+    ],
+    "islamic_pharaoh_palace": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACApxrGh6tDoz_oX9MFtrHz5ALQYoywQAClSkAAkjp0VB3jGrLZ7r8mj0E",
+        "msg_id": 668,
+        "duration": 4.0,
+        "source": "hf:Lightricks/LTX-2-3",
+        "file_unique_id": "AgADlSkAAkjp0VA",
+        "md5": "b167ff2bf6e883cb0ff1b8203964962d"
+      }
     ]
   },
-  "last_update_id": 268979105
+  "last_update_id": 268979106
 }
