@@ -36,9 +36,9 @@ on:
           - stories
           - paradise
       sfx_vol:
-        description: "مستوى صوت المؤثرات الطبيعية بالخلفية (0.0 صامت إلى 0.40، الافتراضي 0.25)"
+        description: "مستوى صوت المؤثرات الطبيعية بالخلفية (0.0 صامت إلى 0.40، الافتراضي 0.10)"
         required: false
-        default: "0.25"
+        default: "0.10"
       skip_bank:
         description: "تخطي بنك تلجرام والسحب من المواقع مباشرة (اتركه غير مفعّل لاستخدام مستودعك)"
         required: false
