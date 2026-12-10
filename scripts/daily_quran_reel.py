@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scripts/daily_quran_reel.py — المصنع الذكي السريع للريلز القرآني (ملاك المعرفة + الحوقلة)."""
+"""scripts/daily_quran_reel.py — المصنع الذكي: الرسم بالذكاء أولوية -> المخزن -> المواقع مع التخزين ومنع التكرار."""
 from __future__ import annotations
 
 import argparse, base64, datetime, hashlib, io, json, math, os, random, re, shutil, subprocess, sys, tempfile, time
@@ -10,6 +10,7 @@ import requests
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT))
 sys.path.insert(0, str(_REPO_ROOT / "scripts"))
+os.environ.setdefault("HF_HARD_TIMEOUT_SEC", "75")
 
 try:
     import telegram_bank
@@ -20,6 +21,10 @@ try:
 except Exception:
     bank_manifest = None
 try:
+    import api_bank_worker
+except Exception:
+    api_bank_worker = None
+try:
     from config import PIXABAY_KEY as _CFG_PIXABAY_KEY, FREESOUND_API_KEY as _CFG_FREESOUND_KEY, HASHTAGS as _CFG_HASHTAGS
 except Exception:
     _CFG_PIXABAY_KEY, _CFG_FREESOUND_KEY, _CFG_HASHTAGS = "", "", "#إسلاميات #قرآن #تلاوة #قرآن_كريم #ملاك_المعرفة"
@@ -28,7 +33,7 @@ try:
 except Exception:
     _repo_is_safe_tag = None
 
-UA_HEADER = {"User-Agent": "MalakAlMarifa/7.5 (https://github.com/qamarsyria/malak-factory)"}
+UA_HEADER = {"User-Agent": "MalakAlMarifa/8.0 (https://github.com/qamarsyria/malak-factory)"}
 DAILY_STATE_FILE = _REPO_ROOT / "state" / "quran_daily_state.json"
 GEMINI_CATALOG_FILE = _REPO_ROOT / "state" / "gemini_bank_catalog.json"
 CHANNEL_NAME_AR = os.getenv("CHANNEL_BRAND_AR", "ملاك المعرفة").strip()
@@ -166,14 +171,16 @@ def _load_daily_state() -> dict:
         try:
             d = json.loads(DAILY_STATE_FILE.read_text(encoding="utf-8"))
             if isinstance(d, dict):
-                return {"reciter_idx": d.get("reciter_idx", 0), "used_passages": d.get("used_passages", []), "used_passages_hawqala": d.get("used_passages_hawqala", []), "history": d.get("history", [])}
+                return {"reciter_idx": d.get("reciter_idx", 0), "used_passages": d.get("used_passages", []), "used_passages_hawqala": d.get("used_passages_hawqala", []), "used_fids": d.get("used_fids", []), "used_hashes": d.get("used_hashes", []), "history": d.get("history", [])}
         except Exception:
             pass
-    return {"reciter_idx": 0, "used_passages": [], "used_passages_hawqala": [], "history": []}
+    return {"reciter_idx": 0, "used_passages": [], "used_passages_hawqala": [], "used_fids": [], "used_hashes": [], "history": []}
 
 
 def _save_daily_state(state: dict):
     DAILY_STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    state["used_fids"] = list(dict.fromkeys(state.get("used_fids", [])))[-240:]
+    state["used_hashes"] = list(dict.fromkeys(state.get("used_hashes", [])))[-300:]
     DAILY_STATE_FILE.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
@@ -532,7 +539,7 @@ def _is_sharia_safe_prompt(prompt_en: str, allow_torment: bool) -> bool:
     return allow_torment or not any(hw in cleaned for hw in ("naked", "sexy", "girlfriend", "boyfriend"))
 
 
-def _save_gemini_scene_requests(plans: list[dict], known_tags: set[str]):
+def _register_gemini_catalog_item(item: dict):
     data = {"version": 1, "items": []}
     if GEMINI_CATALOG_FILE.exists():
         try:
@@ -541,35 +548,8 @@ def _save_gemini_scene_requests(plans: list[dict], known_tags: set[str]):
                 data = d
         except Exception:
             pass
-    cat_tags = {it.get("tag") for it in data["items"] if it.get("tag")}
-    added = []
-    for pl in plans:
-        ns = pl.get("new_bank_scene")
-        if not isinstance(ns, dict):
-            continue
-        raw_tag = re.sub(r"[^a-z0-9_]", "_", str(ns.get("tag") or "").lower()).strip("_")
-        if len(raw_tag) < 6 or raw_tag.startswith(("asma_", "nabawi_")):
-            continue
-        if not raw_tag.startswith(("islamic_", "world_")):
-            raw_tag = f"islamic_q_{raw_tag}"
-        if raw_tag in known_tags or raw_tag in cat_tags:
-            continue
-        prompt_en, allow_t = str(ns.get("prompt_en") or "").strip(), bool(ns.get("allow_disbelievers_torment", False))
-        if len(prompt_en) < 25 or not _is_sharia_safe_prompt(prompt_en, allow_t):
-            continue
-        scope = "shared" if str(ns.get("scope")) == "shared" else "islamic"
-        ap = str(ns.get("audio_profile") or "").strip().lower()
-        data["items"].append({
-            "tag": raw_tag, "scope": scope, "kind": "world", "strict_islamic": (scope == "islamic"),
-            "allow_disbelievers_torment": allow_t, "is_wrath": bool(ns.get("is_wrath", AYAH_SCENE_PROFILES[pl["theme"]].get("is_wrath", False))),
-            "prefer_ai": True, "audio_profile": ap if ap in ("hellfire", "volcano", "earthquake", "thunder", "rain", "wind", "flood", "water_stream", "birds") else "",
-            "keywords_ar": str(ns.get("keywords_ar") or pl["theme"]).strip(), "prompt_en": prompt_en,
-            "motion_prompt_en": str(ns.get("motion_prompt_en") or "").strip(), "requested_for": f"surah_{pl.get('surah', 0)}_ayah_{pl.get('ayah', 0)}",
-        })
-        cat_tags.add(raw_tag); added.append(raw_tag)
-        if len(added) >= 4:
-            break
-    if added:
+    if all(it.get("tag") != item["tag"] for it in data["items"]):
+        data["items"].append(item)
         GEMINI_CATALOG_FILE.parent.mkdir(parents=True, exist_ok=True)
         GEMINI_CATALOG_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
         if bank_manifest is not None:
@@ -577,7 +557,92 @@ def _save_gemini_scene_requests(plans: list[dict], known_tags: set[str]):
                 bank_manifest.build_manifest()
             except Exception:
                 pass
-        print(f"   🧠✨ [تخيّل Gemini للمصنع] تم تسجيل {len(added)} مشهد جديد لتصنيعه: {added}", flush=True)
+
+
+def _store_clip_in_bank(clip_p: Path, tag: str, scope: str, source: str, stock_id: str, used_fids: set[str], bank_state: dict, custom_item: dict | None = None):
+    if telegram_bank is None or not clip_p.exists() or clip_p.stat().st_size < 15000:
+        return
+    try:
+        if custom_item:
+            _register_gemini_catalog_item(custom_item)
+        before_fids = {e.get("file_id") for e in (bank_state.get("clips", {}).get(tag) or []) if isinstance(e, dict)}
+        ok = telegram_bank.upload_clip_to_bank(clip_p, tag=tag, scope=scope, kind="world", duration=round(_get_dur(clip_p), 1), source=source, save_state=True, replace=False, stock_id=stock_id)
+        if ok:
+            fresh_state = telegram_bank.load_bank_state()
+            bank_state["clips"] = fresh_state.get("clips", {})
+            for e in (bank_state["clips"].get(tag) or []):
+                if isinstance(e, dict) and e.get("file_id") and e["file_id"] not in before_fids:
+                    used_fids.add(e["file_id"])
+            print(f"   ☁️💾 خُزّنت في بنك تلجرام تحت الوسم #{tag} ({source})", flush=True)
+    except Exception as e:
+        print(f"   ⚠️ تعذر التخزين في البنك (#{tag}): {e}", flush=True)
+
+
+def _try_ai_draw_for_ayah(plan: dict, work_dir: Path, ai_ctx: dict, used_fids: set[str], used_hashes: set[str], bank_state: dict, gemini: _GeminiPoolClient | None) -> tuple[Path, str] | None:
+    """الأولوية #1: الرسم بالذكاء الاصطناعي (deAPI / HF ZeroGPU / FLUX) مع الفحص والتخزين تحت الوسم."""
+    ds = plan.get("draw_scene")
+    if not isinstance(ds, dict) or api_bank_worker is None or not ai_ctx.get("enabled"):
+        return None
+    if ai_ctx["drawn"] >= ai_ctx["max_draws"] or (time.time() - ai_ctx["t0"]) > 1100:
+        return None
+    if not ai_ctx["deapi_key"] and len(ai_ctx["exhausted_tokens"]) >= len(ai_ctx["hf_tokens"]):
+        return None
+
+    raw_tag = re.sub(r"[^a-z0-9_]", "_", str(ds.get("tag") or "").lower()).strip("_")
+    if len(raw_tag) < 6 or raw_tag.startswith(("asma_", "nabawi_")):
+        raw_tag = f"islamic_q_s{plan['surah']}_a{plan['ayah']}"
+    if not raw_tag.startswith(("islamic_", "world_")):
+        raw_tag = f"islamic_q_{raw_tag}"
+    prompt_en = str(ds.get("prompt_en") or "").strip()
+    allow_t = bool(ds.get("allow_disbelievers_torment", False))
+    if len(prompt_en) < 20 or not _is_sharia_safe_prompt(prompt_en, allow_t):
+        return None
+
+    scope = "shared" if str(ds.get("scope")) == "shared" else "islamic"
+    is_wrath = bool(ds.get("is_wrath", AYAH_SCENE_PROFILES[plan["theme"]].get("is_wrath", False)))
+    ap = str(ds.get("audio_profile") or "").strip().lower()
+    task = {
+        "tag": raw_tag, "scope": scope, "kind": "world", "strict_islamic": (scope == "islamic"),
+        "allow_disbelievers_torment": allow_t, "is_wrath": is_wrath, "prefer_ai": True,
+        "audio_profile": ap if ap in ("hellfire", "volcano", "earthquake", "thunder", "rain", "wind", "flood", "water_stream", "birds") else "",
+        "keywords_ar": str(ds.get("keywords_ar") or plan["theme"]).strip(), "prompt_en": prompt_en,
+        "motion_prompt_en": str(ds.get("motion_prompt_en") or "").strip(), "requested_for": f"surah_{plan['surah']}_ayah_{plan['ayah']}",
+    }
+    raw_mp4, hd_mp4 = work_dir / f"ai_raw_{raw_tag}.mp4", work_dir / f"ai_hd_{raw_tag}.mp4"
+    ok, src_used = False, ""
+
+    print(f"   🎨 [الأولوية 1: الرسم بالذكاء] آية {plan['ayah']} -> #{raw_tag}", flush=True)
+    if ai_ctx["deapi_key"]:
+        ok, res_msg = api_bank_worker._generate_via_deapi(task, ai_ctx["deapi_key"], raw_mp4)
+        if ok:
+            src_used = "deapi_ltx25"
+        elif any(k in res_msg.lower() for k in ("402", "insufficient", "balance", "daily limit", "quota")):
+            ai_ctx["deapi_key"] = ""
+    if not ok and len(ai_ctx["exhausted_tokens"]) < len(ai_ctx["hf_tokens"]):
+        ok, res_msg = api_bank_worker._generate_via_hf_zerogpu(task, ai_ctx["hf_tokens"], ai_ctx["exhausted_tokens"], ai_ctx["dead_spaces"], raw_mp4)
+        if ok:
+            src_used = res_msg
+
+    if not ok or not raw_mp4.exists():
+        _register_gemini_catalog_item(task)
+        return None
+    mot_ok, _ = api_bank_worker._verify_video_motion(raw_mp4, is_overlay=False)
+    if not mot_ok or not api_bank_worker._encode_vertical_hd(raw_mp4, hd_mp4, is_overlay=False, tag=raw_tag, force_wrath=is_wrath):
+        raw_mp4.unlink(missing_ok=True); hd_mp4.unlink(missing_ok=True)
+        return None
+    raw_mp4.unlink(missing_ok=True)
+
+    fdir = work_dir / f"ai_chk_{raw_tag}"
+    frames = _extract_4_frames_fast(hd_mp4, 0.2, min(4.0, _get_dur(hd_mp4) - 0.3), fdir)
+    bad = _frames_have_burned_text(frames) or (not allow_t and _frames_have_human_or_face(frames))
+    shutil.rmtree(fdir, ignore_errors=True)
+    if bad:
+        hd_mp4.unlink(missing_ok=True); return None
+
+    ai_ctx["drawn"] += 1
+    used_hashes.add(_file_md5(hd_mp4))
+    _store_clip_in_bank(hd_mp4, raw_tag, scope, src_used or "ai_draw", "", used_fids, bank_state, custom_item=task)
+    return hd_mp4, f"ai:{raw_tag}"
 
 
 def _plan_scenes_via_gemini(surah: int, surah_name: str, ayah_segments: list[dict], bank_state: dict, gemini: _GeminiPoolClient | None) -> list[dict]:
@@ -588,49 +653,50 @@ def _plan_scenes_via_gemini(surah: int, surah_name: str, ayah_segments: list[dic
 
     if gemini and gemini.available():
         prompt = (
-            f"أنت مفسر ومخرج مشاهد قرآنية للريلز ومهندس برومبتات لمصنع الذكاء الاصطناعي.\n"
+            f"أنت مفسر ومخرج مشاهد قرآنية للريلز ومهندس برومبتات رسم للذكاء الاصطناعي.\n"
             f"الضوابط الشرعية: ممنوع منعاً باتاً تجسيد الذات الإلهية أو الملائكة أو الأنبياء أو الصحابة أو أي بشر بالجنة/الأسماء الحسنى (بالقصص صوّر المعجزة والمكان فقط). وفي آيات الكفار والعذاب ويأجوج ومأجوج فقط مسموح تجسيد الكفار المعذبين وجيوش الشر بأبشع صورة سوداوية (allow_disbelievers_torment=true).\n\n"
-            f"اقرأ آيات {surah_name}، ولكل آية:\n"
-            f"1) bank_tags: من 1-2 وسم مطابق تماماً من المتاح أدناه، أو [] إذا لا يوجد وسم مخصص لهذه الآية.\n"
-            f"2) theme من: [{', '.join(AYAH_SCENE_PROFILES.keys())}]\n"
-            f"3) tafsir_brief: وصف بصري إنجليزي واقعي لفرز مقاطع الستوك اليوم.\n"
-            f"4) stock_queries: 3 عبارات بحث إنجليزية من كلمتين ('volcano eruption', 'galaxy nebula', 'dark mountains', 'stormy ocean').\n"
-            f"5) forbidden_words: كلمات إنجليزية ممنوعة.\n"
-            f"6) new_bank_scene: لأي آية لها مشهد قرآني متميز غير مغطى بدقة في الوسوم المتاحة ({len(known_tags)} وسم)، تخيل لها مشهداً جديداً فريداً للمصنع (كي يغني البنك تدريجياً لكل المشاريع): "
-            f'{{"tag": "islamic_q_...", "scope": "islamic|shared", "keywords_ar": "كلمات، عربية", "prompt_en": "vertical 9:16 IMAX scene...", "motion_prompt_en": "...", "allow_disbelievers_torment": false, "is_wrath": true, "audio_profile": "hellfire|volcano|earthquake|thunder|rain|wind|flood|water_stream|birds|none"}} أو null فقط إذا وُجد وسم مطابق تماماً.\n\n'
-            f"الوسوم المتاحة بالمخزن:\n" + ("\n".join(catalog_lines[:130]) or "(فارغ)")
+            f"اقرأ آيات {surah_name}، ولكل آية جهز:\n"
+            f"1) draw_scene: تصميم رسم جديد فريد ومخصص لهذه الآية بوسم لم يُستخدم سابقاً في ({len(known_tags)} وسم) ليُرسَم أولاً ويُخزَّن:\n"
+            f'   {{"tag": "islamic_q_s{surah}_...", "scope": "islamic|shared", "keywords_ar": "كلمات، عربية", "prompt_en": "vertical 9:16 IMAX cinema scene...", "motion_prompt_en": "...", "allow_disbelievers_torment": false, "is_wrath": true, "audio_profile": "hellfire|volcano|earthquake|thunder|rain|wind|flood|water_stream|birds|none"}}\n'
+            f"2) bank_tags: من 1-2 وسم مطابق من المتاح بالمخزن أدناه كاحتياط/تكملة.\n"
+            f"3) stock_tag: أنسب وسم من المخزن لتخزين أي شريحة مستوردة من المواقع لهذه الآية.\n"
+            f"4) theme من: [{', '.join(AYAH_SCENE_PROFILES.keys())}], 5) tafsir_brief (إنجليزي), 6) stock_queries (3 عبارات من كلمتين), 7) forbidden_words.\n\n"
+            f"المتاح بالمخزن:\n" + ("\n".join(catalog_lines[:130]) or "(فارغ)")
             + "\n\nالآيات:\n" + "\n".join(f"{s['ayah']}: {s['raw_text']}" for s in ayah_segments)
-            + '\n\nJSON Array: [{"ayah": 1, "bank_tags": [], "theme": "hellfire", "tafsir_brief": "...", "stock_queries": ["..."], "forbidden_words": ["..."], "new_bank_scene": null}]'
+            + '\n\nJSON Array: [{"ayah": 1, "theme": "hellfire", "bank_tags": [], "stock_tag": "islamic_...", "tafsir_brief": "...", "stock_queries": ["..."], "forbidden_words": ["..."], "draw_scene": {...}}]'
         )
-        res = gemini.call_json([{"text": prompt}], temperature=0.18)
+        res = gemini.call_json([{"text": prompt}], temperature=0.2)
         if isinstance(res, list) and len(res) >= len(ayah_segments):
             by_ay = {int(x.get("ayah", 0)): x for x in res if isinstance(x, dict)}
             plans = []
             for seg in ayah_segments:
                 it = by_ay.get(seg["ayah"], {})
                 th = it.get("theme") if it.get("theme") in AYAH_SCENE_PROFILES else seg["theme"]
+                st_tag = re.sub(r"[^a-z0-9_]", "_", str(it.get("stock_tag") or "").lower()).strip("_")
+                if len(st_tag) < 5:
+                    st_tag = AYAH_SCENE_PROFILES[th]["bank_tags"][0]
                 plans.append({
                     "surah": surah, "ayah": seg["ayah"], "theme": th,
                     "bank_tags": [t for t in (it.get("bank_tags") or []) if t in avail_tags],
+                    "stock_tag": st_tag,
                     "tafsir_brief": str(it.get("tafsir_brief") or f"Dramatic {th} nature scene")[:180],
                     "stock_queries": [str(q).strip() for q in (it.get("stock_queries") or []) if str(q).strip()] or AYAH_SCENE_PROFILES[th]["stock_queries"],
                     "forbidden_words": {str(w).strip().lower() for w in (it.get("forbidden_words") or []) if str(w).strip()},
-                    "new_bank_scene": it.get("new_bank_scene"), "gemini_planned_bank": True,
+                    "draw_scene": it.get("draw_scene"), "gemini_planned_bank": True,
                 })
-            print("   🤖 [Gemini التفسير والتخيل] تم تخطيط المشاهد وفحص المخزن.", flush=True)
-            _save_gemini_scene_requests(plans, known_tags)
+            print("   🤖 [Gemini التفسير والتخيل] تم تصميم مشاهد الرسم والوسوم لكل آية.", flush=True)
             return plans
-    return [{"surah": surah, "ayah": s["ayah"], "theme": s["theme"], "bank_tags": [t for t in AYAH_SCENE_PROFILES[s["theme"]]["bank_tags"] if t in avail_tags], "tafsir_brief": f"Dramatic {s['theme']} nature scene", "stock_queries": AYAH_SCENE_PROFILES[s["theme"]]["stock_queries"], "forbidden_words": set(), "new_bank_scene": None, "gemini_planned_bank": False} for s in ayah_segments]
+    return [{"surah": surah, "ayah": s["ayah"], "theme": s["theme"], "bank_tags": [t for t in AYAH_SCENE_PROFILES[s["theme"]]["bank_tags"] if t in avail_tags], "stock_tag": AYAH_SCENE_PROFILES[s["theme"]]["bank_tags"][0], "tafsir_brief": f"Dramatic {s['theme']} nature scene", "stock_queries": AYAH_SCENE_PROFILES[s["theme"]]["stock_queries"], "forbidden_words": set(), "draw_scene": None, "gemini_planned_bank": False} for s in ayah_segments]
 
 
-def _download_clean_stock_clip(url: str, out_mp4: Path, theme: str, tafsir_brief: str, gemini: _GeminiPoolClient | None, target_dur: float = 7.0, used_hashes: set[str] | None = None) -> bool:
+def _download_clean_stock_clip(url: str, out_mp4: Path, theme: str, tafsir_brief: str, gemini: _GeminiPoolClient | None, target_dur: float = 7.0, used_hashes: set[str] | None = None, bank_md5s: set[str] | None = None) -> bool:
     tmp_dl, fdir = out_mp4.with_suffix(".rawdl"), out_mp4.parent / f"insp_{out_mp4.stem}"
     is_wrath = bool(AYAH_SCENE_PROFILES[theme].get("is_wrath", True))
     try:
         if not _dl_file(url, tmp_dl, 40, 70000):
             return False
         raw_hash = _file_md5(tmp_dl)
-        if used_hashes is not None and raw_hash in used_hashes:
+        if (used_hashes and raw_hash in used_hashes) or (bank_md5s and raw_hash in bank_md5s):
             return False
         info = json.loads(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration", "-of", "json", str(tmp_dl)], capture_output=True, text=True, timeout=12).stdout or "{}")
         dur, st0 = float((info.get("format") or {}).get("duration") or 0), (info.get("streams") or [{}])[0]
@@ -645,6 +711,8 @@ def _download_clean_stock_clip(url: str, out_mp4: Path, theme: str, tafsir_brief
         if out_mp4.exists() and out_mp4.stat().st_size >= 30000:
             if used_hashes is not None:
                 used_hashes.add(raw_hash)
+            if bank_md5s is not None:
+                bank_md5s.add(raw_hash)
             return True
     except Exception:
         pass
@@ -653,13 +721,19 @@ def _download_clean_stock_clip(url: str, out_mp4: Path, theme: str, tafsir_brief
     out_mp4.unlink(missing_ok=True); return False
 
 
-def _fetch_unique_clips_for_ayah(plan: dict, needed: int, work_dir: Path, used_urls: set[str], used_stock_ids: set[str], used_bank_fids: set[str], used_hashes: set[str], bank_state: dict, gemini: _GeminiPoolClient | None, use_bank: bool = True, target_clip_dur: float = 7.0) -> list[tuple[Path, str]]:
+def _fetch_unique_clips_for_ayah(plan: dict, needed: int, work_dir: Path, used_urls: set[str], used_stock_ids: set[str], used_bank_fids: set[str], used_hashes: set[str], bank_md5s: set[str], bank_state: dict, gemini: _GeminiPoolClient | None, ai_ctx: dict, use_bank: bool = True, allow_ai: bool = True, target_clip_dur: float = 7.0) -> list[tuple[Path, str]]:
     theme, prof, tafsir_brief, extra_forb = plan["theme"], AYAH_SCENE_PROFILES[plan["theme"]], plan["tafsir_brief"], plan["forbidden_words"]
     found, bank_clips, t_start, dl_tries = [], bank_state.get("clips", {}), time.time(), 0
 
-    if use_bank and telegram_bank and bank_clips:
-        raw_tags = (plan.get("bank_tags") or []) if plan.get("gemini_planned_bank") else prof["bank_tags"]
-        for tg in dict.fromkeys(raw_tags):
+    # 1) الأولوية الأولى: الرسم بالذكاء الاصطناعي وتخزينه في البنك فوراً
+    if allow_ai and len(found) < needed:
+        if drawn := _try_ai_draw_for_ayah(plan, work_dir, ai_ctx, used_bank_fids, used_hashes, bank_state, gemini):
+            found.append(drawn)
+
+    # 2) الأولوية الثانية: السحب من المستودع (بدون تكرار عبر الأيام)
+    if use_bank and telegram_bank and bank_clips and len(found) < needed:
+        raw_tags = list(dict.fromkeys((plan.get("bank_tags") or []) + prof["bank_tags"]))
+        for tg in raw_tags:
             if len(found) >= needed or tg not in bank_clips:
                 continue
             entries = bank_clips[tg] if isinstance(bank_clips[tg], list) else [bank_clips[tg]]
@@ -681,13 +755,16 @@ def _fetch_unique_clips_for_ayah(plan: dict, needed: int, work_dir: Path, used_u
                 used_hashes.add(h); found.append((out_p, f"bank:{tg}"))
                 print(f"   🎞️ [آية {plan['ayah']} | {theme}] من المخزن: #{tg}", flush=True)
 
+    # 3) الأولوية الثالثة: المواقع الخارجية + حفظ ووسم الشرائح النظيفة داخل المستودع
     queries = list(dict.fromkeys((plan.get("stock_queries") or []) + prof["stock_queries"]))[:4]
+    store_tag = plan.get("stock_tag") or prof["bank_tags"][0]
+    store_scope = "shared" if store_tag.startswith("world_") else "islamic"
 
     if (px_k := (os.getenv("PEXELS_API_KEY") or os.getenv("PEXELS_KEY") or "").strip()) and len(found) < needed:
         for orient in ("portrait", None):
             for page in (1, 2):
                 for q in queries:
-                    if len(found) >= needed or dl_tries >= 12 or (time.time() - t_start) > 90:
+                    if len(found) >= needed or dl_tries >= 10 or (time.time() - t_start) > 85:
                         break
                     try:
                         pp = {"query": q, "per_page": 15, "page": page} | ({"orientation": orient} if orient else {})
@@ -704,12 +781,13 @@ def _fetch_unique_clips_for_ayah(plan: dict, needed: int, work_dir: Path, used_u
                                 pics = v.get("video_pictures") or []
                                 cands.append({"vk": vk, "url": u, "thumb": (pics[len(pics) // 2].get("picture") if pics else None) or v.get("image") or "", "id": v.get("id", 0)})
                         for c in _batch_prescreen_thumbnails(cands, tafsir_brief, gemini):
-                            if len(found) >= needed or dl_tries >= 12:
+                            if len(found) >= needed or dl_tries >= 10:
                                 break
                             dl_tries += 1; out_p = work_dir / f"pxl_{theme}_{len(found)}_{c['id']}_{random.randint(10,99)}.mp4"
-                            if _download_clean_stock_clip(c["url"], out_p, theme, tafsir_brief, gemini, target_clip_dur, used_hashes):
+                            if _download_clean_stock_clip(c["url"], out_p, theme, tafsir_brief, gemini, target_clip_dur, used_hashes, bank_md5s):
                                 used_urls.add(c["url"]); used_stock_ids.add(c["vk"]); found.append((out_p, c["vk"]))
                                 print(f"   🎥 [آية {plan['ayah']} | {theme}] شريحة Pexels (p{page})", flush=True)
+                                _store_clip_in_bank(out_p, store_tag, store_scope, "stock:pexels_hd", c["vk"], used_bank_fids, bank_state)
                     except Exception:
                         continue
 
@@ -717,7 +795,7 @@ def _fetch_unique_clips_for_ayah(plan: dict, needed: int, work_dir: Path, used_u
         for page in (1, 2):
             for cat in (["nature", None] if prof.get("allow_uncategorized_pixabay") else ["nature"]):
                 for q in queries:
-                    if len(found) >= needed or dl_tries >= 14 or (time.time() - t_start) > 100:
+                    if len(found) >= needed or dl_tries >= 12 or (time.time() - t_start) > 95:
                         break
                     try:
                         pr = {"key": pb_k, "q": q, "video_type": "film", "order": "popular", "safesearch": "true", "per_page": 20, "page": page, "min_width": 720, "min_height": 720} | ({"category": cat} if cat else {})
@@ -735,12 +813,13 @@ def _fetch_unique_clips_for_ayah(plan: dict, needed: int, work_dir: Path, used_u
                             if (u := cv.get("url")) and u not in used_urls:
                                 cands.append({"vk": hk, "url": u, "thumb": cv.get("thumbnail") or (vs.get("tiny") or {}).get("thumbnail") or "", "id": hit["id"]})
                         for c in _batch_prescreen_thumbnails(cands, tafsir_brief, gemini):
-                            if len(found) >= needed or dl_tries >= 14:
+                            if len(found) >= needed or dl_tries >= 12:
                                 break
                             dl_tries += 1; out_p = work_dir / f"px_{theme}_{len(found)}_{c['id']}_{random.randint(10,99)}.mp4"
-                            if _download_clean_stock_clip(c["url"], out_p, theme, tafsir_brief, gemini, target_clip_dur, used_hashes):
+                            if _download_clean_stock_clip(c["url"], out_p, theme, tafsir_brief, gemini, target_clip_dur, used_hashes, bank_md5s):
                                 used_urls.add(c["url"]); used_stock_ids.add(c["vk"]); found.append((out_p, c["vk"]))
                                 print(f"   🎥 [آية {plan['ayah']} | {theme}] شريحة Pixabay (p{page})", flush=True)
+                                _store_clip_in_bank(out_p, store_tag, store_scope, "stock:pixabay_hd", c["vk"], used_bank_fids, bank_state)
                     except Exception:
                         continue
     return found
@@ -867,7 +946,7 @@ def _send_telegram(video_path: Path, caption: str):
     print(f"{'✅ تم إرسال' if (r.status_code == 200 and r.json().get('ok')) else '⚠️ تعذر إرسال'} {video_path.name}", flush=True)
 
 
-def _assemble_variant(bmode: str, blbl: str, passage: dict, rec_k: str, auto_pick: bool, strict_rec: bool, args, work_dir: Path, out_mp4: Path, bank_state: dict, sfx_cache: dict, gemini: _GeminiPoolClient | None, u_urls: set, u_ids: set, u_fids: set, u_hashes: set, state: dict, slot_k: str, excl_ids: set) -> dict:
+def _assemble_variant(bmode: str, blbl: str, passage: dict, rec_k: str, auto_pick: bool, strict_rec: bool, args, work_dir: Path, out_mp4: Path, bank_state: dict, sfx_cache: dict, gemini: _GeminiPoolClient | None, ai_ctx: dict, u_urls: set, u_ids: set, u_fids: set, u_hashes: set, bank_md5s: set, state: dict, slot_k: str, excl_ids: set) -> dict:
     chosen, segs, final_rec = passage, [], rec_k
     for att in range(3):
         surah = chosen["surah"]; s_name, _ = _fetch_surah_info(surah); active_rec = rec_k
@@ -900,11 +979,11 @@ def _assemble_variant(bmode: str, blbl: str, passage: dict, rec_k: str, auto_pic
         if nc > 1 and (sdur / nc) < 2.8:
             nc = max(1, int(sdur // 3.0))
         gt = min(7.4, max(5.2, (sdur / nc) + 0.5))
-        clips = _fetch_unique_clips_for_ayah(pl, nc, work_dir, u_urls, u_ids, u_fids, u_hashes, bank_state, gemini, not args.skip_bank, gt)
+        clips = _fetch_unique_clips_for_ayah(pl, nc, work_dir, u_urls, u_ids, u_fids, u_hashes, bank_md5s, bank_state, gemini, ai_ctx, not args.skip_bank, True, gt)
         if len(clips) < nc:
             for fb in dict.fromkeys(AYAH_SCENE_PROFILES[th].get("fallback_themes", []) + ["cosmos", "earthquake", "thunder", "hellfire", "paradise"]):
                 if fb != th:
-                    clips.extend(_fetch_unique_clips_for_ayah({"ayah": pl["ayah"], "theme": fb, "bank_tags": [], "gemini_planned_bank": True, "tafsir_brief": pl["tafsir_brief"], "stock_queries": AYAH_SCENE_PROFILES[fb]["stock_queries"], "forbidden_words": pl["forbidden_words"]}, nc - len(clips), work_dir, u_urls, u_ids, u_fids, u_hashes, bank_state, gemini, not args.skip_bank, gt))
+                    clips.extend(_fetch_unique_clips_for_ayah({"ayah": pl["ayah"], "theme": fb, "bank_tags": [], "stock_tag": AYAH_SCENE_PROFILES[fb]["bank_tags"][0], "gemini_planned_bank": True, "tafsir_brief": pl["tafsir_brief"], "stock_queries": AYAH_SCENE_PROFILES[fb]["stock_queries"], "forbidden_words": pl["forbidden_words"]}, nc - len(clips), work_dir, u_urls, u_ids, u_fids, u_hashes, bank_md5s, bank_state, gemini, ai_ctx, not args.skip_bank, False, gt))
                     if len(clips) >= nc:
                         break
         if not clips:
@@ -962,7 +1041,11 @@ def main():
     p.add_argument("--out-prefix", default="daily_quran_reel"); p.add_argument("--out", default=""); args = p.parse_args()
 
     state, gemini = _load_daily_state(), _GeminiPoolClient()
-    print(f"🤖 مفاتيح Gemini النشطة: {len(gemini.keys)}", flush=True)
+    deapi_k = (os.getenv("DEAPI_API_KEY") or os.getenv("DEAPI_KEY") or "").strip()
+    hf_toks = api_bank_worker._parse_hf_tokens() if api_bank_worker else []
+    ai_ctx = {"enabled": bool(api_bank_worker and (deapi_k or hf_toks)), "deapi_key": deapi_k, "hf_tokens": hf_toks, "exhausted_tokens": set(), "dead_spaces": set(), "drawn": 0, "max_draws": 8, "t0": time.time()}
+    print(f"🤖 مفاتيح Gemini: {len(gemini.keys)} | 🎨 الرسم: {'مفعل' if ai_ctx['enabled'] else 'معطل'} (deAPI={bool(deapi_k)}, HF×{len(hf_toks)})", flush=True)
+
     auto_rec = not (args.reciter and args.reciter != "auto" and args.reciter in RECITERS)
     if not auto_rec:
         malak_rec = args.reciter
@@ -972,23 +1055,32 @@ def main():
     ph = _pick_passage(args, state, "used_passages_hawqala", {pm["id"]})
     _save_daily_state(state)
 
-    bank_state: dict = {"clips": {}}
+    bank_state, bank_md5s, bank_stock_ids = {"clips": {}}, set(), set()
     if not args.skip_bank and telegram_bank is not None:
         try:
-            telegram_bank.sync_from_bot_updates(prune_deleted=True); bank_state = telegram_bank.load_bank_state()
-            print(f"📦 بنك تلجرام جاهز: {len(bank_state.get('clips', {}))} وسم متاح.", flush=True)
+            telegram_bank.sync_from_bot_updates(prune_deleted=True)
+            bank_state = telegram_bank.load_bank_state()
+            _, bank_md5s, bank_stock_ids = telegram_bank.get_used_media_fingerprints()
+            print(f"📦 بنك تلجرام: {len(bank_state.get('clips', {}))} وسم | {len(bank_md5s)} بصمة مخزنة.", flush=True)
         except Exception as e:
             print(f"⚠️ تعذر مزامنة البنك: {e}", flush=True)
 
     prefix, out_dir, work_dir = (Path(args.out).stem if args.out else args.out_prefix), (Path(args.out).parent if args.out else Path(".")), Path(tempfile.mkdtemp(prefix="quran_daily_"))
     out_dir.mkdir(parents=True, exist_ok=True)
     try:
-        uu, ui, uf, uh, sc = set(), set(), set(), set(), {}
-        h1 = _assemble_variant("malak", CHANNEL_NAME_AR, pm, malak_rec, auto_rec, False, args, work_dir, out_dir / f"{prefix}_malak.mp4", bank_state, sc, gemini, uu, ui, uf, uh, state, "used_passages", set())
-        h2 = _assemble_variant("hawqala", f"{HAWQALA_TEXT_AR} 🌖", ph, "muaiqly", False, True, args, work_dir, out_dir / f"{prefix}_hawqala.mp4", bank_state, sc, gemini, uu, ui, uf, uh, state, "used_passages_hawqala", {h1["passage_id"]})
-        st = _load_daily_state(); st["history"] = (st["history"] + [h1, h2])[-80:]; _save_daily_state(st)
+        uu, ui = set(), set(bank_stock_ids)
+        uf, uh, sc = set(state.get("used_fids", [])), set(state.get("used_hashes", [])), {}
+        h1 = _assemble_variant("malak", CHANNEL_NAME_AR, pm, malak_rec, auto_rec, False, args, work_dir, out_dir / f"{prefix}_malak.mp4", bank_state, sc, gemini, ai_ctx, uu, ui, uf, uh, bank_md5s, state, "used_passages", set())
+        h2 = _assemble_variant("hawqala", f"{HAWQALA_TEXT_AR} 🌖", ph, "muaiqly", False, True, args, work_dir, out_dir / f"{prefix}_hawqala.mp4", bank_state, sc, gemini, ai_ctx, uu, ui, uf, uh, bank_md5s, state, "used_passages_hawqala", {h1["passage_id"]})
+        st = _load_daily_state()
+        st["history"] = (st["history"] + [h1, h2])[-80:]
+        st["used_fids"] = (st.get("used_fids", []) + sorted(uf))[-240:]
+        st["used_hashes"] = (st.get("used_hashes", []) + sorted(uh))[-300:]
+        _save_daily_state(st)
     finally:
         shutil.rmtree(work_dir, ignore_errors=True)
+        if api_bank_worker is not None:
+            shutil.rmtree(api_bank_worker.WORK_DIR, ignore_errors=True)
 
 
 if __name__ == "__main__":
