@@ -98,6 +98,76 @@
       "prompt_en": "Vertical 9:16 IMAX cinema scene, terrifying dark abyss engulfed in raging infernal flames and heavy black smoke, ominous punishing atmosphere, cinematic dark visual effects, 8k",
       "motion_prompt_en": "Intense upward camera movement rising through boiling dark clouds and roaring fire pits",
       "requested_for": "surah_69_ayah_10"
+    },
+    {
+      "tag": "islamic_q_s59_v21_1",
+      "scope": "islamic",
+      "kind": "world",
+      "strict_islamic": true,
+      "allow_disbelievers_torment": false,
+      "is_wrath": false,
+      "prefer_ai": true,
+      "audio_profile": "thunder",
+      "keywords_ar": "جبل، متصدع، قرآن، خشوع، نور",
+      "prompt_en": "dramatic IMAX 9:16 layered scene, a majestic towering mountain splitting with reverence and glowing divine light representing the awe of the Quran, cinematic volumetric lighting, 8k resolution. Dramatic volumetric lighting, clearly visible foreground and background, well-exposed shadows, rich contrast, never pitch-black.",
+      "motion_prompt_en": "slow camera push-in towards the splitting mountain with particles floating",
+      "requested_for": "surah_59_ayah_21"
+    },
+    {
+      "tag": "islamic_q_s59_v21_2",
+      "scope": "shared",
+      "kind": "world",
+      "strict_islamic": false,
+      "allow_disbelievers_torment": false,
+      "is_wrath": false,
+      "prefer_ai": true,
+      "audio_profile": "",
+      "keywords_ar": "تفكر، أمثال، سماء، نجوم، عبرة",
+      "prompt_en": "dramatic IMAX 9:16 layered scene, a vast cosmic starry night sky with gentle aurora lights illuminating an open landscape for deep contemplation, cinematic lighting, 8k resolution. Dramatic volumetric lighting, clearly visible foreground and background, well-exposed shadows, rich contrast, never pitch-black.",
+      "motion_prompt_en": "gentle panning across the starry sky with twinkling starlight",
+      "requested_for": "surah_59_ayah_21"
+    },
+    {
+      "tag": "islamic_q_s59_v22",
+      "scope": "shared",
+      "kind": "world",
+      "strict_islamic": false,
+      "allow_disbelievers_torment": false,
+      "is_wrath": false,
+      "prefer_ai": true,
+      "audio_profile": "",
+      "keywords_ar": "عالم الغيب، الرحمن، الرحيم، نور سماء",
+      "prompt_en": "dramatic IMAX 9:16 layered scene, magnificent divine heavenly light radiating from above through deep layers of clouds and cosmos, symbolizing mercy and unseen knowledge, cinematic lighting, 8k resolution. Dramatic volumetric lighting, clearly visible foreground and background, well-exposed shadows, rich contrast, never pitch-black.",
+      "motion_prompt_en": "smooth vertical pan revealing the vast realm of light and clouds",
+      "requested_for": "surah_59_ayah_22"
+    },
+    {
+      "tag": "islamic_q_s59_v23",
+      "scope": "islamic",
+      "kind": "world",
+      "strict_islamic": true,
+      "allow_disbelievers_torment": false,
+      "is_wrath": false,
+      "prefer_ai": true,
+      "audio_profile": "thunder",
+      "keywords_ar": "الملك، القدوس، العزيز، الجبار، نور عظيم",
+      "prompt_en": "dramatic IMAX 9:16 layered scene, grand cosmic architecture glowing with golden and ethereal light, representing supreme majesty, power, and absolute sovereignty, cinematic volumetric lighting, 8k resolution. Dramatic volumetric lighting, clearly visible foreground and background, well-exposed shadows, rich contrast, never pitch-black.",
+      "motion_prompt_en": "slow majestic camera movement through grand luminous structures",
+      "requested_for": "surah_59_ayah_23"
+    },
+    {
+      "tag": "islamic_q_s59_v24",
+      "scope": "shared",
+      "kind": "world",
+      "strict_islamic": false,
+      "allow_disbelievers_torment": false,
+      "is_wrath": false,
+      "prefer_ai": true,
+      "audio_profile": "birds",
+      "keywords_ar": "الخالق، المصور، تسبيح، طبيعة ساحرة، نجوم",
+      "prompt_en": "dramatic IMAX 9:16 layered scene, breathtaking creation of diverse universe elements, glowing flora, crystal waters, and swirling galaxies all in harmonious praise, cinematic golden hour and starry lighting, 8k resolution. Dramatic volumetric lighting, clearly visible foreground and background, well-exposed shadows, rich contrast, never pitch-black.",
+      "motion_prompt_en": "sweeping drone shot over magical glowing landscapes and celestial bodies",
+      "requested_for": "surah_59_ayah_24"
     }
   ]
 }
