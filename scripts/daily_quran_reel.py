@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scripts/daily_quran_reel.py — تخيّل قرآني ونبوي غني + رسم أولوية + مزامنة عبارات + فحص سمعي ضد الموسيقى."""
+"""scripts/daily_quran_reel.py — تخيّل قرآني ونبوي + رسم أولوية + فحص سمعي + كسر لطيف للنهاية."""
 from __future__ import annotations
 
 import argparse, base64, datetime, hashlib, io, json, math, os, random, re, shutil, subprocess, sys, tempfile, time
@@ -33,7 +33,7 @@ try:
 except Exception:
     _repo_is_safe_tag = None
 
-UA_HEADER = {"User-Agent": "MalakAlMarifa/9.0 (https://github.com/qamarsyria/malak-factory)"}
+UA_HEADER = {"User-Agent": "MalakAlMarifa/9.1 (https://github.com/qamarsyria/malak-factory)"}
 DAILY_STATE_FILE = _REPO_ROOT / "state" / "quran_daily_state.json"
 GEMINI_CATALOG_FILE = _REPO_ROOT / "state" / "gemini_bank_catalog.json"
 CHANNEL_NAME_AR = os.getenv("CHANNEL_BRAND_AR", "ملاك المعرفة").strip()
@@ -67,7 +67,6 @@ QURAN_PASSAGES = [
     ]
 ]
 
-# موسوعة التخيّل البصري من القرآن والتفسير والسنة مع مراعاة تعدّد الأسماء
 QURAN_CONCEPT_LEXICON: list[tuple[tuple[str, ...], str]] = [
     (("حطمه", "موصده", "عمد ممدده"), "Al-Hutamah crushing Hellfire: colossal red-hot molten-iron vault gates slamming shut between glowing iron pillars over roaring crushing inferno flames"),
     (("سعير", "لظي", "شواظ"), "As-Sa'ir / Laza blazing Hellfire: towering tongues of glowing crimson-amber fire leaping upward past dark obsidian cliffs with castle-sized glowing embers"),
@@ -400,7 +399,6 @@ def _batch_prescreen_thumbnails(candidates: list[dict], tafsir_brief: str, gemin
 
 
 def _gemini_audio_is_pure_sfx(audio_path: Path, theme: str, gemini: _GeminiPoolClient | None) -> bool:
-    """فحص سمعي إجباري صارم (Fail-Closed): يمنع الموسيقى والبشر وتداخل الماء/الطيور مع النار/البركان."""
     if not gemini or not gemini.available():
         return False
     tmp_mp3 = audio_path.with_suffix(".gchk.mp3")
@@ -558,8 +556,7 @@ def _classify_ayah_theme(txt: str, default_theme: str = "hellfire") -> str:
 
 def _extract_quranic_visual_hints(raw_text: str) -> str:
     norm = _norm_ar(raw_text)
-    hits = [desc for keys, desc in QURAN_CONCEPT_LEXICON if any(_norm_ar(k) in norm for k in keys)]
-    return " | ".join(hits[:3])
+    return " | ".join([desc for keys, desc in QURAN_CONCEPT_LEXICON if any(_norm_ar(k) in norm for k in keys)][:3])
 
 
 def _choose_reciter_via_gemini(passage: dict, previews: list[str], gemini: _GeminiPoolClient | None, fallback: str) -> str:
@@ -660,7 +657,7 @@ def _store_clip_in_bank(clip_p: Path, tag: str, scope: str, theme: str, source: 
             _register_gemini_catalog_item(custom_item)
         if smp := _fetch_sfx_sample(theme, work_dir, sfx_cache, gemini):
             cdur = _get_dur(clip_p)
-            _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(clip_p), "-stream_loop", "-1", "-i", str(smp), "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-af", f"afade=t=in:st=0:d=0.15,afade=t=out:st={max(0.0, cdur - 0.35):.3f}:d=0.35", "-t", f"{cdur:.3f}", "-movflags", "+faststart", str(tmp_av)], 45)
+            _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(clip_p), "-stream_loop", "-1", "-i", str(smp), "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-af", f"afade=t=in:st=0:d=0.25:curve=hsin,afade=t=out:st={max(0.0, cdur - 0.55):.3f}:d=0.55:curve=hsin", "-t", f"{cdur:.3f}", "-movflags", "+faststart", str(tmp_av)], 45)
             if tmp_av.exists() and tmp_av.stat().st_size > 20000:
                 upload_p, sfx_ok = tmp_av, True
         before = {e.get("file_id") for e in (bank_state.get("clips", {}).get(tag) or []) if isinstance(e, dict)}
@@ -763,7 +760,7 @@ def _plan_scenes_via_gemini(surah: int, surah_name: str, ayah_segments: list[dic
             f"أنت مفسر ومخرج سينمائي قرآني ومهندس برومبتات رسم IMAX للذكاء الاصطناعي.\n"
             f"الضوابط الشرعية: ممنوع تجسيد الذات الإلهية أو الملائكة أو الأنبياء أو الصحابة أو أي بشر بالجنة/الأسماء الحسنى (بالقصص صوّر المعجزة والمكان فقط). وفي آيات الكفار والعذاب ويأجوج ومأجوج مسموح تجسيد الكفار المعذبين وجيوش الشر بأبشع صورة (allow_disbelievers_torment=true).\n"
             f"قواعد التخيّل والأسماء المتعددة:\n"
-            f"- استخدم معاني التفسير والسنة للكلمات الرئيسية المتعددة (مثل الحُطمة، سقر، السعير، لظى، الهاوية، الفردوس، عدن، الكوثر، العهن المنفوش، وردة كالدهان، أعجاز نخل خاوية) لتصنع prompt_en وصفاً سينمائياً غنياً من 3 طبقات مع إضاءة واضحة تكشف التفاصيل حتى في الليل.\n"
+            f"- استخدم معاني التفسير والسنة للكلمات الرئيسية المتعددة (الحُطمة، سقر، السعير، لظى، الهاوية، الفردوس، عدن، الكوثر، العهن المنفوش، وردة كالدهان، أعجاز نخل خاوية) لتصنع prompt_en وصفاً سينمائياً من 3 طبقات مع إضاءة واضحة تكشف التفاصيل حتى في الليل.\n"
             f"- لمطابقة الصوت بالصورة: للآيات >= 9 ثوانٍ ذات التحوّل البصري قسّمها إلى 2 subscenes مرتبين زمنياً وضع في anchor_phrase أول 3 كلمات عربية لبداية كل عبارة.\n\n"
             f"لكل آية في {surah_name} أرجع:\n"
             f'{{"ayah": 1, "subscenes": [{{"anchor_phrase": "أول 3 كلمات", "theme": "...", "bank_tags": [], "stock_tag": "islamic_...", "tafsir_brief": "...", "stock_queries": ["2 words", "2 words"], "forbidden_words": [], "draw_scene": {{"tag": "islamic_q_s{surah}_...", "scope": "islamic|shared", "keywords_ar": "كلمات، عربية", "prompt_en": "dramatic IMAX 9:16 layered scene...", "motion_prompt_en": "...", "allow_disbelievers_torment": false, "is_wrath": true, "audio_profile": "hellfire|volcano|earthquake|thunder|rain|wind|flood|water_stream|birds|none"}}}}]}}\n\n'
@@ -925,7 +922,7 @@ def _build_timeline_sfx(timeline: list[dict], total_dur: float, work_dir: Path, 
         dur = max(0.3, (total_dur - cur) if i == len(timeline) - 1 else ts["dur"]); cur += dur
         smp, out = _fetch_sfx_sample(ts["theme"], work_dir, cache, gemini), work_dir / f"{tag}_sfx_{i}.wav"
         if smp and smp.exists():
-            any_real = True; _run(["ffmpeg", "-y", "-loglevel", "error", "-stream_loop", "-1", "-i", str(smp), "-t", f"{dur:.3f}", "-af", f"afade=t=in:st=0:d=0.30,afade=t=out:st={max(0.0, dur - 0.35):.3f}:d=0.35", str(out)], 30)
+            any_real = True; _run(["ffmpeg", "-y", "-loglevel", "error", "-stream_loop", "-1", "-i", str(smp), "-t", f"{dur:.3f}", "-af", f"afade=t=in:st=0:d=0.30:curve=hsin,afade=t=out:st={max(0.0, dur - 0.35):.3f}:d=0.35:curve=hsin", str(out)], 30)
         else:
             _run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"anullsrc=r=44100:cl=stereo:d={dur:.3f}", str(out)], 20)
         wavs.append(out)
@@ -965,11 +962,12 @@ def _prepare_ayahs(surah: int, start_ay: int, max_end: int, rec_k: str, target_d
             if segs:
                 break
             raise RuntimeError(f"تعذر تحميل تلاوة {urec} للآية {surah}:{ay}")
-        _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp3), "-af", "silenceremove=start_periods=1:start_silence=0.06:start_threshold=-56dB,areverse,silenceremove=start_periods=1:start_silence=0.22:start_threshold=-56dB,areverse,aresample=44100", str(wc)], 60)
+        # الحفاظ على صدى ختام الآية الطبيعي (0.45ث) ومنع بتر الحرف الأخير
+        _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp3), "-af", "silenceremove=start_periods=1:start_silence=0.06:start_threshold=-56dB,areverse,silenceremove=start_periods=1:start_silence=0.45:start_threshold=-58dB,areverse,aresample=44100", str(wc)], 60)
         dur = _get_dur(wc)
         if segs and cur_t >= min_acc and ((cur_t + dur) > max_cap or abs(target_dur - cur_t) <= abs(target_dur - (cur_t + dur))):
             wc.unlink(missing_ok=True); mp3.unlink(missing_ok=True); break
-        _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(wc), "-af", f"afade=t=in:st=0:d=0.025,afade=t=out:st={max(0.0, dur - 0.04):.3f}:d=0.04", str(ws)], 30)
+        _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(wc), "-af", f"afade=t=in:st=0:d=0.03:curve=hsin,afade=t=out:st={max(0.0, dur - 0.12):.3f}:d=0.12:curve=hsin", str(ws)], 30)
         wc.unlink(missing_ok=True); ws.rename(wc); dur = _get_dur(wc)
         txt = _fetch_ayah_exact_quran_text(surah, ay)
         segs.append({"ayah": ay, "raw_text": txt, "start": cur_t, "end": cur_t + dur, "dur": dur, "wav": wc, "theme": _classify_ayah_theme(txt, def_th)})
@@ -1006,19 +1004,20 @@ def _assemble_variant(bmode: str, blbl: str, passage: dict, rec_k: str, auto_pic
             break
         chosen = _pick_passage(args, state, slot_k, excl_ids | {chosen["id"]}); _save_daily_state(state)
 
-    surah = chosen["surah"]; s_name, _ = _fetch_surah_info(surah); end_ay, total_dur = segs[-1]["ayah"], segs[-1]["end"] + 0.6
+    surah = chosen["surah"]; s_name, _ = _fetch_surah_info(surah); end_ay, tail_pad = segs[-1]["ayah"], 1.1
+    total_dur = segs[-1]["end"] + tail_pad
     all_sub_plans = _plan_scenes_via_gemini(surah, s_name, segs, bank_state, gemini)
     for sg, sps in zip(segs, all_sub_plans):
         sg["theme"] = sps[0]["theme"]
 
     rec_wav = work_dir / f"{bmode}_rec.wav"
-    _run(["ffmpeg", "-y", "-loglevel", "error", *[a for s in segs for a in ("-i", str(s["wav"]))], "-filter_complex", "".join(f"[{i}:a]" for i in range(len(segs))) + f"concat=n={len(segs)}:v=0:a=1,apad=pad_dur=0.6[a]", "-map", "[a]", "-t", f"{total_dur:.3f}", str(rec_wav)], 60)
+    _run(["ffmpeg", "-y", "-loglevel", "error", *[a for s in segs for a in ("-i", str(s["wav"]))], "-filter_complex", "".join(f"[{i}:a]" for i in range(len(segs))) + f"concat=n={len(segs)}:v=0:a=1,apad=pad_dur={tail_pad:.1f}[a]", "-map", "[a]", "-t", f"{total_dur:.3f}", str(rec_wav)], 60)
 
     timeline = []
     for s_idx, (sg, sub_list) in enumerate(zip(segs, all_sub_plans)):
         for sub_idx, pl in enumerate(sub_list):
             is_very_last = (s_idx == len(segs) - 1) and (sub_idx == len(sub_list) - 1)
-            th, sdur = pl["theme"], pl["dur"] + (0.6 if is_very_last else 0.0)
+            th, sdur = pl["theme"], pl["dur"] + (tail_pad if is_very_last else 0.0)
             nc = max(1, min(2, math.ceil(sdur / 7.2)))
             gt = min(7.4, max(4.8, (sdur / nc) + 0.5))
             clips = _fetch_unique_clips_for_ayah(pl, nc, work_dir, u_urls, u_ids, u_fids, u_hashes, bank_md5s, bank_state, sfx_cache, gemini, ai_ctx, not args.skip_bank, True, gt)
@@ -1067,9 +1066,15 @@ def _assemble_variant(bmode: str, blbl: str, passage: dict, rec_k: str, auto_pic
         sp = work_dir / f"{bmode}_sub_{ci}.png"
         if _render_ayah_subtitle_png(cd["text"], sp):
             inputs.extend(["-loop", "1", "-t", f"{total_dur:.3f}", "-i", str(sp)]); fc.append(f"[{cur_v}][{next_i}:v]overlay=0:0:enable='between(t,{cd['start']:.3f},{cd['end']:.3f})':shortest=1[vs{ci}];"); cur_v = f"vs{ci}"; next_i += 1
+
     sv = max(0.0, min(0.45, args.sfx_vol))
-    fc.append(f"[0:a]loudnorm=I=-14:TP=-1.5:LRA=11,volume=1.0[recit];[{sfx_i}:a]atrim=0:{total_dur:.3f},asetpts=PTS-STARTPTS,volume={sv:.2f}[sfx];[recit][sfx]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[aout];" if (sfx_i >= 0 and sv > 0) else "[0:a]loudnorm=I=-14:TP=-1.5:LRA=11,alimiter=limit=0.95[aout];")
-    fc.append(f"[{cur_v}]format=yuv420p[vout]")
+    fade_a_st = max(0.0, total_dur - 1.25)
+    fade_v_st = max(0.0, total_dur - 0.55)
+    if sfx_i >= 0 and sv > 0:
+        fc.append(f"[0:a]loudnorm=I=-14:TP=-1.5:LRA=11,volume=1.0[recit];[{sfx_i}:a]atrim=0:{total_dur:.3f},asetpts=PTS-STARTPTS,volume={sv:.2f}[sfx];[recit][sfx]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95,afade=t=out:st={fade_a_st:.3f}:d=1.20:curve=hsin[aout];")
+    else:
+        fc.append(f"[0:a]loudnorm=I=-14:TP=-1.5:LRA=11,alimiter=limit=0.95,afade=t=out:st={fade_a_st:.3f}:d=1.20:curve=hsin[aout];")
+    fc.append(f"[{cur_v}]fade=t=out:st={fade_v_st:.3f}:d=0.55,format=yuv420p[vout]")
 
     print(f"🎬 [{blbl}] جاري المونتاج ({len(timeline)} مشهد متطابق مع التلاوة)...", flush=True)
     _run(["ffmpeg", "-y", "-loglevel", "error", *inputs, "-filter_complex", "".join(fc), "-map", "[vout]", "-map", "[aout]", "-t", f"{total_dur:.3f}", "-c:v", "libx264", "-preset", "medium", "-crf", "25", "-maxrate", "950k", "-bufsize", "1900k", "-movflags", "+faststart", "-fps_mode", "cfr", "-c:a", "aac", "-b:a", "96k", "-ar", "44100", str(out_mp4)], 360)
