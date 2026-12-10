@@ -1,17 +1,19 @@
-name: Edit Image Pro (HF ZeroGPU / Kaggle)
+name: Edit Image & Video Pro (Smart Auto)
 
 on:
   workflow_dispatch:
     inputs:
       operation_mode:
-        description: "نوع العملية (direct_head_swap ينقل الوجه والشعر الكثيف مع ضبط الزاوية | expressive_face_swap للوجه فقط | real_composite بدون AI)"
+        description: "الوضع (auto يحدد تلقائياً تعديل/دمج/تبديل/فيديو | animate_video لتحريك الصورة لفيديو)"
         required: true
         type: choice
-        default: "direct_head_swap"
+        default: "auto"
         options:
+          - auto
+          - animate_video
+          - edit_person
           - direct_head_swap
           - expressive_face_swap
-          - edit_person
           - place_in_background
           - replace_person_in_scene
           - real_composite
@@ -20,27 +22,28 @@ on:
         required: false
         default: "assets/characters/zayd.jpg"
       custom_image_url:
-        description: "أو رابط صورة خارجية للشخص (بدلاً من المستودع - اختياري)"
+        description: "أو رابط صورة خارجية للشخص (اختياري)"
         required: false
         default: ""
       second_image:
-        description: "مسار أو رابط الصورة الثانية (المشهد/الخلفية - مطلوب في direct_head_swap و expressive_face_swap و real_composite)"
+        description: "صورة ثانية (المشهد/الخلفية - اتركها فاضية للتعديل أو الفيديو)"
         required: false
         default: ""
       prompt:
-        description: "اكتب التعديل المطلوب بالعربي أو الإنجليزي (لأوضاع edit_person و place_in_background و replace_person_in_scene)"
+        description: "اكتب طلبك بالعربي أو الإنجليزي (تعديل صورة، تبديل/خلفية، أو تحريك لفيديو)"
         required: true
         default: "حافظ على الملامح والشعر مع تساقط مطر وملابس شتوية وأرض مبللة بالمطر"
       face_lock:
-        description: "تثبيت الملامح (head_and_face يثبت الوجه والشعر | edit_only عند تعديل الشعر أو الذقن)"
+        description: "تثبيت الملامح (auto يقرر تلقائياً | head_and_face يثبت الوجه والشعر | edit_only عند تعديل الشعر)"
         required: true
         type: choice
-        default: "head_and_face"
+        default: "auto"
         options:
+          - auto
           - head_and_face
           - edit_only
       engine:
-        description: "المحرك (fast_hf سريع | kaggle_gpu بديل)"
+        description: "المحرك (fast_hf سريع وموصى به | kaggle_gpu بديل لتعديل الصور)"
         required: true
         type: choice
         default: "fast_hf"
@@ -67,49 +70,24 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install Dependencies
-        run: |
-          pip install -q -U pillow requests numpy opencv-python-headless gradio_client huggingface_hub kaggle six
-          pip install -q -U cython insightface onnxruntime || echo "InsightFace optional fallback"
-          if [ "${{ github.event.inputs.operation_mode }}" = "real_composite" ]; then
-            pip install -q -U rembg
-          fi
-
-      - name: Translate Prompt via Gemini
-        if: ${{ github.event.inputs.operation_mode != 'real_composite' && github.event.inputs.operation_mode != 'direct_head_swap' && github.event.inputs.operation_mode != 'expressive_face_swap' }}
-        id: translate
+      - name: Smart Auto-Plan & Translate Prompt via Gemini
+        id: plan
         env:
           GEMINI_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           USER_PROMPT: ${{ github.event.inputs.prompt }}
           OP_MODE: ${{ github.event.inputs.operation_mode }}
+          FACE_LOCK: ${{ github.event.inputs.face_lock }}
           SECOND_IMG: ${{ github.event.inputs.second_image }}
         run: |
           python - << 'EOF'
           import os, re, json, requests
 
-          raw_prompt = os.environ["USER_PROMPT"].strip()
-          op_mode = os.environ.get("OP_MODE", "edit_person").strip()
+          raw_prompt = os.environ.get("USER_PROMPT", "").strip()
+          low_prompt = raw_prompt.lower()
+          op_mode = os.environ.get("OP_MODE", "auto").strip()
+          face_lock = os.environ.get("FACE_LOCK", "auto").strip()
           has_second = bool(os.environ.get("SECOND_IMG", "").strip())
-
-          final_prompt = raw_prompt
-          if op_mode == "place_in_background" and has_second:
-              mode_instruction = (
-                  "MODE: Multi-image compositing. Image 1 is the person. Image 2 is the target background. "
-                  "Start directly with the action: Place the person from Image 1 into the exact environment/background of Image 2, "
-                  "matching Image 2's lighting, shadows, and camera perspective, while keeping Image 1's face, exact original eye color, hair, and skin tone identical."
-              )
-          elif op_mode == "replace_person_in_scene" and has_second:
-              mode_instruction = (
-                  "MODE: Multi-image person replacement. Image 1 is the NEW person. Image 2 is the scene containing another person. "
-                  "Start directly with the action: Replace the person in Image 2 with the person from Image 1, keeping Image 1's exact face, exact original eye color, hair, and skin tone identical, while matching Image 2's pose and lighting."
-              )
-          else:
-              mode_instruction = (
-                  "MODE: Single-image photographic edit. "
-                  "START the prompt IMMEDIATELY with strong, direct imperative instructions for the requested changes (e.g., 'Change the person's shirt to...', 'Make the hair slightly longer...'). "
-                  "AFTER stating the edits clearly, add: 'Keep the exact same person, preserving their exact facial structure, exact original eye color (do not alter iris color), eyebrows, nose, lips, natural skin tone, and exact original camera framing and crop.'"
-              )
 
           keys_pool = []
           if os.environ.get("GEMINI_KEY", "").strip():
@@ -119,34 +97,17 @@ jobs:
                   if k and k not in keys_pool:
                       keys_pool.append(k)
 
-          has_non_ascii = any(ord(c) > 127 for c in raw_prompt)
-          if keys_pool and (has_non_ascii or op_mode != "edit_person"):
-              system_instruction = (
-                  "You are an expert prompt engineer for FLUX.2 and FLUX.1-Kontext photorealistic image editing.\n"
-                  f"{mode_instruction}\n"
-                  "CRITICAL RULES:\n"
-                  "1. Put the requested edits FIRST in clear, direct English verbs so the model applies them strongly. Only preserve hair/beard if the user did NOT ask to change them.\n"
-                  "2. HAIR & BEARD LENGTH CALIBRATION (VERY IMPORTANT): NEVER write percentages like '100% longer', '50% longer', or 'double'. Convert percentages into exact, conservative anatomical landmarks: "
-                  "(a) 10%-30% = 'only subtly longer by 2-3 cm'; "
-                  "(b) 50%-100% = 'moderately longer reaching just to the shoulders/collarbone only (medium shoulder-length, explicitly NOT waist-length or lower-back length)'; "
-                  "(c) for beard lengthening = 'subtly fuller/longer by a few millimeters only'. Keep the exact same hair texture, parting, and hairline.\n"
-                  "3. ALWAYS explicitly state to keep the exact original eye color unchanged.\n"
-                  "4. RAIN vs SNOW: If the user asks for RAIN (مطر / تساقط مطر) without snow: describe visible falling liquid rain streaks in the air, wet glistening ground and puddles, damp clothes, overcast sky, and add 'liquid rain only, NO snow, NO ice, NO frost'. Never use 'winter' for the weather/ground. Only use snow if SNOW (ثلج) is explicitly requested. Apply 'winter' ONLY to clothing if winter clothing (لبس شتوي) is requested.\n"
-                  "5. Keep the framing rule concise: 'Maintain the exact original framing, zoom, and pose.'\n"
-                  "6. End with natural DSLR details: 'natural skin pores, realistic fabric weave, authentic lighting, 50mm f/2.0 lens.' Avoid '8k, hyperrealistic, studio glow'.\n"
-                  "Output ONLY the final English prompt as one plain paragraph."
-              )
-              translated = None
+          def call_gemini(prompt_text, temperature=0.1):
               for api_key in keys_pool[:4]:
-                  for model in ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-4-hydrogen", "gemini-2.5-flash"]:
+                  for model in ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-2.5-flash"]:
                       try:
                           url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
                           resp = requests.post(
                               url,
                               headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
                               json={
-                                  "contents": [{"parts": [{"text": f"{system_instruction}\n\nUser request:\n{raw_prompt}"}]}],
-                                  "generationConfig": {"temperature": 0.15}
+                                  "contents": [{"parts": [{"text": prompt_text}]}],
+                                  "generationConfig": {"temperature": temperature}
                               },
                               timeout=25,
                           )
@@ -154,25 +115,162 @@ jobs:
                               data = resp.json()
                               text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
                               if text:
-                                  translated = text
-                                  break
+                                  return text
                       except Exception as e:
                           print(f"Gemini ({model}) warning: {e}")
+              return None
+
+          # 1. Auto-resolve face_lock
+          resolved_face_lock = face_lock
+          if face_lock == "auto":
+              hair_kws = ("شعر", "لحية", "ذقن", "شارب", "تسريحة", "قص", "أطول", "اطول", "أقصر", "اقصر", "صبغ",
+                          "hair", "beard", "mustache", "hairstyle", "shave", "trim", "bald")
+              resolved_face_lock = "edit_only" if any(k in low_prompt for k in hair_kws) else "head_and_face"
+
+          # 2. Auto-resolve operation_mode
+          video_kws = ("فيديو", "فديو", "حرك", "تحريك", "متحرك", "متحركة", "حركة", "انيميشن", "أنيميشن", "مقطع",
+                       "video", "animate", "animation", "moving", "motion", "clip", "reel")
+          wants_video = any(k in low_prompt for k in video_kws)
+          also_animate = False
+          needs_image_edit = False
+
+          if op_mode == "auto":
+              if has_second:
+                  if wants_video:
+                      also_animate = True
+                  swap_kws = ("بدل", "تبديل", "ركب", "تركيب", "وجه", "رأس", "راس", "swap", "face", "head")
+                  bg_kws = ("خلفية", "مكان", "بيئة", "ضع", "ضعه", "في هذا", "background", "place", "setting", "environment")
+                  if not raw_prompt or any(k in low_prompt for k in swap_kws):
+                      resolved_mode = "direct_head_swap"
+                  elif any(k in low_prompt for k in bg_kws):
+                      resolved_mode = "place_in_background"
+                  elif keys_pool:
+                      cls_prompt = (
+                          "Classify the user intent for a 2-image task (Image 1 = person, Image 2 = second photo).\n"
+                          "Reply with ONLY ONE word from: direct_head_swap, place_in_background, replace_person_in_scene.\n"
+                          "- direct_head_swap: user wants to put Image 1's face/head onto the person in Image 2.\n"
+                          "- place_in_background: Image 2 is an empty place/background and user wants Image 1 placed inside it.\n"
+                          "- replace_person_in_scene: replace the person in Image 2 with Image 1 while matching scene/clothes/pose.\n"
+                          f"User request: {raw_prompt}"
+                      )
+                      ans = (call_gemini(cls_prompt, 0.0) or "").strip().lower()
+                      if "place_in_background" in ans:
+                          resolved_mode = "place_in_background"
+                      elif "replace_person_in_scene" in ans:
+                          resolved_mode = "replace_person_in_scene"
+                      else:
+                          resolved_mode = "direct_head_swap"
+                  else:
+                      resolved_mode = "direct_head_swap"
+              else:
+                  resolved_mode = "animate_video" if wants_video else "edit_person"
+          else:
+              resolved_mode = op_mode
+
+          print(f"Auto-Plan -> raw_mode={op_mode}, resolved_mode={resolved_mode}, face_lock={resolved_face_lock}, has_second={has_second}, also_animate={also_animate}")
+
+          # 3. Build prompts for image and/or video
+          final_prompt = raw_prompt
+          video_prompt = raw_prompt or "Subtle natural breathing, gentle natural eye blink and expression, soft cinematic camera motion, smooth realistic movement, preserve exact facial identity."
+
+          if resolved_mode in ("animate_video",) or also_animate:
+              if keys_pool:
+                  vid_sys = (
+                      "You are an expert prompt engineer for Wan 2.2 Image-to-Video and FLUX image editing.\n"
+                      "Analyze the user request and output ONLY valid JSON (no markdown fences) with keys:\n"
+                      '{"needs_image_edit": boolean, "image_prompt": "string", "video_prompt": "string"}\n'
+                      "Rules:\n"
+                      "1. If the user asks ONLY for motion/animation/camera/rain/smile/talking/wind on the existing photo, set needs_image_edit to false.\n"
+                      "2. If the user ALSO asks to change clothes, hairstyle, background, or weather/outfit before animating, set needs_image_edit to true and put the static photo edit instruction in image_prompt (preserving exact face and eye color).\n"
+                      "3. In video_prompt, write concise, vivid English motion instructions for Image-to-Video (24fps cinematic motion, natural human micro-expressions, blinking, breathing, hair/clothing/rain physics), explicitly keeping the subject's exact face identity stable.\n"
+                      f"User request:\n{raw_prompt}"
+                  )
+                  res_txt = call_gemini(vid_sys, 0.15)
+                  if res_txt:
+                      clean_json = re.sub(r"^```(?:json)?|```$", "", res_txt.strip(), flags=re.MULTILINE).strip()
+                      try:
+                          parsed = json.loads(clean_json)
+                          needs_image_edit = bool(parsed.get("needs_image_edit", False)) and (resolved_mode == "animate_video")
+                          if parsed.get("image_prompt"):
+                              final_prompt = str(parsed["image_prompt"]).strip()
+                          if parsed.get("video_prompt"):
+                              video_prompt = str(parsed["video_prompt"]).strip()
+                      except Exception as e:
+                          print("Video JSON parse fallback:", e)
+                          video_prompt = res_txt
+              else:
+                  has_non_ascii = any(ord(c) > 127 for c in raw_prompt)
+                  if has_non_ascii or not raw_prompt:
+                      video_prompt = "Natural subtle movement, gentle breathing and eye blink, soft breeze, smooth cinematic 24fps motion, keep exact same person and face identity."
+
+          if resolved_mode in ("edit_person", "place_in_background", "replace_person_in_scene") or (resolved_mode == "animate_video" and needs_image_edit):
+              if resolved_mode == "place_in_background" and has_second:
+                  mode_instruction = (
+                      "MODE: Multi-image compositing. Image 1 is the person. Image 2 is the target background. "
+                      "Start directly with the action: Place the person from Image 1 into the exact environment/background of Image 2, "
+                      "matching Image 2's lighting, shadows, and camera perspective, while keeping Image 1's face, exact original eye color, hair, and skin tone identical."
+                  )
+              elif resolved_mode == "replace_person_in_scene" and has_second:
+                  mode_instruction = (
+                      "MODE: Multi-image person replacement. Image 1 is the NEW person. Image 2 is the scene containing another person. "
+                      "Start directly with the action: Replace the person in Image 2 with the person from Image 1, keeping Image 1's exact face, exact original eye color, hair, and skin tone identical, while matching Image 2's pose and lighting."
+                  )
+              else:
+                  mode_instruction = (
+                      "MODE: Single-image photographic edit. "
+                      "START the prompt IMMEDIATELY with strong, direct imperative instructions for the requested changes. "
+                      "AFTER stating the edits clearly, add: 'Keep the exact same person, preserving their exact facial structure, exact original eye color (do not alter iris color), eyebrows, nose, lips, natural skin tone, and exact original camera framing and crop.'"
+                  )
+
+              has_non_ascii = any(ord(c) > 127 for c in final_prompt)
+              if keys_pool and (has_non_ascii or resolved_mode != "edit_person"):
+                  system_instruction = (
+                      "You are an expert prompt engineer for FLUX.2 and FLUX.1-Kontext photorealistic image editing.\n"
+                      f"{mode_instruction}\n"
+                      "CRITICAL RULES:\n"
+                      "1. Put the requested edits FIRST in clear, direct English verbs. Only preserve hair/beard if the user did NOT ask to change them.\n"
+                      "2. HAIR & BEARD LENGTH CALIBRATION: NEVER write percentages like '100% longer'. Use conservative anatomical landmarks.\n"
+                      "3. ALWAYS explicitly state to keep the exact original eye color unchanged.\n"
+                      "4. RAIN vs SNOW: If RAIN without snow: visible falling liquid rain streaks, wet glistening ground and puddles, damp clothes, 'liquid rain only, NO snow, NO ice, NO frost'.\n"
+                      "5. End with natural DSLR details: 'natural skin pores, realistic fabric weave, authentic lighting, 50mm f/2.0 lens.'\n"
+                      "Output ONLY the final English prompt as one plain paragraph."
+                  )
+                  translated = call_gemini(f"{system_instruction}\n\nUser request:\n{final_prompt}", 0.15)
                   if translated:
-                      break
+                      final_prompt = translated
 
-              if translated:
-                  final_prompt = translated
-
-          print("=== FINAL ENGLISH PROMPT ===")
-          print(final_prompt)
-          print("============================")
+          print("=== FINAL IMAGE PROMPT ===", final_prompt)
+          print("=== FINAL VIDEO PROMPT ===", video_prompt)
           with open("final_prompt.txt", "w", encoding="utf-8") as f:
               f.write(final_prompt)
+          with open("video_prompt.txt", "w", encoding="utf-8") as f:
+              f.write(video_prompt)
+          with open("plan_meta.json", "w", encoding="utf-8") as f:
+              json.dump({
+                  "resolved_mode": resolved_mode,
+                  "resolved_face_lock": resolved_face_lock,
+                  "needs_image_edit": needs_image_edit,
+                  "also_animate": also_animate,
+              }, f)
+
+          gh_out = os.environ.get("GITHUB_OUTPUT")
+          if gh_out:
+              with open(gh_out, "a", encoding="utf-8") as out_f:
+                  out_f.write(f"resolved_mode={resolved_mode}\n")
+                  out_f.write(f"resolved_face_lock={resolved_face_lock}\n")
           EOF
 
+      - name: Install Dependencies
+        run: |
+          pip install -q -U pillow requests numpy opencv-python-headless gradio_client huggingface_hub kaggle six
+          if [ "${{ steps.plan.outputs.resolved_mode }}" = "real_composite" ]; then
+            pip install -q -U rembg
+          else
+            pip install -q -U cython insightface onnxruntime || echo "InsightFace optional fallback"
+          fi
+
       - name: Run Real Photographic Composite (Studio DSLR Composite - No AI)
-        if: ${{ github.event.inputs.operation_mode == 'real_composite' }}
+        if: ${{ steps.plan.outputs.resolved_mode == 'real_composite' }}
         env:
           IMG_PATH: ${{ github.event.inputs.image_path }}
           CUSTOM_URL: ${{ github.event.inputs.custom_image_url }}
@@ -212,26 +310,23 @@ jobs:
           bg_src = os.environ.get("SECOND_IMG", "").strip()
           bg_pil = load_image_source(bg_src)
           if bg_pil is None:
-              raise RuntimeError("real_composite mode requires second_image (path or URL to your real background photo)!")
+              raise RuntimeError("real_composite mode requires second_image!")
 
           if hashlib.md5(fg_pil.tobytes()).hexdigest() == hashlib.md5(bg_pil.tobytes()).hexdigest():
-              raise RuntimeError("Same image provided in both primary and second_image! Please choose a different background image.")
+              raise RuntimeError("Same image provided in both primary and second_image!")
 
           fg_pil.thumbnail((1800, 1800), Image.LANCZOS)
           bg_pil.thumbnail((1800, 1800), Image.LANCZOS)
           bw, bh = bg_pil.size
 
           try:
-              print("Loading BiRefNet-Portrait segmentation model...")
               session = new_session("birefnet-portrait")
-          except Exception as e:
-              print(f"Fallback to isnet-general-use: {e}")
+          except Exception:
               session = new_session("isnet-general-use")
 
           fg_rgba = remove(fg_pil, session=session, post_process_mask=True).convert("RGBA")
           fg_np = np.array(fg_rgba)
           alpha = fg_np[..., 3]
-
           ys, xs = np.where(alpha > 20)
           if len(xs) == 0 or len(ys) == 0:
               raise RuntimeError("Could not detect foreground person cleanly.")
@@ -239,7 +334,6 @@ jobs:
           x1, x2 = int(xs.min()), int(xs.max()) + 1
           y1, y2 = int(ys.min()), int(ys.max()) + 1
           touches_bottom = (y2 >= fg_np.shape[0] - 8)
-
           crop_rgba = fg_np[y1:y2, x1:x2]
           ch, cw = crop_rgba.shape[:2]
 
@@ -255,7 +349,6 @@ jobs:
 
           bg_bgr = cv2.cvtColor(np.array(bg_pil), cv2.COLOR_RGB2BGR).astype(np.float32)
           bg_bokeh = cv2.GaussianBlur(bg_bgr, (0, 0), 1.5)
-
           fg_bgr = cv2.cvtColor(resized_fg[..., :3], cv2.COLOR_RGB2BGR).astype(np.float32)
 
           edge_band = ((a_final[..., 0] > 0.04) & (a_final[..., 0] < 0.90)).astype(np.float32)
@@ -276,15 +369,6 @@ jobs:
                   fg_lab[..., ch_i] = np.clip((fg_lab[..., ch_i] - fm) * (1.0 + w_s * (bs / fs - 1.0)) + fm + w_m * (bm - fm), 0.0, 255.0)
           fg_bgr = cv2.cvtColor(fg_lab.astype(np.uint8), cv2.COLOR_LAB2BGR).astype(np.float32)
           fg_bgr = fg_bgr * (1.0 - 0.35 * edge_band) + bg_patch_ref * (0.35 * edge_band)
-
-          bg_gray = cv2.cvtColor(np.clip(bg_bgr, 0, 255).astype(np.uint8), cv2.COLOR_BGR2GRAY).astype(np.float32)
-          fg_gray = cv2.cvtColor(np.clip(fg_bgr, 0, 255).astype(np.uint8), cv2.COLOR_BGR2GRAY).astype(np.float32)
-          bg_sigma = float(np.median(np.abs(bg_gray - cv2.GaussianBlur(bg_gray, (0, 0), 1.0))) * 1.4826)
-          fg_sigma = float(np.median(np.abs(fg_gray - cv2.GaussianBlur(fg_gray, (0, 0), 1.0))) * 1.4826)
-          if bg_sigma > fg_sigma + 0.4:
-              add_sigma = float(np.clip((bg_sigma - fg_sigma) * 0.55, 0.3, 2.2))
-              rng = np.random.default_rng(42)
-              fg_bgr = np.clip(fg_bgr + rng.normal(0.0, add_sigma, (new_h, new_w, 1)).astype(np.float32), 0.0, 255.0)
 
           if not touches_bottom:
               sh_cx = paste_x + new_w // 2
@@ -307,19 +391,19 @@ jobs:
           print("REAL_COMPOSITE_DONE")
           EOF
 
-      - name: Run Fast Pro Pipeline (Super Studio VFX + Solid Dense Hair + Clean Own-Skin Pores + Anti-Drift Gate)
-        if: ${{ github.event.inputs.operation_mode != 'real_composite' && github.event.inputs.engine == 'fast_hf' }}
+      - name: Run Fast Pro Pipeline (Image Edit + Studio Face/Head Swap + Video Animation)
+        if: ${{ steps.plan.outputs.resolved_mode != 'real_composite' && (github.event.inputs.engine == 'fast_hf' || steps.plan.outputs.resolved_mode == 'animate_video' || steps.plan.outputs.resolved_mode == 'direct_head_swap' || steps.plan.outputs.resolved_mode == 'expressive_face_swap') }}
         env:
           HF_TOKENS: ${{ secrets.HF_TOKENS }}
           IMG_PATH: ${{ github.event.inputs.image_path }}
           CUSTOM_URL: ${{ github.event.inputs.custom_image_url }}
           SECOND_IMG: ${{ github.event.inputs.second_image }}
-          OP_MODE: ${{ github.event.inputs.operation_mode }}
-          FACE_LOCK: ${{ github.event.inputs.face_lock }}
+          OP_MODE: ${{ steps.plan.outputs.resolved_mode }}
+          FACE_LOCK: ${{ steps.plan.outputs.resolved_face_lock }}
           CANDIDATES: ${{ github.event.inputs.candidates }}
         run: |
           python - << 'EOF'
-          import os, re, io, json, base64, inspect, hashlib, contextlib, requests
+          import os, re, io, json, base64, inspect, hashlib, shutil, contextlib, requests
           import cv2
           import numpy as np
           import onnxruntime as ort
@@ -329,6 +413,77 @@ jobs:
           MIN_SIMILARITY = 0.45
           MODEL_DIR = "/tmp/studio_models"
           os.makedirs(MODEL_DIR, exist_ok=True)
+
+          plan_meta = {}
+          if os.path.exists("plan_meta.json"):
+              with open("plan_meta.json", "r", encoding="utf-8") as pf:
+                  plan_meta = json.load(pf)
+
+          op_mode = os.environ.get("OP_MODE", "edit_person").strip()
+          face_lock = os.environ.get("FACE_LOCK", "head_and_face").strip()
+          needs_image_edit = bool(plan_meta.get("needs_image_edit", False))
+          also_animate = bool(plan_meta.get("also_animate", False))
+
+          def load_image_source(src):
+              src = (src or "").strip()
+              if not src:
+                  return None
+              if src.startswith(("http://", "https://")):
+                  m = re.search(r"drive\.google\.com/file/d/([^/]+)", src)
+                  if m:
+                      src = f"https://drive.google.com/uc?export=download&id={m.group(1)}"
+                  else:
+                      m2 = re.search(r"drive\.google\.com/open\?id=([^&]+)", src)
+                      if m2:
+                          src = f"https://drive.google.com/uc?export=download&id={m2.group(1)}"
+                  resp = requests.get(src, headers={"User-Agent": "Mozilla/5.0"}, timeout=45)
+                  resp.raise_for_status()
+                  return ImageOps.exif_transpose(Image.open(io.BytesIO(resp.content))).convert("RGB")
+              if not os.path.exists(src):
+                  raise FileNotFoundError(f"Image not found: {src}")
+              return ImageOps.exif_transpose(Image.open(src)).convert("RGB")
+
+          primary_src = os.environ.get("CUSTOM_URL", "").strip() or os.environ.get("IMG_PATH", "").strip()
+          orig_pil = load_image_source(primary_src)
+          if orig_pil is None:
+              raise RuntimeError("No primary image provided (image_path or custom_image_url)!")
+
+          max_keep = 2048 if op_mode in ("direct_head_swap", "expressive_face_swap") else 1440
+          orig_pil.thumbnail((max_keep, max_keep), Image.LANCZOS)
+          orig_pil.save("orig_clean.jpg", quality=96)
+
+          second_src = os.environ.get("SECOND_IMG", "").strip()
+          second_pil = load_image_source(second_src) if second_src else None
+          if second_pil is not None:
+              second_pil.thumbnail((max_keep, max_keep), Image.LANCZOS)
+              target_w, target_h = second_pil.size
+              if hashlib.md5(orig_pil.tobytes()).hexdigest() == hashlib.md5(second_pil.tobytes()).hexdigest():
+                  raise RuntimeError("Same image provided in both image_path and second_image! Choose a different second_image.")
+          else:
+              target_w, target_h = orig_pil.size
+
+          # Fast early check before downloading heavy models
+          if op_mode in ("direct_head_swap", "expressive_face_swap", "place_in_background", "replace_person_in_scene") and second_pil is None:
+              raise RuntimeError(f"{op_mode} requires second_image! Use operation_mode='auto' or 'edit_person' for single-image edits.")
+
+          tokens = [t for t in re.split(r"[\s,;]+", os.environ.get("HF_TOKENS", "").strip()) if t]
+          if not tokens and op_mode != "expressive_face_swap":
+              raise RuntimeError("HF_TOKENS secret is empty!")
+          primary_tok = tokens[0] if tokens else None
+
+          final_prompt = ""
+          if os.path.exists("final_prompt.txt"):
+              with open("final_prompt.txt", "r", encoding="utf-8") as f:
+                  final_prompt = f.read().strip()
+
+          video_prompt = final_prompt or "Natural subtle motion, gentle eye blink, soft breeze, smooth 24fps cinematic video, preserve exact face identity."
+          if os.path.exists("video_prompt.txt"):
+              with open("video_prompt.txt", "r", encoding="utf-8") as f:
+                  vp = f.read().strip()
+                  if vp:
+                      video_prompt = vp
+
+          print(f"Sources -> img1='{primary_src}' ({orig_pil.size}), img2='{second_src or 'None'}' ({target_w}x{target_h}), Mode={op_mode}, FaceLock={face_lock}")
 
           def download_cached(urls, fname, hf_token=None):
               fpath = os.path.join(MODEL_DIR, fname)
@@ -353,25 +508,6 @@ jobs:
                       print(f"Download warning ({u}): {e}")
               return None
 
-          def load_image_source(src):
-              src = (src or "").strip()
-              if not src:
-                  return None
-              if src.startswith(("http://", "https://")):
-                  m = re.search(r"drive\.google\.com/file/d/([^/]+)", src)
-                  if m:
-                      src = f"https://drive.google.com/uc?export=download&id={m.group(1)}"
-                  else:
-                      m2 = re.search(r"drive\.google\.com/open\?id=([^&]+)", src)
-                      if m2:
-                          src = f"https://drive.google.com/uc?export=download&id={m2.group(1)}"
-                  resp = requests.get(src, headers={"User-Agent": "Mozilla/5.0"}, timeout=45)
-                  resp.raise_for_status()
-                  return ImageOps.exif_transpose(Image.open(io.BytesIO(resp.content))).convert("RGB")
-              if not os.path.exists(src):
-                  raise FileNotFoundError(f"Image not found: {src}")
-              return ImageOps.exif_transpose(Image.open(src)).convert("RGB")
-
           def safe_scale_dims(w, h, max_side=1024, min_long_side=0, mult=16):
               long_side = float(max(w, h))
               target_long = long_side
@@ -392,43 +528,8 @@ jobs:
               r_tgt = target_w / target_h
               if abs(r_out - r_tgt) / max(1e-6, r_tgt) <= 0.05:
                   return pil_out.resize((target_w, target_h), Image.LANCZOS)
-              print(f"Aspect ratio kept from model ({ow}x{oh}) to avoid stretching vs target ({target_w}x{target_h})")
               scale = float(max(target_w, target_h)) / float(max(ow, oh))
               return pil_out.resize((max(1, int(round(ow * scale))), max(1, int(round(oh * scale)))), Image.LANCZOS)
-
-          op_mode = os.environ.get("OP_MODE", "direct_head_swap").strip()
-          face_lock = os.environ.get("FACE_LOCK", "head_and_face").strip()
-
-          primary_src = os.environ.get("CUSTOM_URL", "").strip() or os.environ.get("IMG_PATH", "").strip()
-          orig_pil = load_image_source(primary_src)
-          if orig_pil is None:
-              raise RuntimeError("No primary image provided (image_path or custom_image_url)!")
-
-          max_keep = 2048 if op_mode in ("direct_head_swap", "expressive_face_swap") else 1440
-          orig_pil.thumbnail((max_keep, max_keep), Image.LANCZOS)
-          orig_pil.save("orig_clean.jpg", quality=96)
-
-          second_src = os.environ.get("SECOND_IMG", "").strip()
-          second_pil = load_image_source(second_src) if second_src else None
-          if second_pil is not None:
-              second_pil.thumbnail((max_keep, max_keep), Image.LANCZOS)
-              target_w, target_h = second_pil.size
-              if hashlib.md5(orig_pil.tobytes()).hexdigest() == hashlib.md5(second_pil.tobytes()).hexdigest():
-                  raise RuntimeError(f"Same image provided in both image_path ({primary_src}) and second_image ({second_src})! Please select a different second_image.")
-          else:
-              target_w, target_h = orig_pil.size
-
-          print(f"Sources -> img1='{primary_src}' ({orig_pil.size}), img2='{second_src or 'None'}' ({target_w}x{target_h}), Mode={op_mode}")
-
-          final_prompt = ""
-          if os.path.exists("final_prompt.txt"):
-              with open("final_prompt.txt", "r", encoding="utf-8") as f:
-                  final_prompt = f.read().strip()
-
-          tokens = [t for t in re.split(r"[\s,;]+", os.environ.get("HF_TOKENS", "").strip()) if t]
-          if not tokens and op_mode != "expressive_face_swap":
-              raise RuntimeError("HF_TOKENS secret is empty!")
-          primary_tok = tokens[0] if tokens else None
 
           def prep_img(pil_im, out_name):
               w, h = safe_scale_dims(pil_im.width, pil_im.height, max_side=1024, mult=16)
@@ -442,7 +543,6 @@ jobs:
           input_files = ["qwen_input.jpg"]
           b64_list = [q1_b64]
           qw, qh = qw1, qh1
-
           if second_pil is not None:
               qw2, qh2, q2_b64 = prep_img(second_pil, "qwen_second.jpg")
               input_files.append("qwen_second.jpg")
@@ -467,16 +567,16 @@ jobs:
               print("InsightFace init warning:", e)
 
           bisenet_sess = None
-          bisenet_path = download_cached([
-              "https://github.com/yakhyo/face-parsing/releases/download/weights/resnet34.onnx",
-              "https://github.com/yakhyo/face-parsing/releases/download/weights/resnet18.onnx",
-          ], "face_parsing.onnx", primary_tok)
-          if bisenet_path:
-              try:
-                  bisenet_sess = ort.InferenceSession(bisenet_path, providers=["CPUExecutionProvider"])
-                  print("Loaded local BiSeNet 19-class Face Parser ONNX.")
-              except Exception as e:
-                  print("BiSeNet init warning:", e)
+          if not (op_mode == "animate_video" and not needs_image_edit):
+              bisenet_path = download_cached([
+                  "https://github.com/yakhyo/face-parsing/releases/download/weights/resnet34.onnx",
+                  "https://github.com/yakhyo/face-parsing/releases/download/weights/resnet18.onnx",
+              ], "face_parsing.onnx", primary_tok)
+              if bisenet_path:
+                  try:
+                      bisenet_sess = ort.InferenceSession(bisenet_path, providers=["CPUExecutionProvider"])
+                  except Exception as e:
+                      print("BiSeNet init warning:", e)
 
           gpen_sess = None
           def ensure_gpen():
@@ -490,7 +590,6 @@ jobs:
               if gpen_path:
                   try:
                       gpen_sess = ort.InferenceSession(gpen_path, providers=["CPUExecutionProvider"])
-                      print("Loaded local GPEN-BFR-512 Restorer ONNX.")
                   except Exception as e:
                       print("GPEN init warning:", e)
               return gpen_sess
@@ -524,7 +623,6 @@ jobs:
                   M = cv2.getRotationMatrix2D((float(ec[0]), float(ec[1])), angle, scale)
                   M[0, 2] += 256.0 - float(ec[0])
                   M[1, 2] += 212.0 - float(ec[1])
-
                   aligned = cv2.warpAffine(bgr, M, (512, 512), flags=cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REFLECT_101)
                   rgb = cv2.cvtColor(aligned, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
                   inp = ((rgb - 0.5) / 0.5).transpose(2, 0, 1)[None, ...]
@@ -532,116 +630,14 @@ jobs:
                   out = sess.run(None, {inp_name: inp})[0][0]
                   out_rgb = np.clip((out.transpose(1, 2, 0) * 0.5 + 0.5) * 255.0, 0.0, 255.0).astype(np.uint8)
                   out_bgr = cv2.cvtColor(out_rgb, cv2.COLOR_RGB2BGR)
-
                   M_inv = cv2.invertAffineTransform(M)
                   restored = cv2.warpAffine(out_bgr, M_inv, (W, H), flags=cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REFLECT_101).astype(np.float32)
-
                   base_f = bgr.astype(np.float32)
                   enhanced = base_f * (1.0 - detail_weight) + restored * detail_weight
                   mk = np.clip(cv2.GaussianBlur(skin_mask.astype(np.float32), (11, 11), 0), 0.0, 1.0)[..., None]
-                  print(f"Applied GPEN-512 restoration (weight={detail_weight:.2f}).")
                   return np.clip(base_f * (1.0 - mk) + enhanced * mk, 0.0, 255.0).astype(np.uint8)
-              except Exception as e:
-                  print("GPEN restore skipped:", e)
+              except Exception:
                   return bgr
-
-          def transfer_hair_color_and_density(ref_crop_bgr, tgt_crop_bgr, sw_crop_bgr, seg_ref, seg_tgt, seg_sw):
-              if seg_ref is None or seg_tgt is None:
-                  return sw_crop_bgr, None
-              ref_h_bool = (seg_ref == 17)
-              tgt_h_bool = (seg_tgt == 17)
-              if np.sum(ref_h_bool) < 60 or np.sum(tgt_h_bool) < 60:
-                  return sw_crop_bgr, None
-
-              ref_lab = cv2.cvtColor(ref_crop_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
-              tgt_lab = cv2.cvtColor(tgt_crop_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
-
-              r_px = ref_lab[ref_h_bool]
-              t_px = tgt_lab[tgt_h_bool]
-
-              L_ref_med = float(np.percentile(r_px[:, 0], 40))
-              L_ref_p80 = float(np.percentile(r_px[:, 0], 72))
-              L_ref_std = max(4.0, float(np.std(r_px[:, 0])))
-              a_ref = float(np.mean(r_px[:, 1]))
-              b_ref = float(np.mean(r_px[:, 2]))
-
-              L_t_mean = float(np.mean(t_px[:, 0]))
-              L_t_std = max(4.0, float(np.std(t_px[:, 0])))
-              a_t = float(np.mean(t_px[:, 1]))
-              b_t = float(np.mean(t_px[:, 2]))
-
-              hair_low_L = cv2.GaussianBlur(tgt_lab[..., 0], (0, 0), 2.8)
-              hair_strands = tgt_lab[..., 0] - hair_low_L
-
-              scale_L = float(np.clip(L_ref_std / L_t_std, 0.50, 1.10))
-              new_low_L = (hair_low_L - L_t_mean) * scale_L + L_ref_med
-              new_low_L = np.where(new_low_L > L_ref_p80, L_ref_p80 + 0.15 * (new_low_L - L_ref_p80), new_low_L)
-
-              recolored_lab = tgt_lab.copy()
-              recolored_lab[..., 0] = np.clip(new_low_L + 0.80 * hair_strands, 0.0, 255.0)
-              recolored_lab[..., 1] = np.clip(tgt_lab[..., 1] + 0.90 * (a_ref - a_t), 0.0, 255.0)
-              recolored_lab[..., 2] = np.clip(tgt_lab[..., 2] + 0.90 * (b_ref - b_t), 0.0, 255.0)
-
-              hair_bgr = cv2.cvtColor(recolored_lab.astype(np.uint8), cv2.COLOR_LAB2BGR).astype(np.float32)
-
-              hair_mk = tgt_h_bool.astype(np.float32)
-              hair_mk = cv2.morphologyEx(hair_mk, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
-              hair_mk = cv2.dilate(hair_mk, np.ones((3, 3), np.uint8), iterations=1)
-              if seg_sw is not None:
-                  sw_skin = np.isin(seg_sw, [1, 2, 3, 4, 5]).astype(np.float32)
-                  hair_mk = hair_mk * (1.0 - cv2.GaussianBlur(sw_skin, (7, 7), 0))
-
-              hair_mk_blur = np.clip(cv2.GaussianBlur(hair_mk, (5, 5), 0), 0.0, 1.0)
-              out_bgr = np.clip(sw_crop_bgr.astype(np.float32) * (1.0 - hair_mk_blur[..., None]) + hair_bgr * hair_mk_blur[..., None], 0, 255).astype(np.uint8)
-              print(f"Transferred Image-1 Hair Color & Density onto Image-2 Hairstyle (L_ref={L_ref_med:.1f}, L_tgt={L_t_mean:.1f}).")
-              return out_bgr, hair_mk_blur
-
-          def ciede2000_mean_de(lab1_cv, lab2_cv):
-              L1 = float(np.mean(lab1_cv[..., 0])) * (100.0 / 255.0)
-              a1 = float(np.mean(lab1_cv[..., 1])) - 128.0
-              b1 = float(np.mean(lab1_cv[..., 2])) - 128.0
-              L2 = float(np.mean(lab2_cv[..., 0])) * (100.0 / 255.0)
-              a2 = float(np.mean(lab2_cv[..., 1])) - 128.0
-              b2 = float(np.mean(lab2_cv[..., 2])) - 128.0
-
-              C1, C2 = np.hypot(a1, b1), np.hypot(a2, b2)
-              Cb = 0.5 * (C1 + C2)
-              G = 0.5 * (1.0 - np.sqrt((Cb**7) / (Cb**7 + 25.0**7)))
-              ap1, ap2 = (1.0 + G) * a1, (1.0 + G) * a2
-              Cp1, Cp2 = np.hypot(ap1, b1), np.hypot(ap2, b2)
-              hp1 = np.degrees(np.arctan2(b1, ap1)) % 360.0
-              hp2 = np.degrees(np.arctan2(b2, ap2)) % 360.0
-
-              dLp, dCp = L2 - L1, Cp2 - Cp1
-              if Cp1 * Cp2 == 0:
-                  dhp = 0.0
-              elif abs(hp2 - hp1) <= 180.0:
-                  dhp = hp2 - hp1
-              elif hp2 - hp1 > 180.0:
-                  dhp = hp2 - hp1 - 360.0
-              else:
-                  dhp = hp2 - hp1 + 360.0
-              dHp = 2.0 * np.sqrt(Cp1 * Cp2) * np.sin(np.radians(0.5 * dhp))
-
-              Lbp, Cbp = 0.5 * (L1 + L2), 0.5 * (Cp1 + Cp2)
-              if Cp1 * Cp2 == 0:
-                  hbp = hp1 + hp2
-              elif abs(hp1 - hp2) <= 180.0:
-                  hbp = 0.5 * (hp1 + hp2)
-              elif hp1 + hp2 < 360.0:
-                  hbp = 0.5 * (hp1 + hp2 + 360.0)
-              else:
-                  hbp = 0.5 * (hp1 + hp2 - 360.0)
-
-              T = (1.0 - 0.17 * np.cos(np.radians(hbp - 30.0)) + 0.24 * np.cos(np.radians(2.0 * hbp))
-                   + 0.32 * np.cos(np.radians(3.0 * hbp + 6.0)) - 0.20 * np.cos(np.radians(4.0 * hbp - 63.0)))
-              dTh = 30.0 * np.exp(-(((hbp - 275.0) / 25.0) ** 2))
-              RC = 2.0 * np.sqrt((Cbp**7) / (Cbp**7 + 25.0**7))
-              SL = 1.0 + (0.015 * ((Lbp - 50.0) ** 2)) / np.sqrt(20.0 + (Lbp - 50.0) ** 2)
-              SC = 1.0 + 0.045 * Cbp
-              SH = 1.0 + 0.015 * Cbp * T
-              RT = -np.sin(np.radians(2.0 * dTh)) * RC
-              return float(np.sqrt((dLp / SL)**2 + (dCp / SC)**2 + (dHp / SH)**2 + RT * (dCp / SC) * (dHp / SH)))
 
           def extract_pil_image(obj, hf_token=None, prefer_last=False):
               if isinstance(obj, str):
@@ -677,21 +673,43 @@ jobs:
                           return found
               return None
 
-          IMAGE_PARAM_NAMES = {"images", "input_images", "image", "input_image", "images_b64_json"}
-
-          def pick_endpoint(endpoints):
-              for preferred in ("/generate", "/infer", "/edit_image"):
-                  if preferred in endpoints:
-                      pnames = {p.get("parameter_name", "") for p in endpoints[preferred].get("parameters", [])}
-                      if "prompt" in pnames and (pnames & IMAGE_PARAM_NAMES):
-                          return preferred
-              for name, ep in endpoints.items():
-                  pnames = {p.get("parameter_name", "") for p in ep.get("parameters", [])}
-                  if "prompt" in pnames and (pnames & IMAGE_PARAM_NAMES):
-                      return name
+          def extract_video_path(obj, out_path, hf_token=None):
+              if isinstance(obj, str):
+                  s = obj.strip()
+                  if s and os.path.exists(s) and s.lower().endswith((".mp4", ".webm", ".mov", ".gif")):
+                      shutil.copy2(s, out_path)
+                      return out_path
+                  if s.startswith("http://") or s.startswith("https://"):
+                      try:
+                          headers = {"Authorization": f"Bearer {hf_token}"} if hf_token else {}
+                          r = requests.get(s, headers=headers, timeout=120, stream=True)
+                          if r.status_code == 200:
+                              with open(out_path, "wb") as f:
+                                  for chunk in r.iter_content(1024 * 1024):
+                                      if chunk:
+                                          f.write(chunk)
+                              if os.path.getsize(out_path) > 10000:
+                                  return out_path
+                      except Exception:
+                          pass
+              elif isinstance(obj, dict):
+                  for k in ("video", "path", "url"):
+                      if k in obj and obj[k]:
+                          found = extract_video_path(obj[k], out_path, hf_token)
+                          if found:
+                              return found
+                  for v in obj.values():
+                      found = extract_video_path(v, out_path, hf_token)
+                      if found:
+                          return found
+              elif isinstance(obj, (list, tuple)):
+                  for item in obj:
+                      found = extract_video_path(item, out_path, hf_token)
+                      if found:
+                          return found
               return None
 
-          def make_client(space_id, hf_token=None, timeout=180):
+          def make_client(space_id, hf_token=None, timeout=240):
               sig = inspect.signature(Client.__init__).parameters
               kw = {"httpx_kwargs": {"timeout": timeout}}
               if hf_token:
@@ -708,14 +726,103 @@ jobs:
               with contextlib.redirect_stdout(io.StringIO()):
                   return client.view_api(all_endpoints=True, return_format="dict")
 
+          def generate_video_from_image(pil_im, v_prompt, token_list, seed=42):
+              vw, vh = safe_scale_dims(pil_im.width, pil_im.height, max_side=768, min_long_side=512, mult=32)
+              pil_im.resize((vw, vh), Image.LANCZOS).save("video_input.jpg", quality=96)
+              print(f"Video Input Size -> {vw}x{vh}, Prompt -> {v_prompt}")
+
+              video_spaces = [
+                  "zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+                  "linoyts/wan2-2-i2v-rCM",
+                  "r3gm/wan2-2-fp8da-aoti-preview",
+                  "multimodalart/wan2-1-fast",
+                  "hf-Asdqqq/wan2-2-i2v-v3",
+              ]
+              os.makedirs("kaggle_out", exist_ok=True)
+              out_mp4 = "kaggle_out/edited_result.mp4"
+
+              for space_id in video_spaces:
+                  for tok_i, tok in enumerate(token_list):
+                      try:
+                          print(f"Trying Video Space {space_id} (token #{tok_i+1})...")
+                          client = make_client(space_id, tok, timeout=300)
+                          api_info = get_api_dict(client)
+                          endpoints = api_info.get("named_endpoints", {})
+                          if not endpoints:
+                              continue
+
+                          ep_name = None
+                          for name, ep in endpoints.items():
+                              pnames = {p.get("parameter_name", "").lower() for p in ep.get("parameters", [])}
+                              if any("prompt" in n for n in pnames) and any(k in n for n in pnames for k in ("image", "img", "frame")):
+                                  ep_name = name
+                                  break
+                          if ep_name is None:
+                              ep_name = list(endpoints.keys())[0]
+
+                          params = endpoints[ep_name].get("parameters", [])
+                          call_kwargs = {}
+                          img_assigned = False
+                          for p in params:
+                              pname = p.get("parameter_name")
+                              if not pname:
+                                  continue
+                              low = pname.lower()
+                              comp_type = f"{p.get('component', '')} {p.get('python_type', '')}".lower()
+
+                              if (not img_assigned) and (low in ("input_image", "image", "img", "first_frame") or "image" in comp_type or "filepath" in comp_type):
+                                  call_kwargs[pname] = handle_file("video_input.jpg")
+                                  img_assigned = True
+                              elif low == "prompt":
+                                  call_kwargs[pname] = v_prompt
+                              elif "negative" in low:
+                                  call_kwargs[pname] = p.get("parameter_default") if p.get("parameter_has_default") else "low quality, blurry, distorted face, extra limbs, static, text, watermark"
+                              elif low in ("width", "output_width"):
+                                  call_kwargs[pname] = vw
+                              elif low in ("height", "output_height"):
+                                  call_kwargs[pname] = vh
+                              elif "duration" in low:
+                                  dval = p.get("parameter_default") if p.get("parameter_has_default") else 3.0
+                                  call_kwargs[pname] = min(float(dval), 3.0) if isinstance(dval, (int, float)) else 3.0
+                              elif low == "num_frames":
+                                  fval = p.get("parameter_default") if p.get("parameter_has_default") else 49
+                                  call_kwargs[pname] = min(int(fval), 73) if isinstance(fval, (int, float)) else 49
+                              elif low == "seed":
+                                  call_kwargs[pname] = seed
+                              elif low == "randomize_seed":
+                                  call_kwargs[pname] = False
+                              elif p.get("parameter_has_default"):
+                                  call_kwargs[pname] = p.get("parameter_default")
+
+                          res = client.predict(**call_kwargs, api_name=ep_name)
+                          got_mp4 = extract_video_path(res, out_mp4, tok)
+                          if got_mp4 and os.path.exists(got_mp4) and os.path.getsize(got_mp4) > 10000:
+                              print(f"Video generated successfully via {space_id}!")
+                              return got_mp4, space_id
+                      except Exception as e:
+                          print(f"Skipped Video Space {space_id} (token #{tok_i+1}): {e}")
+              raise RuntimeError("All Hugging Face Video ZeroGPU spaces failed or hit quota.")
+
+          IMAGE_PARAM_NAMES = {"images", "input_images", "image", "input_image", "images_b64_json"}
+          def pick_endpoint(endpoints):
+              for preferred in ("/generate", "/infer", "/edit_image"):
+                  if preferred in endpoints:
+                      pnames = {p.get("parameter_name", "") for p in endpoints[preferred].get("parameters", [])}
+                      if "prompt" in pnames and (pnames & IMAGE_PARAM_NAMES):
+                          return preferred
+              for name, ep in endpoints.items():
+                  pnames = {p.get("parameter_name", "") for p in ep.get("parameters", [])}
+                  if "prompt" in pnames and (pnames & IMAGE_PARAM_NAMES):
+                      return name
+              return None
+
           def call_edit_space(space_id, hf_token, seed, prefer_distilled=False):
               client = make_client(space_id, hf_token, timeout=300)
               api_info = get_api_dict(client)
               endpoints = api_info.get("named_endpoints", {})
-
               ep_name = pick_endpoint(endpoints)
               if ep_name is None:
-                  raise RuntimeError(f"No suitable image-edit endpoint on {space_id}: {list(endpoints.keys())}")
+                  raise RuntimeError(f"No suitable image-edit endpoint on {space_id}")
 
               params = endpoints[ep_name].get("parameters", [])
               is_qwen_fast = "qwen" in space_id.lower() and "fast" in space_id.lower()
@@ -735,7 +842,6 @@ jobs:
                               flux2_mode_val = ev
                           if "distill" in low_ev or "4 step" in low_ev:
                               flux2_distilled_val = ev
-
               if prefer_distilled and flux2_distilled_val is not None:
                   flux2_mode_val = flux2_distilled_val
               use_distilled = (flux2_mode_val == flux2_distilled_val and flux2_distilled_val is not None)
@@ -754,24 +860,15 @@ jobs:
                           if pname == "images_b64_json":
                               call_kwargs[pname] = json.dumps(b64_list)
                           elif pname in ("images", "input_images"):
-                              if gallery_mode == "dict":
-                                  call_kwargs[pname] = [{"image": handle_file(fp), "caption": None} for fp in input_files]
-                              else:
-                                  call_kwargs[pname] = [handle_file(fp) for fp in input_files]
+                              call_kwargs[pname] = [{"image": handle_file(fp), "caption": None} for fp in input_files] if gallery_mode == "dict" else [handle_file(fp) for fp in input_files]
                           elif pname in ("image", "input_image"):
                               call_kwargs[pname] = handle_file(input_files[0])
                           elif pname == "prompt":
                               call_kwargs[pname] = final_prompt
                           elif pname == "lora_adapter":
-                              if lora_choice is not None:
-                                  call_kwargs[pname] = lora_choice
-                              elif p.get("parameter_has_default"):
-                                  call_kwargs[pname] = p.get("parameter_default")
+                              call_kwargs[pname] = lora_choice if lora_choice is not None else (p.get("parameter_default") if p.get("parameter_has_default") else None)
                           elif pname == "mode_choice":
-                              if flux2_mode_val is not None:
-                                  call_kwargs[pname] = flux2_mode_val
-                              elif p.get("parameter_has_default"):
-                                  call_kwargs[pname] = p.get("parameter_default")
+                              call_kwargs[pname] = flux2_mode_val if flux2_mode_val is not None else (p.get("parameter_default") if p.get("parameter_has_default") else None)
                           elif pname in ("prompt_upsampling", "rewrite_prompt"):
                               call_kwargs[pname] = False
                           elif pname == "seed":
@@ -779,37 +876,20 @@ jobs:
                           elif pname == "randomize_seed":
                               call_kwargs[pname] = False
                           elif pname in ("true_guidance_scale", "guidance_scale"):
-                              if is_qwen_fast:
-                                  call_kwargs[pname] = 1.0
-                              elif is_flux2_klein:
-                                  call_kwargs[pname] = 1.0 if use_distilled else (4.0 if flux2_mode_val else 1.0)
-                              elif is_flux2_dev or is_kontext:
-                                  call_kwargs[pname] = 2.5
-                              else:
-                                  call_kwargs[pname] = 4.0
+                              call_kwargs[pname] = 1.0 if is_qwen_fast else ((1.0 if use_distilled else 4.0) if is_flux2_klein else (2.5 if (is_flux2_dev or is_kontext) else 4.0))
                           elif pname in ("num_inference_steps", "steps"):
-                              if is_qwen_fast:
-                                  call_kwargs[pname] = 4 if uses_b64_json else 6
-                              elif is_flux2_klein:
-                                  call_kwargs[pname] = 4 if use_distilled else (30 if flux2_mode_val else 4)
-                              elif is_flux2_dev or is_kontext:
-                                  call_kwargs[pname] = 28
-                              else:
-                                  call_kwargs[pname] = 20
+                              call_kwargs[pname] = (4 if uses_b64_json else 6) if is_qwen_fast else ((4 if use_distilled else 30) if is_flux2_klein else (28 if (is_flux2_dev or is_kontext) else 20))
                           elif pname == "height":
                               call_kwargs[pname] = qh
                           elif pname == "width":
                               call_kwargs[pname] = qw
                           elif p.get("parameter_has_default"):
                               call_kwargs[pname] = p.get("parameter_default")
-
                       try:
-                          print(f"Calling {space_id} ({ep_name}, mode={flux2_mode_val or 'default'}, gallery={gallery_mode})...")
                           res = client.predict(**call_kwargs, api_name=ep_name)
                           pil_out = extract_pil_image(res, hf_token)
                           if pil_out is not None:
                               return safe_resize_match(pil_out, target_w, target_h)
-                          last_err = RuntimeError(f"Empty output from {space_id} ({ep_name})")
                       except Exception as e:
                           last_err = e
                           err_low = str(e).lower()
@@ -818,240 +898,17 @@ jobs:
                           if any(k in err_low for k in ("quota", "zerogpu", "exceeded", "429", "401", "403", "content filter", "blocked")):
                               raise last_err
                           break
-
               raise last_err if last_err is not None else RuntimeError(f"Empty output from {space_id}")
-
-          def try_liveportrait_retarget(ref_crop_bgr, f_ref, f_tgt, token_list):
-              if f_ref is None or f_tgt is None:
-                  return ref_crop_bgr
-              p_ref = getattr(f_ref, "pose", None)
-              p_tgt = getattr(f_tgt, "pose", None)
-              if p_ref is None or p_tgt is None:
-                  return ref_crop_bgr
-
-              dpitch = float(np.clip(p_tgt[0] - p_ref[0], -15.0, 15.0))
-              dyaw = float(np.clip(p_tgt[1] - p_ref[1], -18.0, 18.0))
-              ed_ref = max(10.0, float(np.linalg.norm(f_ref.kps[1] - f_ref.kps[0])))
-              ed_tgt = max(10.0, float(np.linalg.norm(f_tgt.kps[1] - f_tgt.kps[0])))
-              mw_ref = float(np.linalg.norm(f_ref.kps[4] - f_ref.kps[3])) / ed_ref
-              mw_tgt = float(np.linalg.norm(f_tgt.kps[4] - f_tgt.kps[3])) / ed_tgt
-              dsmile = float(np.clip((mw_tgt - mw_ref) * 3.5, -0.25, 0.70))
-
-              if abs(dyaw) < 7.0 and abs(dpitch) < 7.0 and abs(dsmile) < 0.22:
-                  return ref_crop_bgr
-
-              cv2.imwrite("lp_ref_in.jpg", ref_crop_bgr)
-              for tok in token_list[:3]:
-                  try:
-                      client = make_client("fffiloni/expression-editor", tok, timeout=90)
-                      api_info = get_api_dict(client)
-                      endpoints = api_info.get("named_endpoints", {})
-                      ep_name = None
-                      for name, ep in endpoints.items():
-                          pnames = {p.get("parameter_name", "").lower() for p in ep.get("parameters", [])}
-                          if any("pitch" in n or "yaw" in n for n in pnames):
-                              ep_name = name
-                              break
-                      if ep_name is None:
-                          break
-                      call_kwargs = {}
-                      for p in endpoints[ep_name].get("parameters", []):
-                          pname = p.get("parameter_name")
-                          if not pname:
-                              continue
-                          low = pname.lower()
-                          if "image" in low or "img" in low or "src" in low:
-                              call_kwargs[pname] = handle_file("lp_ref_in.jpg")
-                          elif "pitch" in low:
-                              call_kwargs[pname] = round(dpitch, 1)
-                          elif "yaw" in low:
-                              call_kwargs[pname] = round(dyaw, 1)
-                          elif "smile" in low:
-                              call_kwargs[pname] = round(dsmile, 2)
-                          elif p.get("parameter_has_default"):
-                              call_kwargs[pname] = p.get("parameter_default")
-                      print(f"LivePortrait Expression Retargeting -> yaw={dyaw:.1f}, pitch={dpitch:.1f}, smile={dsmile:.2f}")
-                      res = client.predict(**call_kwargs, api_name=ep_name)
-                      pil_lp = extract_pil_image(res, tok)
-                      if pil_lp is not None:
-                          print("LivePortrait expression alignment succeeded!")
-                          return cv2.cvtColor(np.array(pil_lp.resize((ref_crop_bgr.shape[1], ref_crop_bgr.shape[0]), Image.LANCZOS)), cv2.COLOR_RGB2BGR)
-                  except Exception as e:
-                      print(f"Expression retargeting skipped: {e}")
-              return ref_crop_bgr
-
-          def call_head_swap_space(ref_path, target_path, tw, th, hf_token, seed=42, space_id="hugging-apps/bfs-best-face-swap"):
-              client = make_client(space_id, hf_token, timeout=240)
-              api_info = get_api_dict(client)
-              endpoints = api_info.get("named_endpoints", {})
-
-              ep_name = None
-              for name, ep in endpoints.items():
-                  pnames = [f"{p.get('parameter_name', '')} {p.get('label', '')}".lower() for p in ep.get("parameters", [])]
-                  if len(pnames) >= 2 and any(k in n for n in pnames for k in ("ref", "source", "head", "face")) and any(k in n for n in pnames for k in ("target", "dest", "scene", "body", "base")):
-                      ep_name = name
-                      break
-              if ep_name is None:
-                  for name, ep in endpoints.items():
-                      pnames = [p.get("parameter_name", "") for p in ep.get("parameters", [])]
-                      if len(pnames) >= 4:
-                          ep_name = name
-                          break
-              if ep_name is None:
-                  raise RuntimeError(f"No face-swap endpoint found on {space_id}: {list(endpoints.keys())}")
-
-              params = endpoints[ep_name].get("parameters", [])
-              print(f"Space {space_id} ({ep_name}) params -> {[(p.get('parameter_name'), p.get('label')) for p in params]}")
-              sw, sh = safe_scale_dims(tw, th, max_side=1024, min_long_side=896, mult=16)
-
-              call_kwargs = {}
-              used_ref, used_tgt = False, False
-              unmatched_img_params = []
-
-              for p in params:
-                  pname = p.get("parameter_name")
-                  if not pname:
-                      continue
-                  meta_low = f"{pname} {p.get('label', '')} {p.get('description', '')}".lower()
-                  comp_type = f"{p.get('component', '')} {p.get('python_type', '')}".lower()
-
-                  if any(k in meta_low for k in ("ref", "source", "head", "face", "src")) and not any(k in meta_low for k in ("target", "dest", "scene", "body", "base", "restore")):
-                      call_kwargs[pname] = handle_file(ref_path)
-                      used_ref = True
-                  elif any(k in meta_low for k in ("target", "dest", "scene", "body", "base", "dst")):
-                      call_kwargs[pname] = handle_file(target_path)
-                      used_tgt = True
-                  elif "image" in comp_type or "filepath" in comp_type or "imagedata" in comp_type:
-                      unmatched_img_params.append(pname)
-                  elif "mode" in meta_low:
-                      enum_vals = p.get("type", {}).get("enum") or p.get("python_type", {}).get("enum") or []
-                      chosen = next((ev for ev in enum_vals if any(k in str(ev).lower() for k in ("quality", "base", "30"))), None)
-                      call_kwargs[pname] = chosen if chosen is not None else (p.get("parameter_default") if p.get("parameter_has_default") else None)
-                  elif pname == "seed":
-                      call_kwargs[pname] = seed
-                  elif pname == "randomize_seed":
-                      call_kwargs[pname] = False
-                  elif pname == "width":
-                      call_kwargs[pname] = sw
-                  elif pname == "height":
-                      call_kwargs[pname] = sh
-                  elif pname == "num_inference_steps" and "flux2" in space_id.lower():
-                      call_kwargs[pname] = 6
-                  elif pname == "guidance_scale" and "flux2" in space_id.lower():
-                      call_kwargs[pname] = 1.0
-                  elif pname == "lora_scale":
-                      call_kwargs[pname] = 0.95
-                  elif p.get("parameter_has_default"):
-                      call_kwargs[pname] = p.get("parameter_default")
-
-              for pname in unmatched_img_params:
-                  if not used_tgt:
-                      call_kwargs[pname] = handle_file(target_path)
-                      used_tgt = True
-                  elif not used_ref:
-                      call_kwargs[pname] = handle_file(ref_path)
-                      used_ref = True
-
-              if not (used_ref and used_tgt):
-                  raise RuntimeError(f"Could not map both ref and target image params on {space_id}")
-
-              res = client.predict(**call_kwargs, api_name=ep_name)
-              pil_out = None
-              if isinstance(res, (list, tuple)) and len(res) >= 1 and isinstance(res[0], (list, tuple)) and len(res[0]) >= 2:
-                  cand0 = extract_pil_image(res[0][0], hf_token)
-                  cand1 = extract_pil_image(res[0][1], hf_token)
-                  if cand0 is not None and cand1 is not None:
-                      tgt_cmp = np.array(Image.open(target_path).convert("RGB").resize((256, 256), Image.BILINEAR), dtype=np.float32)
-                      d0 = float(np.mean(np.abs(np.array(cand0.resize((256, 256), Image.BILINEAR), dtype=np.float32) - tgt_cmp)))
-                      d1 = float(np.mean(np.abs(np.array(cand1.resize((256, 256), Image.BILINEAR), dtype=np.float32) - tgt_cmp)))
-                      print(f"Slider check ({space_id}) -> [0] diff={d0:.2f}, [1] diff={d1:.2f}")
-                      pil_out = cand1 if d1 >= d0 else cand0
-                  else:
-                      pil_out = cand1 or cand0
-              if pil_out is None:
-                  pil_out = extract_pil_image(res, hf_token, prefer_last=True)
-              if pil_out is None:
-                  raise RuntimeError(f"Empty output from {space_id}")
-              return pil_out.resize((tw, th), Image.LANCZOS)
-
-          def local_onnx_inswapper(ref_bgr, tgt_bgr, tw, th):
-              import insightface
-              inswapper_path = download_cached([
-                  "https://huggingface.co/ezioruan/inswapper_128.onnx/resolve/main/inswapper_128.onnx",
-                  "https://huggingface.co/thebiglaskowski/inswapper_128.onnx/resolve/main/inswapper_128.onnx",
-                  "https://huggingface.co/Jonny001/Models-Pack-01/resolve/main/inswapper_128.onnx",
-                  "https://github.com/facefusion/facefusion-assets/releases/download/models/inswapper_128.onnx",
-              ], "inswapper_128.onnx", primary_tok)
-              if not inswapper_path:
-                  return None
-              f_ref = main_face(ref_bgr)
-              f_tgt = main_face(tgt_bgr)
-              if f_ref is None or f_tgt is None:
-                  return None
-              swapper = insightface.model_zoo.get_model(inswapper_path, download=False, download_zip=False, providers=["CPUExecutionProvider"])
-              res_bgr = swapper.get(tgt_bgr.copy(), f_tgt, f_ref, paste_back=True)
-              if res_bgr is None:
-                  return None
-              return cv2.resize(res_bgr, (tw, th), interpolation=cv2.INTER_AREA if res_bgr.shape[1] > tw else cv2.INTER_LANCZOS4)
-
-          def call_cloud_hyperswap_once(ref_path, target_path, tw, th, hf_token=None):
-              tgt_cmp = np.array(Image.open(target_path).convert("RGB").resize((256, 256), Image.BILINEAR), dtype=np.float32)
-              try:
-                  client = make_client("V0pr0S/ComfyUI-Reactor-Fast-Face-Swap-CPU", hf_token, timeout=55)
-                  api_info = get_api_dict(client)
-                  endpoints = api_info.get("named_endpoints", {})
-                  if not endpoints:
-                      return None, None
-                  ep_name = list(endpoints.keys())[0]
-                  params = endpoints[ep_name].get("parameters", [])
-                  call_kwargs = {}
-                  for p in params:
-                      pname = p.get("parameter_name")
-                      if not pname:
-                          continue
-                      low = pname.lower()
-                      enum_vals = p.get("type", {}).get("enum") or p.get("python_type", {}).get("enum") or []
-                      if "index" in low:
-                          call_kwargs[pname] = 0
-                      elif "source" in low or "ref" in low:
-                          call_kwargs[pname] = handle_file(ref_path)
-                      elif "target" in low or "dest" in low:
-                          call_kwargs[pname] = handle_file(target_path)
-                      elif "swap" in low and "model" in low:
-                          call_kwargs[pname] = next((ev for ev in enum_vals if "hyperswap_1b" in str(ev).lower()), enum_vals[0] if enum_vals else "hyperswap_1b_256.onnx")
-                      elif "restore" in low and "model" in low:
-                          call_kwargs[pname] = next((ev for ev in enum_vals if "none" in str(ev).lower()), "None")
-                      elif "strength" in low:
-                          call_kwargs[pname] = 0.0
-                      elif p.get("parameter_has_default"):
-                          call_kwargs[pname] = p.get("parameter_default")
-
-                  print("Trying fast cloud Hyperswap_1b_256...")
-                  res = client.predict(**call_kwargs, api_name=ep_name)
-                  pil_out = extract_pil_image(res, hf_token)
-                  if pil_out is not None:
-                      out_cmp = np.array(pil_out.resize((256, 256), Image.BILINEAR), dtype=np.float32)
-                      diff_val = float(np.mean(np.abs(out_cmp - tgt_cmp)))
-                      print(f"Cloud Hyperswap_1b diff vs target={diff_val:.2f}")
-                      if diff_val >= 1.5:
-                          return cv2.cvtColor(np.array(pil_out.resize((tw, th), Image.LANCZOS)), cv2.COLOR_RGB2BGR), "Hyperswap_1b_256"
-              except Exception as e:
-                  print(f"Cloud Hyperswap skipped (using instant local engine): {e}")
-              return None, None
 
           def compute_head_crop_box(bgr, face):
               H, W = bgr.shape[:2]
               if face is None:
                   return 0, 0, W, H
               x1, y1, x2, y2 = face.bbox[:4]
-              fw = max(20.0, float(x2 - x1))
-              fh = max(20.0, float(y2 - y1))
-              cx = 0.5 * (x1 + x2)
-              cy = 0.5 * (y1 + y2)
-              cx1 = max(0, int(round(cx - 1.90 * fw)))
-              cx2 = min(W, int(round(cx + 1.90 * fw)))
-              cy1 = max(0, int(round(cy - 1.60 * fh)))
-              cy2 = min(H, int(round(cy + 1.90 * fh)))
+              fw, fh = max(20.0, float(x2 - x1)), max(20.0, float(y2 - y1))
+              cx, cy = 0.5 * (x1 + x2), 0.5 * (y1 + y2)
+              cx1, cx2 = max(0, int(round(cx - 1.90 * fw))), min(W, int(round(cx + 1.90 * fw)))
+              cy1, cy2 = max(0, int(round(cy - 1.60 * fh))), min(H, int(round(cy + 1.90 * fh)))
               if (cx2 - cx1) * (cy2 - cy1) >= 0.72 * (W * H):
                   return 0, 0, W, H
               return cx1, cy1, cx2, cy2
@@ -1063,46 +920,25 @@ jobs:
               ox1, oy1, ox2, oy2 = f_orig.bbox[:4]
               ofh = max(20.0, float(oy2 - oy1))
               ocx, ocy = 0.5 * (ox1 + ox2), 0.5 * (oy1 + oy2)
-
               tx1, ty1, tx2, ty2 = f_tgt_crop.bbox[:4]
               tfh = max(20.0, float(ty2 - ty1))
               tcx, tcy = 0.5 * (tx1 + tx2), 0.5 * (ty1 + ty2)
-
-              rel_fh = tfh / float(ch)
-              rel_cx = tcx / float(cw)
-              rel_cy = tcy / float(ch)
-
-              rc_h = max(64, int(round(ofh / max(0.05, rel_fh))))
+              rc_h = max(64, int(round(ofh / max(0.05, tfh / float(ch)))))
               rc_w = max(64, int(round(rc_h * (float(cw) / float(ch)))))
-
-              rx1 = int(round(ocx - rel_cx * rc_w))
-              ry1 = int(round(ocy - rel_cy * rc_h))
-              rx2 = rx1 + rc_w
-              ry2 = ry1 + rc_h
-
-              pad_l = max(0, -rx1)
-              pad_t = max(0, -ry1)
-              pad_r = max(0, rx2 - W_o)
-              pad_b = max(0, ry2 - H_o)
-
+              rx1, ry1 = int(round(ocx - (tcx / float(cw)) * rc_w)), int(round(ocy - (tcy / float(ch)) * rc_h))
+              rx2, ry2 = rx1 + rc_w, ry1 + rc_h
+              pad_l, pad_t, pad_r, pad_b = max(0, -rx1), max(0, -ry1), max(0, rx2 - W_o), max(0, ry2 - H_o)
               if pad_l or pad_t or pad_r or pad_b:
                   padded = cv2.copyMakeBorder(orig_bgr, pad_t, pad_b, pad_l, pad_r, cv2.BORDER_REPLICATE)
-                  blurred = cv2.GaussianBlur(padded, (0, 0), 18.0)
-                  bmask = np.zeros(padded.shape[:2], dtype=np.float32)
-                  bmask[pad_t:pad_t+H_o, pad_l:pad_l+W_o] = 1.0
-                  bmask = cv2.GaussianBlur(bmask, (31, 31), 0)[..., None]
-                  padded = np.clip(padded.astype(np.float32) * bmask + blurred.astype(np.float32) * (1.0 - bmask), 0, 255).astype(np.uint8)
                   return padded[ry1 + pad_t : ry2 + pad_t, rx1 + pad_l : rx2 + pad_l]
               return orig_bgr[ry1:ry2, rx1:rx2]
 
           def laplacian_pyramid_blend(bg_bgr, fg_bgr, mask_1ch, levels=5):
-              bg = bg_bgr.astype(np.float32)
-              fg = fg_bgr.astype(np.float32)
+              bg, fg = bg_bgr.astype(np.float32), fg_bgr.astype(np.float32)
               mk = np.clip(mask_1ch.astype(np.float32), 0.0, 1.0)
               if mk.ndim == 2:
                   mk = mk[..., None]
               mk3 = np.repeat(mk, 3, axis=2)
-
               G_bg, G_fg, G_mk = [bg], [fg], [mk3]
               for _ in range(levels):
                   if min(G_bg[-1].shape[:2]) < 16:
@@ -1110,479 +946,300 @@ jobs:
                   G_bg.append(cv2.pyrDown(G_bg[-1]))
                   G_fg.append(cv2.pyrDown(G_fg[-1]))
                   G_mk.append(cv2.pyrDown(G_mk[-1]))
-
               L_bg, L_fg = [G_bg[-1]], [G_fg[-1]]
               for i in range(len(G_bg) - 1, 0, -1):
                   h, w = G_bg[i - 1].shape[:2]
                   L_bg.append(G_bg[i - 1] - cv2.pyrUp(G_bg[i], dstsize=(w, h)))
                   L_fg.append(G_fg[i - 1] - cv2.pyrUp(G_fg[i], dstsize=(w, h)))
-
-              LS = []
-              n_lvls = len(L_bg)
-              for idx in range(n_lvls):
-                  gm = G_mk[n_lvls - 1 - idx]
-                  LS.append(L_bg[idx] * (1.0 - gm) + L_fg[idx] * gm)
-
+              LS = [L_bg[idx] * (1.0 - G_mk[len(L_bg) - 1 - idx]) + L_fg[idx] * G_mk[len(L_bg) - 1 - idx] for idx in range(len(L_bg))]
               out = LS[0]
-              for i in range(1, n_lvls):
+              for i in range(1, len(LS)):
                   h, w = LS[i].shape[:2]
                   out = cv2.pyrUp(out, dstsize=(w, h)) + LS[i]
               return np.clip(out, 0.0, 255.0).astype(np.uint8)
 
-          def studio_photometric_composite(ref_crop_bgr, tgt_crop_bgr, sw_crop_bgr, face_only_mode=False, use_gpen=False, transfer_hair_style=False):
+          def studio_photometric_composite(ref_crop_bgr, tgt_crop_bgr, sw_crop_bgr, face_only_mode=False, use_gpen=False):
               ch, cw = tgt_crop_bgr.shape[:2]
-              if sw_crop_bgr.shape[0] != ch or sw_crop_bgr.shape[1] != cw:
+              if sw_crop_bgr.shape[:2] != (ch, cw):
                   sw_crop_bgr = cv2.resize(sw_crop_bgr, (cw, ch), interpolation=cv2.INTER_AREA)
-
-              f_tgt_crop = main_face(tgt_crop_bgr)
-              f_sw_crop = main_face(sw_crop_bgr)
-              f_ref_crop = main_face(ref_crop_bgr)
-
-              seg_ref = parse_face_19(ref_crop_bgr) if transfer_hair_style else None
-              seg_tgt = parse_face_19(tgt_crop_bgr)
-              seg_sw = parse_face_19(sw_crop_bgr)
+              f_tgt_crop, f_sw_crop, f_ref_crop = main_face(tgt_crop_bgr), main_face(sw_crop_bgr), main_face(ref_crop_bgr)
+              seg_tgt, seg_sw = parse_face_19(tgt_crop_bgr), parse_face_19(sw_crop_bgr)
 
               skin_mask = np.zeros((ch, cw), dtype=np.float32)
               blend_mask = np.zeros((ch, cw), dtype=np.float32)
-
               if seg_sw is not None and np.any(seg_sw == 1):
                   sw_skin = np.isin(seg_sw, [1, 2, 3, 10, 11, 12, 13]).astype(np.float32)
                   sw_eyes = np.isin(seg_sw, [4, 5]).astype(np.float32)
                   sw_hair = np.isin(seg_sw, [17]).astype(np.float32)
                   if np.any(sw_hair > 0):
-                      sw_hair = cv2.morphologyEx(sw_hair, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
-                      sw_hair = cv2.dilate(sw_hair, np.ones((3, 3), np.uint8), iterations=1)
+                      sw_hair = cv2.dilate(cv2.morphologyEx(sw_hair, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8)), np.ones((3, 3), np.uint8), iterations=1)
                   skin_mask = sw_skin.copy()
-
                   if face_only_mode:
                       blend_mask = cv2.GaussianBlur(np.clip(sw_skin + sw_eyes, 0.0, 1.0), (15, 15), 0)
                   else:
-                      skin_soft = cv2.GaussianBlur(np.clip(sw_skin + sw_eyes, 0.0, 1.0), (13, 13), 0)
-                      hair_solid = cv2.GaussianBlur(sw_hair, (5, 5), 0)
-                      blend_mask = np.maximum(skin_soft, hair_solid)
+                      blend_mask = np.maximum(cv2.GaussianBlur(np.clip(sw_skin + sw_eyes, 0.0, 1.0), (13, 13), 0), cv2.GaussianBlur(sw_hair, (5, 5), 0))
                       if seg_tgt is not None:
-                          tgt_cloth = np.isin(seg_tgt, [16]).astype(np.float32)
-                          blend_mask = blend_mask * (1.0 - cv2.GaussianBlur(tgt_cloth, (7, 7), 0))
-                  print("Built Solid-Hair BiSeNet Semantic Mask.")
-              else:
-                  ref_face = f_sw_crop or f_tgt_crop
-                  if ref_face is not None:
-                      lmk = getattr(ref_face, "landmark_2d_106", None)
-                      if lmk is not None and len(lmk) >= 33:
-                          hull = cv2.convexHull(lmk.astype(np.int32))
-                          cv2.fillConvexPoly(skin_mask, hull, 1.0)
-                          cv2.fillConvexPoly(blend_mask, hull, 1.0)
-                      bx1, by1, bx2, by2 = ref_face.bbox[:4]
-                      fw, fh = max(16.0, float(bx2 - bx1)), max(16.0, float(by2 - by1))
-                      fcx, fcy = int(round(0.5 * (bx1 + bx2))), int(round(0.5 * (by1 + by2)))
-                      cv2.ellipse(skin_mask, (fcx, fcy), (max(8, int(round(0.48 * fw))), max(8, int(round(0.50 * fh)))), 0, 0, 360, 1.0, -1)
-                      if face_only_mode:
-                          blend_mask = skin_mask.copy()
-                      else:
-                          cv2.ellipse(blend_mask, (fcx, int(round(fcy - 0.16 * fh))), (max(10, int(round(0.64 * fw))), max(10, int(round(0.74 * fh)))), 0, 0, 360, 1.0, -1)
-
-              ref_face = f_sw_crop or f_tgt_crop
-              if ref_face is not None:
-                  bx1, by1, bx2, by2 = ref_face.bbox[:4]
-                  fh = max(16.0, float(by2 - by1))
-                  neck_top = max(0, int(round(by2 - 0.08 * fh)))
-                  neck_bot = min(ch, int(round(by2 + 0.03 * fh)))
-                  if neck_bot > neck_top:
-                      ramp = np.linspace(1.0, 0.0, neck_bot - neck_top, dtype=np.float32)[:, None]
-                      blend_mask[neck_top:neck_bot, :] *= ramp
-                      skin_mask[neck_top:neck_bot, :] *= ramp
-                  if neck_bot < ch:
-                      blend_mask[neck_bot:, :] = 0.0
-                      skin_mask[neck_bot:, :] = 0.0
+                          blend_mask *= (1.0 - cv2.GaussianBlur(np.isin(seg_tgt, [16]).astype(np.float32), (7, 7), 0))
+              elif (f_sw_crop or f_tgt_crop) is not None:
+                  rf = f_sw_crop or f_tgt_crop
+                  bx1, by1, bx2, by2 = rf.bbox[:4]
+                  fw, fh = max(16.0, float(bx2 - bx1)), max(16.0, float(by2 - by1))
+                  fcx, fcy = int(round(0.5 * (bx1 + bx2))), int(round(0.5 * (by1 + by2)))
+                  cv2.ellipse(skin_mask, (fcx, fcy), (max(8, int(0.48 * fw)), max(8, int(0.50 * fh))), 0, 0, 360, 1.0, -1)
+                  blend_mask = skin_mask.copy() if face_only_mode else cv2.ellipse(np.zeros((ch, cw), dtype=np.float32), (fcx, int(round(fcy - 0.16 * fh))), (max(10, int(0.64 * fw)), max(10, int(0.74 * fh))), 0, 0, 360, 1.0, -1)
 
               if use_gpen:
-                  pore_mask = np.clip(skin_mask + (np.isin(seg_sw, [4, 5]).astype(np.float32) if seg_sw is not None else 0.0), 0.0, 1.0)
-                  sw_crop_bgr = gpen_pore_restore(sw_crop_bgr, f_sw_crop, pore_mask, detail_weight=0.52)
-
-              if transfer_hair_style:
-                  sw_crop_bgr, hair_mk_blur = transfer_hair_color_and_density(ref_crop_bgr, tgt_crop_bgr, sw_crop_bgr, seg_ref, seg_tgt, seg_sw)
-                  if hair_mk_blur is not None:
-                      blend_mask = np.maximum(blend_mask, hair_mk_blur)
+                  sw_crop_bgr = gpen_pore_restore(sw_crop_bgr, f_sw_crop, skin_mask, detail_weight=0.52)
 
               if f_tgt_crop is not None and f_sw_crop is not None:
-                  bx1, by1, bx2, by2 = [int(round(v)) for v in f_tgt_crop.bbox[:4]]
-                  bx1, by1, bx2, by2 = max(0, bx1), max(0, by1), min(cw, bx2), min(ch, by2)
-                  face_w = max(24.0, float(bx2 - bx1))
-
                   tgt_lab = cv2.cvtColor(tgt_crop_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
                   sw_lab = cv2.cvtColor(sw_crop_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
-
-                  sigma_illum = max(12.0, 0.40 * face_w)
-                  L_tgt_env = cv2.GaussianBlur(tgt_lab[..., 0], (0, 0), sigma_illum)
-                  L_sw_env = cv2.GaussianBlur(sw_lab[..., 0], (0, 0), sigma_illum)
-                  raw_gain = (L_tgt_env + 14.0) / (L_sw_env + 14.0)
-                  gain = 1.0 + 0.72 * (np.clip(raw_gain, 0.70, 1.40) - 1.0)
-                  sw_lab[..., 0] = np.clip(sw_lab[..., 0] * gain, 0.0, 255.0)
-
-                  tgt_skin_bool = (seg_tgt == 1) if (seg_tgt is not None and np.sum(seg_tgt == 1) > 80) else None
-                  sw_skin_bool = (seg_sw == 1) if (seg_sw is not None and np.sum(seg_sw == 1) > 80) else None
-
-                  if tgt_skin_bool is not None and sw_skin_bool is not None:
-                      t_px = tgt_lab[tgt_skin_bool]
-                      s_px = sw_lab[sw_skin_bool]
-                  elif bx2 > bx1 + 10 and by2 > by1 + 10:
-                      t_px = tgt_lab[by1:by2, bx1:bx2].reshape(-1, 3)
-                      s_px = sw_lab[by1:by2, bx1:bx2].reshape(-1, 3)
-                  else:
-                      t_px = s_px = None
-
-                  if t_px is not None and s_px is not None:
-                      for ch_i, w_mean, w_std in ((0, 0.45, 0.50), (1, 0.80, 0.70), (2, 0.80, 0.70)):
+                  bx1, by1, bx2, by2 = [max(0, int(round(v))) for v in f_tgt_crop.bbox[:4]]
+                  bx2, by2 = min(cw, bx2), min(ch, by2)
+                  t_px = tgt_lab[seg_tgt == 1] if (seg_tgt is not None and np.sum(seg_tgt == 1) > 80) else tgt_lab[by1:by2, bx1:bx2].reshape(-1, 3)
+                  s_px = sw_lab[seg_sw == 1] if (seg_sw is not None and np.sum(seg_sw == 1) > 80) else sw_lab[by1:by2, bx1:bx2].reshape(-1, 3)
+                  if len(t_px) > 10 and len(s_px) > 10:
+                      for ch_i, w_m, w_s in ((0, 0.45, 0.50), (1, 0.80, 0.70), (2, 0.80, 0.70)):
                           tm, ts = float(np.mean(t_px[:, ch_i])), max(1.0, float(np.std(t_px[:, ch_i])))
                           sm, ss = float(np.mean(s_px[:, ch_i])), max(1.0, float(np.std(s_px[:, ch_i])))
-                          normed = (sw_lab[..., ch_i] - sm) * (1.0 + w_std * (ts / ss - 1.0)) + sm + w_mean * (tm - sm)
-                          sw_lab[..., ch_i] = np.clip(normed, 0.0, 255.0)
-
-                      s_px_after = sw_lab[sw_skin_bool] if sw_skin_bool is not None else sw_lab[by1:by2, bx1:bx2].reshape(-1, 3)
-                      de = ciede2000_mean_de(t_px, s_px_after)
-                      if de > 4.0:
-                          for ch_i in (0, 1, 2):
-                              tm = float(np.mean(t_px[:, ch_i]))
-                              sm = float(np.mean(sw_lab[sw_skin_bool][:, ch_i] if sw_skin_bool is not None else sw_lab[by1:by2, bx1:bx2, ch_i]))
-                              sw_lab[..., ch_i] = np.clip(sw_lab[..., ch_i] + 0.75 * (tm - sm), 0.0, 255.0)
-                          s_px_after = sw_lab[sw_skin_bool] if sw_skin_bool is not None else sw_lab[by1:by2, bx1:bx2].reshape(-1, 3)
-                          de = ciede2000_mean_de(t_px, s_px_after)
-                      print(f"Studio Quality Gate -> gain=[{gain.min():.2f}, {gain.max():.2f}], Skin CIEDE2000_dE={de:.2f}")
-
-                  sw_matched_bgr = cv2.cvtColor(sw_lab.astype(np.uint8), cv2.COLOR_LAB2BGR)
-                  k_fc = max(7, int(face_w * 0.10) // 2 * 2 + 1)
-                  fc_mk = np.clip(cv2.GaussianBlur(skin_mask, (k_fc, k_fc), 0), 0.0, 1.0)[..., None]
-                  sw_crop_bgr = np.clip(
-                      sw_crop_bgr.astype(np.float32) * (1.0 - fc_mk) + sw_matched_bgr.astype(np.float32) * fc_mk,
-                      0, 255
-                  ).astype(np.uint8)
-
-                  warped_ref = None
-                  if f_ref_crop is not None:
-                      M_iris, _ = cv2.estimateAffinePartial2D(
-                          f_ref_crop.kps[:5].astype(np.float32),
-                          f_sw_crop.kps[:5].astype(np.float32),
-                          method=cv2.LMEDS
-                      )
-                      if M_iris is not None:
-                          warped_ref = cv2.warpAffine(ref_crop_bgr, M_iris, (cw, ch), flags=cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REFLECT_101)
-                          eye_dist = float(np.linalg.norm(f_sw_crop.kps[1] - f_sw_crop.kps[0]))
-                          r_iris = max(3, int(round(0.085 * eye_dist)))
-                          iris_mask = np.zeros((ch, cw), dtype=np.float32)
-                          for pt in (f_sw_crop.kps[0], f_sw_crop.kps[1]):
-                              cv2.circle(iris_mask, (int(round(pt[0])), int(round(pt[1]))), r_iris, 1.0, -1)
-                          k_iris = max(3, (r_iris // 2) * 2 + 1)
-                          iris_mask = np.clip(cv2.GaussianBlur(iris_mask, (k_iris, k_iris), 0), 0.0, 1.0)[..., None]
-                          sw_l = cv2.cvtColor(sw_crop_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
-                          rf_l = cv2.cvtColor(warped_ref, cv2.COLOR_BGR2LAB).astype(np.float32)
-                          sw_l[..., 1:3] = sw_l[..., 1:3] * (1.0 - 0.88 * iris_mask) + rf_l[..., 1:3] * (0.88 * iris_mask)
-                          sw_crop_bgr = cv2.cvtColor(np.clip(sw_l, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR)
-
-                  pure_skin = (seg_sw == 1).astype(np.float32) if (seg_sw is not None and np.any(seg_sw == 1)) else skin_mask
-                  pure_skin_mk = np.clip(cv2.GaussianBlur(pure_skin, (7, 7), 0), 0.0, 1.0)[..., None]
-
-                  sw_f = sw_crop_bgr.astype(np.float32)
-                  if warped_ref is not None:
-                      wr_f = warped_ref.astype(np.float32)
-                      orig_pores = np.clip(wr_f - cv2.GaussianBlur(wr_f, (0, 0), 1.3), -10.0, 10.0)
-                  else:
-                      orig_pores = 0.0
-
-                  t_gray = cv2.cvtColor(tgt_crop_bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
-                  t_hp = t_gray - cv2.GaussianBlur(t_gray, (0, 0), 1.0)
-                  t_noise = float(np.clip(np.median(np.abs(t_hp)) * 1.4826, 0.6, 2.2))
-                  rng = np.random.default_rng(2026)
-                  cam_grain = rng.normal(0.0, t_noise * 0.42, (ch, cw, 1)).astype(np.float32)
-
-                  sw_pores_injected = np.clip(sw_f + 0.35 * orig_pores + cam_grain, 0.0, 255.0)
-                  sw_crop_bgr = np.clip(sw_f * (1.0 - pure_skin_mk) + sw_pores_injected * pure_skin_mk, 0, 255).astype(np.uint8)
-                  print(f"Applied Clean Own-Skin Pores & Natural Grain (t_noise={t_noise:.2f}).")
+                          sw_lab[..., ch_i] = np.clip((sw_lab[..., ch_i] - sm) * (1.0 + w_s * (ts / ss - 1.0)) + sm + w_m * (tm - sm), 0.0, 255.0)
+                      sw_matched = cv2.cvtColor(sw_lab.astype(np.uint8), cv2.COLOR_LAB2BGR)
+                      fc_mk = np.clip(cv2.GaussianBlur(skin_mask, (15, 15), 0), 0.0, 1.0)[..., None]
+                      sw_crop_bgr = np.clip(sw_crop_bgr.astype(np.float32) * (1.0 - fc_mk) + sw_matched.astype(np.float32) * fc_mk, 0, 255).astype(np.uint8)
 
               border_fade = np.ones((ch, cw), dtype=np.float32)
-              pad_x = max(8, int(cw * 0.07))
-              pad_y = max(8, int(ch * 0.07))
-              border_fade[:pad_y, :] *= np.linspace(0.0, 1.0, pad_y)[:, None]
-              border_fade[-pad_y:, :] *= np.linspace(1.0, 0.0, pad_y)[:, None]
-              border_fade[:, :pad_x] *= np.linspace(0.0, 1.0, pad_x)[None, :]
-              border_fade[:, -pad_x:] *= np.linspace(1.0, 0.0, pad_x)[None, :]
+              px, py = max(8, int(cw * 0.07)), max(8, int(ch * 0.07))
+              border_fade[:py, :] *= np.linspace(0.0, 1.0, py)[:, None]
+              border_fade[-py:, :] *= np.linspace(1.0, 0.0, py)[:, None]
+              border_fade[:, :px] *= np.linspace(0.0, 1.0, px)[None, :]
+              border_fade[:, -px:] *= np.linspace(1.0, 0.0, px)[None, :]
+              return laplacian_pyramid_blend(tgt_crop_bgr, sw_crop_bgr, np.clip(cv2.GaussianBlur(blend_mask * border_fade, (5, 5), 0), 0.0, 1.0), levels=5)
 
-              final_mask = np.clip(cv2.GaussianBlur(blend_mask * border_fade, (5, 5), 0), 0.0, 1.0)
-              return laplacian_pyramid_blend(tgt_crop_bgr, sw_crop_bgr, final_mask, levels=5)
+          def call_head_swap_space(ref_path, target_path, tw, th, hf_token, seed=42, space_id="hugging-apps/bfs-best-face-swap"):
+              client = make_client(space_id, hf_token, timeout=240)
+              endpoints = get_api_dict(client).get("named_endpoints", {})
+              ep_name = next((n for n, ep in endpoints.items() if len(ep.get("parameters", [])) >= 2), None)
+              if ep_name is None:
+                  raise RuntimeError(f"No face-swap endpoint on {space_id}")
+              params = endpoints[ep_name].get("parameters", [])
+              sw, sh = safe_scale_dims(tw, th, max_side=1024, min_long_side=896, mult=16)
+              call_kwargs, used_ref, used_tgt, unmatched = {}, False, False, []
+              for p in params:
+                  pname = p.get("parameter_name")
+                  if not pname:
+                      continue
+                  meta_low = f"{pname} {p.get('label', '')} {p.get('description', '')}".lower()
+                  comp_type = f"{p.get('component', '')} {p.get('python_type', '')}".lower()
+                  if any(k in meta_low for k in ("ref", "source", "head", "face", "src")) and not any(k in meta_low for k in ("target", "dest", "scene", "body", "base", "restore")):
+                      call_kwargs[pname] = handle_file(ref_path); used_ref = True
+                  elif any(k in meta_low for k in ("target", "dest", "scene", "body", "base", "dst")):
+                      call_kwargs[pname] = handle_file(target_path); used_tgt = True
+                  elif "image" in comp_type or "filepath" in comp_type:
+                      unmatched.append(pname)
+                  elif pname == "seed":
+                      call_kwargs[pname] = seed
+                  elif pname == "randomize_seed":
+                      call_kwargs[pname] = False
+                  elif pname == "width":
+                      call_kwargs[pname] = sw
+                  elif pname == "height":
+                      call_kwargs[pname] = sh
+                  elif p.get("parameter_has_default"):
+                      call_kwargs[pname] = p.get("parameter_default")
+              for pname in unmatched:
+                  if not used_tgt:
+                      call_kwargs[pname] = handle_file(target_path); used_tgt = True
+                  elif not used_ref:
+                      call_kwargs[pname] = handle_file(ref_path); used_ref = True
+              res = client.predict(**call_kwargs, api_name=ep_name)
+              pil_out = extract_pil_image(res, hf_token, prefer_last=True)
+              if pil_out is None:
+                  raise RuntimeError(f"Empty output from {space_id}")
+              return pil_out.resize((tw, th), Image.LANCZOS)
+
+          def local_onnx_inswapper(ref_bgr, tgt_bgr, tw, th):
+              import insightface
+              inswapper_path = download_cached([
+                  "https://huggingface.co/ezioruan/inswapper_128.onnx/resolve/main/inswapper_128.onnx",
+                  "https://huggingface.co/thebiglaskowski/inswapper_128.onnx/resolve/main/inswapper_128.onnx",
+              ], "inswapper_128.onnx", primary_tok)
+              if not inswapper_path:
+                  return None
+              f_ref, f_tgt = main_face(ref_bgr), main_face(tgt_bgr)
+              if f_ref is None or f_tgt is None:
+                  return None
+              swapper = insightface.model_zoo.get_model(inswapper_path, download=False, download_zip=False, providers=["CPUExecutionProvider"])
+              res_bgr = swapper.get(tgt_bgr.copy(), f_tgt, f_ref, paste_back=True)
+              return cv2.resize(res_bgr, (tw, th), interpolation=cv2.INTER_LANCZOS4) if res_bgr is not None else None
 
           def studio_vfx_head_swap(orig_bgr, target_bgr, token_list, seed=42):
-              H_t, W_t = target_bgr.shape[:2]
-              f_orig_full = main_face(orig_bgr)
-              f_tgt_full = main_face(target_bgr)
-
+              f_orig_full, f_tgt_full = main_face(orig_bgr), main_face(target_bgr)
               tx1, ty1, tx2, ty2 = compute_head_crop_box(target_bgr, f_tgt_full)
               tgt_crop_bgr = target_bgr[ty1:ty2, tx1:tx2]
               ch, cw = tgt_crop_bgr.shape[:2]
-              f_tgt_crop = main_face(tgt_crop_bgr)
-
-              ref_crop_bgr = build_matched_ref_crop(orig_bgr, f_orig_full, cw, ch, f_tgt_crop)
-              ref_crop_bgr = try_liveportrait_retarget(ref_crop_bgr, main_face(ref_crop_bgr), f_tgt_crop, token_list)
-
+              ref_crop_bgr = build_matched_ref_crop(orig_bgr, f_orig_full, cw, ch, main_face(tgt_crop_bgr))
               sw, sh = safe_scale_dims(cw, ch, max_side=1024, min_long_side=896, mult=16)
-              tgt_send = cv2.resize(tgt_crop_bgr, (sw, sh), interpolation=cv2.INTER_LANCZOS4) if max(cw, ch) < 768 else tgt_crop_bgr
-              ref_send = cv2.resize(ref_crop_bgr, (sw, sh), interpolation=cv2.INTER_LANCZOS4)
+              cv2.imwrite("studio_ref_crop.jpg", cv2.resize(ref_crop_bgr, (sw, sh), interpolation=cv2.INTER_LANCZOS4))
+              cv2.imwrite("studio_tgt_crop.jpg", cv2.resize(tgt_crop_bgr, (sw, sh), interpolation=cv2.INTER_LANCZOS4))
 
-              Image.fromarray(cv2.cvtColor(ref_send, cv2.COLOR_BGR2RGB)).save("studio_ref_crop.jpg", quality=96)
-              Image.fromarray(cv2.cvtColor(tgt_send, cv2.COLOR_BGR2RGB)).save("studio_tgt_crop.jpg", quality=96)
-
-              print(f"Studio Crop Calibration -> matched ref_crop={ref_crop_bgr.shape[1]}x{ref_crop_bgr.shape[0]}, tgt_crop={cw}x{ch} inside {W_t}x{H_t}")
-
-              swapped_crop_pil = None
-              used_space = None
               for swap_space in ("hugging-apps/bfs-best-face-swap", "linoyts/Flux2-Klein-Face-Swap", "laruss5/Flux2-Klein-Face-Swap"):
-                  for tok_i, tok in enumerate(token_list):
+                  for tok in token_list:
                       try:
-                          print(f"Studio HeadSwap: trying {swap_space} (token #{tok_i+1})...")
-                          cand_swap_pil = call_head_swap_space(
-                              "studio_ref_crop.jpg", "studio_tgt_crop.jpg", cw, ch, tok, seed=seed, space_id=swap_space
-                          )
-                          if f_orig_full is not None and cand_swap_pil is not None:
-                              chk_bgr = cv2.cvtColor(np.array(cand_swap_pil), cv2.COLOR_RGB2BGR)
-                              f_chk = main_face(chk_bgr)
-                              if f_chk is None:
-                                  print(f"Rejected {swap_space} (no face detected in swap output), trying next...")
+                          cand_pil = call_head_swap_space("studio_ref_crop.jpg", "studio_tgt_crop.jpg", cw, ch, tok, seed=seed, space_id=swap_space)
+                          sw_bgr = cv2.cvtColor(np.array(cand_pil), cv2.COLOR_RGB2BGR)
+                          if f_orig_full is not None:
+                              f_chk = main_face(sw_bgr)
+                              if f_chk is None or float(np.dot(f_orig_full.normed_embedding, f_chk.normed_embedding)) < 0.40:
                                   continue
-                              sim_chk = float(np.dot(f_orig_full.normed_embedding, f_chk.normed_embedding))
-                              print(f"Identity check for {swap_space}: {sim_chk*100:.1f}%")
-                              if sim_chk < 0.40:
-                                  print(f"Rejected {swap_space} (too low: {sim_chk*100:.1f}%), trying next...")
-                                  continue
-                          swapped_crop_pil = cand_swap_pil
-                          used_space = swap_space
-                          break
+                          out_bgr = target_bgr.copy()
+                          out_bgr[ty1:ty2, tx1:tx2] = studio_photometric_composite(ref_crop_bgr, tgt_crop_bgr, sw_bgr, face_only_mode=False)
+                          return Image.fromarray(cv2.cvtColor(out_bgr, cv2.COLOR_BGR2RGB)), swap_space
                       except Exception as e:
-                          print(f"Skipped {swap_space} (token #{tok_i+1}): {e}")
-                  if swapped_crop_pil is not None:
-                      break
-
-              if swapped_crop_pil is None:
-                  return None, None
-
-              sw_crop_bgr = cv2.cvtColor(np.array(swapped_crop_pil), cv2.COLOR_RGB2BGR)
-              blended_crop = studio_photometric_composite(ref_crop_bgr, tgt_crop_bgr, sw_crop_bgr, face_only_mode=False, use_gpen=False, transfer_hair_style=False)
-              out_bgr = target_bgr.copy()
-              out_bgr[ty1:ty2, tx1:tx2] = blended_crop
-              print(f"Applied BiSeNet Solid-Hair + Clean Own-Skin Pores HeadSwap via {used_space}!")
-              return Image.fromarray(cv2.cvtColor(out_bgr, cv2.COLOR_BGR2RGB)), used_space
+                          print(f"Skipped {swap_space}: {e}")
+              return None, None
 
           def studio_expressive_face_swap(orig_bgr, target_bgr, token_list):
-              H_t, W_t = target_bgr.shape[:2]
-              f_orig_full = main_face(orig_bgr)
-              f_tgt_full = main_face(target_bgr)
-
+              f_orig_full, f_tgt_full = main_face(orig_bgr), main_face(target_bgr)
               ox1, oy1, ox2, oy2 = compute_head_crop_box(orig_bgr, f_orig_full)
               tx1, ty1, tx2, ty2 = compute_head_crop_box(target_bgr, f_tgt_full)
-
-              ref_crop_bgr = orig_bgr[oy1:oy2, ox1:ox2]
-              tgt_crop_bgr = target_bgr[ty1:ty2, tx1:tx2]
+              ref_crop_bgr, tgt_crop_bgr = orig_bgr[oy1:oy2, ox1:ox2], target_bgr[ty1:ty2, tx1:tx2]
               ch, cw = tgt_crop_bgr.shape[:2]
-
-              sw, sh = safe_scale_dims(cw, ch, max_side=1024, min_long_side=896, mult=16)
-              tgt_send = cv2.resize(tgt_crop_bgr, (sw, sh), interpolation=cv2.INTER_LANCZOS4) if max(cw, ch) < 768 else tgt_crop_bgr
-              rw, rh = safe_scale_dims(ref_crop_bgr.shape[1], ref_crop_bgr.shape[0], max_side=1024, min_long_side=768, mult=16)
-              ref_send = cv2.resize(ref_crop_bgr, (rw, rh), interpolation=cv2.INTER_LANCZOS4) if max(ref_crop_bgr.shape[:2]) < 768 else ref_crop_bgr
-
-              Image.fromarray(cv2.cvtColor(ref_send, cv2.COLOR_BGR2RGB)).save("studio_ref_crop.jpg", quality=96)
-              Image.fromarray(cv2.cvtColor(tgt_send, cv2.COLOR_BGR2RGB)).save("studio_tgt_crop.jpg", quality=96)
-
-              print(f"Expressive FaceSwap Crop -> ref={ref_send.shape[1]}x{ref_send.shape[0]}, tgt_crop={cw}x{ch} inside {W_t}x{H_t}")
-
-              tok = token_list[0] if token_list else None
-              sw_crop_bgr, used_engine = call_cloud_hyperswap_once("studio_ref_crop.jpg", "studio_tgt_crop.jpg", cw, ch, tok)
-              need_gpen = False
-              if sw_crop_bgr is None:
-                  print("Running unlimited local ONNX Inswapper_128 + GPEN-512 + Own-Skin Pores...")
-                  sw_crop_bgr = local_onnx_inswapper(ref_send, tgt_send, cw, ch)
-                  used_engine = "Local-ONNX-Inswapper"
-                  need_gpen = True
-
+              sw_crop_bgr = local_onnx_inswapper(ref_crop_bgr, tgt_crop_bgr, cw, ch)
               if sw_crop_bgr is None:
                   return None, None
-
-              blended_crop = studio_photometric_composite(
-                  ref_crop_bgr, tgt_crop_bgr, sw_crop_bgr,
-                  face_only_mode=True, use_gpen=need_gpen, transfer_hair_style=True
-              )
               out_bgr = target_bgr.copy()
-              out_bgr[ty1:ty2, tx1:tx2] = blended_crop
-              print(f"Applied Expressive Face + Hair Color/Density via {used_engine}!")
-              return Image.fromarray(cv2.cvtColor(out_bgr, cv2.COLOR_BGR2RGB)), used_engine
+              out_bgr[ty1:ty2, tx1:tx2] = studio_photometric_composite(ref_crop_bgr, tgt_crop_bgr, sw_crop_bgr, face_only_mode=True, use_gpen=True)
+              return Image.fromarray(cv2.cvtColor(out_bgr, cv2.COLOR_BGR2RGB)), "Local-ONNX-Inswapper+GPEN"
 
           orig_bgr = cv2.cvtColor(np.array(orig_pil), cv2.COLOR_RGB2BGR)
-          candidates = []
-          working_token_idx = 0
+          f_orig = main_face(orig_bgr)
+          best_pil = orig_pil
+          best_sim = -1.0
           used_engine_name = op_mode
 
+          # --- Case A: Pure Video Animation (no image edit needed) ---
+          if op_mode == "animate_video" and not needs_image_edit:
+              mp4_path, v_space = generate_video_from_image(orig_pil, video_prompt, tokens, seed=42)
+              used_engine_name = f"animate_video | {v_space}"
+              try:
+                  cap = cv2.VideoCapture(mp4_path)
+                  total_f = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+                  cap.set(cv2.CAP_PROP_POS_FRAMES, max(0, total_f // 2))
+                  ok, frame_bgr = cap.read()
+                  cap.release()
+                  if ok and f_orig is not None:
+                      f_v = main_face(frame_bgr)
+                      if f_v is not None:
+                          best_sim = float(np.dot(f_orig.normed_embedding, f_v.normed_embedding))
+              except Exception:
+                  pass
+              with open("kaggle_out/meta.txt", "w") as mf:
+                  mf.write(f"{best_sim*100:.1f}" if best_sim > 0 else "N/A")
+              with open("kaggle_out/engine.txt", "w") as ef:
+                  ef.write(used_engine_name)
+              print("PRO_VIDEO_DONE")
+              raise SystemExit(0)
+
+          # --- Case B: Image Editing / Swapping / Composite ---
+          working_token_idx = 0
           if op_mode == "expressive_face_swap":
-              if second_pil is None:
-                  raise RuntimeError("expressive_face_swap requires second_image (the target scene photo)!")
               tgt_bgr = cv2.cvtColor(np.array(second_pil), cv2.COLOR_RGB2BGR)
               got, eng = studio_expressive_face_swap(orig_bgr, tgt_bgr, tokens)
               if got is None:
-                  print("Expressive FaceSwap failed; falling back to Studio HeadSwap...")
                   got, eng = studio_vfx_head_swap(orig_bgr, tgt_bgr, tokens, seed=42)
               if got is None:
-                  raise RuntimeError("Both Expressive FaceSwap and HeadSwap failed.")
-              candidates = [got]
+                  raise RuntimeError("Expressive FaceSwap failed.")
+              best_pil = got
               used_engine_name = f"{op_mode} | {eng}"
               face_lock = "edit_only"
           elif op_mode == "direct_head_swap":
-              if second_pil is None:
-                  raise RuntimeError("direct_head_swap requires second_image (the target scene photo)!")
               tgt_bgr = cv2.cvtColor(np.array(second_pil), cv2.COLOR_RGB2BGR)
               got, eng = studio_vfx_head_swap(orig_bgr, tgt_bgr, tokens, seed=42)
               if got is None:
-                  print("Studio HeadSwap rejected/unavailable; auto-falling back to Expressive FaceSwap (Hyperswap / Local Inswapper + GPEN-512)...")
                   got, eng = studio_expressive_face_swap(orig_bgr, tgt_bgr, tokens)
               if got is None:
-                  raise RuntimeError("Both Direct HeadSwap and Expressive FaceSwap failed.")
-              candidates = [got]
+                  raise RuntimeError("Direct HeadSwap failed.")
+              best_pil = got
               used_engine_name = f"{op_mode} | {eng}"
               face_lock = "edit_only"
           else:
-              if second_pil is not None:
-                  spaces_to_try = [
-                      ("black-forest-labs/FLUX.2-klein-9B", False),
-                      ("black-forest-labs/FLUX.2-dev", False),
-                      ("Qwen/Qwen-Image-Edit-2511", False),
-                      ("black-forest-labs/FLUX.2-klein-9B", True),
-                      ("linoyts/Qwen-Image-Edit-2511-Fast", False),
-                      ("prithivMLmods/Qwen-Image-Edit-2511-LoRAs-Fast", False),
-                  ]
-              else:
-                  spaces_to_try = [
-                      ("black-forest-labs/FLUX.2-klein-9B", False),
-                      ("black-forest-labs/FLUX.1-Kontext-Dev", False),
-                      ("black-forest-labs/FLUX.2-dev", False),
-                      ("Qwen/Qwen-Image-Edit-2511", False),
-                      ("black-forest-labs/FLUX.2-klein-9B", True),
-                      ("linoyts/Qwen-Image-Edit-2511-Fast", False),
-                      ("prithivMLmods/Qwen-Image-Edit-2511-LoRAs-Fast", False),
-                  ]
-
+              spaces_to_try = [
+                  ("black-forest-labs/FLUX.2-klein-9B", False),
+                  ("black-forest-labs/FLUX.1-Kontext-Dev", False) if second_pil is None else ("black-forest-labs/FLUX.2-dev", False),
+                  ("black-forest-labs/FLUX.2-dev", False),
+                  ("Qwen/Qwen-Image-Edit-2511", False),
+                  ("black-forest-labs/FLUX.2-klein-9B", True),
+                  ("linoyts/Qwen-Image-Edit-2511-Fast", False),
+              ]
               num_cands = max(1, min(2, int(os.environ.get("CANDIDATES") or 1)))
-              seeds = [42, 137][:num_cands]
-
-              for idx, seed in enumerate(seeds):
+              candidates = []
+              for idx, seed in enumerate([42, 137][:num_cands]):
                   got = None
                   for space_id, use_dist in spaces_to_try:
                       for tok_i, tok in enumerate(tokens):
                           try:
-                              tag = " (distilled)" if use_dist else ""
-                              print(f"Candidate {idx+1}: trying {space_id}{tag} with HF token #{tok_i+1}...")
                               got = call_edit_space(space_id, tok, seed, prefer_distilled=use_dist)
                               working_token_idx = tok_i
-                              used_engine_name = f"{op_mode} | {space_id}{tag}"
-                              print(f"Candidate {idx+1} generated successfully via {space_id}{tag}!")
+                              used_engine_name = f"{op_mode} | {space_id}"
                               break
                           except Exception as e:
-                              print(f"Skipped {space_id} (token #{tok_i+1}): {e}")
-                              err_low = str(e).lower()
-                              if "no suitable" in err_low or "not found" in err_low:
-                                  break
+                              print(f"Skipped {space_id} (tok #{tok_i+1}): {e}")
                       if got is not None:
                           break
                   if got is not None:
                       candidates.append(got)
-                  elif idx == 0:
-                      break
-
               if not candidates:
                   raise RuntimeError("All Hugging Face ZeroGPU tokens/spaces failed or hit quota.")
+              best_pil = candidates[0]
 
-          best_pil = candidates[0]
-          best_sim = -1.0
-
-          f_orig = main_face(orig_bgr)
           if f_orig is not None:
-              for i, c_pil in enumerate(candidates):
-                  c_bgr = cv2.cvtColor(np.array(c_pil), cv2.COLOR_RGB2BGR)
-                  f_c = main_face(c_bgr)
-                  if f_c is not None:
-                      sim = float(np.dot(f_orig.normed_embedding, f_c.normed_embedding))
-                      print(f"Candidate {i+1} identity similarity: {sim*100:.2f}%")
-                      if sim > best_sim:
-                          best_sim = sim
-                          best_pil = c_pil
+              f_c = main_face(cv2.cvtColor(np.array(best_pil), cv2.COLOR_RGB2BGR))
+              if f_c is not None:
+                  best_sim = float(np.dot(f_orig.normed_embedding, f_c.normed_embedding))
 
-          if face_lock == "head_and_face":
+          if face_lock == "head_and_face" and op_mode not in ("direct_head_swap", "expressive_face_swap"):
               rotated_tokens = tokens[working_token_idx:] + tokens[:working_token_idx]
-              st_bgr = cv2.cvtColor(np.array(best_pil), cv2.COLOR_RGB2BGR)
-              swapped_pil, eng2 = studio_vfx_head_swap(orig_bgr, st_bgr, rotated_tokens, seed=42)
+              swapped_pil, eng2 = studio_vfx_head_swap(orig_bgr, cv2.cvtColor(np.array(best_pil), cv2.COLOR_RGB2BGR), rotated_tokens, seed=42)
               if swapped_pil is not None and f_orig is not None:
-                  sw_bgr = cv2.cvtColor(np.array(swapped_pil), cv2.COLOR_RGB2BGR)
-                  f_sw = main_face(sw_bgr)
+                  f_sw = main_face(cv2.cvtColor(np.array(swapped_pil), cv2.COLOR_RGB2BGR))
                   if f_sw is not None:
                       sim_sw = float(np.dot(f_orig.normed_embedding, f_sw.normed_embedding))
-                      print(f"Identity similarity after Studio VFX Swap: {sim_sw*100:.2f}%")
                       if sim_sw >= best_sim - 0.08 or best_sim < 0.75:
                           best_pil = swapped_pil
                           used_engine_name = f"{used_engine_name} + {eng2}"
                           best_sim = sim_sw
-                      else:
-                          print(f"Kept Stage-1 image ({best_sim*100:.1f}%) because HeadSwap scored significantly lower ({sim_sw*100:.1f}%).")
-              elif swapped_pil is not None:
-                  best_pil = swapped_pil
-                  used_engine_name = f"{used_engine_name} + {eng2}"
-
-          if face_lock == "edit_only" and op_mode not in ("direct_head_swap", "expressive_face_swap") and f_orig is not None:
-              try:
-                  gen_bgr = cv2.cvtColor(np.array(best_pil), cv2.COLOR_RGB2BGR)
-                  f_gen = main_face(gen_bgr)
-                  seg_gen = parse_face_19(gen_bgr)
-                  if f_gen is not None:
-                      if seg_gen is not None and np.any(seg_gen == 1):
-                          pore_mk = np.isin(seg_gen, [1, 2, 3, 4, 5, 10, 11, 12, 13]).astype(np.float32)
-                          gen_bgr = gpen_pore_restore(gen_bgr, f_gen, pore_mk, detail_weight=0.22)
-                      M, _ = cv2.estimateAffinePartial2D(f_orig.kps[:5].astype(np.float32), f_gen.kps[:5].astype(np.float32), method=cv2.LMEDS)
-                      if M is not None:
-                          scale = float(np.hypot(M[0, 0], M[0, 1]))
-                          angle = float(np.degrees(np.arctan2(M[1, 0], M[0, 0])))
-                          eye_dist = float(np.linalg.norm(f_gen.kps[1] - f_gen.kps[0]))
-                          if abs(angle) < 16.0 and 0.65 < scale < 1.45:
-                              H, W = gen_bgr.shape[:2]
-                              warped_orig = cv2.warpAffine(orig_bgr, M, (W, H), flags=cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REFLECT_101)
-                              r_iris = max(3, int(round(0.085 * eye_dist)))
-                              iris_mask = np.zeros((H, W), dtype=np.float32)
-                              for pt in (f_gen.kps[0], f_gen.kps[1]):
-                                  cv2.circle(iris_mask, (int(round(pt[0])), int(round(pt[1]))), r_iris, 1.0, -1)
-                              k_iris = max(3, (r_iris // 2) * 2 + 1)
-                              iris_mask = np.clip(cv2.GaussianBlur(iris_mask, (k_iris, k_iris), 0), 0.0, 1.0)[..., None]
-                              gen_lab = cv2.cvtColor(gen_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
-                              orig_lab = cv2.cvtColor(warped_orig, cv2.COLOR_BGR2LAB).astype(np.float32)
-                              gen_lab[..., 1:3] = gen_lab[..., 1:3] * (1.0 - 0.88 * iris_mask) + orig_lab[..., 1:3] * (0.88 * iris_mask)
-                              best_pil = Image.fromarray(cv2.cvtColor(cv2.cvtColor(np.clip(gen_lab, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR), cv2.COLOR_BGR2RGB))
-              except Exception as e:
-                  print("Edit-only Studio polish skipped:", e)
 
           if best_sim >= 0 and best_sim < MIN_SIMILARITY:
-              raise RuntimeError(
-                  f"QUALITY GATE REJECTED OUTPUT! Final identity match {best_sim*100:.1f}% is below {MIN_SIMILARITY*100:.0f}%. "
-                  f"Refusing to commit/send a mismatched face to Telegram."
-              )
+              raise RuntimeError(f"QUALITY GATE REJECTED OUTPUT! Match {best_sim*100:.1f}% < {MIN_SIMILARITY*100:.0f}%.")
 
-          os.makedirs("kaggle_out", exist_ok=True)
-          best_pil.save("kaggle_out/edited_result.png")
-          with open("kaggle_out/meta.txt", "w") as mf:
-              mf.write(f"{best_sim*100:.1f}" if best_sim > 0 else "N/A")
-          with open("kaggle_out/engine.txt", "w") as ef:
-              ef.write(used_engine_name)
-          print("PRO_PIPELINE_DONE")
+          # --- Case C: Edited Image -> Animate to Video if requested ---
+          if op_mode == "animate_video" or also_animate:
+              rotated_tokens = tokens[working_token_idx:] + tokens[:working_token_idx]
+              mp4_path, v_space = generate_video_from_image(best_pil, video_prompt, rotated_tokens, seed=42)
+              used_engine_name = f"{used_engine_name} -> {v_space}"
+              with open("kaggle_out/meta.txt", "w") as mf:
+                  mf.write(f"{best_sim*100:.1f}" if best_sim > 0 else "N/A")
+              with open("kaggle_out/engine.txt", "w") as ef:
+                  ef.write(used_engine_name)
+              print("PRO_EDIT_AND_VIDEO_DONE")
+          else:
+              os.makedirs("kaggle_out", exist_ok=True)
+              best_pil.save("kaggle_out/edited_result.png")
+              with open("kaggle_out/meta.txt", "w") as mf:
+                  mf.write(f"{best_sim*100:.1f}" if best_sim > 0 else "N/A")
+              with open("kaggle_out/engine.txt", "w") as ef:
+                  ef.write(used_engine_name)
+              print("PRO_PIPELINE_DONE")
           EOF
 
-      - name: Run via Kaggle GPU (Fallback Engine)
-        if: ${{ github.event.inputs.operation_mode != 'real_composite' && github.event.inputs.engine == 'kaggle_gpu' }}
+      - name: Run via Kaggle GPU (Fallback Engine for Image Edits)
+        if: ${{ steps.plan.outputs.resolved_mode != 'real_composite' && steps.plan.outputs.resolved_mode != 'animate_video' && steps.plan.outputs.resolved_mode != 'direct_head_swap' && steps.plan.outputs.resolved_mode != 'expressive_face_swap' && github.event.inputs.engine == 'kaggle_gpu' }}
         env:
           K_USER: ${{ secrets.KAGGLE_USERNAME }}
           K_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
           IMG_PATH: ${{ github.event.inputs.image_path }}
           CUSTOM_URL: ${{ github.event.inputs.custom_image_url }}
           SECOND_IMG: ${{ github.event.inputs.second_image }}
-          CANDIDATES: ${{ github.event.inputs.candidates }}
         run: |
           mkdir -p ~/.kaggle
           TOKEN=$(printf '%s' "$K_TOKEN" | tr -d '[:space:]')
@@ -1595,9 +1252,6 @@ jobs:
             chmod 600 ~/.kaggle/kaggle.json
           fi
 
-          echo "=== Kaggle GPU Quota ==="
-          kaggle quota || true
-
           python - << 'EOF'
           import os, re, json, base64, io, textwrap, requests
           from PIL import Image, ImageOps
@@ -1607,9 +1261,6 @@ jobs:
               if not src:
                   return ""
               if src.startswith(("http://", "https://")):
-                  m = re.search(r"drive\.google\.com/file/d/([^/]+)", src)
-                  if m:
-                      src = f"https://drive.google.com/uc?export=download&id={m.group(1)}"
                   resp = requests.get(src, headers={"User-Agent": "Mozilla/5.0"}, timeout=45)
                   resp.raise_for_status()
                   im = ImageOps.exif_transpose(Image.open(io.BytesIO(resp.content))).convert("RGB")
@@ -1620,7 +1271,7 @@ jobs:
               im.save(buf, format="JPEG", quality=95)
               return base64.b64encode(buf.getvalue()).decode("utf-8")
 
-          final_prompt = "Replace the person in the second image with the exact person from the first image."
+          final_prompt = "Edit the image naturally."
           if os.path.exists("final_prompt.txt"):
               with open("final_prompt.txt", "r", encoding="utf-8") as f:
                   final_prompt = f.read().strip() or final_prompt
@@ -1632,78 +1283,57 @@ jobs:
           os.makedirs("kaggle_job", exist_ok=True)
           k_user = os.environ["K_USER"].strip()
           slug = "malak-image-editor-pro"
-          metadata = {
-              "id": f"{k_user}/{slug}",
-              "title": slug,
-              "code_file": "run_edit.py",
-              "language": "python",
-              "kernel_type": "script",
-              "is_private": True,
-              "enable_gpu": True,
-              "enable_tpu": False,
-              "enable_internet": True,
-              "machine_shape": "NvidiaTeslaT4",
-              "dataset_sources": [],
-              "competition_sources": [],
-              "kernel_sources": [],
-              "model_sources": []
-          }
           with open("kaggle_job/kernel-metadata.json", "w") as f:
-              json.dump(metadata, f, indent=2)
+              json.dump({
+                  "id": f"{k_user}/{slug}", "title": slug, "code_file": "run_edit.py",
+                  "language": "python", "kernel_type": "script", "is_private": True,
+                  "enable_gpu": True, "enable_tpu": False, "enable_internet": True,
+                  "machine_shape": "NvidiaTeslaT4", "dataset_sources": [],
+                  "competition_sources": [], "kernel_sources": [], "model_sources": []
+              }, f, indent=2)
 
           template = textwrap.dedent("""\
-              import os, sys, io, gc, base64, subprocess, traceback
+              import os, sys, io, base64, subprocess, traceback
               os.environ["HF_HOME"] = "/kaggle/tmp/hf_cache"
               os.makedirs("/kaggle/tmp/hf_cache", exist_ok=True)
-              try:
-                  subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "-U",
-                      "diffusers", "transformers", "accelerate", "safetensors", "bitsandbytes", "huggingface_hub"])
-                  import torch
-                  from PIL import Image
-                  from diffusers import QwenImageEditPlusPipeline
-                  im1 = Image.open(io.BytesIO(base64.b64decode("__IMG1_B64__"))).convert("RGB")
-                  b64_2 = "__IMG2_B64__"
-                  def prep(im):
-                      q = im.copy()
-                      q.thumbnail((768, 768), Image.LANCZOS)
-                      return q.resize((max(256, (q.width//32)*32), max(256, (q.height//32)*32)), Image.LANCZOS)
-                  if b64_2:
-                      im2 = Image.open(io.BytesIO(base64.b64decode(b64_2))).convert("RGB")
-                      ow, oh = im2.size
-                      inp = [prep(im1), prep(im2)]
-                  else:
-                      ow, oh = im1.size
-                      inp = prep(im1)
-                  pipe = QwenImageEditPlusPipeline.from_pretrained("ovedrive/Qwen-Image-Edit-2511-4bit", torch_dtype=torch.float16)
-                  pipe.enable_model_cpu_offload()
-                  with torch.inference_mode():
-                      out = pipe(image=inp, prompt=__PROMPT_JSON__, true_cfg_scale=4.0, num_inference_steps=12,
-                                 generator=torch.Generator("cpu").manual_seed(42)).images[0]
-                  out.resize((ow, oh), Image.LANCZOS).save("/kaggle/working/edited_result.png")
-              except Exception:
-                  traceback.print_exc()
-                  raise
+              subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "-U",
+                  "diffusers", "transformers", "accelerate", "safetensors", "bitsandbytes", "huggingface_hub"])
+              import torch
+              from PIL import Image
+              from diffusers import QwenImageEditPlusPipeline
+              im1 = Image.open(io.BytesIO(base64.b64decode("__IMG1_B64__"))).convert("RGB")
+              b64_2 = "__IMG2_B64__"
+              def prep(im):
+                  q = im.copy()
+                  q.thumbnail((768, 768), Image.LANCZOS)
+                  return q.resize((max(256, (q.width//32)*32), max(256, (q.height//32)*32)), Image.LANCZOS)
+              if b64_2:
+                  im2 = Image.open(io.BytesIO(base64.b64decode(b64_2))).convert("RGB")
+                  ow, oh = im2.size
+                  inp = [prep(im1), prep(im2)]
+              else:
+                  ow, oh = im1.size
+                  inp = prep(im1)
+              pipe = QwenImageEditPlusPipeline.from_pretrained("ovedrive/Qwen-Image-Edit-2511-4bit", torch_dtype=torch.float16)
+              pipe.enable_model_cpu_offload()
+              with torch.inference_mode():
+                  out = pipe(image=inp, prompt=__PROMPT_JSON__, true_cfg_scale=4.0, num_inference_steps=12,
+                             generator=torch.Generator("cpu").manual_seed(42)).images[0]
+              out.resize((ow, oh), Image.LANCZOS).save("/kaggle/working/edited_result.png")
           """)
           with open("kaggle_job/run_edit.py", "w") as f:
-              f.write(
-                  template.replace("__IMG1_B64__", img_b64)
-                          .replace("__IMG2_B64__", img2_b64)
-                          .replace("__PROMPT_JSON__", json.dumps(final_prompt))
-              )
+              f.write(template.replace("__IMG1_B64__", img_b64).replace("__IMG2_B64__", img2_b64).replace("__PROMPT_JSON__", json.dumps(final_prompt)))
           EOF
 
           KERNEL_ID="$KUSER/malak-image-editor-pro"
           PUSH_OUT=$(kaggle kernels push -p kaggle_job -t 2400 --accelerator NvidiaTeslaT4 2>&1 || true)
           echo "$PUSH_OUT"
-          if echo "$PUSH_OUT" | grep -qiE "Kernel push error|Maximum batch GPU|403|400|401"; then
-            exit 1
-          fi
+          if echo "$PUSH_OUT" | grep -qiE "Kernel push error|Maximum batch GPU|403|400|401"; then exit 1; fi
           mkdir -p kaggle_out
           DONE=0
           for i in $(seq 1 90); do
             sleep 20
             STATUS=$(kaggle kernels status "$KERNEL_ID" 2>&1 || true)
-            echo "[$i] $STATUS"
             if echo "$STATUS" | grep -qiE 'KernelWorkerStatus\.COMPLETE|status "COMPLETE"'; then DONE=1; break; fi
             if echo "$STATUS" | grep -qiE 'KernelWorkerStatus\.(ERROR|CANCEL)|status "(ERROR|CANCEL)'; then exit 1; fi
           done
@@ -1718,47 +1348,51 @@ jobs:
           IMG_PATH: ${{ github.event.inputs.image_path }}
           CUSTOM_URL: ${{ github.event.inputs.custom_image_url }}
         run: |
-          if [ ! -f kaggle_out/edited_result.png ]; then
-            echo "edited_result.png not found!"
+          SIM_SCORE="N/A"
+          [ -f kaggle_out/meta.txt ] && SIM_SCORE=$(cat kaggle_out/meta.txt | tr -d '[:space:]')
+          ENG_NAME="pro"
+          [ -f kaggle_out/engine.txt ] && ENG_NAME=$(cat kaggle_out/engine.txt | tr -d '\r\n')
+
+          mkdir -p assets/outputs
+          IS_VIDEO=0
+          if [ -f kaggle_out/edited_result.mp4 ]; then
+            OUT_NAME="assets/outputs/video_$(date +%Y%m%d_%H%M%S).mp4"
+            cp kaggle_out/edited_result.mp4 "$OUT_NAME"
+            IS_VIDEO=1
+          elif [ -f kaggle_out/edited_result.png ]; then
+            OUT_NAME="assets/outputs/edited_$(date +%Y%m%d_%H%M%S).png"
+            cp kaggle_out/edited_result.png "$OUT_NAME"
+          else
+            echo "Neither edited_result.png nor edited_result.mp4 found!"
             exit 1
           fi
 
-          SIM_SCORE="N/A"
-          if [ -f kaggle_out/meta.txt ]; then
-            SIM_SCORE=$(cat kaggle_out/meta.txt | tr -d '[:space:]')
-          fi
-
-          ENG_NAME="pro"
-          if [ -f kaggle_out/engine.txt ]; then
-            ENG_NAME=$(cat kaggle_out/engine.txt | tr -d '\r\n')
-          fi
-
-          mkdir -p assets/outputs
-          OUT_NAME="assets/outputs/edited_$(date +%Y%m%d_%H%M%S).png"
-          cp kaggle_out/edited_result.png "$OUT_NAME"
-
-          rm -f orig_clean.jpg qwen_input.jpg qwen_second.jpg stage1_best.jpg studio_ref_crop.jpg studio_tgt_crop.jpg lp_ref_in.jpg final_prompt.txt
+          rm -f orig_clean.jpg qwen_input.jpg qwen_second.jpg video_input.jpg studio_ref_crop.jpg studio_tgt_crop.jpg final_prompt.txt video_prompt.txt plan_meta.json
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git pull --rebase origin "${GITHUB_REF_NAME:-main}" || true
           git add "$OUT_NAME"
-          git commit -m "Add pro edited image (ID match: ${SIM_SCORE}%)"
+          git commit -m "Add pro output (ID match: ${SIM_SCORE}%)"
           git push
 
-          TARGET_CHAT="$TG_BANK"
-          if [ -z "$TARGET_CHAT" ]; then
-            TARGET_CHAT="$TG_CHAT"
-          fi
-
+          TARGET_CHAT="${TG_BANK:-$TG_CHAT}"
           SRC_LABEL="${CUSTOM_URL:-$IMG_PATH}"
           if [ -n "$TG_TOKEN" ] && [ -n "$TARGET_CHAT" ]; then
-            TG_RESP=$(curl -s -F chat_id="$TARGET_CHAT" \
-                 -F photo=@"$OUT_NAME" \
-                 -F caption="✅ تعديل احترافي (${ENG_NAME}): ${SRC_LABEL} | تطابق الملامح: ${SIM_SCORE}%" \
-                 "https://api.telegram.org/bot${TG_TOKEN}/sendPhoto")
+            if [ "$IS_VIDEO" -eq 1 ]; then
+              TG_RESP=$(curl -s -F chat_id="$TARGET_CHAT" \
+                   -F video=@"$OUT_NAME" \
+                   -F supports_streaming=true \
+                   -F caption="🎬 فيديو احترافي (${ENG_NAME}): ${SRC_LABEL} | تطابق الملامح: ${SIM_SCORE}%" \
+                   "https://api.telegram.org/bot${TG_TOKEN}/sendVideo")
+            else
+              TG_RESP=$(curl -s -F chat_id="$TARGET_CHAT" \
+                   -F photo=@"$OUT_NAME" \
+                   -F caption="✅ تعديل احترافي (${ENG_NAME}): ${SRC_LABEL} | تطابق الملامح: ${SIM_SCORE}%" \
+                   "https://api.telegram.org/bot${TG_TOKEN}/sendPhoto")
+            fi
             echo "Telegram response: $TG_RESP"
             if ! echo "$TG_RESP" | grep -q '"ok":true'; then
-              echo "⚠️ فشل الإرسال إلى قناة مخزن (تأكد أن البوت مشرف في القناة وأن TELEGRAM_BANK_CHAT_ID صحيح)."
+              echo "⚠️ فشل الإرسال إلى تليجرام."
               exit 1
             fi
           fi
