@@ -11,12 +11,14 @@
     "inshiqaq_84_1",
     "naba_78_17",
     "ghashiyah_88_1",
-    "fatir_35_36"
+    "fatir_35_36",
+    "waqiah_56_10"
   ],
   "used_passages_hawqala": [
     "fil_105_1",
     "yasin_36_49",
-    "ibrahim_14_42"
+    "ibrahim_14_42",
+    "buruj_85_1"
   ],
   "history": [
     {
@@ -150,6 +152,26 @@
       "reciter": "muaiqly",
       "clips_count": 8,
       "duration": 58.7
+    },
+    {
+      "date": "2026-12-10 05:42",
+      "variant": "malak",
+      "passage_id": "waqiah_56_10",
+      "surah": 56,
+      "ayahs": "10-22",
+      "reciter": "qatami",
+      "clips_count": 13,
+      "duration": 61.2
+    },
+    {
+      "date": "2026-12-10 05:55",
+      "variant": "hawqala",
+      "passage_id": "buruj_85_1",
+      "surah": 85,
+      "ayahs": "1-10",
+      "reciter": "muaiqly",
+      "clips_count": 14,
+      "duration": 53.8
     }
   ]
 }
