@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "tag": "islamic_q_s69_v4",
+      "scope": "islamic",
+      "kind": "world",
+      "strict_islamic": true,
+      "allow_disbelievers_torment": false,
+      "is_wrath": true,
+      "prefer_ai": true,
+      "audio_profile": "thunder",
+      "keywords_ar": "عاصفة, صاعقة, تكذيب, رعد",
+      "prompt_en": "Vertical 9:16 IMAX cinema scene, terrifying dark thunderstorm horizon with jagged lightning bolts striking ancient ruined stone pillars, cinematic composition, moody atmospheric lighting, 8k resolution",
+      "motion_prompt_en": "Camera slowly pushes forward through heavy wind and flashing lightning bolts striking the ground",
+      "requested_for": "surah_69_ayah_4"
+    },
+    {
+      "tag": "islamic_q_s69_v5",
+      "scope": "islamic",
+      "kind": "world",
+      "strict_islamic": true,
+      "allow_disbelievers_torment": false,
+      "is_wrath": true,
+      "prefer_ai": true,
+      "audio_profile": "earthquake",
+      "keywords_ar": "هلاك, ثمود, طاغية, زلزال",
+      "prompt_en": "Vertical 9:16 IMAX cinema scene, cataclysmic massive ground rupture with glowing subterranean magma fissures, dark dramatic skies, cinematic volumetric smoke, highly detailed destruction",
+      "motion_prompt_en": "Dynamic tracking shot looking down as the ground fractures and splits apart with intense tremors",
+      "requested_for": "surah_69_ayah_5"
+    },
+    {
+      "tag": "islamic_q_s69_v6",
+      "scope": "islamic",
+      "kind": "world",
+      "strict_islamic": true,
+      "allow_disbelievers_torment": false,
+      "is_wrath": true,
+      "prefer_ai": true,
+      "audio_profile": "wind",
+      "keywords_ar": "عاد, ريح, صرصر, إعصار",
+      "prompt_en": "Vertical 9:16 IMAX cinema scene, colossal roaring sandstorm hurricane sweeping across barren ancient canyons, apocalyptic dark skies, debris flying in the wind, ultra-detailed cinematic framing",
+      "motion_prompt_en": "Fast panning motion following massive swirling vortexes of sand and dark wind sweeping across the screen",
+      "requested_for": "surah_69_ayah_6"
+    },
+    {
+      "tag": "islamic_q_s69_v7",
+      "scope": "islamic",
+      "kind": "world",
+      "strict_islamic": true,
+      "allow_disbelievers_torment": true,
+      "is_wrath": true,
+      "prefer_ai": true,
+      "audio_profile": "wind",
+      "keywords_ar": "جذوع نخل, هلاك, عاد, عاصفة",
+      "prompt_en": "Vertical 9:16 IMAX cinema scene, dark desolate wasteland filled with hollow decaying palm tree trunks battered by howling winds and blowing dust, somber apocalyptic aesthetic, cinematic lighting",
+      "motion_prompt_en": "Slow, eerie drone shot drifting over fallen hollow tree trunks amidst a howling dusty wind",
+      "requested_for": "surah_69_ayah_7"
+    },
+    {
+      "tag": "islamic_q_s69_v8",
+      "scope": "islamic",
+      "kind": "world",
+      "strict_islamic": true,
+      "allow_disbelievers_torment": false,
+      "is_wrath": true,
+      "prefer_ai": true,
+      "audio_profile": "wind",
+      "keywords_ar": "دمار, آثار, بقايا, خراب",
+      "prompt_en": "Vertical 9:16 IMAX cinema scene, vast empty desolate wasteland under a brooding dark twilight sky, ruined ancient stone foundations swallowed by sand, cinematic scale, high contrast",
+      "motion_prompt_en": "Slow cinematic zoom out revealing the sheer emptiness and desolation of the ruined landscape",
+      "requested_for": "surah_69_ayah_8"
+    },
+    {
+      "tag": "islamic_q_s69_v9",
+      "scope": "islamic",
+      "kind": "world",
+      "strict_islamic": true,
+      "allow_disbelievers_torment": true,
+      "is_wrath": true,
+      "prefer_ai": true,
+      "audio_profile": "volcano",
+      "keywords_ar": "فرعون, طغيان, مدن, ظلمات",
+      "prompt_en": "Vertical 9:16 IMAX cinema scene, ominous colossal ancient stone architecture and overthrown monolithic statues half-buried in dark soil under a blood-red eclipsed sky, cinematic dark fantasy",
+      "motion_prompt_en": "Slow tracking shot passing towering ruined monolithic gates shrouded in heavy ominous mist",
+      "requested_for": "surah_69_ayah_9"
+    },
+    {
+      "tag": "islamic_q_s69_v10",
+      "scope": "islamic",
+      "kind": "world",
+      "strict_islamic": true,
+      "allow_disbelievers_torment": true,
+      "is_wrath": true,
+      "prefer_ai": true,
+      "audio_profile": "hellfire",
+      "keywords_ar": "عذاب, أخذة, عصيان, جحيم",
+      "prompt_en": "Vertical 9:16 IMAX cinema scene, terrifying dark abyss engulfed in raging infernal flames and heavy black smoke, ominous punishing atmosphere, cinematic dark visual effects, 8k",
+      "motion_prompt_en": "Intense upward camera movement rising through boiling dark clouds and roaring fire pits",
+      "requested_for": "surah_69_ayah_10"
+    }
+  ]
+}
