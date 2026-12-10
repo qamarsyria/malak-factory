@@ -114,7 +114,7 @@ jobs:
             --reciter "${{ inputs.reciter || 'auto' }}" \
             --surah "${{ inputs.surah || '0' }}" \
             --start-ayah "${{ inputs.start_ayah || '0' }}" \
-            --sfx-vol "${{ inputs.sfx_vol || '0.25' }}" \
+            --sfx-vol "${{ inputs.sfx_vol || '0.10' }}" \
             --target-dur "60" \
             $EXTRA_FLAGS \
             --out-prefix "daily_quran_reel"
