@@ -28,7 +28,7 @@ try:
 except Exception:
     _repo_is_safe_tag = None
 
-UA_HEADER = {"User-Agent": "MalakAlMarifa/7.4 (https://github.com/qamarsyria/malak-factory)"}
+UA_HEADER = {"User-Agent": "MalakAlMarifa/7.5 (https://github.com/qamarsyria/malak-factory)"}
 DAILY_STATE_FILE = _REPO_ROOT / "state" / "quran_daily_state.json"
 GEMINI_CATALOG_FILE = _REPO_ROOT / "state" / "gemini_bank_catalog.json"
 CHANNEL_NAME_AR = os.getenv("CHANNEL_BRAND_AR", "ملاك المعرفة").strip()
@@ -338,8 +338,16 @@ def _batch_prescreen_thumbnails(candidates: list[dict], tafsir_brief: str, gemin
     batch = [c for c in candidates if c.get("thumb")][:9]
     if len(batch) < 2:
         return candidates
+
+    def _dl_t(it: dict):
+        try:
+            r = requests.get(it["thumb"], headers=UA_HEADER, timeout=7)
+            return (it, r.content) if (r.status_code == 200 and len(r.content) > 1500) else (it, None)
+        except Exception:
+            return it, None
+
     with ThreadPoolExecutor(max_workers=6) as ex:
-        valid = [(it, raw) for it, raw in ex.map(lambda it: (it, (r.content if (r := requests.get(it["thumb"], headers=UA_HEADER, timeout=7)).status_code == 200 and len(r.content) > 1500 else None)), batch) if raw]
+        valid = [(it, raw) for it, raw in ex.map(_dl_t, batch) if raw]
     if len(valid) < 2:
         return candidates
     try:
@@ -960,7 +968,7 @@ def main():
         malak_rec = args.reciter
     else:
         ri = int(state.get("reciter_idx", 0)) % len(RECITER_ROTATION_ORDER); malak_rec = RECITER_ROTATION_ORDER[ri]; state["reciter_idx"] = (ri + 1) % len(RECITER_ROTATION_ORDER)
-    pm, ph = _pick_passage(args, state, "used_passages"), None
+    pm = _pick_passage(args, state, "used_passages")
     ph = _pick_passage(args, state, "used_passages_hawqala", {pm["id"]})
     _save_daily_state(state)
 
