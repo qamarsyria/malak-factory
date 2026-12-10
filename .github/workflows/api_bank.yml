@@ -30,7 +30,7 @@ on:
         default: false
         type: boolean
       enable_sync_audio:
-        description: "إضافة صوت طبيعي مفحوص للشرائح (Freesound / Wikimedia)"
+        description: "إضافة صوت طبيعي مفحوص للشرائح (Freesound / Wikimedia + Gemini Audio)"
         required: false
         default: true
         type: boolean
@@ -44,7 +44,7 @@ permissions:
 
 jobs:
   fill_telegram_bank_direct:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 55
     steps:
       - name: "📥 سحب المستودع"
@@ -59,8 +59,14 @@ jobs:
         run: |
           pip install --upgrade -q pip
           pip install -q requests gradio_client huggingface_hub pillow numpy opencv-python-headless
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg pango1.0-tools fonts-hosny-amiri tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara
+          for attempt in 1 2 3; do
+            sudo apt-get clean
+            if sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg pango1.0-tools fonts-hosny-amiri tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara; then
+              break
+            fi
+            echo "⚠️ إعادة محاولة تثبيت الحزم ($attempt/3)..."
+            sleep 5
+          done
           fc-cache -f
 
       - name: "🎬 توليد/استيراد الشرائح النظيفة وفحصها ورفعها لتلجرام"
@@ -69,6 +75,8 @@ jobs:
           TELEGRAM_BANK_CHAT_ID: ${{ secrets.TELEGRAM_BANK_CHAT_ID }}
           TELEGRAM_REPORT_CHAT_ID: ${{ secrets.TELEGRAM_REPORT_CHAT_ID }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_TOKENS: ${{ secrets.HF_TOKENS }}
           DEAPI_API_KEY: ${{ secrets.DEAPI_API_KEY }}
@@ -90,7 +98,9 @@ jobs:
           git config --global http.version HTTP/1.1
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f state/bank_manifest.json state/telegram_bank.json state/gemini_bank_catalog.json || true
+          for f in state/bank_manifest.json state/telegram_bank.json state/gemini_bank_catalog.json; do
+            [ -f "$f" ] && git add -f "$f"
+          done
           if ! git diff --staged --quiet; then
             git commit -m "chore(bank): update bank index from direct api [skip ci]"
             for attempt in 1 2 3; do
