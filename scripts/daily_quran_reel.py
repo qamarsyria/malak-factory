@@ -1,5 +1,13 @@
 #!/usr/bin/env python3
-"""scripts/daily_quran_reel.py — المصنع الذكي السريع للريلز القرآني (ملاك المعرفة + الحوقلة)."""
+"""
+scripts/daily_quran_reel.py
+===========================
+المصنع الذكي السريع للريلز القرآني (ملاك المعرفة + الحوقلة):
+- يقرأ Gemini تفسير كل آية ويطابقها أولاً مع مخزن تلجرام، وإن لم يجد مشهداً مطابقاً يتخيل مشهداً جديداً
+  وفق الضوابط الشرعية (دون تجسيد للذات الإلهية أو الملائكة أو الأنبياء أو الصحابة، مع إباحة تجسيد عذاب الكفار والشر)
+  ويرسله عبر state/gemini_bank_catalog.json إلى مصنع الشرائح لبنائه وتخزينه للأبد.
+- فرز سريع للصور المصغرة وفحص 4 إطارات مباشرة قبل أي تشفير FFmpeg لإنجاز الريلز في دقائق.
+"""
 from __future__ import annotations
 
 import argparse
@@ -32,6 +40,11 @@ except Exception:
     telegram_bank = None
 
 try:
+    import bank_manifest
+except Exception:
+    bank_manifest = None
+
+try:
     from config import PIXABAY_KEY as _CFG_PIXABAY_KEY, FREESOUND_API_KEY as _CFG_FREESOUND_KEY, HASHTAGS as _CFG_HASHTAGS
 except Exception:
     _CFG_PIXABAY_KEY = ""
@@ -43,8 +56,9 @@ try:
 except Exception:
     _repo_is_safe_tag = None
 
-UA_HEADER = {"User-Agent": "MalakAlMarifa/7.1 (https://github.com/qamarsyria/malak-factory)"}
+UA_HEADER = {"User-Agent": "MalakAlMarifa/7.2 (https://github.com/qamarsyria/malak-factory)"}
 DAILY_STATE_FILE = _REPO_ROOT / "state" / "quran_daily_state.json"
+GEMINI_CATALOG_FILE = _REPO_ROOT / "state" / "gemini_bank_catalog.json"
 CHANNEL_NAME_AR = os.getenv("CHANNEL_BRAND_AR", "ملاك المعرفة").strip()
 HAWQALA_TEXT_AR = "لاحول ولاقوة الا بالله"
 
@@ -112,8 +126,7 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         "required_tags": {"fire", "flame", "flames", "lava", "magma", "inferno", "wildfire", "burning", "ember", "embers", "eruption", "volcano", "smoke"},
         "forbidden_tags": {"candle", "birthday", "wedding", "fireplace", "bbq", "kitchen", "stove", "match", "lighter", "abstract", "confetti", "firework", "sparkler", "neon", "lamp", "lantern", "campfire", "bonfire", "fuji", "snow", "snowy", "glacier", "winter", "ice", "tourist", "hiking", "flower", "rose", "roses", "garden", "sunrise", "sunset"},
         "allow_uncategorized_pixabay": True,
-        "sfx_queries": ["wildfire", "fire roar", "flames burning"],
-        "sfx_required": {"fire", "flame", "flames", "inferno", "wildfire", "blaze", "burning"},
+        "sfx_queries": ["wildfire", "fire roar", "flames burning"], "sfx_required": {"fire", "flame", "flames", "inferno", "wildfire", "blaze", "burning"},
         "sfx_forbidden": {"bird", "birds", "chirp", "tweet", "nature", "forest", "woods", "water", "river", "stream", "creek", "brook", "rain", "ocean", "sea", "wave", "waterfall", "pond", "lake", "frog", "cricket", "campfire", "bonfire", "fireplace", "bbq", "kitchen", "stove", "candle", "wind"},
         "wiki_cats": ["Category:Sounds of burning"], "spectral_mode": "fire_low", "sfx_post_af": "lowpass=f=1800,bass=g=5:f=80",
         "grade": "unsharp=5:5:0.6:3:3:0.3,eq=contrast=1.24:brightness=-0.09:saturation=1.20,colorbalance=rs=0.06:gs=-0.03:bs=-0.06,vignette=PI/3.6", "is_wrath": True,
@@ -126,8 +139,7 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         "required_tags": {"lightning", "thunder", "thunderstorm", "bolt", "storm", "clouds", "dark"},
         "forbidden_tags": {"city", "skyline", "building", "traffic", "highway", "airplane", "neon", "abstract", "particle"},
         "allow_uncategorized_pixabay": False,
-        "sfx_queries": ["thunderclap", "thunderstorm", "thunder"],
-        "sfx_required": {"thunder", "thunderclap", "thunderstorm", "lightning"},
+        "sfx_queries": ["thunderclap", "thunderstorm", "thunder"], "sfx_required": {"thunder", "thunderclap", "thunderstorm", "lightning"},
         "sfx_forbidden": {"bird", "birds", "chirp", "tweet", "gentle", "nature", "forest", "chime", "city", "traffic", "cricket", "frog"},
         "wiki_cats": ["Category:Audio files of thunder"], "spectral_mode": "deep_rumble", "sfx_post_af": "lowpass=f=1400,bass=g=5:f=80",
         "grade": "unsharp=5:5:0.6:3:3:0.3,eq=contrast=1.24:brightness=-0.10:saturation=1.15,colorbalance=rs=-0.05:gs=0.00:bs=0.06,vignette=PI/3.6", "is_wrath": True,
@@ -140,8 +152,7 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         "required_tags": {"rain", "rainstorm", "rainy", "downpour", "raindrops", "storm", "clouds"},
         "forbidden_tags": {"umbrella", "window", "car", "traffic", "city", "street", "coffee", "indoor", "glass"},
         "allow_uncategorized_pixabay": False,
-        "sfx_queries": ["heavy rain", "rainstorm", "pouring rain"],
-        "sfx_required": {"rain", "rainfall", "rainstorm", "downpour", "pouring"},
+        "sfx_queries": ["heavy rain", "rainstorm", "pouring rain"], "sfx_required": {"rain", "rainfall", "rainstorm", "downpour", "pouring"},
         "sfx_forbidden": {"bird", "birds", "chirp", "forest", "morning", "umbrella", "car", "traffic", "indoor", "window", "gentle"},
         "wiki_cats": ["Category:Sounds of rain"], "spectral_mode": "broad_clean", "sfx_post_af": "lowpass=f=3800",
         "grade": "unsharp=5:5:0.5:3:3:0.2,eq=contrast=1.20:brightness=-0.09:saturation=1.10,colorbalance=rs=-0.04:gs=0.01:bs=0.05,vignette=PI/3.6", "is_wrath": True,
@@ -154,8 +165,7 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         "required_tags": {"tornado", "hurricane", "cyclone", "sandstorm", "dust", "blizzard", "wind", "storm", "twister"},
         "forbidden_tags": {"turbine", "windmill", "kite", "beach", "umbrella", "city", "traffic", "house", "roof"},
         "allow_uncategorized_pixabay": True,
-        "sfx_queries": ["howling wind", "strong wind", "wind storm"],
-        "sfx_required": {"wind", "gale", "howl", "howling", "hurricane", "tornado", "blizzard", "sandstorm"},
+        "sfx_queries": ["howling wind", "strong wind", "wind storm"], "sfx_required": {"wind", "gale", "howl", "howling", "hurricane", "tornado", "blizzard", "sandstorm"},
         "sfx_forbidden": {"bird", "birds", "chirp", "water", "rain", "chime", "forest", "pine", "leaves"},
         "wiki_cats": ["Category:Recordings of wind"], "spectral_mode": "deep_rumble", "sfx_post_af": "lowpass=f=1200",
         "grade": "unsharp=5:5:0.6:3:3:0.3,eq=contrast=1.22:brightness=-0.08:saturation=1.12,vignette=PI/3.6", "is_wrath": True,
@@ -168,8 +178,7 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         "required_tags": {"avalanche", "rockslide", "landslide", "earthquake", "volcano", "eruption", "cracked", "rocks", "mountain", "canyon", "collapse"},
         "forbidden_tags": {"ski", "snowboard", "climber", "hiker", "road", "car", "excavator", "construction", "fuji", "tourist", "wave", "waves", "ocean", "sea", "beach", "surf", "coast", "sailboat"},
         "allow_uncategorized_pixabay": True,
-        "sfx_queries": ["earthquake", "avalanche", "rockslide", "landslide"],
-        "sfx_required": {"earthquake", "avalanche", "rockslide", "landslide", "tremor", "volcano", "eruption"},
+        "sfx_queries": ["earthquake", "avalanche", "rockslide", "landslide"], "sfx_required": {"earthquake", "avalanche", "rockslide", "landslide", "tremor", "volcano", "eruption"},
         "sfx_forbidden": {"bird", "birds", "chirp", "water", "rain", "ocean", "river", "stream", "waterfall", "forest", "nature", "splash", "steam"},
         "wiki_cats": ["Category:Audio files of thunder"], "spectral_mode": "deep_rumble", "sfx_post_af": "lowpass=f=550,bass=g=8:f=60",
         "grade": "unsharp=5:5:0.6:3:3:0.3,eq=contrast=1.22:brightness=-0.08:saturation=1.10,colorbalance=rs=0.03:gs=0.00:bs=-0.03,vignette=PI/3.6", "is_wrath": True,
@@ -182,8 +191,7 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         "required_tags": {"tsunami", "wave", "waves", "ocean", "sea", "flood", "storm", "water"},
         "forbidden_tags": {"surfer", "surfing", "boat", "yacht", "cruise", "ship", "beach", "resort", "bikini", "swim", "pool", "calm", "sunny"},
         "allow_uncategorized_pixabay": False,
-        "sfx_queries": ["ocean waves", "sea waves", "storm waves"],
-        "sfx_required": {"ocean", "wave", "waves", "sea", "surf", "tsunami", "flood"},
+        "sfx_queries": ["ocean waves", "sea waves", "storm waves"], "sfx_required": {"ocean", "wave", "waves", "sea", "surf", "tsunami", "flood"},
         "sfx_forbidden": {"bird", "birds", "gull", "seagull", "chirp", "fire", "rain", "fountain", "stream", "brook", "sink", "toilet"},
         "wiki_cats": [], "spectral_mode": "ocean_surf", "sfx_post_af": "lowpass=f=2400,bass=g=4:f=90",
         "grade": "unsharp=5:5:0.6:3:3:0.3,eq=contrast=1.22:brightness=-0.09:saturation=1.16,colorbalance=rs=-0.05:gs=0.00:bs=0.06,vignette=PI/3.6", "is_wrath": True,
@@ -201,7 +209,7 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
     },
     "stories": {
         "triggers": ["نوح", "موسي", "فرعون", "ابراهيم", "ايوب", "يونس", "قارون", "ياجوج", "ماجوج", "سفينه", "الحوت", "البحر", "اليم", "السد", "النبي"],
-        "bank_tags": ["islamic_ark_flood", "islamic_sea_parting", "islamic_pharaoh_army_drowning", "islamic_fire_to_roses", "islamic_ayyub_healing_spring", "islamic_yunus_whale", "islamic_yajuj_majuj_swarm", "islamic_qarun_swallowed_earth"],
+        "bank_tags": ["islamic_ark_flood", "islamic_sea_parting", "islamic_pharaoh_army_drowning", "islamic_fire_to_roses", "islamic_ayyub_healing_spring", "islamic_yunus_whale", "islamic_yajuj_majuj_swarm", "islamic_qarun_swallowed_earth", "islamic_dhul_qarnayn_iron_wall"],
         "fallback_themes": ["earthquake", "flood", "cosmos"],
         "stock_queries": ["dark mountain canyon", "stormy ocean waves", "desert mountains mist", "volcano molten lava"],
         "required_tags": {"desert", "ocean", "waves", "mountain", "valley", "storm", "river", "nature", "sky", "canyon", "volcano", "lava"},
@@ -508,18 +516,17 @@ def _gemini_vision_inspect_frames(frames: list[Path], tafsir_brief: str, allow_h
                 grid.paste(im.convert("RGB").resize((270, 480), Image.Resampling.BILINEAR), ((i % 2) * 270, (i // 2) * 480))
         buf = io.BytesIO()
         grid.save(buf, "JPEG", quality=80)
-        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
         h_rule = "Ignore distant silhouettes if torment scene; reject close-up modern portraits." if allow_humans else "has_humans_or_faces MUST be true if ANY person, face, hand, or silhouette appears prominently."
         prompt = (
-            f"Inspect this 2x2 grid from a stock nature video for a Quran Reel. Target atmosphere: {tafsir_brief}\n"
-            f"Accept cinematic nature/cosmos/mountains/fire/storm representing the verse mood (stock sites lack literal CGI).\n"
+            f"Inspect this 2x2 grid from a stock nature/atmospheric video for a Quran Reel. Target atmosphere: {tafsir_brief}\n"
+            f"Accept cinematic nature/cosmos/mountains/fire/storm representing the verse mood.\n"
             f"1. has_text_or_numbers: true if ANY text, numbers, logo, watermark, or subtitle appears.\n"
             f"2. has_humans_or_faces: {h_rule}\n"
             f"3. is_unfitting: true if solar panels, wind turbines, cities, cars, modern walls, candles/lighters, reptiles/snakes, or sunny beaches.\n"
             f"4. matches_scene: true if visuals fit or symbolize the target Quranic atmosphere.\n"
             f'JSON only: {{"has_text_or_numbers": false, "has_humans_or_faces": false, "is_unfitting": false, "matches_scene": true, "reason": "short"}}'
         )
-        res = gemini.call_json([{"text": prompt}, {"inlineData": {"mimeType": "image/jpeg", "data": b64}}], temperature=0.05)
+        res = gemini.call_json([{"text": prompt}, {"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(buf.getvalue()).decode("ascii")}}], temperature=0.05)
         if isinstance(res, dict) and (res.get("has_text_or_numbers") or res.get("is_unfitting") or (not allow_humans and res.get("has_humans_or_faces")) or (res.get("matches_scene") is False)):
             print(f"   👁️🚫 رُفضت بصرياً عبر Gemini Vision: {res.get('reason', res)}", flush=True)
             return False
@@ -766,26 +773,105 @@ def _choose_reciter_via_gemini(passage: dict, preview_ayahs: list[str], gemini: 
     return fallback
 
 
-def _plan_scenes_via_gemini(surah_name: str, ayah_segments: list[dict], bank_state: dict, gemini: _GeminiPoolClient | None) -> list[dict]:
-    avail_tags = set((bank_state.get("clips") or {}).keys())
-    catalog_lines = []
-    if avail_tags and telegram_bank is not None:
+def _is_sharia_safe_prompt(prompt_en: str, allow_torment: bool) -> bool:
+    cleaned = re.sub(r"\b(no|zero|without)\s+[a-zA-Z0-9_\-\s]{2,25}", "", (prompt_en or "").lower())
+    for bad in ("allah", "god face", "angel wings", "gabriel", "prophet", "messenger", "muhammad", "companion", "musa face", "ibrahim face", "isa face", "bikini", "nude"):
+        if bad in cleaned:
+            return False
+    if not allow_torment and any(hw in cleaned for hw in ("naked", "sexy", "girlfriend", "boyfriend")):
+        return False
+    return True
+
+
+def _save_gemini_scene_requests(plans: list[dict], known_tags: set[str]):
+    """يحفظ تخيلات Gemini للمشاهد الناقصة في state/gemini_bank_catalog.json لتصنيعها في المصنع وخدمة كل المشاريع."""
+    existing_data = {"version": 1, "items": []}
+    if GEMINI_CATALOG_FILE.exists():
         try:
-            catalog_lines = [f"- {it['tag']}: {it.get('keywords_ar', '')}" for it in telegram_bank._load_manifest_items() if str(it.get("tag") or "") in avail_tags and it.get("kind") not in ("overlay", "char_portrait", "char_action")]
+            d = json.loads(GEMINI_CATALOG_FILE.read_text(encoding="utf-8"))
+            if isinstance(d, dict) and isinstance(d.get("items"), list):
+                existing_data = d
         except Exception:
             pass
+    cat_tags = {it.get("tag") for it in existing_data["items"] if it.get("tag")}
+    added = []
+    for pl in plans:
+        ns = pl.get("new_bank_scene")
+        if not isinstance(ns, dict):
+            continue
+        raw_tag = re.sub(r"[^a-z0-9_]", "_", str(ns.get("tag") or "").lower()).strip("_")
+        if len(raw_tag) < 6 or raw_tag.startswith(("asma_", "nabawi_")):
+            continue
+        if not raw_tag.startswith(("islamic_", "world_")):
+            raw_tag = f"islamic_q_{raw_tag}"
+        if raw_tag in known_tags or raw_tag in cat_tags:
+            continue
+        prompt_en = str(ns.get("prompt_en") or "").strip()
+        allow_torment = bool(ns.get("allow_disbelievers_torment", False))
+        if len(prompt_en) < 25 or not _is_sharia_safe_prompt(prompt_en, allow_torment):
+            continue
+        scope = "shared" if str(ns.get("scope")) == "shared" else "islamic"
+        audio_p = str(ns.get("audio_profile") or "").strip().lower()
+        item = {
+            "tag": raw_tag,
+            "scope": scope,
+            "kind": "world",
+            "strict_islamic": (scope == "islamic"),
+            "allow_disbelievers_torment": allow_torment,
+            "is_wrath": bool(ns.get("is_wrath", AYAH_SCENE_PROFILES[pl["theme"]].get("is_wrath", False))),
+            "prefer_ai": True,
+            "audio_profile": audio_p if audio_p in ("hellfire", "volcano", "earthquake", "thunder", "rain", "wind", "flood", "water_stream", "birds") else "",
+            "keywords_ar": str(ns.get("keywords_ar") or pl["theme"]).strip(),
+            "prompt_en": prompt_en,
+            "motion_prompt_en": str(ns.get("motion_prompt_en") or "").strip(),
+            "requested_for": f"surah_{pl.get('surah', 0)}_ayah_{pl.get('ayah', 0)}",
+        }
+        existing_data["items"].append(item)
+        cat_tags.add(raw_tag)
+        added.append(raw_tag)
+        if len(added) >= 4:
+            break
+    if added:
+        GEMINI_CATALOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+        GEMINI_CATALOG_FILE.write_text(json.dumps(existing_data, ensure_ascii=False, indent=2), encoding="utf-8")
+        if bank_manifest is not None:
+            try:
+                bank_manifest.build_manifest()
+            except Exception:
+                pass
+        print(f"   🧠✨ [تخيّل Gemini للمصنع] تم تسجيل {len(added)} مشهد جديد لتصنيعه: {added}", flush=True)
+
+
+def _plan_scenes_via_gemini(surah: int, surah_name: str, ayah_segments: list[dict], bank_state: dict, gemini: _GeminiPoolClient | None) -> list[dict]:
+    avail_tags = set((bank_state.get("clips") or {}).keys())
+    manifest_items = []
+    if telegram_bank is not None:
+        try:
+            manifest_items = telegram_bank._load_manifest_items()
+        except Exception:
+            pass
+    known_tags = avail_tags | {str(it.get("tag") or "") for it in manifest_items}
+    catalog_lines = [f"- {it['tag']}: {it.get('keywords_ar', '')}" for it in manifest_items if str(it.get("tag") or "") in avail_tags and it.get("kind") not in ("overlay", "char_portrait", "char_action")]
+
     if gemini and gemini.available():
         prompt = (
-            f"أنت مخرج مشاهد قرآنية (بدون بشر أو كتابات). اقرأ آيات {surah_name} واختر لكل آية:\n"
-            f"1) bank_tags: من 1-3 وسوم مطابقة 100% من المخزن فقط (أو [] إذا لم يوجد وسم مطابق).\n"
-            f"2) theme من: [{', '.join(AYAH_SCENE_PROFILES.keys())}]\n"
-            f"3) tafsir_brief: وصف إنجليزي للطبيعة السينمائية المتاحة بالمواقع (مثل: 'Deep space galaxies, starry nebula' لآيات العظمة، أو 'Massive dark mountain canyons, molten lava' لسد ذي القرنين).\n"
+            f"أنت مفسر ومخرج مشاهد قرآنية للريلز ومهندس برومبتات لمصنع الذكاء الاصطناعي.\n"
+            f"الضوابط الشرعية الصارمة:\n"
+            f"- ممنوع منعاً باتاً تجسيد الذات الإلهية أو الملائكة أو الأنبياء أو الرسل أو الصحابة أو أي بشر في الجنة/الأسماء الحسنى (في قصص الأنبياء صوّر المعجزة والمكان فقط مثل السد أو البحر المنشق أو السفينة بلا أشخاص).\n"
+            f"- في آيات الكفار والظالمين والعذاب ويأجوج ومأجوج فقط، مسموح تجسيد الكفار المعذبين وجيوش الشر بأبشع وأرهب صورة سوداوية للشر والعذاب (allow_disbelievers_torment=true).\n\n"
+            f"اقرأ تفسير آيات {surah_name}، ولكل آية:\n"
+            f"1) bank_tags: من 1-3 وسوم مطابقة 100% من (الوسوم المتاحة في المخزن الآن) أدناه، أو [] إذا لم يوجد وسم دقيق.\n"
+            f"2) theme: من [{', '.join(AYAH_SCENE_PROFILES.keys())}]\n"
+            f"3) tafsir_brief: وصف بصري إنجليزي واقعي لفرز مقاطع الستوك اليوم.\n"
             f"4) stock_queries: 3 عبارات بحث إنجليزية من كلمتين ('volcano eruption', 'galaxy nebula', 'dark mountains', 'stormy ocean').\n"
-            f"5) forbidden_words: كلمات إنجليزية ممنوعة.\n\nوسوم المخزن:\n" + ("\n".join(catalog_lines[:60]) or "(فارغ)")
+            f"5) forbidden_words: كلمات إنجليزية ممنوعة.\n"
+            f"6) new_bank_scene: فقط إذا لا يوجد وسم مطابق في المخزن المتاح ولا في قائمة المعروفة ({len(known_tags)} وسم)، تخيل مشهداً جديداً ليُصنع في المصنع ويخدم كل المشاريع مستقبلاً بصيغة:\n"
+            f'   {{"tag": "islamic_q_...", "scope": "islamic|shared", "keywords_ar": "كلمات، عربية، مفتاحية", "prompt_en": "vertical 9:16 IMAX cinema scene...", "motion_prompt_en": "...", "allow_disbelievers_torment": false, "is_wrath": true, "audio_profile": "hellfire|volcano|earthquake|thunder|rain|wind|flood|water_stream|birds|none"}} أو null إذا وجدت وسماً مناسباً.\n\n'
+            f"الوسوم المتاحة فعلياً بالمخزن الآن:\n" + ("\n".join(catalog_lines[:65]) or "(فارغ)")
             + "\n\nالآيات:\n" + "\n".join(f"{s['ayah']}: {s['raw_text']}" for s in ayah_segments)
-            + '\n\nJSON Array: [{"ayah": 1, "bank_tags": [], "theme": "hellfire", "tafsir_brief": "...", "stock_queries": ["..."], "forbidden_words": ["..."]}]'
+            + '\n\nJSON Array بنفس الترتيب: [{"ayah": 1, "bank_tags": [], "theme": "hellfire", "tafsir_brief": "...", "stock_queries": ["..."], "forbidden_words": ["..."], "new_bank_scene": null}]'
         )
-        res = gemini.call_json([{"text": prompt}], temperature=0.1)
+        res = gemini.call_json([{"text": prompt}], temperature=0.15)
         if isinstance(res, list) and len(res) >= len(ayah_segments):
             by_ay = {int(x.get("ayah", 0)): x for x in res if isinstance(x, dict)}
             plans = []
@@ -793,16 +879,18 @@ def _plan_scenes_via_gemini(surah_name: str, ayah_segments: list[dict], bank_sta
                 it = by_ay.get(seg["ayah"], {})
                 th = it.get("theme") if it.get("theme") in AYAH_SCENE_PROFILES else seg["theme"]
                 plans.append({
-                    "ayah": seg["ayah"], "theme": th,
+                    "surah": surah, "ayah": seg["ayah"], "theme": th,
                     "bank_tags": [t for t in (it.get("bank_tags") or []) if t in avail_tags],
                     "tafsir_brief": str(it.get("tafsir_brief") or f"Dramatic {th} nature scene")[:180],
                     "stock_queries": [str(q).strip() for q in (it.get("stock_queries") or []) if str(q).strip()] or AYAH_SCENE_PROFILES[th]["stock_queries"],
                     "forbidden_words": {str(w).strip().lower() for w in (it.get("forbidden_words") or []) if str(w).strip()},
+                    "new_bank_scene": it.get("new_bank_scene"),
                     "gemini_planned_bank": True,
                 })
-            print("   🤖 [Gemini التفسير] تم تخطيط مشاهد كل آية حسب التفسير ووسوم المخزن.", flush=True)
+            print("   🤖 [Gemini التفسير والتخيل] تم تخطيط مشاهد كل آية وفحص المخزن.", flush=True)
+            _save_gemini_scene_requests(plans, known_tags)
             return plans
-    return [{"ayah": s["ayah"], "theme": s["theme"], "bank_tags": [t for t in AYAH_SCENE_PROFILES[s["theme"]]["bank_tags"] if t in avail_tags], "tafsir_brief": f"Dramatic {s['theme']} nature scene", "stock_queries": AYAH_SCENE_PROFILES[s["theme"]]["stock_queries"], "forbidden_words": set(), "gemini_planned_bank": False} for s in ayah_segments]
+    return [{"surah": surah, "ayah": s["ayah"], "theme": s["theme"], "bank_tags": [t for t in AYAH_SCENE_PROFILES[s["theme"]]["bank_tags"] if t in avail_tags], "tafsir_brief": f"Dramatic {s['theme']} nature scene", "stock_queries": AYAH_SCENE_PROFILES[s["theme"]]["stock_queries"], "forbidden_words": set(), "new_bank_scene": None, "gemini_planned_bank": False} for s in ayah_segments]
 
 
 def _download_clean_stock_clip(url: str, out_mp4: Path, theme: str, tafsir_brief: str, gemini: _GeminiPoolClient | None, target_dur: float = 7.0, used_hashes: set[str] | None = None) -> bool:
@@ -860,7 +948,7 @@ def _fetch_unique_clips_for_ayah(plan: dict, needed: int, work_dir: Path, used_u
                 h = _file_md5(out_p)
                 if h in used_hashes:
                     out_p.unlink(missing_ok=True); continue
-                allow_h = tg in TORMENT_BANK_TAGS
+                allow_h = (tg in TORMENT_BANK_TAGS) or ("hellfire" in tg) or ("yajuj" in tg)
                 insp_dir = work_dir / f"bkinsp_{out_p.stem}"
                 frames = _extract_4_frames_fast(out_p, 0.2, min(4.0, _get_dur(out_p) - 0.3), insp_dir)
                 bad = _frames_have_burned_text(frames) or (not allow_h and _frames_have_human_or_face(frames)) or not _gemini_vision_inspect_frames(frames, tafsir_brief, allow_h, gemini)
@@ -1103,7 +1191,7 @@ def _assemble_single_reel_variant(brand_mode: str, brand_lbl: str, passage: dict
     surah = chosen["surah"]
     surah_name, _ = _fetch_surah_info(surah)
     end_ayah, total_dur = ayah_segments[-1]["ayah"], ayah_segments[-1]["end"] + 0.6
-    scene_plans = _plan_scenes_via_gemini(surah_name, ayah_segments, bank_state, gemini)
+    scene_plans = _plan_scenes_via_gemini(surah, surah_name, ayah_segments, bank_state, gemini)
     for seg, pl in zip(ayah_segments, scene_plans):
         seg["theme"] = pl["theme"]
 
