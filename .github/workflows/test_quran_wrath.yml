@@ -62,7 +62,7 @@ permissions:
 
 jobs:
   build_daily_quran_reel:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     outputs:
       has_gemini_requests: ${{ steps.check_req.outputs.has_req }}
@@ -79,8 +79,14 @@ jobs:
         run: |
           pip install --upgrade -q pip
           pip install -q requests pillow numpy opencv-python-headless
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg pango1.0-tools fonts-hosny-amiri tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara
+          for attempt in 1 2 3; do
+            sudo apt-get clean
+            if sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg pango1.0-tools fonts-hosny-amiri tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara; then
+              break
+            fi
+            echo "⚠️ إعادة محاولة تثبيت الحزم ($attempt/3)..."
+            sleep 5
+          done
           fc-cache -f
 
       - name: "🎙️ إنتاج نسختي الريل القرآني + تسجيل تخيّل Gemini للآيات"
@@ -168,7 +174,7 @@ jobs:
   fulfill_gemini_scenes:
     needs: build_daily_quran_reel
     if: needs.build_daily_quran_reel.outputs.has_gemini_requests == 'true' && !cancelled()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - name: "📥 سحب المستودع مع طلبات Gemini"
@@ -183,8 +189,14 @@ jobs:
         run: |
           pip install --upgrade -q pip
           pip install -q requests gradio_client huggingface_hub pillow numpy opencv-python-headless
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg pango1.0-tools fonts-hosny-amiri tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara
+          for attempt in 1 2 3; do
+            sudo apt-get clean
+            if sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg pango1.0-tools fonts-hosny-amiri tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara; then
+              break
+            fi
+            echo "⚠️ إعادة محاولة تثبيت الحزم ($attempt/3)..."
+            sleep 5
+          done
           fc-cache -f
 
       - name: "🧠🎬 توليد المشاهد التي تخيّلها Gemini للآيات وحفظها في مخزن تلجرام"
