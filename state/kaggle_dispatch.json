@@ -1,13 +1,13 @@
 {
   "active_slug": "malak-factory-bank-api",
-  "pushed_at": 1796816028,
-  "first_seen_at": 1796816028,
+  "pushed_at": 1796884165,
+  "first_seen_at": 1796884165,
   "rotation_count": 0,
   "last_tags": [
-    "islamic_hellfire_chains_abyss",
     "islamic_hellfire_faces_tar",
-    "islamic_ark_flood",
-    "islamic_pharaoh_army_drowning"
+    "islamic_qarun_swallowed_earth",
+    "islamic_sirat_bridge_light",
+    "islamic_moon_splitting"
   ],
   "fail_counts": {
     "asma_allah_ghafur_dawn": 3,
@@ -22,9 +22,7 @@
     "nabawi_green_dome_dawn": 3,
     "nabawi_hijrah_moonlight": 3,
     "nabawi_hira_cave_light": 3,
-    "islamic_hellfire_chains_abyss": 1,
-    "islamic_hellfire_faces_tar": 1,
-    "islamic_ark_flood": 1
+    "islamic_hellfire_faces_tar": 1
   },
   "adaptive": {
     "width": 480,
@@ -33,6 +31,6 @@
     "num_inference_steps": 26,
     "sequential_offload": false,
     "consecutive_ok": 0,
-    "last_diagnosis": "أُلغيت الجلسة/تأخر الطابور؛ الانتقال للتالية"
+    "last_diagnosis": "توقفت الجلسة؛ إعادة الجدولة"
   }
 }
