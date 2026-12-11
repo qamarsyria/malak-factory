@@ -27,11 +27,15 @@ on:
           - auto
           - random
           - hellfire
+          - volcano
           - thunder
           - rain
           - wind
           - earthquake
           - flood
+          - water_spring
+          - waterfall
+          - birds
           - cosmos
           - stories
           - paradise
@@ -40,7 +44,7 @@ on:
         required: false
         default: "0.10"
       skip_bank:
-        description: "تخطي بنك تلجرام والسحب من المواقع مباشرة (اتركه غير مفعّل لاستخدام مستودعك)"
+        description: "تخطي بنك تلجرام والسحب/الرسم مباشرة"
         required: false
         default: false
         type: boolean
@@ -89,7 +93,7 @@ jobs:
           done
           fc-cache -f
 
-      - name: "🎨🎙️ رسم الشرائح + إنتاج نسختي الريل + تخزين ووسم الشرائح بالبنك"
+      - name: "🎨🎙️ تفسير الآيات + رسم الشرائح + إنتاج نسختي الريل"
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_BANK_CHAT_ID: ${{ secrets.TELEGRAM_BANK_CHAT_ID }}
@@ -104,6 +108,7 @@ jobs:
           PIXABAY_KEY: ${{ secrets.PIXABAY_API_KEY || secrets.PIXABAY_KEY }}
           FREESOUND_API_KEY: ${{ secrets.FREESOUND_API_KEY }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          HF_HARD_TIMEOUT_SEC: "105"
         run: |
           EXTRA_FLAGS=""
           if [ "${{ inputs.skip_bank }}" = "true" ]; then
@@ -218,6 +223,7 @@ jobs:
           PIXABAY_KEY: ${{ secrets.PIXABAY_API_KEY || secrets.PIXABAY_KEY }}
           FREESOUND_API_KEY: ${{ secrets.FREESOUND_API_KEY }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          HF_HARD_TIMEOUT_SEC: "105"
           API_BANK_BATCH_SIZE: "10"
           API_BATCH_MODE: "gemini"
           API_ENABLE_SYNC_AUDIO: "1"
