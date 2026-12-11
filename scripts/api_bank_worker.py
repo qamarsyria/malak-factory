@@ -3,10 +3,9 @@
 scripts/api_bank_worker.py
 ==========================
 مصنع الشرائح الهجين لمخزن تلجرام:
-- يوسم الشرائح اليدوية غير الموسومة تلقائياً عبر Gemini Vision (دون إخضاع اليدوي لفلاتر الرفض).
-- يقوّي مسارات الرسم (deAPI LTX-2.5 + HF Inference provider="hf-inference" + Gradio Spaces) مع طباعة أسباب الفشل بوضوح.
-- يحفظ مصدر كل شريحة بدقة (origin: ai_drawn | stock | manual).
-- يفحص الصوت الطبيعي الحقيقي (Field Recording) بدون موسيقى وبدون ذكاء اصطناعي.
+- يوسم الشرائح اليدوية غير الموسومة تلقائياً عبر Gemini Vision دون إخضاعها لفلاتر الرفض.
+- توليد سريع (deAPI + HF FLUX 4-step) مع إيقاف فوري لأي مفتاح منتهي الرصيد لتفادي إضاعة الوقت.
+- فحص بصري مزدوج وفحص سمعي إجباري (Fail-Closed) لأصوات الطبيعة الحقيقية بلا موسيقى وبلا ذكاء اصطناعي.
 """
 from __future__ import annotations
 
@@ -34,7 +33,7 @@ try:
 except Exception:
     _repo_is_safe_tag = None
 
-UA_HEADER = {"User-Agent": "MalakAlMarifa/9.7 (https://github.com/qamarsyria/malak-factory)"}
+UA_HEADER = {"User-Agent": "MalakAlMarifa/9.8 (https://github.com/qamarsyria/malak-factory)"}
 DEAPI_BASE = "https://api.deapi.ai"
 DEAPI_MODEL = os.getenv("DEAPI_VIDEO_MODEL", "Ltx2_5_22B_Dist_INT8").strip()
 BATCH_SIZE = max(1, min(40, int(os.getenv("API_BANK_BATCH_SIZE", "12"))))
@@ -42,13 +41,13 @@ BATCH_MODE = os.getenv("API_BATCH_MODE", "auto").strip().lower()
 REBUILD_WRATH = os.getenv("API_REBUILD_WRATH", "0").strip().lower() in ("1", "true", "yes")
 ENABLE_SYNC_AUDIO = os.getenv("API_ENABLE_SYNC_AUDIO", "1").strip().lower() in ("1", "true", "yes")
 RESET_BANK = os.getenv("API_RESET_BANK", "0").strip().lower() in ("1", "true", "yes")
-HF_SPACE_TIMEOUT_SEC = max(60, int(os.getenv("HF_HARD_TIMEOUT_SEC", "105")))
+HF_SPACE_TIMEOUT_SEC = max(60, int(os.getenv("HF_HARD_TIMEOUT_SEC", "95")))
 
 WORK_DIR = Path(tempfile.mkdtemp(prefix="api_bank_"))
 BANK_INDEX_FILE = WORK_DIR / "bank_index.json"
-HF_I2V_SPACES = ["zerogpu-aoti/wan2-2-fp8da-aoti-faster", "r3gm/wan2-2-fp8da-aoti-preview", "Lightricks/LTX-2-3", "dream2589632147/Dream-wan2-2-fp8da-aoti-preview-2", "multimodalart/wan2-1-fast"]
-HF_IMAGE_SPACES = ["black-forest-labs/FLUX.1-schnell", "multimodalart/FLUX.1-merged", "Qwen/Qwen-Image"]
-HF_IMAGE_MODELS = ["black-forest-labs/FLUX.1-schnell", "stabilityai/stable-diffusion-3.5-large-turbo", "black-forest-labs/FLUX.1-dev"]
+HF_I2V_SPACES = ["zerogpu-aoti/wan2-2-fp8da-aoti-faster", "r3gm/wan2-2-fp8da-aoti-preview", "Lightricks/LTX-2-3", "multimodalart/wan2-1-fast"]
+HF_IMAGE_SPACES = ["black-forest-labs/FLUX.1-schnell", "multimodalart/FLUX.1-merged"]
+HF_IMAGE_MODELS = ["black-forest-labs/FLUX.1-schnell", "stabilityai/stable-diffusion-3.5-large-turbo"]
 
 STOCK_QUERY_MAP: dict[str, list[str]] = {
     "islamic_volcano_eruption": ["lava eruption", "molten lava", "volcano eruption"],
@@ -147,22 +146,20 @@ TAG_EXTRA_FORBIDDEN: dict[str, set[str]] = {
     "islamic_solar_flare_collapse": {"astronaut", "rocket", "satellite", "iss", "spaceship", "ufo", "sdo", "nasa", "wavelength"},
 }
 BAD_STOCK_WORDS = set("text title intro outro logo subscribe watermark news graphic chart infographic banner template promo typography letter word alphabet font subtitle caption sign billboard screen laptop phone animation cartoon 3d render briefing interview press military army soldier exercise idf war weapon satellite radar map forecast reporter bonfire campfire fireplace hearth candle candles wax wick match matches matchstick lighter sparkler firework fireworks cigarette cigar incense torch bbq grill kitchen stove macro closeup close-up birthday romantic cozy toy miniature model city traffic street car highway skyscraper office countdown timer number numbers digits clock sdo nasa book books notebook notepad diary journal paper pages library desk study pen pencil writing handwriting newspaper magazine".split())
-
-# حظر كلمات الموسيقى والصناعي فقط (بدون حظر كلمات Freesound الشائعة مثل sfx أو ambient لأن Gemini Audio سيسمع الصوت بنفسه)
 BAD_AUDIO_GLOBAL = set("music song singing melody guitar piano synth synthesized synthetic artificial ai-generated pad drone chord loop vocal speech talking voice choir violin flute orchestra instrumental spoken pronunciation wiktionary narrator narration announcer woman female male girl boy man child baby laugh scream crowd people en-us- en-uk- en-gb- de- fr- es- ll-q tts reading alarm siren kitchen sink toilet bathtub glass tram relax sleep meditation cozy asmr cinematic score soundtrack ost bgm theme meditative hz binaural chime bell bells gong harp cello string strings brass organ percussion rhythm bpm track album band concert symphony sonata prelude nocturne jazz rock pop electronic techno lofi chill jingle musical melodic harmonic trailer boom sub oscillator".split())
 KNOWN_2CHAR_BADGES = {"4K", "8K", "2K", "HD", "SD", "TV", "CH", "FX", "AI", "3D", "2D", "VS", "NO", "ID"}
 STROKE_NOISE_CHARS = set("Il1|i!.,-_'\";:ا١")
 
 AUDIO_PROFILES: dict[str, dict] = {
-    "hellfire": {"queries": ["wildfire fire", "fire crackling", "forest fire", "burning flame"], "required": {"fire", "flame", "flames", "inferno", "wildfire", "blaze", "burning", "crackling"}, "forbidden": {"bird", "birds", "chirp", "water", "river", "stream", "rain", "ocean", "sea", "wave", "waterfall", "frog", "cricket", "kitchen", "candle", "synth", "drone"}, "wiki_cats": ["Category:Sounds of burning"], "post_af": "lowpass=f=1800,bass=g=4:f=80"},
+    "hellfire": {"queries": ["wildfire fire", "fire crackling", "forest fire", "burning flame"], "required": {"fire", "flame", "flames", "inferno", "wildfire", "blaze", "burning", "crackling"}, "forbidden": {"bird", "birds", "chirp", "water", "river", "stream", "rain", "ocean", "sea", "wave", "waterfall", "frog", "cricket", "kitchen", "candle", "wind", "synth", "drone"}, "wiki_cats": ["Category:Sounds of burning"], "post_af": "lowpass=f=1800,bass=g=4:f=80"},
     "volcano": {"queries": ["volcano eruption", "lava magma", "volcanic rumble"], "required": {"volcano", "volcanic", "lava", "magma", "eruption", "rumble"}, "forbidden": {"bird", "birds", "chirp", "water", "ocean", "wave", "river", "stream", "waterfall", "rain", "splash", "kettle", "fountain", "synth", "drone"}, "wiki_cats": [], "post_af": "lowpass=f=700,bass=g=6:f=65"},
     "earthquake": {"queries": ["rockslide avalanche", "earthquake rumble", "falling rocks", "landslide"], "required": {"earthquake", "avalanche", "rockslide", "landslide", "rocks", "stone", "rumble"}, "forbidden": {"bird", "birds", "chirp", "water", "rain", "ocean", "river", "stream", "waterfall", "car", "train", "traffic", "synth", "drone"}, "wiki_cats": [], "post_af": "lowpass=f=550,bass=g=6:f=60"},
     "thunder": {"queries": ["thunderclap thunder", "thunderstorm", "lightning thunder"], "required": {"thunder", "thunderstorm", "thunderclap", "lightning"}, "forbidden": {"bird", "birds", "chirp", "tweet", "chime", "city", "traffic", "synth"}, "wiki_cats": ["Category:Audio files of thunder"], "post_af": "lowpass=f=1500,bass=g=4:f=80"},
     "rain": {"queries": ["heavy rain", "rainstorm", "pouring rain"], "required": {"rain", "rainfall", "rainstorm", "downpour", "pouring"}, "forbidden": {"bird", "birds", "chirp", "car", "traffic", "indoor", "synth"}, "wiki_cats": ["Category:Sounds of rain"], "post_af": "lowpass=f=3800"},
     "wind": {"queries": ["howling wind", "strong wind storm", "desert wind", "wind gale"], "required": {"wind", "gale", "howl", "howling", "hurricane", "tornado", "blizzard", "sandstorm", "storm"}, "forbidden": {"bird", "birds", "chirp", "water", "rain", "chime", "synth", "drone"}, "wiki_cats": ["Category:Recordings of wind"], "post_af": "lowpass=f=1400"},
     "flood": {"queries": ["ocean waves", "storm sea waves", "crashing waves"], "required": {"ocean", "wave", "waves", "sea", "surf", "tsunami", "flood"}, "forbidden": {"bird", "birds", "gull", "seagull", "chirp", "fire", "fountain", "stream", "creek", "brook", "tap", "sink", "toilet", "synth"}, "wiki_cats": [], "post_af": "lowpass=f=2800,bass=g=4:f=90"},
-    "water_spring": {"queries": ["stream creek", "flowing river water", "brook stream"], "required": {"stream", "brook", "creek", "river", "spring", "water"}, "forbidden": {"bird", "birds", "chirp", "frog", "cricket", "fire", "volcano", "city", "traffic", "crowd", "ocean", "sea", "toilet", "sink", "tap", "synth"}, "wiki_cats": ["Category:Sounds of rivers and streams"], "post_af": "lowpass=f=3200"},
-    "waterfall": {"queries": ["waterfall water", "waterfall nature"], "required": {"waterfall", "cascade"}, "forbidden": {"bird", "birds", "chirp", "frog", "cricket", "fire", "volcano", "city", "traffic", "crowd", "synth"}, "wiki_cats": ["Category:Audio files of waterfalls"], "post_af": "lowpass=f=3400"},
+    "water_spring": {"queries": ["stream creek", "flowing river water", "brook stream"], "required": {"stream", "brook", "creek", "river", "spring", "water"}, "forbidden": {"fire", "volcano", "city", "traffic", "crowd", "ocean", "sea", "toilet", "sink", "tap", "synth"}, "wiki_cats": ["Category:Sounds of rivers and streams"], "post_af": "lowpass=f=3200"},
+    "waterfall": {"queries": ["waterfall water", "waterfall nature"], "required": {"waterfall", "cascade"}, "forbidden": {"fire", "volcano", "city", "traffic", "crowd", "synth"}, "wiki_cats": ["Category:Audio files of waterfalls"], "post_af": "lowpass=f=3400"},
     "birds": {"queries": ["birds flock", "wild songbirds", "birds chirping"], "required": {"bird", "birds", "songbird", "songbirds", "flock"}, "forbidden": {"fire", "hell", "volcano", "earthquake", "thunder", "city", "traffic", "car", "crowd", "synth"}, "wiki_cats": [], "post_af": "anull"},
 }
 AUDIO_PROFILES["water_stream"] = AUDIO_PROFILES["water_spring"]
@@ -215,16 +212,9 @@ class _GeminiBankInspector:
         return None
 
     def auto_tag_manual_clip(self, video_path: Path, raw_caption: str = "") -> dict | None:
-        """يوسم الشرائح المضافة يدوياً من المالك دون إخضاعها لضوابط الرفض (مفحوصة يدوياً)."""
         frames = _extract_check_frames(video_path)
         if not frames or not self.available():
-            return {
-                "tag": f"islamic_manual_{_file_md5(video_path)[:8]}",
-                "scope": "islamic",
-                "keywords_ar": raw_caption or "مشهد إسلامي يدوي",
-                "audio_profile": "none",
-                "prompt_en": "Manually curated Islamic clip",
-            }
+            return {"tag": f"islamic_manual_{_file_md5(video_path)[:8]}", "scope": "islamic", "keywords_ar": raw_caption or "مشهد إسلامي يدوي", "audio_profile": "none", "prompt_en": "Manually curated Islamic clip"}
         try:
             from PIL import Image
             grid = Image.new("RGB", (540, 960), (0, 0, 0))
@@ -235,11 +225,9 @@ class _GeminiBankInspector:
             manifest_tags = [f"{it['tag']}: {it.get('keywords_ar', '')}" for it in bank_manifest.build_manifest().get("items", []) if it.get("kind") == "world"][:90]
             prompt = (
                 f"The owner manually uploaded and pre-approved this video clip to the Islamic bank.\n"
-                f"User caption (if any): '{raw_caption}'\n"
-                f"DO NOT reject it. Your ONLY job is to accurately classify and tag it for future search.\n"
-                f"Pick the closest tag from existing catalog OR create a clean new tag starting with 'islamic_manual_'.\n"
-                f"Catalog tags:\n" + "\n".join(manifest_tags) + "\n\n"
-                f'Return JSON: {{"tag": "islamic_...", "scope": "islamic|shared", "keywords_ar": "كلمات، عربية، دقيقة", "audio_profile": "hellfire|volcano|earthquake|thunder|rain|wind|flood|water_spring|waterfall|birds|none", "prompt_en": "short English description"}}'
+                f"User caption: '{raw_caption}'\nDO NOT reject it. Pick the closest tag from catalog OR create a new tag starting with 'islamic_manual_'.\n"
+                f"Catalog tags:\n" + "\n".join(manifest_tags) + "\n"
+                f'Return JSON: {{"tag": "islamic_...", "scope": "islamic|shared", "keywords_ar": "كلمات، عربية", "audio_profile": "hellfire|volcano|earthquake|thunder|rain|wind|flood|water_spring|waterfall|birds|none", "prompt_en": "short English description"}}'
             )
             res = self._call([{"text": prompt}, {"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(buf.getvalue()).decode("ascii")}}])
             if isinstance(res, dict) and res.get("tag"):
@@ -262,18 +250,18 @@ class _GeminiBankInspector:
             b64 = base64.b64encode(tmp_mp3.read_bytes()).decode("ascii")
             prompt = (
                 f"Listen carefully to this audio clip intended ONLY as raw authentic nature SFX for '{prof_name}' ({scene_desc[:120]}).\n"
-                f"STRICT ISLAMIC & REALISM RULES:\n"
-                f"- has_music: true if ANY music, instrument, melody, singing, humming, chime, bell, drum.\n"
-                f"- has_speech: true if ANY human voice, speech, talking.\n"
-                f"- is_artificial_or_ai: true if synthesized, AI-generated, sci-fi synth pad, drone, or musical boom instead of a real natural recording.\n"
-                f"- has_birds: true if ANY birds heard.\n- has_water: true if ANY rain, ocean, river, waterfall, water.\n- has_fire: true if ANY fire/crackling.\n"
-                f"- matches_theme: true ONLY if it is a pure natural recording that logically matches '{prof_name}'.\n"
+                f"STRICT:\n- has_music: true if ANY music, instrument, melody, singing, chime, bell, drum.\n"
+                f"- has_speech: true if ANY human voice/speech.\n"
+                f"- is_artificial_or_ai: true if synthesized, AI-generated, sci-fi synth pad, drone, or musical boom instead of a real outdoor recording.\n"
+                f"- has_birds, has_water, has_fire: true if clearly present.\n"
+                f"- matches_theme: true ONLY if genuine nature recording matching '{prof_name}'.\n"
                 f'JSON: {{"has_music": true, "has_speech": false, "is_artificial_or_ai": true, "has_birds": false, "has_water": false, "has_fire": false, "matches_theme": false, "heard": "short"}}'
             )
             res = self._call([{"text": prompt}, {"inlineData": {"mimeType": "audio/mp3", "data": b64}}])
             if not isinstance(res, dict) or res.get("has_music") is not False or res.get("has_speech") is not False or res.get("is_artificial_or_ai") is not False or res.get("matches_theme") is not True:
                 print(f"   🚫🎵 رُفض صوت ({prof_name}): {res.get('heard', res) if isinstance(res, dict) else 'invalid'}", flush=True); return False
-            if prof_name != "birds" and res.get("has_birds") is not False:
+            # في النبع والشلال لا نمنع أصوات الطيور الطبيعية الخفيفة لأنها من طبيعة الغابات والجنان، ونمنعها تماماً في النار والبركان والزلزال والرعد والريح والبحار
+            if prof_name not in ("birds", "water_spring", "water_stream", "waterfall") and res.get("has_birds") is not False:
                 print(f"   🚫🐦 رُفض صوت لوجود طيور ({prof_name}): {res.get('heard', '')}", flush=True); return False
             if prof_name in ("hellfire", "volcano", "earthquake", "thunder", "wind") and res.get("has_water") is not False:
                 print(f"   🚫💧 رُفض صوت ماء لمشهد {prof_name}: {res.get('heard', '')}", flush=True); return False
@@ -382,7 +370,7 @@ def _is_space_dead_error(err_low: str) -> bool:
 
 
 def _is_token_quota_error(err_low: str) -> bool:
-    return any(k in err_low for k in ("quota", "exceeded", "zerogpu", "429", "401", "unauthorized", "invalid token"))
+    return any(k in err_low for k in ("quota", "exceeded", "zerogpu", "429", "401", "402", "403", "unauthorized", "invalid token", "depleted", "credit"))
 
 
 def _mask_secrets(text: str) -> str:
@@ -568,30 +556,28 @@ def _fetch_open_stock_clip(task: dict, out_raw: Path, used_urls: set[str], used_
     if not queries: return False, "", ""
     no_people, is_wrath = (not task.get("allow_disbelievers_torment")), _is_wrath_task(task)
     if pexels_key := _get_pexels_key():
-        for page in (1, 2):
-            for q in queries:
-                try:
-                    r = requests.get("https://api.pexels.com/videos/search", headers={"Authorization": pexels_key}, params={"query": q, "orientation": "portrait", "per_page": 15, "page": page}, timeout=15)
-                    for v in (r.json().get("videos", []) if r.status_code == 200 else []):
-                        sid, dur = f"pexels:{v.get('id')}", float(v.get("duration") or 0)
-                        if sid in used_stock_ids or dur < 4 or dur > 45 or not _is_clean_stock_metadata(v.get("url", ""), tag, no_people): continue
-                        fs = sorted([f for f in (v.get("video_files") or []) if max(int(f.get("width") or 0), int(f.get("height") or 0)) >= 720], key=lambda x: abs(int(x.get("height") or 0) - 1280))
-                        if fs and (u := fs[0].get("link")) and u not in used_urls and _download_valid_stock_mp4(u, out_raw, task, no_people, is_wrath, used_md5s):
-                            used_urls.add(u); used_stock_ids.add(sid); return True, "stock:pexels_hd", sid
-                except Exception: continue
+        for q in queries[:3]:
+            try:
+                r = requests.get("https://api.pexels.com/videos/search", headers={"Authorization": pexels_key}, params={"query": q, "orientation": "portrait", "per_page": 12, "page": 1}, timeout=15)
+                for v in (r.json().get("videos", []) if r.status_code == 200 else []):
+                    sid, dur = f"pexels:{v.get('id')}", float(v.get("duration") or 0)
+                    if sid in used_stock_ids or dur < 4 or dur > 45 or not _is_clean_stock_metadata(v.get("url", ""), tag, no_people): continue
+                    fs = sorted([f for f in (v.get("video_files") or []) if max(int(f.get("width") or 0), int(f.get("height") or 0)) >= 720], key=lambda x: abs(int(x.get("height") or 0) - 1280))
+                    if fs and (u := fs[0].get("link")) and u not in used_urls and _download_valid_stock_mp4(u, out_raw, task, no_people, is_wrath, used_md5s):
+                        used_urls.add(u); used_stock_ids.add(sid); return True, "stock:pexels_hd", sid
+            except Exception: continue
     if pixabay_key := _get_pixabay_key():
-        for page in (1, 2):
-            for q in queries:
-                try:
-                    params = {"key": pixabay_key, "q": q, "video_type": "film", "order": "popular", "safesearch": "true", "per_page": 20, "page": page, "min_width": 720, "min_height": 720} | ({"category": "nature"} if tag not in NON_NATURE_STOCK_TAGS else {})
-                    r = requests.get("https://pixabay.com/api/videos/", params=params, timeout=15)
-                    for hit in (r.json().get("hits", [])[:15] if r.status_code == 200 else []):
-                        sid, dur = f"pixabay:{hit.get('id')}", float(hit.get("duration") or 0)
-                        if sid in used_stock_ids or dur < 4 or dur > 45 or not _is_clean_stock_metadata(hit.get("tags", ""), tag, no_people): continue
-                        vs = hit.get("videos", {}); u = (vs.get("large") or {}).get("url") or (vs.get("medium") or {}).get("url")
-                        if u and u not in used_urls and _download_valid_stock_mp4(u, out_raw, task, no_people, is_wrath, used_md5s):
-                            used_urls.add(u); used_stock_ids.add(sid); return True, "stock:pixabay_hd", sid
-                except Exception: continue
+        for q in queries[:3]:
+            try:
+                params = {"key": pixabay_key, "q": q, "video_type": "film", "order": "popular", "safesearch": "true", "per_page": 15, "page": 1, "min_width": 720, "min_height": 720} | ({"category": "nature"} if tag not in NON_NATURE_STOCK_TAGS else {})
+                r = requests.get("https://pixabay.com/api/videos/", params=params, timeout=15)
+                for hit in (r.json().get("hits", [])[:12] if r.status_code == 200 else []):
+                    sid, dur = f"pixabay:{hit.get('id')}", float(hit.get("duration") or 0)
+                    if sid in used_stock_ids or dur < 4 or dur > 45 or not _is_clean_stock_metadata(hit.get("tags", ""), tag, no_people): continue
+                    vs = hit.get("videos", {}); u = (vs.get("large") or {}).get("url") or (vs.get("medium") or {}).get("url")
+                    if u and u not in used_urls and _download_valid_stock_mp4(u, out_raw, task, no_people, is_wrath, used_md5s):
+                        used_urls.add(u); used_stock_ids.add(sid); return True, "stock:pixabay_hd", sid
+            except Exception: continue
     return False, "", ""
 
 
@@ -723,8 +709,7 @@ def _attach_sfx_from_freesound(video_mp4: Path, prof_name: str, out_mp4: Path, s
             try:
                 r = requests.get("https://freesound.org/apiv2/search/text/", params={"query": q, "filter": lic, "fields": "id,name,previews,tags,description", "page_size": 35, "token": fs_key}, timeout=20)
                 for s in (r.json().get("results") or [] if r.status_code == 200 else []):
-                    if checked >= 12:
-                        return False
+                    if checked >= 12: return False
                     if not _meta_matches_audio_profile(f"{s.get('name', '')} {s.get('description', '')} {' '.join(s.get('tags') or [])}", prof): continue
                     if not (preview := (s.get("previews") or {}).get("preview-hq-mp3", "")): continue
                     checked += 1
@@ -764,36 +749,45 @@ def _attach_sfx_from_wikimedia(video_mp4: Path, prof_name: str, out_mp4: Path, s
     return False
 
 
-def _make_keyframe_image(task: dict, hf_tokens: list[str], out_jpg: Path) -> tuple[bool, str]:
-    """يولد الصورة المفتاحية عبر HF Inference (hf-inference / auto) أو Gradio ويفحصها بـ Gemini Vision."""
+def _make_keyframe_image(task: dict, hf_tokens: list[str], out_jpg: Path, exhausted_tokens: set[str] | None = None, dead_spaces: set[str] | None = None) -> tuple[bool, str]:
+    """توليد سريع للصورة المفتاحية (FLUX 4-step) مع تعليم المفاتيح المنتهية فوراً دون إضاعة الوقت."""
     from huggingface_hub import InferenceClient
-    fix_hint, last_err = "", "no HF tokens or providers"
-    for attempt in range(3):
+    ex_tok = exhausted_tokens if exhausted_tokens is not None else set()
+    d_sp = dead_spaces if dead_spaces is not None else set()
+    fix_hint, last_err = "", "HF tokens exhausted"
+
+    for attempt in range(2):
         prompt = _clean_positive_prompt(task, fix_hint)
         generated = False
-        for tok in hf_tokens[:4]:
+        active = [t for t in hf_tokens if t not in ex_tok]
+        for tok in active[:3]:
             for prov in ("hf-inference", None):
                 for mdl in HF_IMAGE_MODELS:
                     try:
-                        kw = {"token": tok, "timeout": 30}
-                        if prov:
-                            kw["provider"] = prov
+                        kw = {"token": tok, "timeout": 25}
+                        if prov: kw["provider"] = prov
                         img = InferenceClient(**kw).text_to_image(prompt=prompt, model=mdl, width=768, height=1344, num_inference_steps=4)
                         img.save(out_jpg, "JPEG", quality=94)
                         if out_jpg.exists() and out_jpg.stat().st_size > 15000:
                             generated = True; break
                     except Exception as e:
-                        last_err = _mask_secrets(f"HF-Img({mdl}): {str(e)[:120]}")
-                if generated: break
+                        err = _mask_secrets(str(e))
+                        last_err = f"HF-Img({mdl}): {err[:120]}"
+                        if _is_token_quota_error(err.lower()):
+                            ex_tok.add(tok); break
+                if generated or tok in ex_tok: break
             if generated: break
+
         if not generated:
+            active = [t for t in hf_tokens if t not in ex_tok]
             for sp in HF_IMAGE_SPACES:
-                for tok in (hf_tokens[:3] or [""]):
+                if sp in d_sp: continue
+                for tok in (active[:2] or ([""] if not hf_tokens else [])):
                     try:
                         cl = _new_gradio_client(sp, tok)
                         eps = (cl.view_api(return_format="dict")).get("named_endpoints") or {}
                         ep, spec = next(((en, es) for en, es in eps.items() if "prompt" in " ".join(str(p.get("parameter_name", "")).lower() for p in (es.get("parameters") or []))), (None, None))
-                        if not ep: continue
+                        if not ep: d_sp.add(sp); break
                         ckw = {}
                         for p in spec.get("parameters") or []:
                             pn = str(p.get("parameter_name") or ""); low = pn.lower()
@@ -808,16 +802,18 @@ def _make_keyframe_image(task: dict, hf_tokens: list[str], out_jpg: Path) -> tup
                         if img_p and Path(str(img_p)).exists():
                             shutil.copy2(str(img_p), out_jpg); generated = True; break
                     except Exception as e:
-                        last_err = _mask_secrets(f"Gradio({sp}): {str(e)[:120]}")
+                        err = _mask_secrets(str(e))
+                        last_err = f"Gradio({sp}): {err[:120]}"
+                        if _is_token_quota_error(err.lower()): ex_tok.add(tok)
+                        elif _is_space_dead_error(err.lower()): d_sp.add(sp); break
                 if generated: break
+
         if not generated:
             print(f"   ⚠️ تعذر توليد الصورة المفتاحية (#{task['tag']}): {last_err}", flush=True)
             return False, last_err
         vis_ok, new_hint = _GEMINI.inspect_visual_media([out_jpg], task, strict_literal=True)
-        if vis_ok:
-            return True, ""
-        fix_hint = new_hint
-        last_err = f"Vision QA rejected keyframe: {new_hint[:100]}"
+        if vis_ok: return True, ""
+        fix_hint = new_hint; last_err = f"Vision QA rejected keyframe: {new_hint[:100]}"
         out_jpg.unlink(missing_ok=True)
     return False, last_err
 
@@ -873,14 +869,15 @@ def _hf_single_space_worker(space_id: str, tok: str, prompt: str, neg: str, kf_s
 
 def _generate_via_hf_zerogpu(task: dict, hf_tokens: list[str], exhausted_tokens: set[str], dead_spaces: set[str], out_raw: Path) -> tuple[bool, str]:
     kf_jpg = WORK_DIR / f"kf_{task['tag']}.jpg"; motion_p, neg = _motion_prompt_for_i2v(task), _negative_prompt(task)
-    has_kf, kf_err = _make_keyframe_image(task, hf_tokens, kf_jpg); ctx, last_err = multiprocessing.get_context("spawn"), kf_err or "ZeroGPU quota exhausted"
+    has_kf, kf_err = _make_keyframe_image(task, hf_tokens, kf_jpg, exhausted_tokens, dead_spaces)
+    ctx, last_err = multiprocessing.get_context("spawn"), kf_err or "ZeroGPU quota exhausted"
     if not has_kf:
         return False, last_err
     try:
         active_tokens = [t for t in hf_tokens if t not in exhausted_tokens]
         if active_tokens:
             space_jobs = [(sp, motion_p, str(kf_jpg)) for sp in HF_I2V_SPACES if sp not in dead_spaces]
-            for sp, sp_prompt, kf_arg in space_jobs[:3]:
+            for sp, sp_prompt, kf_arg in space_jobs[:2]:
                 for tok in list(active_tokens):
                     if tok in exhausted_tokens: continue
                     q = ctx.Queue(); proc = ctx.Process(target=_hf_single_space_worker, args=(sp, tok, sp_prompt, neg, kf_arg, str(out_raw), q))
@@ -910,7 +907,7 @@ def _generate_via_deapi(task: dict, api_key: str, out_raw: Path) -> tuple[bool, 
             r = requests.post(f"{DEAPI_BASE}/api/v2/videos/generations", headers=headers, json=payload, timeout=45)
         except Exception as e:
             return False, f"deAPI conn error: {str(e)[:120]}"
-        if r.status_code == 429: time.sleep(30); continue
+        if r.status_code == 429: time.sleep(25); continue
         if r.status_code not in (200, 201, 202):
             return False, f"deAPI HTTP {r.status_code}: {r.text[:160]}"
         if req_id := ((r.json().get("data") or {}).get("request_id") or r.json().get("request_id") or ""): break
