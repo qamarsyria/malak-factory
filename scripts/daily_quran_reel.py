@@ -1,8 +1,5 @@
-أبشر يا أخي، إليك ملف **`scripts/daily_quran_reel.py`** كاملاً ومضغوطاً برمجياً دون حذف أي ميزة أو شرط (تفسير ابن كثير والسعدي والبغوي، الفحص البصري المزدوج، الفحص السمعي الطبيعي، وضوابط النهج السلفي) حتى يصلك كاملاً من السطر الأول إلى السطر الأخير بدون أي انقطاع:
-
-```python
 #!/usr/bin/env python3
-"""scripts/daily_quran_reel.py — محرك الريل القرآني بالنهج السلفي: تفسير ابن كثير والسعدي + رسم مطابق 100% + فحص بصري وسمعي مزدوج."""
+"""scripts/daily_quran_reel.py — الريل القرآني بالمنهج السلفي: تفسير ابن كثير والسعدي + رسم مطابق + فحص بصري وسمعي مزدوج."""
 from __future__ import annotations
 
 import argparse, base64, datetime, hashlib, html, io, json, math, os, random, re, shutil, subprocess, sys, tempfile, time
@@ -36,18 +33,18 @@ try:
 except Exception:
     _repo_is_safe_tag = None
 
-UA_HEADER = {"User-Agent": "MalakAlMarifa/9.5 (https://github.com/qamarsyria/malak-factory)"}
+UA_HEADER = {"User-Agent": "MalakAlMarifa/9.6 (https://github.com/qamarsyria/malak-factory)"}
 DAILY_STATE_FILE = _REPO_ROOT / "state" / "quran_daily_state.json"
 GEMINI_CATALOG_FILE = _REPO_ROOT / "state" / "gemini_bank_catalog.json"
 CHANNEL_NAME_AR = os.getenv("CHANNEL_BRAND_AR", "ملاك المعرفة").strip()
 HAWQALA_TEXT_AR = "لا حول ولا قوة إلا بالله"
-_TAFSIR_SURAH_CACHE: dict[tuple[str, int], dict[int, str]] = {}
+_TAFSIR_CACHE: dict[tuple[str, int], dict[int, str]] = {}
 
 RECITERS: dict[str, dict] = {
     "dussary": {"name_ar": "ياسر الدوسري", "voice_style": "للآيات المرعبة والعذاب وجهنم والقيامة والزلازل والصواعق", "folders": ["Yasser_Ad-Dussary_128kbps"], "quran_com_id": 97, "alquran_cloud": "ar.yaseraldossary"},
-    "abdulbasit": {"name_ar": "عبد الباسط عبد الصمد", "voice_style": "للآيات المطمئنة والرحمة والجنة والخشوع والسكينة", "folders": ["Abdul_Basit_Murattal_192kbps", "Abdul_Basit_Murattal_64kbps", "Abdul_Basit_Mujawwad_128kbps"], "quran_com_id": 1, "alquran_cloud": "ar.abdulbasitmurattal"},
-    "sudais": {"name_ar": "عبد الرحمن السديس", "voice_style": "للآيات المطمئنة والعظة وعظمة الخالق والرجاء", "folders": ["Abdurrahmaan_As-Sudais_192kbps", "Abdurrahmaan_As-Sudais_64kbps"], "quran_com_id": 3, "alquran_cloud": "ar.abdurrahmaansudais"},
-    "qatami": {"name_ar": "ناصر القطامي", "voice_style": "لسير الأنبياء والقصص القرآنية والابتلاء والتأمل", "folders": ["Nasser_Alqatami_128kbps"], "quran_com_id": None, "alquran_cloud": None},
+    "abdulbasit": {"name_ar": "عبد الباسط عبد الصمد", "voice_style": "للآيات المطمئنة والرحمة والجنة والخشوع", "folders": ["Abdul_Basit_Murattal_192kbps", "Abdul_Basit_Murattal_64kbps"], "quran_com_id": 1, "alquran_cloud": "ar.abdulbasitmurattal"},
+    "sudais": {"name_ar": "عبد الرحمن السديس", "voice_style": "للآيات المطمئنة والعظة وعظمة الخالق", "folders": ["Abdurrahmaan_As-Sudais_192kbps", "Abdurrahmaan_As-Sudais_64kbps"], "quran_com_id": 3, "alquran_cloud": "ar.abdurrahmaansudais"},
+    "qatami": {"name_ar": "ناصر القطامي", "voice_style": "لسير الأنبياء والقصص القرآنية والتأمل", "folders": ["Nasser_Alqatami_128kbps"], "quran_com_id": None, "alquran_cloud": None},
     "muaiqly": {"name_ar": "ماهر المعيقلي", "voice_style": "لسير الأنبياء والقصص والخشوع والطمأنينة", "folders": ["MaherAlMuaiqly128kbps", "Maher_Al_Muaiqly_64kbps"], "quran_com_id": None, "alquran_cloud": "ar.mahermuaiqly"},
 }
 RECITER_ROTATION_ORDER = ["dussary", "qatami", "abdulbasit", "sudais", "muaiqly"]
@@ -71,49 +68,52 @@ QURAN_PASSAGES = [
     ]
 ]
 
-QURAN_CONCEPT_LEXICON: list[tuple[tuple[str, ...], str]] = [
-    (("انشق القمر", "قمر", "اقتربت الساعه"), "Bukhari/Muslim: Moon split into two halves above Makkah so Mount Hira summit was seen right between the two halves."),
-    (("حطمه", "موصده", "عمد ممدده"), "Al-Hutamah: iron vault gates locked behind glowing red-hot iron pillars over crushing inferno flames."),
-    (("سعير", "لظي", "شواظ"), "As-Sa'ir/Laza: roaring dark-crimson and amber flames leaping past obsidian cliffs with castle-sized sparks."),
-    (("سقر", "هاويه", "قعر"), "Saqar/Hawiyah: bottomless superheated volcanic chasm with cracked molten basalt walls and fierce firelight."),
-    (("جهنم", "جحيم", "نار", "يحموم", "زقوم", "مهل", "قطران", "حميم", "سلاسل", "اغلال"), "Hellfire: burned black yet illuminated by crimson firelight, hideous charred disbelievers in boiling tar garments bound in 70-cubit glowing iron chains, thorny Zaqqum tree with devil-head fruits, boiling Muhl oil, Yahmum smoke."),
-    (("فردوس", "جنه", "جنات", "عدن", "نعيم", "ماوي", "كوثر", "تسنيم", "سدره"), "Sahih Paradise: palaces of alternating gold/silver bricks, crystal rivers flowing on emerald surface (no deep ditches) lined with pearls/rubies beneath shade trees; Sidrat al-Muntaha tree — STRICTLY ZERO humans or angels."),
+QURAN_LEXICON: list[tuple[tuple[str, ...], str]] = [
+    (("انشق القمر", "قمر", "اقتربت الساعه"), "Bukhari/Muslim: Moon split into two halves above Makkah with Mount Hira summit visible right between the two halves."),
+    (("حطمه", "موصده", "عمد ممدده"), "Al-Hutamah: iron vault gates locked behind glowing red-hot iron pillars over crushing flames."),
+    (("سعير", "لظي", "شواظ", "سقر", "هاويه"), "Sa'ir/Saqar/Hawiyah: blazing crimson-amber flames, glowing fractured obsidian cliffs and bottomless volcanic chasm."),
+    (("جهنم", "جحيم", "نار", "يحموم", "زقوم", "مهل", "قطران", "حميم", "سلاسل", "اغلال"), "Hellfire: burned black yet lit by fiery glow, hideous charred disbelievers in boiling tar garments bound in 70-cubit glowing iron chains, thorny Zaqqum tree, boiling Muhl oil, Yahmum smoke."),
+    (("فردوس", "جنه", "جنات", "عدن", "نعيم", "كوثر", "تسنيم", "سدره"), "Sahih Paradise: palaces of gold/silver bricks, rivers flowing on emerald surface (no deep ditches) with pearl/ruby pebbles, Sidrat al-Muntaha tree — ZERO humans/angels."),
     (("عهن منفوش", "دكت", "نسفت", "سيرت", "زلزل"), "Mountains crumbling into powder/carded wool clouds; earth splitting open."),
     (("ورده كالدهان", "انشقت", "كورت", "انكدرت", "انتثرت"), "Sky splitting like crimson molten oil; sun dimming; stars darkening/scattering."),
     (("اعجاز نخل", "خاويه"), "Uprooted hollow date-palm trunks strewn across storm-swept sand."),
-    (("سفينه", "فلك", "موج كالجبال", "الواح ودسر"), "Noah's Ark: huge bare ancient wooden ship of oak planks and nails (ZERO flags/banners) on mountain-high storm waves."),
+    (("سفينه", "فلك", "موج كالجبال", "الواح ودسر"), "Noah's Ark: huge bare wooden ship of oak planks and nails (ZERO flags) on mountain-high storm waves."),
     (("سدين", "زبر الحديد", "قطرا", "ردم", "ياجوج ومأجوج"), "Dhul-Qarnayn iron-block barrier fused with molten copper between two mountains; Yajuj/Majuj swarming from every slope."),
-    (("اثنتا عشره عينا", "تفجرت", "تنبجس", "عين", "عيون", "ينبوع", "مغتسل بارد"), "Pure natural water spring gushing directly out of barren desert rock/sand (ZERO humans)."),
+    (("اثنتا عشره عينا", "تفجرت", "تنبجس", "عين", "عيون", "ينبوع", "مغتسل بارد"), "Natural water spring gushing directly out of barren desert rock/sand (ZERO humans)."),
     (("فانفلق", "طود", "يبسا", "البحر", "يم"), "Musa Sea Parting: completely DRY firm corridor (yabasan) between two vertical towering ocean walls — or drowning Pharaoh's armored army."),
-    (("بردا وسلاما", "ابراهيم"), "Ibrahim Fire (Ibn Kathir): roaring fire pit cooling into calm harmless cool white mist over grey ashes (NO rose-garden myth, NO humans)."),
-    (("كهف", "باسط ذراعيه", "الوصيد"), "Cave Sleepers: sunbeams slanting past rocky desert cave mouth; brown guard dog stretching forelegs flat at threshold; ZERO humans."),
+    (("بردا وسلاما", "ابراهيم"), "Ibrahim Fire (Ibn Kathir): roaring fire cooling into calm harmless cool white mist over grey ashes (NO rose myth, NO humans)."),
+    (("كهف", "باسط ذراعيه", "الوصيد"), "Cave Sleepers: sunbeams slanting past rocky desert cave mouth; brown dog stretching forelegs flat at threshold; ZERO humans."),
     (("نخله", "سريا", "رطب"), "Maryam Palm: solitary desert date palm dropping fresh ripe dates over a small crystal brook (sariy) beneath its roots; ZERO humans."),
 ]
 
 _G_CLEAR = "unsharp=5:5:0.5:3:3:0.2,eq=contrast=1.08:brightness=0.01:gamma=1.10:saturation=1.16,vignette=PI/6.0"
 _G_LIFT = "unsharp=5:5:0.4:3:3:0.2,eq=contrast=1.04:brightness=0.05:gamma=1.18:saturation=1.10"
 
+def _p(trig, btags, fb, sq, req, forb, ucat, sfq, sfr, sff, wc, sm, paf, gr, wr, dsfx):
+    return {"triggers": trig.split(), "bank_tags": btags, "fallback_themes": fb, "stock_queries": sq, "required_tags": req, "forbidden_tags": forb, "allow_uncategorized_pixabay": ucat, "sfx_queries": sfq, "sfx_required": sfr, "sfx_forbidden": sff, "wiki_cats": wc, "spectral_mode": sm, "sfx_post_af": paf, "grade": gr, "is_wrath": wr, "default_sfx": dsfx}
+
+_F_NO_AI = {"synth", "drone", "ai", "boom", "music"}
 AYAH_SCENE_PROFILES: dict[str, dict] = {
-    "hellfire": {"triggers": "جهنم نار جحيم سعير سقر لظي حطمه زقوم حميم غساق سموم يحموم مهل قطران شواظ وقود شرر تصلي عذاب سلاسل اغلال مقامع شهيق تغيظ تلفح افئده موصده موقد خزنه نحاس تغلي كالحون هاويه".split(), "bank_tags": ["islamic_hellfire_black_darkness", "islamic_hellfire_chains_abyss", "islamic_hellfire_faces_tar", "islamic_hellfire_sparks_smoke", "islamic_hellfire_zaqqum_boiling", "islamic_hellfire_gates_zamharir", "islamic_hellfire_warning", "islamic_okhdood_trench"], "fallback_themes": ["volcano", "earthquake", "thunder"], "stock_queries": ["wildfire smoke", "fire embers dark", "lava eruption"], "required_tags": {"fire", "flame", "flames", "lava", "magma", "inferno", "wildfire", "burning", "ember", "embers", "eruption", "volcano", "smoke"}, "forbidden_tags": {"candle", "birthday", "wedding", "fireplace", "bbq", "kitchen", "stove", "match", "lighter", "abstract", "confetti", "firework", "sparkler", "neon", "lamp", "lantern", "campfire", "bonfire", "fuji", "snow", "winter", "ice", "tourist", "flower", "rose", "garden", "sunrise", "sunset"}, "allow_uncategorized_pixabay": True, "sfx_queries": ["wildfire field recording", "fire crackling natural", "forest fire roar"], "sfx_required": {"fire", "flame", "flames", "inferno", "wildfire", "blaze", "burning", "crackling"}, "sfx_forbidden": {"bird", "birds", "chirp", "water", "river", "stream", "rain", "ocean", "sea", "wave", "waterfall", "frog", "cricket", "campfire", "bonfire", "fireplace", "kitchen", "candle", "wind", "synth", "drone", "ai"}, "wiki_cats": ["Category:Sounds of burning"], "spectral_mode": "fire_low", "sfx_post_af": "lowpass=f=1800,bass=g=4:f=80", "grade": f"{_G_CLEAR},colorbalance=rs=0.05:gs=-0.02:bs=-0.04", "is_wrath": True, "default_sfx": "hellfire"},
-    "volcano": {"triggers": "بركان حمم شواظ نحاس".split(), "bank_tags": ["islamic_volcano_eruption", "world_volcano_canyon"], "fallback_themes": ["hellfire", "earthquake"], "stock_queries": ["lava eruption", "molten lava", "volcano eruption"], "required_tags": {"lava", "volcano", "volcanic", "magma", "eruption"}, "forbidden_tags": {"fuji", "snow", "winter", "tourist", "flower"}, "allow_uncategorized_pixabay": True, "sfx_queries": ["volcano eruption real", "lava eruption field recording"], "sfx_required": {"volcano", "volcanic", "lava", "magma", "eruption"}, "sfx_forbidden": {"bird", "birds", "water", "ocean", "rain", "wind", "synth", "drone", "ai"}, "wiki_cats": [], "spectral_mode": "deep_rumble", "sfx_post_af": "lowpass=f=700,bass=g=6:f=65", "grade": _G_CLEAR, "is_wrath": True, "default_sfx": "volcano"},
-    "thunder": {"triggers": "رعد برق صاعق صواعق صيح".split(), "bank_tags": ["islamic_thunderstorm_saiqah", "world_rainy_mist"], "fallback_themes": ["rain", "wind"], "stock_queries": ["lightning storm", "thunderstorm clouds", "lightning night"], "required_tags": {"lightning", "thunder", "thunderstorm", "bolt", "storm", "clouds"}, "forbidden_tags": {"city", "skyline", "building", "traffic", "highway", "airplane", "neon", "abstract", "particle"}, "allow_uncategorized_pixabay": False, "sfx_queries": ["thunderclap field recording", "thunderstorm natural", "real thunder"], "sfx_required": {"thunder", "thunderclap", "thunderstorm", "lightning"}, "sfx_forbidden": {"bird", "birds", "chirp", "tweet", "gentle", "nature", "forest", "chime", "city", "traffic", "cricket", "frog", "synth", "ai"}, "wiki_cats": ["Category:Audio files of thunder"], "spectral_mode": "deep_rumble", "sfx_post_af": "lowpass=f=1400,bass=g=4:f=80", "grade": f"{_G_CLEAR},colorbalance=rs=-0.03:gs=0.00:bs=0.05", "is_wrath": True, "default_sfx": "thunder"},
-    "rain": {"triggers": "مطر منهمر ودق غمام سيل امطرنا غيث".split(), "bank_tags": ["world_rainy_mist", "islamic_thunderstorm_saiqah"], "fallback_themes": ["thunder", "flood"], "stock_queries": ["heavy rain", "rainstorm forest", "dark rain clouds", "pouring rain"], "required_tags": {"rain", "rainstorm", "rainy", "downpour", "raindrops", "storm", "clouds"}, "forbidden_tags": {"umbrella", "window", "car", "traffic", "city", "street", "coffee", "indoor", "glass"}, "allow_uncategorized_pixabay": False, "sfx_queries": ["heavy rain field recording", "rainstorm outdoor", "pouring rain real"], "sfx_required": {"rain", "rainfall", "rainstorm", "downpour", "pouring"}, "sfx_forbidden": {"bird", "birds", "chirp", "forest", "morning", "umbrella", "car", "traffic", "indoor", "window", "gentle", "synth", "ai"}, "wiki_cats": ["Category:Sounds of rain"], "spectral_mode": "broad_clean", "sfx_post_af": "lowpass=f=3800", "grade": _G_CLEAR, "is_wrath": True, "default_sfx": "rain"},
-    "wind": {"triggers": "ريح صرصر عاتيه عاصف حاصب حجاره سجيل عقيم رماد اعصار هبوب ثلج جراد نخل اعجاز خاويه".split(), "bank_tags": ["islamic_super_tornado_hurricane", "islamic_sandstorm_sarsar", "islamic_blizzard_hailstorm", "islamic_hud_wind", "islamic_yajuj_majuj_swarm"], "fallback_themes": ["thunder", "earthquake"], "stock_queries": ["tornado storm", "sandstorm desert", "palm trees wind"], "required_tags": {"tornado", "hurricane", "cyclone", "sandstorm", "dust", "blizzard", "wind", "storm", "twister", "palm", "desert"}, "forbidden_tags": {"turbine", "windmill", "kite", "beach", "umbrella", "city", "traffic", "house", "roof"}, "allow_uncategorized_pixabay": True, "sfx_queries": ["howling wind field recording", "desert wind natural", "strong wind storm"], "sfx_required": {"wind", "gale", "howl", "howling", "hurricane", "tornado", "blizzard", "sandstorm"}, "sfx_forbidden": {"bird", "birds", "chirp", "water", "rain", "chime", "forest", "pine", "leaves", "synth", "drone", "ai"}, "wiki_cats": ["Category:Recordings of wind"], "spectral_mode": "deep_rumble", "sfx_post_af": "lowpass=f=1200", "grade": _G_CLEAR, "is_wrath": True, "default_sfx": "wind"},
-    "earthquake": {"triggers": "زلزل زلزال دكت دكا رجه رجف بست نسفت سيرت عهن جبال خسف تشقق تصعد مدت قبور بعثرت اثقال قارعه طامه صاخه حاقه تنهار دمار".split(), "bank_tags": ["islamic_earthquake_earth_split", "islamic_mountains_crumbling", "islamic_qarun_swallowed_earth", "islamic_kingdom_ruins_collapse", "islamic_lut_upside_stones"], "fallback_themes": ["volcano", "thunder"], "stock_queries": ["avalanche mountain", "rockslide cliff", "cracked canyon", "desert rocks dust"], "required_tags": {"avalanche", "rockslide", "landslide", "earthquake", "cracked", "rocks", "mountain", "canyon", "collapse"}, "forbidden_tags": {"ski", "snowboard", "climber", "hiker", "road", "car", "excavator", "construction", "fuji", "tourist", "wave", "waves", "ocean", "sea", "beach", "surf", "coast", "sailboat"}, "allow_uncategorized_pixabay": True, "sfx_queries": ["rockslide field recording", "avalanche rocks real", "landslide rocks"], "sfx_required": {"earthquake", "avalanche", "rockslide", "landslide", "rocks", "rumble"}, "sfx_forbidden": {"bird", "birds", "chirp", "water", "rain", "ocean", "river", "stream", "waterfall", "forest", "nature", "splash", "steam", "synth", "drone", "ai", "boom"}, "wiki_cats": [], "spectral_mode": "deep_rumble", "sfx_post_af": "lowpass=f=550,bass=g=6:f=60", "grade": _G_CLEAR, "is_wrath": True, "default_sfx": "earthquake"},
-    "flood": {"triggers": "بحار بحر سجرت فجرت طوفان موج غرق اغرقنا سفينه جري تبتلع يغيض اليم عرم فرعون".split(), "bank_tags": ["islamic_ark_flood", "islamic_tsunami_boiling_seas", "islamic_pharaoh_army_drowning", "islamic_sea_parting", "islamic_saba_gardens_dam", "world_ocean_night"], "fallback_themes": ["rain", "thunder"], "stock_queries": ["stormy ocean waves", "dark ocean waves", "raging river flood", "tsunami wave"], "required_tags": {"tsunami", "wave", "waves", "ocean", "sea", "flood", "storm", "water"}, "forbidden_tags": {"surfer", "surfing", "boat", "yacht", "cruise", "ship", "beach", "resort", "bikini", "swim", "pool", "calm", "sunny"}, "allow_uncategorized_pixabay": False, "sfx_queries": ["ocean waves field recording", "storm sea waves real"], "sfx_required": {"ocean", "wave", "waves", "sea", "surf", "tsunami", "flood"}, "sfx_forbidden": {"bird", "birds", "gull", "seagull", "chirp", "fire", "rain", "fountain", "stream", "brook", "sink", "toilet", "synth", "ai"}, "wiki_cats": [], "spectral_mode": "ocean_surf", "sfx_post_af": "lowpass=f=2400,bass=g=4:f=90", "grade": f"{_G_CLEAR},colorbalance=rs=-0.03:gs=0.00:bs=0.05", "is_wrath": True, "default_sfx": "flood"},
-    "water_spring": {"triggers": "عين عيون ينبوع تفجرت انبجست مغتسل سري نبع زمزم نهر كوثر تسنيم سلسبيل".split(), "bank_tags": ["islamic_musa_twelve_springs", "islamic_ayyub_healing_spring", "islamic_desert_spring", "world_desert_oasis", "world_calm_river"], "fallback_themes": ["paradise", "rain"], "stock_queries": ["desert spring water", "flowing stream rocks", "mountain creek"], "required_tags": {"spring", "stream", "creek", "river", "water", "oasis"}, "forbidden_tags": {"city", "pool", "fountain", "sink", "bathtub", "beach", "bikini", "tourist"}, "allow_uncategorized_pixabay": False, "sfx_queries": ["brook stream field recording", "gentle river flowing water", "forest creek real"], "sfx_required": {"stream", "brook", "creek", "river", "spring", "water"}, "sfx_forbidden": {"bird", "birds", "chirp", "frog", "cricket", "fire", "volcano", "city", "traffic", "crowd", "ocean", "sea", "toilet", "sink", "tap", "synth", "ai"}, "wiki_cats": ["Category:Sounds of rivers and streams"], "spectral_mode": "broad_clean", "sfx_post_af": "lowpass=f=3200", "grade": "unsharp=5:5:0.5:3:3:0.2,eq=contrast=1.06:brightness=0.02:saturation=1.15", "is_wrath": False, "default_sfx": "water_spring"},
-    "waterfall": {"triggers": "شلال تدفق".split(), "bank_tags": ["world_crystal_waterfall"], "fallback_themes": ["water_spring", "paradise"], "stock_queries": ["waterfall forest", "crystal waterfall"], "required_tags": {"waterfall", "cascade"}, "forbidden_tags": {"city", "park", "tourist", "road"}, "allow_uncategorized_pixabay": False, "sfx_queries": ["waterfall field recording", "real waterfall nature"], "sfx_required": {"waterfall", "cascade"}, "sfx_forbidden": {"bird", "birds", "chirp", "frog", "cricket", "fire", "city", "traffic", "synth", "ai"}, "wiki_cats": ["Category:Audio files of waterfalls"], "spectral_mode": "broad_clean", "sfx_post_af": "lowpass=f=3400", "grade": "unsharp=5:5:0.5:3:3:0.2,eq=contrast=1.06:brightness=0.02:saturation=1.15", "is_wrath": False, "default_sfx": "waterfall"},
-    "birds": {"triggers": "طير ابابيل هدهد سلوى طيور".split(), "bank_tags": ["islamic_ababil_elephant", "story_hoopoe_flight", "islamic_ibrahim_birds_four_hills"], "fallback_themes": ["wind", "paradise"], "stock_queries": ["flock birds flying sky", "wild birds desert"], "required_tags": {"bird", "birds", "flock", "flying"}, "forbidden_tags": {"cage", "pet", "city", "building"}, "allow_uncategorized_pixabay": False, "sfx_queries": ["birds flock field recording", "wild songbirds outdoor"], "sfx_required": {"bird", "birds", "songbird", "songbirds", "flock"}, "sfx_forbidden": {"fire", "hell", "volcano", "earthquake", "thunder", "city", "traffic", "car", "crowd", "synth", "ai"}, "wiki_cats": [], "spectral_mode": "broad_clean", "sfx_post_af": "anull", "grade": _G_CLEAR, "is_wrath": False, "default_sfx": "birds"},
-    "cosmos": {"triggers": "سماء سماوات شمس قمر نجوم كواكب كورت انكدرت انفطرت انتثرت انشقت كشطت طمست فرجت بروج صور نفخ افلاك ليل فلق ظلم فزع".split(), "bank_tags": ["islamic_moon_splitting", "islamic_cosmic_explosion", "islamic_stars_planets_collision", "islamic_solar_flare_collapse", "islamic_quran_night_qadr", "world_starry_aurora"], "fallback_themes": ["thunder", "earthquake"], "stock_queries": ["milky way night", "deep space stars", "night mountains moon", "aurora night sky"], "required_tags": {"space", "galaxy", "nebula", "supernova", "asteroid", "meteor", "sun", "planet", "cosmos", "stars", "aurora", "milky", "night", "sky", "moon"}, "forbidden_tags": {"astronaut", "rocket", "satellite", "iss", "spaceship", "ufo", "sci-fi", "hud", "interface", "diagram", "sdo", "nasa", "wavelength", "solar panel", "panel", "photovoltaic", "turbine", "windmill", "building", "city"}, "allow_uncategorized_pixabay": True, "sfx_queries": [], "sfx_required": set(), "sfx_forbidden": set(), "wiki_cats": [], "spectral_mode": "broad_clean", "sfx_post_af": "anull", "grade": _G_CLEAR, "is_wrath": True, "default_sfx": "none"},
-    "stories": {"triggers": "نوح موسي فرعون ابراهيم ايوب يونس قارون ياجوج ماجوج سفينه الحوت السد صالح ثمود يوسف كهف مريم".split(), "bank_tags": ["islamic_ark_flood", "islamic_sea_parting", "islamic_pharaoh_army_drowning", "islamic_fire_to_roses", "islamic_ayyub_healing_spring", "islamic_yunus_whale_depths", "islamic_yajuj_majuj_swarm", "islamic_qarun_swallowed_earth", "islamic_dhul_qarnayn_iron_wall"], "fallback_themes": ["water_spring", "earthquake", "flood"], "stock_queries": ["desert mountains mist", "ancient canyon rocks", "stormy ocean waves"], "required_tags": {"desert", "ocean", "waves", "mountain", "valley", "storm", "river", "nature", "sky", "canyon", "rock", "sand"}, "forbidden_tags": {"city", "traffic", "car", "tourist", "resort", "bikini", "snake", "reptile", "insect", "garden", "flower"}, "allow_uncategorized_pixabay": False, "sfx_queries": [], "sfx_required": set(), "sfx_forbidden": set(), "wiki_cats": [], "spectral_mode": "broad_clean", "sfx_post_af": "anull", "grade": _G_CLEAR, "is_wrath": False, "default_sfx": "none"},
-    "paradise": {"triggers": "جنه جنات انهار نعيم رضي فوز متقين ابرار مغفره رحمه فردوس سندس استبرق فواكه سلام مطمئنه خشع عدن سدره".split(), "bank_tags": ["islamic_paradise_gates", "islamic_angels_light", "world_enchanted_forest", "world_calm_river", "islamic_adam_clay_garden"], "fallback_themes": ["water_spring", "cosmos"], "stock_queries": ["sunbeams forest", "emerald river", "misty green forest"], "required_tags": {"waterfall", "forest", "river", "stream", "sunbeams", "trees", "nature", "green"}, "forbidden_tags": {"city", "park", "bench", "bridge", "tourist", "road"}, "allow_uncategorized_pixabay": False, "sfx_queries": ["brook stream field recording", "gentle river flowing water"], "sfx_required": {"stream", "brook", "creek", "river", "spring", "water"}, "sfx_forbidden": {"city", "traffic", "crowd", "car", "speech", "voice", "bird", "chirp", "synth", "ai"}, "wiki_cats": ["Category:Sounds of rivers and streams"], "spectral_mode": "broad_clean", "sfx_post_af": "lowpass=f=3200", "grade": "unsharp=5:5:0.5:3:3:0.2,eq=contrast=1.06:brightness=0.02:saturation=1.18", "is_wrath": False, "default_sfx": "water_spring"},
+    "hellfire": _p("جهنم نار جحيم سعير سقر لظي حطمه زقوم حميم غساق سموم يحموم مهل قطران شواظ وقود شرر تصلي عذاب سلاسل اغلال مقامع شهيق تغيظ تلفح افئده موصده موقد نحاس تغلي كالحون هاويه", ["islamic_hellfire_black_darkness", "islamic_hellfire_chains_abyss", "islamic_hellfire_faces_tar", "islamic_hellfire_sparks_smoke", "islamic_hellfire_zaqqum_boiling", "islamic_hellfire_gates_zamharir", "islamic_hellfire_warning", "islamic_okhdood_trench"], ["volcano", "earthquake", "thunder"], ["wildfire smoke", "fire embers dark", "lava eruption"], {"fire", "flame", "flames", "lava", "magma", "inferno", "wildfire", "burning", "ember", "embers", "eruption", "volcano", "smoke"}, {"candle", "birthday", "wedding", "fireplace", "bbq", "kitchen", "stove", "match", "lighter", "abstract", "confetti", "firework", "sparkler", "neon", "lamp", "lantern", "campfire", "bonfire", "fuji", "snow", "winter", "ice", "tourist", "flower", "rose", "garden", "sunrise", "sunset"}, True, ["wildfire field recording", "fire crackling natural"], {"fire", "flame", "flames", "inferno", "wildfire", "blaze", "burning", "crackling"}, _F_NO_AI | {"bird", "birds", "chirp", "water", "river", "stream", "rain", "ocean", "sea", "wave", "waterfall", "campfire", "bonfire", "candle", "wind"}, ["Category:Sounds of burning"], "fire_low", "lowpass=f=1800,bass=g=4:f=80", f"{_G_CLEAR},colorbalance=rs=0.05:gs=-0.02:bs=-0.04", True, "hellfire"),
+    "volcano": _p("بركان حمم شواظ", ["islamic_volcano_eruption", "world_volcano_canyon"], ["hellfire", "earthquake"], ["lava eruption", "molten lava", "volcano eruption"], {"lava", "volcano", "volcanic", "magma", "eruption"}, {"fuji", "snow", "winter", "tourist", "flower"}, True, ["volcano eruption real", "lava eruption field recording"], {"volcano", "volcanic", "lava", "magma", "eruption"}, _F_NO_AI | {"bird", "birds", "water", "ocean", "rain", "wind"}, [], "deep_rumble", "lowpass=f=700,bass=g=6:f=65", _G_CLEAR, True, "volcano"),
+    "thunder": _p("رعد برق صاعق صواعق صيح", ["islamic_thunderstorm_saiqah", "world_rainy_mist"], ["rain", "wind"], ["lightning storm", "thunderstorm clouds", "lightning night"], {"lightning", "thunder", "thunderstorm", "bolt", "storm", "clouds"}, {"city", "skyline", "building", "traffic", "highway", "airplane", "neon", "abstract"}, False, ["thunderclap field recording", "thunderstorm natural"], {"thunder", "thunderclap", "thunderstorm", "lightning"}, _F_NO_AI | {"bird", "birds", "chirp", "gentle", "chime", "city", "traffic"}, ["Category:Audio files of thunder"], "deep_rumble", "lowpass=f=1400,bass=g=4:f=80", f"{_G_CLEAR},colorbalance=rs=-0.03:gs=0.00:bs=0.05", True, "thunder"),
+    "rain": _p("مطر منهمر ودق غمام امطرنا غيث", ["world_rainy_mist", "islamic_thunderstorm_saiqah"], ["thunder", "flood"], ["heavy rain", "rainstorm forest", "dark rain clouds"], {"rain", "rainstorm", "rainy", "downpour", "raindrops", "storm", "clouds"}, {"umbrella", "window", "car", "traffic", "city", "street", "coffee", "indoor"}, False, ["heavy rain field recording", "rainstorm outdoor"], {"rain", "rainfall", "rainstorm", "downpour", "pouring"}, _F_NO_AI | {"bird", "birds", "chirp", "umbrella", "car", "traffic", "indoor"}, ["Category:Sounds of rain"], "broad_clean", "lowpass=f=3800", _G_CLEAR, True, "rain"),
+    "wind": _p("ريح صرصر عاتيه عاصف حاصب عقيم رماد اعصار هبوب ثلج جراد نخل اعجاز خاويه", ["islamic_super_tornado_hurricane", "islamic_sandstorm_sarsar", "islamic_blizzard_hailstorm", "islamic_hud_wind", "islamic_yajuj_majuj_swarm"], ["thunder", "earthquake"], ["tornado storm", "sandstorm desert", "palm trees wind"], {"tornado", "hurricane", "cyclone", "sandstorm", "dust", "blizzard", "wind", "storm", "palm", "desert"}, {"turbine", "windmill", "kite", "beach", "umbrella", "city", "traffic", "house"}, True, ["howling wind field recording", "desert wind natural"], {"wind", "gale", "howl", "howling", "hurricane", "tornado", "blizzard", "sandstorm"}, _F_NO_AI | {"bird", "birds", "chirp", "water", "rain", "chime"}, ["Category:Recordings of wind"], "deep_rumble", "lowpass=f=1200", _G_CLEAR, True, "wind"),
+    "earthquake": _p("زلزل زلزال دكت دكا رجه رجف بست نسفت سيرت عهن جبال خسف تشقق تصعد مدت قبور بعثرت اثقال قارعه طامه صاخه حاقه تنهار دمار", ["islamic_earthquake_earth_split", "islamic_mountains_crumbling", "islamic_qarun_swallowed_earth", "islamic_kingdom_ruins_collapse", "islamic_lut_upside_stones"], ["volcano", "thunder"], ["avalanche mountain", "rockslide cliff", "cracked canyon"], {"avalanche", "rockslide", "landslide", "earthquake", "cracked", "rocks", "mountain", "canyon", "collapse"}, {"ski", "snowboard", "climber", "hiker", "road", "car", "excavator", "construction", "fuji", "tourist", "wave", "ocean", "sea", "beach"}, True, ["rockslide field recording", "avalanche rocks real"], {"earthquake", "avalanche", "rockslide", "landslide", "rocks", "rumble"}, _F_NO_AI | {"bird", "birds", "water", "rain", "ocean", "river", "stream", "waterfall"}, [], "deep_rumble", "lowpass=f=550,bass=g=6:f=60", _G_CLEAR, True, "earthquake"),
+    "flood": _p("بحار بحر سجرت فجرت طوفان موج غرق اغرقنا سفينه جري تبتلع يغيض اليم عرم فرعون", ["islamic_ark_flood", "islamic_tsunami_boiling_seas", "islamic_pharaoh_army_drowning", "islamic_sea_parting", "islamic_saba_gardens_dam", "world_ocean_night"], ["rain", "thunder"], ["stormy ocean waves", "dark ocean waves", "tsunami wave"], {"tsunami", "wave", "waves", "ocean", "sea", "flood", "storm", "water"}, {"surfer", "surfing", "boat", "yacht", "cruise", "ship", "beach", "resort", "bikini", "swim", "pool", "calm", "sunny"}, False, ["ocean waves field recording", "storm sea waves real"], {"ocean", "wave", "waves", "sea", "surf", "tsunami", "flood"}, _F_NO_AI | {"bird", "birds", "gull", "fire", "rain", "fountain", "stream", "sink", "toilet"}, [], "ocean_surf", "lowpass=f=2400,bass=g=4:f=90", f"{_G_CLEAR},colorbalance=rs=-0.03:gs=0.00:bs=0.05", True, "flood"),
+    "water_spring": _p("عين عيون ينبوع تفجرت انبجست مغتسل سري نبع زمزم نهر كوثر تسنيم سلسبيل", ["islamic_musa_twelve_springs", "islamic_ayyub_healing_spring", "islamic_desert_spring", "world_desert_oasis", "world_calm_river"], ["paradise", "rain"], ["desert spring water", "flowing stream rocks", "mountain creek"], {"spring", "stream", "creek", "river", "water", "oasis"}, {"city", "pool", "fountain", "sink", "bathtub", "beach", "bikini", "tourist"}, False, ["brook stream field recording", "gentle river flowing water"], {"stream", "brook", "creek", "river", "spring", "water"}, _F_NO_AI | {"bird", "birds", "fire", "volcano", "city", "traffic", "ocean", "sea", "toilet", "sink"}, ["Category:Sounds of rivers and streams"], "broad_clean", "lowpass=f=3200", "unsharp=5:5:0.5:3:3:0.2,eq=contrast=1.06:brightness=0.02:saturation=1.15", False, "water_spring"),
+    "waterfall": _p("شلال تدفق", ["world_crystal_waterfall"], ["water_spring", "paradise"], ["waterfall forest", "crystal waterfall"], {"waterfall", "cascade"}, {"city", "park", "tourist", "road"}, False, ["waterfall field recording", "real waterfall nature"], {"waterfall", "cascade"}, _F_NO_AI | {"bird", "birds", "fire", "city", "traffic"}, ["Category:Audio files of waterfalls"], "broad_clean", "lowpass=f=3400", "unsharp=5:5:0.5:3:3:0.2,eq=contrast=1.06:brightness=0.02:saturation=1.15", False, "waterfall"),
+    "birds": _p("طير ابابيل هدهد سلوى طيور", ["islamic_ababil_elephant", "story_hoopoe_flight", "islamic_ibrahim_birds_four_hills"], ["wind", "paradise"], ["flock birds flying sky", "wild birds desert"], {"bird", "birds", "flock", "flying"}, {"cage", "pet", "city", "building"}, False, ["birds flock field recording", "wild songbirds outdoor"], {"bird", "birds", "songbird", "flock"}, _F_NO_AI | {"fire", "hell", "volcano", "earthquake", "thunder", "city", "traffic"}, [], "broad_clean", "anull", _G_CLEAR, False, "birds"),
+    "cosmos": _p("سماء سماوات شمس قمر نجوم كواكب كورت انكدرت انفطرت انتثرت انشقت كشطت طمست فرجت بروج صور نفخ افلاك ليل فلق ظلم فزع", ["islamic_moon_splitting", "islamic_cosmic_explosion", "islamic_stars_planets_collision", "islamic_solar_flare_collapse", "islamic_quran_night_qadr", "world_starry_aurora"], ["thunder", "earthquake"], ["milky way night", "deep space stars", "night mountains moon"], {"space", "galaxy", "nebula", "supernova", "asteroid", "meteor", "sun", "planet", "cosmos", "stars", "aurora", "milky", "night", "sky", "moon"}, {"astronaut", "rocket", "satellite", "iss", "spaceship", "ufo", "sci-fi", "hud", "sdo", "nasa", "solar panel", "panel", "turbine", "building", "city"}, True, [], set(), set(), [], "broad_clean", "anull", _G_CLEAR, True, "none"),
+    "stories": _p("نوح موسي فرعون ابراهيم ايوب يونس قارون ياجوج ماجوج سفينه الحوت السد صالح ثمود يوسف كهف مريم", ["islamic_ark_flood", "islamic_sea_parting", "islamic_pharaoh_army_drowning", "islamic_fire_to_roses", "islamic_ayyub_healing_spring", "islamic_yunus_whale_depths", "islamic_yajuj_majuj_swarm", "islamic_qarun_swallowed_earth", "islamic_dhul_qarnayn_iron_wall"], ["water_spring", "earthquake", "flood"], ["desert mountains mist", "ancient canyon rocks", "stormy ocean waves"], {"desert", "ocean", "waves", "mountain", "valley", "storm", "river", "nature", "sky", "canyon", "rock", "sand"}, {"city", "traffic", "car", "tourist", "resort", "bikini", "snake", "reptile", "insect", "garden", "flower"}, False, [], set(), set(), [], "broad_clean", "anull", _G_CLEAR, False, "none"),
+    "paradise": _p("جنه جنات انهار نعيم رضي فوز متقين ابرار مغفره رحمه فردوس سندس استبرق فواكه سلام مطمئنه خشع عدن سدره", ["islamic_paradise_gates", "islamic_angels_light", "world_enchanted_forest", "world_calm_river", "islamic_adam_clay_garden"], ["water_spring", "cosmos"], ["sunbeams forest", "emerald river", "misty green forest"], {"waterfall", "forest", "river", "stream", "sunbeams", "trees", "nature", "green"}, {"city", "park", "bench", "bridge", "tourist", "road"}, False, ["brook stream field recording", "gentle river flowing water"], {"stream", "brook", "creek", "river", "spring", "water"}, _F_NO_AI | {"city", "traffic", "crowd", "car", "bird", "chirp"}, ["Category:Sounds of rivers and streams"], "broad_clean", "lowpass=f=3200", "unsharp=5:5:0.5:3:3:0.2,eq=contrast=1.06:brightness=0.02:saturation=1.18", False, "water_spring"),
 }
 
-BAD_STOCK_WORDS = set("text title intro outro logo subscribe watermark news graphic chart infographic banner template promo typography letter word alphabet font subtitle caption sign billboard screen laptop phone animation cartoon 3d render briefing interview press military army soldier exercise idf war weapon satellite radar map forecast reporter street car city traffic dance wedding fashion office game hand bonfire campfire fireplace hearth candle candles wax wick match matches matchstick lighter sparkler firework fireworks cigarette cigar incense torch bbq grill kitchen stove macro closeup close-up birthday romantic cozy toy miniature model countdown timer number numbers digits clock sdo nasa panel photovoltaic book books notebook notepad diary journal paper pages library desk study pen pencil writing handwriting newspaper magazine".split())
-BAD_AUDIO_GLOBAL = set("music song singing melody guitar piano synth synthesized synthetic artificial ai generated pad drone chord loop vocal speech talking voice choir violin flute orchestra instrumental spoken pronunciation wiktionary narrator narration announcer woman female male girl boy man child baby laugh scream crowd people en-us- en-uk- en-gb- de- fr- es- ll-q tts reading alarm siren kitchen sink toilet bathtub glass tram relax sleep meditation cozy asmr morning ambient soundscape cinematic score soundtrack ost bgm theme epic horror spooky meditative healing hz binaural tone chime bell bells gong harp cello string strings brass organ percussion rhythm bpm track album band concert symphony sonata prelude nocturne jazz rock pop electronic techno lofi chill jingle musical melodic harmonic trailer impact boom sub fx sfx foley simulated digital oscillator".split())
+BAD_STOCK_WORDS = set("text title intro outro logo subscribe watermark news graphic chart infographic banner template promo typography letter word font subtitle caption sign billboard screen laptop phone animation cartoon 3d render briefing military army soldier war weapon satellite radar map bonfire campfire fireplace hearth candle candles match lighter sparkler firework cigarette cigar torch bbq grill kitchen stove macro close-up birthday romantic cozy toy miniature model countdown timer number numbers digits clock sdo nasa panel book books notebook notepad diary journal paper pages library desk study pen pencil writing handwriting newspaper magazine".split())
+BAD_AUDIO_GLOBAL = set("music song singing melody guitar piano synth synthesized synthetic artificial ai generated pad drone chord loop vocal speech talking voice choir violin flute orchestra instrumental spoken pronunciation wiktionary narrator narration announcer woman female male girl boy man child baby laugh scream crowd people tts reading alarm siren kitchen sink toilet bathtub glass tram relax sleep meditation cozy asmr morning ambient soundscape cinematic score soundtrack ost bgm theme epic horror spooky meditative healing hz binaural tone chime bell bells gong harp cello string strings brass organ percussion rhythm bpm track album band concert symphony sonata jazz rock pop electronic techno lofi chill jingle musical melodic harmonic trailer impact boom sub fx sfx foley simulated digital oscillator".split())
 KNOWN_2CHAR_BADGES = {"4K", "8K", "2K", "HD", "SD", "TV", "CH", "FX", "AI", "3D", "2D", "VS", "NO", "ID"}
 STROKE_NOISE_CHARS = set("Il1|i!.,-_'\";:ا١")
-SURAH_FB = {7: "الأعراف", 11: "هود", 13: "الرعد", 14: "إبراهيم", 18: "الكهف", 21: "الأنبياء", 22: "الحج", 26: "الشعراء", 27: "النمل", 28: "القصص", 35: "فاطر", 36: "يس", 37: "الصافات", 39: "الزمر", 41: "فصلت", 44: "الدخان", 54: "القمر", 55: "الرحمن", 56: "الواقعة", 59: "الحشر", 67: "الملك", 69: "الحاقة", 70: "المعارج", 74: "المدثر", 76: "الإنسان", 77: "المرسلات", 78: "النبأ", 81: "التكوير", 82: "الانفطار", 84: "الانشقاق", 85: "البروج", 88: "الغاشية", 89: "الفجر"}
+SURAH_FB = {2: "البقرة", 7: "الأعراف", 11: "هود", 13: "الرعد", 14: "إبراهيم", 18: "الكهف", 21: "الأنبياء", 22: "الحج", 26: "الشعراء", 27: "النمل", 28: "القصص", 35: "فاطر", 36: "يس", 37: "الصافات", 39: "الزمر", 41: "فصلت", 44: "الدخان", 54: "القمر", 55: "الرحمن", 56: "الواقعة", 59: "الحشر", 67: "الملك", 69: "الحاقة", 70: "المعارج", 74: "المدثر", 76: "الإنسان", 77: "المرسلات", 78: "النبأ", 81: "التكوير", 82: "الانفطار", 84: "الانشقاق", 85: "البروج", 88: "الغاشية", 89: "الفجر"}
 
 
 class _GeminiPoolClient:
@@ -126,35 +126,30 @@ class _GeminiPoolClient:
     def available(self) -> bool:
         return len(self.keys) > len(self.dead)
 
-    def _next_key(self) -> str | None:
-        now = time.time()
-        for _ in range(len(self.keys)):
-            k = self.keys[self.idx]; self.idx = (self.idx + 1) % len(self.keys)
-            if k not in self.dead and now >= self.cooldowns.get(k, 0.0):
-                return k
-        return None
-
     def call_json(self, parts: list[dict]) -> dict | list | None:
         if not self.available():
             return None
+        now = time.time()
         for _ in range(max(len(self.keys), 2)):
-            if not (key := self._next_key()):
+            key = None
+            for _ in range(len(self.keys)):
+                k = self.keys[self.idx]; self.idx = (self.idx + 1) % len(self.keys)
+                if k not in self.dead and now >= self.cooldowns.get(k, 0.0):
+                    key = k; break
+            if not key:
                 break
-            for model in self.models:
-                if model in self.dead_models:
+            for m in self.models:
+                if m in self.dead_models:
                     continue
                 try:
-                    r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent", headers={"Content-Type": "application/json", "x-goog-api-key": key}, json={"contents": [{"role": "user", "parts": parts}], "generationConfig": {"responseMimeType": "application/json"}}, timeout=28)
+                    r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent", headers={"Content-Type": "application/json", "x-goog-api-key": key}, json={"contents": [{"role": "user", "parts": parts}], "generationConfig": {"responseMimeType": "application/json"}}, timeout=28)
                     if r.status_code in (401, 403):
                         self.dead.add(key); break
                     if r.status_code == 404:
-                        self.dead_models.add(model); continue
+                        self.dead_models.add(m); continue
                     if r.status_code == 429:
                         self.cooldowns[key] = time.time() + 30.0; break
-                    if r.status_code != 200:
-                        continue
-                    txt = (((r.json().get("candidates") or [{}])[0].get("content") or {}).get("parts") or [{}])[0].get("text", "").strip()
-                    if txt:
+                    if r.status_code == 200 and (txt := (((r.json().get("candidates") or [{}])[0].get("content") or {}).get("parts") or [{}])[0].get("text", "").strip()):
                         return json.loads(re.sub(r"^```json\s*|\s*```$", "", txt, flags=re.S).strip())
                 except Exception:
                     continue
@@ -240,43 +235,42 @@ def _passes_spectral_audit(path: Path, prof: dict) -> bool:
     return True
 
 
-def _clean_html_text(txt: str) -> str:
+def _clean_html(txt: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html.unescape(txt or ""))).strip()
 
 
-def _fetch_tafsir_book_surah(slug: str, surah: int) -> dict[int, str]:
-    key = (slug, surah)
-    if key in _TAFSIR_SURAH_CACHE:
-        return _TAFSIR_SURAH_CACHE[key]
+def _fetch_tafsir_surah(slug: str, surah: int) -> dict[int, str]:
+    if (slug, surah) in _TAFSIR_CACHE:
+        return _TAFSIR_CACHE[(slug, surah)]
     out: dict[int, str] = {}
     for base in ("https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@main/tafsir", "https://raw.githubusercontent.com/spa5k/tafsir_api/main/tafsir"):
         try:
             r = requests.get(f"{base}/{slug}/{surah}.json", headers=UA_HEADER, timeout=15)
             if r.status_code == 200:
-                for item in (r.json().get("ayahs") or []):
-                    if isinstance(item, dict) and item.get("ayah") and item.get("text"):
-                        out[int(item["ayah"])] = _clean_html_text(str(item["text"]))
+                for it in (r.json().get("ayahs") or []):
+                    if isinstance(it, dict) and it.get("ayah") and it.get("text"):
+                        out[int(it["ayah"])] = _clean_html(str(it["text"]))
                 if out:
                     break
         except Exception:
             continue
-    _TAFSIR_SURAH_CACHE[key] = out
+    _TAFSIR_CACHE[(slug, surah)] = out
     return out
 
 
 def _fetch_salafi_tafsir(surah: int, ayah: int) -> str:
     parts = []
-    if sd := _fetch_tafsir_book_surah("ar-tafseer-al-saddi", surah).get(ayah, ""):
+    if sd := _fetch_tafsir_surah("ar-tafseer-al-saddi", surah).get(ayah, ""):
         parts.append(f"[السعدي]: {sd[:520]}")
-    if ik := _fetch_tafsir_book_surah("ar-tafsir-ibn-kathir", surah).get(ayah, ""):
+    if ik := _fetch_tafsir_surah("ar-tafsir-ibn-kathir", surah).get(ayah, ""):
         parts.append(f"[ابن كثير]: {ik[:620]}")
-    if not parts and (bg := _fetch_tafsir_book_surah("ar-tafsir-al-baghawi", surah).get(ayah, "")):
+    if not parts and (bg := _fetch_tafsir_surah("ar-tafsir-al-baghawi", surah).get(ayah, "")):
         parts.append(f"[البغوي]: {bg[:550]}")
     if not parts:
         try:
             r = requests.get(f"https://api.alquran.cloud/v1/ayah/{surah}:{ayah}/ar.muyassar", timeout=10)
             if r.status_code == 200 and (t := (r.json().get("data") or {}).get("text")):
-                parts.append(f"[الميسر]: {_clean_html_text(t)[:420]}")
+                parts.append(f"[الميسر]: {_clean_html(t)[:420]}")
         except Exception:
             pass
     return " | ".join(parts)
@@ -298,7 +292,7 @@ def _is_theme_matched_metadata(blob: str, theme: str, extra_forb: set[str] | Non
     return not (strict_req and req and not (set(re.findall(r"[a-z]+", low)) & req) and not any(rt in low for rt in req))
 
 
-def _extract_4_frames_fast(video_path: Path, ss: float, grab_dur: float, out_dir: Path) -> list[Path]:
+def _extract_4_frames(video_path: Path, ss: float, grab_dur: float, out_dir: Path) -> list[Path]:
     out_dir.mkdir(parents=True, exist_ok=True); frames = []
     for i, frac in enumerate((0.12, 0.36, 0.62, 0.86)):
         fp = out_dir / f"f_{i:02d}.jpg"
@@ -311,7 +305,7 @@ def _extract_4_frames_fast(video_path: Path, ss: float, grab_dur: float, out_dir
     return frames
 
 
-def _frames_have_human_or_face(frames: list[Path]) -> bool:
+def _frames_have_human(frames: list[Path]) -> bool:
     try:
         import cv2
         fc = cv2.CascadeClassifier(str(Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"))
@@ -331,7 +325,7 @@ def _frames_have_human_or_face(frames: list[Path]) -> bool:
     return False
 
 
-def _frames_have_burned_text(frames: list[Path]) -> bool:
+def _frames_have_text(frames: list[Path]) -> bool:
     if not shutil.which("tesseract") or not frames:
         return False
     try:
@@ -352,22 +346,22 @@ def _frames_have_burned_text(frames: list[Path]) -> bool:
                 if len(c) < 2 or h_px < 12 or w_px < 8 or all(ch in STROKE_NOISE_CHARS for ch in c):
                     continue
                 if conf >= 86.0 and w_px >= 20 and (re.fullmatch(r"[A-Za-z\u0600-\u06FF]{3,}", c) or re.fullmatch(r"[0-9\u0660-\u0669]{3,}", c) or c.upper() in KNOWN_2CHAR_BADGES):
-                    print(f"   🚫 رُفضت شريحة (OCR: {raw}).", flush=True); return True
+                    return True
                 if conf >= 76.0 and w_px >= 16 and re.search(r"[A-Za-z\u0600-\u06FF]{2,}", c):
                     aligned.append({"raw": raw, "yc": y_px + h_px / 2.0, "h": h_px})
                 if len(c) >= 3 and re.fullmatch(r"[a-z\u0600-\u06ff]{3,}", c.lower()) and conf >= 74.0:
                     cross.setdefault(c.lower(), set()).add(f_idx)
                     if len(cross[c.lower()]) >= 2:
-                        print(f"   🚫 رُفضت شريحة (OCR متكرر: {raw}).", flush=True); return True
+                        return True
             for i, t1 in enumerate(aligned):
                 if sum(1 for j, t2 in enumerate(aligned) if i != j and abs(t1["yc"] - t2["yc"]) <= max(t1["h"], t2["h"]) * 0.7) >= 1:
-                    print(f"   🚫 رُفضت شريحة (OCR سطر: {t1['raw']}).", flush=True); return True
+                    return True
     except Exception:
         pass
     return False
 
 
-def _frames_pass_motion_and_visibility(frames: list[Path], is_wrath: bool) -> bool:
+def _frames_pass_motion(frames: list[Path], is_wrath: bool) -> bool:
     if len(frames) < 2:
         return False
     try:
@@ -377,32 +371,25 @@ def _frames_pass_motion_and_visibility(frames: list[Path], is_wrath: bool) -> bo
         if (sum(float(np.mean(np.abs(arrs[i + 1] - arrs[i]))) for i in range(len(arrs) - 1)) / (len(arrs) - 1)) < 0.9:
             return False
         avg_b, avg_std = sum(float(np.mean(a)) for a in arrs) / len(arrs), sum(float(np.std(a)) for a in arrs) / len(arrs)
-        if avg_b < 16.0 or avg_std < 9.0 or (is_wrath and avg_b > 190.0):
-            return False
+        return not (avg_b < 16.0 or avg_std < 9.0 or (is_wrath and avg_b > 190.0))
     except Exception:
-        pass
-    return True
+        return True
 
 
-def _gemini_vision_inspect_frames(frames: list[Path], literal_desc: str, allow_torment: bool, gemini: _GeminiPoolClient | None) -> bool:
+def _gemini_vision_check(frames: list[Path], literal_desc: str, allow_torment: bool, gemini: _GeminiPoolClient | None, strict_literal: bool = True) -> bool:
     if not gemini or not gemini.available() or not frames:
         return True
     try:
         from PIL import Image
-        if len(frames) == 1:
-            with Image.open(frames[0]) as im:
-                rgb = im.convert("RGB"); rgb.thumbnail((720, 1280), Image.Resampling.BILINEAR)
-                buf = io.BytesIO(); rgb.save(buf, "JPEG", quality=84)
-        else:
-            grid = Image.new("RGB", (540, 960), (0, 0, 0))
-            for i, p in enumerate(frames[:4]):
-                with Image.open(p) as im:
-                    grid.paste(im.convert("RGB").resize((270, 480), Image.Resampling.BILINEAR), ((i % 2) * 270, (i // 2) * 480))
-            buf = io.BytesIO(); grid.save(buf, "JPEG", quality=80)
-
-        h_rule = "Torment/wicked enemies ONLY: hideous agonized disbelievers/wicked armies allowed; REJECT any prophet, angel, winged being, or calm modern people." if allow_torment else "has_humans_or_faces MUST be true if ANY human, face, silhouette, hand, angel, winged figure, or statue appears."
+        grid = Image.new("RGB", (540, 960), (0, 0, 0))
+        for i, p in enumerate(frames[:4]):
+            with Image.open(p) as im:
+                grid.paste(im.convert("RGB").resize((270, 480), Image.Resampling.BILINEAR), ((i % 2) * 270, (i // 2) * 480))
+        buf = io.BytesIO(); grid.save(buf, "JPEG", quality=80)
+        h_rule = "Torment/wicked disbelievers ONLY allowed; REJECT prophets, angels, winged beings, or calm modern people." if allow_torment else "has_humans_or_faces MUST be true if ANY human, face, hand, angel, winged figure, or statue appears."
+        m_rule = "true ONLY if it literally depicts the exact physical elements requested." if strict_literal else "true if the natural scenery/elements fit the mood and domain of the scene without contradiction."
         res = gemini.call_json([
-            {"text": f"Strict Salafi Sharia & Literal Visual QA for Quran scene.\nRequired literal scene: {literal_desc[:400]}\nCHECKS:\n1. has_books_or_writing: true if ANY book, notebook, paper, scroll, text, numbers, watermark, logo.\n2. has_humans_or_faces: {h_rule}\n3. is_unfitting_or_dark: true if pitch-black solid darkness, deformed objects, solar panels, turbines, modern cities, cars, candles.\n4. matches_scene: true ONLY if it literally depicts the required Quranic elements.\nJSON: {{\"has_books_or_writing\": false, \"has_humans_or_faces\": false, \"is_unfitting_or_dark\": false, \"matches_scene\": true, \"reason\": \"short\"}}"},
+            {"text": f"Salafi Sharia & Visual QA.\nScene target: {literal_desc[:360]}\n1. has_books_or_writing: true if ANY book, notebook, paper, scroll, text, numbers, logo.\n2. has_humans_or_faces: {h_rule}\n3. is_unfitting_or_dark: true if pitch-black solid darkness, deformed objects, solar panels, turbines, modern cities, cars, candles.\n4. matches_scene: {m_rule}\nJSON: {{\"has_books_or_writing\": false, \"has_humans_or_faces\": false, \"is_unfitting_or_dark\": false, \"matches_scene\": true, \"reason\": \"short\"}}"},
             {"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(buf.getvalue()).decode("ascii")}},
         ])
         if isinstance(res, dict) and (res.get("has_books_or_writing") or res.get("is_unfitting_or_dark") or res.get("has_humans_or_faces") or (res.get("matches_scene") is False)):
@@ -412,7 +399,7 @@ def _gemini_vision_inspect_frames(frames: list[Path], literal_desc: str, allow_t
     return True
 
 
-def _batch_prescreen_thumbnails(candidates: list[dict], tafsir_brief: str, gemini: _GeminiPoolClient | None) -> list[dict]:
+def _prescreen_thumbs(candidates: list[dict], tafsir_brief: str, gemini: _GeminiPoolClient | None) -> list[dict]:
     if not candidates or not gemini or not gemini.available():
         return candidates
     batch = [c for c in candidates if c.get("thumb")][:9]
@@ -444,7 +431,7 @@ def _batch_prescreen_thumbnails(candidates: list[dict], tafsir_brief: str, gemin
                 draw.rectangle([x0 + 5, y0 + 5, x0 + 38, y0 + 36], fill=(0, 0, 0)); draw.text((x0 + 13, y0 + 7), str(idx + 1), fill=(255, 220, 90), font=font)
         buf = io.BytesIO(); sheet.save(buf, "JPEG", quality=76)
         res = gemini.call_json([
-            {"text": f"Pre-screen {len(valid)} numbered thumbnails for ({tafsir_brief}). Keep ONLY clearly-visible numbers with NO books/notebooks/text/watermarks, NO people/hands/angels/solar panels/cities/candles/beaches, matching the literal scene. JSON: {{\"approved\": [1, 3]}}"},
+            {"text": f"Pre-screen {len(valid)} numbered thumbnails for ({tafsir_brief}). Keep ONLY numbers with NO books/text/watermarks, NO people/hands/angels/cities/candles/beaches, matching the scene. JSON: {{\"approved\": [1, 3]}}"},
             {"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(buf.getvalue()).decode("ascii")}},
         ])
         if isinstance(res, dict) and isinstance(res.get("approved"), list):
@@ -456,7 +443,7 @@ def _batch_prescreen_thumbnails(candidates: list[dict], tafsir_brief: str, gemin
     return candidates
 
 
-def _gemini_audio_is_pure_sfx(audio_path: Path, sfx_profile: str, visual_brief: str, gemini: _GeminiPoolClient | None) -> bool:
+def _gemini_audio_pure(audio_path: Path, sfx_profile: str, visual_brief: str, gemini: _GeminiPoolClient | None) -> bool:
     if not gemini or not gemini.available():
         return False
     tmp_mp3 = audio_path.with_suffix(".gchk.mp3")
@@ -465,14 +452,14 @@ def _gemini_audio_is_pure_sfx(audio_path: Path, sfx_profile: str, visual_brief: 
         if not tmp_mp3.exists() or tmp_mp3.stat().st_size < 3000:
             return False
         res = gemini.call_json([
-            {"text": f"Listen to this audio clip intended ONLY as authentic nature SFX '{sfx_profile}' for visual: {visual_brief[:140]}.\nSTRICT:\n- has_music: true if ANY music, instrument, melody, singing, chime, bell, drum.\n- has_speech: true if ANY voice/speech.\n- is_artificial_or_ai: true if synthesized, AI-generated, trailer boom, sci-fi synth pad, drone, or studio artificial sound instead of real outdoor field recording.\n- has_birds, has_water, has_fire: true if heard.\n- matches_scene: true ONLY if real field recording strictly matching '{sfx_profile}' (water_spring=gentle spring/stream NOT loud waterfall/ocean).\nJSON: {{\"has_music\": true, \"has_speech\": false, \"is_artificial_or_ai\": true, \"has_birds\": false, \"has_water\": false, \"has_fire\": false, \"matches_scene\": false, \"heard\": \"short\"}}"},
+            {"text": f"Listen to this audio clip intended ONLY as authentic nature SFX '{sfx_profile}' for visual: {visual_brief[:120]}.\nSTRICT:\n- has_music: true if ANY music, instrument, melody, singing, chime, bell, drum.\n- has_speech: true if ANY voice/speech.\n- is_artificial_or_ai: true if synthesized, AI-generated, trailer boom, synth pad, drone, or studio artificial sound instead of real outdoor field recording.\n- has_birds, has_water, has_fire: true if heard.\n- matches_scene: true ONLY if real field recording strictly matching '{sfx_profile}' (water_spring=gentle spring/stream NOT loud waterfall/ocean).\nJSON: {{\"has_music\": true, \"has_speech\": false, \"is_artificial_or_ai\": true, \"has_birds\": false, \"has_water\": false, \"has_fire\": false, \"matches_scene\": false, \"heard\": \"short\"}}"},
             {"inlineData": {"mimeType": "audio/mp3", "data": base64.b64encode(tmp_mp3.read_bytes()).decode("ascii")}},
         ])
         if not isinstance(res, dict) or res.get("has_music") is not False or res.get("has_speech") is not False or res.get("is_artificial_or_ai") is not False or res.get("matches_scene") is not True:
             print(f"   🚫🎵 رُفض صوت ({sfx_profile}): {res.get('heard', res) if isinstance(res, dict) else 'invalid'}", flush=True); return False
         if (sfx_profile != "birds" and res.get("has_birds") is not False) or (sfx_profile in ("hellfire", "volcano", "earthquake", "thunder", "wind") and res.get("has_water") is not False) or (sfx_profile in ("flood", "rain", "water_spring", "waterfall") and res.get("has_fire") is not False):
             print(f"   🚫🔊 رُفض صوت متداخل ({sfx_profile}): {res.get('heard', '')}", flush=True); return False
-        print(f"   ✅🔊 صوت طبيعي نقي مطابق ({sfx_profile}): {res.get('heard', '')}", flush=True); return True
+        print(f"   ✅🔊 صوت طبيعي نقي ({sfx_profile}): {res.get('heard', '')}", flush=True); return True
     except Exception:
         return False
     finally:
@@ -490,7 +477,7 @@ def _fetch_surah_info(surah: int) -> tuple[str, int]:
     return f"سُورَةُ {SURAH_FB.get(surah, surah)}", 286
 
 
-def _fetch_ayah_exact_quran_text(surah: int, ayah: int) -> str:
+def _fetch_ayah_text(surah: int, ayah: int) -> str:
     for url in (f"https://api.alquran.cloud/v1/ayah/{surah}:{ayah}/quran-simple-enhanced", f"https://api.alquran.cloud/v1/ayah/{surah}:{ayah}/quran-simple"):
         try:
             r = requests.get(url, timeout=15)
@@ -505,7 +492,7 @@ def _fetch_ayah_exact_quran_text(surah: int, ayah: int) -> str:
     raise RuntimeError(f"تعذر جلب النص القرآني للآية {surah}:{ayah}")
 
 
-def _download_ayah_audio_for_reciter(surah: int, ayah: int, rec_cfg: dict, out_mp3: Path) -> bool:
+def _dl_ayah_audio(surah: int, ayah: int, rec_cfg: dict, out_mp3: Path) -> bool:
     for folder in rec_cfg.get("folders", []):
         if _dl_file(f"https://everyayah.com/data/{folder}/{surah:03d}{ayah:03d}.mp3", out_mp3, 25):
             return True
@@ -544,7 +531,7 @@ def _render_pango(text: str, font_desc: str, wrap_w: int, max_w: int, out_png: P
     im.save(out_png, "PNG"); return True
 
 
-def _build_brand_logo_png(brand_mode: str, out_png: Path) -> bool:
+def _build_logo_png(brand_mode: str, out_png: Path) -> bool:
     try:
         import numpy as np
         from PIL import Image, ImageDraw, ImageFilter
@@ -582,7 +569,7 @@ def _render_header_png(surah_name: str, reciter_name: str, out_png: Path) -> boo
     canvas.save(out_png, "PNG"); mp.unlink(missing_ok=True); return True
 
 
-def _split_long_ayah_visuals(raw_text: str, ayah_num: int, st: float, en: float) -> list[dict]:
+def _split_ayah_cards(raw_text: str, ayah_num: int, st: float, en: float) -> list[dict]:
     ar = _ar_digits(ayah_num)
     if len(raw_text) <= 155:
         return [{"text": f"﴿ {raw_text} ﴾ ({ar})", "start": st, "end": en}]
@@ -595,7 +582,7 @@ def _split_long_ayah_visuals(raw_text: str, ayah_num: int, st: float, en: float)
     return out
 
 
-def _render_ayah_subtitle_png(text: str, out_png: Path) -> bool:
+def _render_sub_png(text: str, out_png: Path) -> bool:
     from PIL import Image, ImageDraw, ImageFilter
     mp = out_png.with_suffix(".mask.png")
     if not _render_pango(text, f"Amiri Bold {29 if len(text) <= 75 else (26 if len(text) <= 130 else 23)}", 540, 600, mp, 28):
@@ -606,25 +593,25 @@ def _render_ayah_subtitle_png(text: str, out_png: Path) -> bool:
     canvas.paste(m, (tx, ty), m); canvas.save(out_png, "PNG"); mp.unlink(missing_ok=True); return True
 
 
-def _classify_ayah_theme(txt: str, default_theme: str = "hellfire") -> str:
+def _classify_theme(txt: str, default_theme: str = "hellfire") -> str:
     norm = _norm_ar(txt)
     scores = {th: sc for th, cfg in AYAH_SCENE_PROFILES.items() if (sc := sum(3 if len(_norm_ar(t)) >= 4 else 1 for t in cfg["triggers"] if _norm_ar(t) in norm)) > 0}
     return max(scores.items(), key=lambda kv: kv[1])[0] if scores else (default_theme if default_theme in AYAH_SCENE_PROFILES else "hellfire")
 
 
-def _extract_quranic_visual_hints(raw_text: str) -> str:
+def _extract_hints(raw_text: str) -> str:
     norm = _norm_ar(raw_text)
-    return " | ".join([desc for keys, desc in QURAN_CONCEPT_LEXICON if any(_norm_ar(k) in norm for k in keys)][:3])
+    return " | ".join([desc for keys, desc in QURAN_LEXICON if any(_norm_ar(k) in norm for k in keys)][:3])
 
 
-def _choose_reciter_via_gemini(passage: dict, previews: list[str], gemini: _GeminiPoolClient | None, fallback: str) -> str:
+def _choose_reciter(passage: dict, previews: list[str], gemini: _GeminiPoolClient | None, fallback: str) -> str:
     if not gemini or not gemini.available():
         cat = passage.get("category", "hellfire")
         return "dussary" if cat in ("hellfire", "earthquake", "thunder", "cosmos") else (random.choice(["abdulbasit", "sudais"]) if cat == "paradise" else random.choice(["qatami", "muaiqly"]))
     rec_desc = "\n".join(f"- {k}: {v['name_ar']} ({v['voice_style']})" for k, v in RECITERS.items())
-    res = gemini.call_json([{"text": f"أنت خبير قرآن. اختر أنسب قارئ لطبقة صوت هذه الآيات (سورة {SURAH_FB.get(passage['surah'], passage['surah'])}):\n{rec_desc}\n\n" + "\n".join(previews[:4]) + '\nJSON: {"reciter": "dussary|abdulbasit|sudais|qatami|muaiqly", "reason": "مختصر"}'}])
+    res = gemini.call_json([{"text": f"اختر أنسب قارئ لهذه الآيات (سورة {SURAH_FB.get(passage['surah'], passage['surah'])}):\n{rec_desc}\n\n" + "\n".join(previews[:4]) + '\nJSON: {"reciter": "dussary|abdulbasit|sudais|qatami|muaiqly", "reason": "مختصر"}'}])
     if isinstance(res, dict) and res.get("reciter") in RECITERS:
-        print(f"   🤖 [Gemini القارئ] اختار {RECITERS[res['reciter']]['name_ar']} ({res.get('reason', '')})", flush=True); return res["reciter"]
+        print(f"   🤖 [Gemini القارئ] اختار {RECITERS[res['reciter']]['name_ar']}", flush=True); return res["reciter"]
     return fallback
 
 
@@ -635,7 +622,7 @@ def _is_sharia_safe_prompt(prompt_en: str, allow_torment: bool) -> bool:
     return allow_torment or not any(hw in cleaned for hw in ("naked", "sexy", "girlfriend", "boyfriend"))
 
 
-def _register_gemini_catalog_item(item: dict):
+def _register_gemini_item(item: dict):
     data = {"version": 1, "items": []}
     if GEMINI_CATALOG_FILE.exists():
         try:
@@ -675,7 +662,7 @@ def _fetch_sfx_sample(sfx_profile: str, visual_brief: str, work_dir: Path, cache
                 for s in (r.json().get("results") or [] if r.status_code == 200 else []):
                     if _meta_audio_ok(f"{s.get('name', '')} {s.get('description', '')} {' '.join(s.get('tags') or [])}", prof) and (pv := (s.get("previews") or {}).get("preview-hq-mp3", "")):
                         rm, cw = work_dir / f"fs_{sfx_profile}_{s['id']}.mp3", work_dir / f"sfx_{sfx_profile}.wav"
-                        if _dl_file(pv, rm, 20, 25000) and _get_dur(rm) >= 3.5 and _passes_spectral_audit(rm, prof) and _gemini_audio_is_pure_sfx(rm, sfx_profile, visual_brief, gemini):
+                        if _dl_file(pv, rm, 20, 25000) and _get_dur(rm) >= 3.5 and _passes_spectral_audit(rm, prof) and _gemini_audio_pure(rm, sfx_profile, visual_brief, gemini):
                             _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(rm), "-af", f"{paf},aresample=44100,aformat=channel_layouts=stereo,loudnorm=I=-16:TP=-1.5:LRA=11", str(cw)], 30)
                             rm.unlink(missing_ok=True)
                             if cw.exists() and cw.stat().st_size > 20000:
@@ -697,7 +684,7 @@ def _fetch_sfx_sample(sfx_profile: str, visual_brief: str, work_dir: Path, cache
     for idx, url in enumerate(cands[:5]):
         ra, cw = work_dir / f"wk_{sfx_profile}_{idx}", work_dir / f"sfx_{sfx_profile}.wav"
         try:
-            if _dl_file(url, ra, 25, 25000) and _get_dur(ra) >= 4.0 and _passes_spectral_audit(ra, prof) and _gemini_audio_is_pure_sfx(ra, sfx_profile, visual_brief, gemini):
+            if _dl_file(url, ra, 25, 25000) and _get_dur(ra) >= 4.0 and _passes_spectral_audit(ra, prof) and _gemini_audio_pure(ra, sfx_profile, visual_brief, gemini):
                 _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(ra), "-af", f"{paf},aresample=44100,aformat=channel_layouts=stereo,loudnorm=I=-16:TP=-1.5:LRA=11", str(cw)], 35)
                 ra.unlink(missing_ok=True)
                 if cw.exists() and cw.stat().st_size > 20000:
@@ -708,13 +695,13 @@ def _fetch_sfx_sample(sfx_profile: str, visual_brief: str, work_dir: Path, cache
     cache[sfx_profile] = None; return None
 
 
-def _store_clip_in_bank(clip_p: Path, tag: str, scope: str, sfx_profile: str, visual_brief: str, source: str, stock_id: str, used_fids: set[str], bank_state: dict, work_dir: Path, sfx_cache: dict, gemini: _GeminiPoolClient | None, custom_item: dict | None = None):
+def _store_clip(clip_p: Path, tag: str, scope: str, sfx_profile: str, visual_brief: str, source: str, stock_id: str, used_fids: set[str], bank_state: dict, work_dir: Path, sfx_cache: dict, gemini: _GeminiPoolClient | None, custom_item: dict | None = None):
     if telegram_bank is None or not clip_p.exists() or clip_p.stat().st_size < 15000:
         return
     upload_p, tmp_av, sfx_ok = clip_p, work_dir / f"av_{tag}_{random.randint(100,999)}.mp4", False
     try:
         if custom_item:
-            _register_gemini_catalog_item(custom_item)
+            _register_gemini_item(custom_item)
         if sfx_profile and sfx_profile != "none":
             if smp := _fetch_sfx_sample(sfx_profile, visual_brief, work_dir, sfx_cache, gemini):
                 cdur = _get_dur(clip_p)
@@ -727,14 +714,14 @@ def _store_clip_in_bank(clip_p: Path, tag: str, scope: str, sfx_profile: str, vi
             for e in (bank_state["clips"].get(tag) or []):
                 if isinstance(e, dict) and e.get("file_id") and e["file_id"] not in before:
                     used_fids.add(e["file_id"])
-            print(f"   ☁️💾 خُزّنت بالبنك #{tag} ({source} | {'🔊 طبيعي مفحوص' if sfx_ok else '🔇 صامت نقي'})", flush=True)
+            print(f"   ☁️💾 خُزّنت #{tag} ({source} | {'🔊 طبيعي مفحوص' if sfx_ok else '🔇 صامت نقي'})", flush=True)
     except Exception as e:
         print(f"   ⚠️ تعذر التخزين (#{tag}): {e}", flush=True)
     finally:
         tmp_av.unlink(missing_ok=True)
 
 
-def _encode_visible_hd(src_mp4: Path, out_mp4: Path) -> bool:
+def _encode_visible(src_mp4: Path, out_mp4: Path) -> bool:
     try:
         _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(src_mp4), "-vf", "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=24,unsharp=5:5:0.5:3:3:0.2,eq=contrast=1.08:brightness=0.02:gamma=1.10:saturation=1.15,setsar=1,format=yuv420p", "-map", "0:v", "-t", "5.0", "-an", "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-maxrate", "2200k", "-bufsize", "4400k", "-movflags", "+faststart", "-fps_mode", "cfr", str(out_mp4)], 90)
         return out_mp4.exists() and out_mp4.stat().st_size > 20000
@@ -742,7 +729,7 @@ def _encode_visible_hd(src_mp4: Path, out_mp4: Path) -> bool:
         return False
 
 
-def _try_ai_draw_for_ayah(plan: dict, work_dir: Path, ai_ctx: dict, used_fids: set[str], used_hashes: set[str], bank_state: dict, sfx_cache: dict, gemini: _GeminiPoolClient | None) -> tuple[Path, str] | None:
+def _try_ai_draw(plan: dict, work_dir: Path, ai_ctx: dict, used_fids: set[str], used_hashes: set[str], bank_state: dict, sfx_cache: dict, gemini: _GeminiPoolClient | None) -> tuple[Path, str] | None:
     ds = plan.get("draw_scene")
     if not isinstance(ds, dict) or api_bank_worker is None or not ai_ctx.get("enabled"):
         return None
@@ -757,14 +744,14 @@ def _try_ai_draw_for_ayah(plan: dict, work_dir: Path, ai_ctx: dict, used_fids: s
     if len(prompt_en) < 20 or not _is_sharia_safe_prompt(prompt_en, allow_t):
         return None
     hint = plan.get("lexicon_hint", "")
-    lit_prompt = f"{prompt_en}. {f'Verified Tafsir/Sunnah physical details: {hint}. ' if hint else ''}Dramatic clear volumetric lighting revealing foreground and background cleanly (never pitch-black darkness), zero books, zero text."
+    lit_prompt = f"{prompt_en}. {f'Verified Tafsir/Sunnah physical details: {hint}. ' if hint else ''}Dramatic clear lighting revealing foreground and background cleanly (never pitch-black), zero books, zero text."
     scope = "shared" if str(ds.get("scope")) == "shared" else "islamic"
     is_wrath = bool(ds.get("is_wrath", AYAH_SCENE_PROFILES[plan["theme"]].get("is_wrath", False)))
     ap = plan["audio_profile"]
     task = {"tag": raw_tag, "scope": scope, "kind": "world", "strict_islamic": (scope == "islamic"), "allow_disbelievers_torment": allow_t, "is_wrath": is_wrath, "prefer_ai": True, "audio_profile": ap, "keywords_ar": str(ds.get("keywords_ar") or plan["theme"]).strip(), "prompt_en": lit_prompt, "motion_prompt_en": str(ds.get("motion_prompt_en") or "").strip(), "requested_for": f"surah_{plan['surah']}_ayah_{plan['ayah']}"}
     raw_mp4, hd_mp4 = work_dir / f"ai_raw_{raw_tag}.mp4", work_dir / f"ai_hd_{raw_tag}.mp4"
     ok, src_used = False, ""
-    print(f"   🎨 [الأولوية 1: الرسم المطابق للتفسير] آية {plan['ayah']} ({plan.get('literal_meaning_ar', '')[:36]}) -> #{raw_tag}", flush=True)
+    print(f"   🎨 [رسم مطابق للتفسير] آية {plan['ayah']} ({plan.get('literal_meaning_ar', '')[:34]}) -> #{raw_tag}", flush=True)
     if ai_ctx["deapi_key"]:
         ok, res_msg = api_bank_worker._generate_via_deapi(task, ai_ctx["deapi_key"], raw_mp4)
         if ok:
@@ -776,123 +763,114 @@ def _try_ai_draw_for_ayah(plan: dict, work_dir: Path, ai_ctx: dict, used_fids: s
         if ok:
             src_used = res_msg
     if not ok or not raw_mp4.exists():
-        _register_gemini_catalog_item(task); return None
+        _register_gemini_item(task); return None
     mot_ok, _ = api_bank_worker._verify_video_motion(raw_mp4, is_overlay=False)
-    if not mot_ok or not _encode_visible_hd(raw_mp4, hd_mp4):
+    if not mot_ok or not _encode_visible(raw_mp4, hd_mp4):
         raw_mp4.unlink(missing_ok=True); hd_mp4.unlink(missing_ok=True); return None
     raw_mp4.unlink(missing_ok=True)
-    fdir = work_dir / f"ai_chk_{raw_tag}"; frames = _extract_4_frames_fast(hd_mp4, 0.2, min(4.0, _get_dur(hd_mp4) - 0.3), fdir)
-    lit_check = f"{plan['tafsir_brief']} | Required elements: {prompt_en[:280]}"
-    bad = _frames_have_burned_text(frames) or (not allow_t and _frames_have_human_or_face(frames)) or not _gemini_vision_inspect_frames(frames, lit_check, allow_t, gemini)
+    fdir = work_dir / f"ai_chk_{raw_tag}"; frames = _extract_4_frames(hd_mp4, 0.2, min(4.0, _get_dur(hd_mp4) - 0.3), fdir)
+    bad = _frames_have_text(frames) or (not allow_t and _frames_have_human(frames)) or not _gemini_vision_check(frames, f"{plan['tafsir_brief']} | {prompt_en[:240]}", allow_t, gemini, strict_literal=True)
     shutil.rmtree(fdir, ignore_errors=True)
     if bad:
         hd_mp4.unlink(missing_ok=True); return None
     ai_ctx["drawn"] += 1; used_hashes.add(_file_md5(hd_mp4))
-    _store_clip_in_bank(hd_mp4, raw_tag, scope, ap, plan["tafsir_brief"], src_used or "ai_draw", "", used_fids, bank_state, work_dir, sfx_cache, gemini, custom_item=task)
+    _store_clip(hd_mp4, raw_tag, scope, ap, plan["tafsir_brief"], src_used or "ai_draw", "", used_fids, bank_state, work_dir, sfx_cache, gemini, custom_item=task)
     return hd_mp4, f"ai:{raw_tag}"
 
 
-def _compute_subscene_durations(raw_text: str, total_dur: float, subscenes: list[dict]) -> list[float]:
-    n = len(subscenes)
+def _subscene_durs(raw_text: str, total_dur: float, subs: list[dict]) -> list[float]:
+    n = len(subs)
     if n <= 1:
         return [total_dur]
-    norm_full = _norm_ar(raw_text); full_len = max(1, len(norm_full)); fracs = [0.0]
+    nf = _norm_ar(raw_text); fl = max(1, len(nf)); fracs = [0.0]
     for i in range(1, n):
-        anc = _norm_ar(str(subscenes[i].get("anchor_phrase") or ""))
-        pos = norm_full.find(anc) if anc else -1
+        anc = _norm_ar(str(subs[i].get("anchor_phrase") or ""))
+        pos = nf.find(anc) if anc else -1
         if pos < 0 and len(anc.split()) >= 2:
-            pos = norm_full.find(" ".join(anc.split()[:2]))
-        f = (pos / full_len) if pos > 0 else (i / n)
+            pos = nf.find(" ".join(anc.split()[:2]))
+        f = (pos / fl) if pos > 0 else (i / n)
         fracs.append(max(fracs[-1] + 0.22, min(1.0 - 0.22 * (n - i), f)))
     fracs.append(1.0)
     return [max(2.4, total_dur * (fracs[i + 1] - fracs[i])) for i in range(n)]
 
 
-def _plan_scenes_via_gemini(surah: int, surah_name: str, ayah_segments: list[dict], bank_state: dict, gemini: _GeminiPoolClient | None) -> list[list[dict]]:
-    avail_tags = set((bank_state.get("clips") or {}).keys())
-    manifest_items = telegram_bank._load_manifest_items() if telegram_bank else []
-    known_tags = avail_tags | {str(it.get("tag") or "") for it in manifest_items}
-    catalog_lines = [f"- {it['tag']}: {it.get('keywords_ar', '')}" for it in manifest_items if str(it.get("tag") or "") in avail_tags and it.get("kind") not in ("overlay", "char_portrait", "char_action")]
+def _plan_via_gemini(surah: int, surah_name: str, segs: list[dict], bank_state: dict, gemini: _GeminiPoolClient | None) -> list[list[dict]]:
+    avail = set((bank_state.get("clips") or {}).keys())
+    items = telegram_bank._load_manifest_items() if telegram_bank else []
+    known = avail | {str(it.get("tag") or "") for it in items}
+    cat_lines = [f"- {it['tag']}: {it.get('keywords_ar', '')}" for it in items if str(it.get("tag") or "") in avail and it.get("kind") not in ("overlay", "char_portrait", "char_action")]
 
-    start_ay = ayah_segments[0]["ayah"]
-    prev_ctx = []
-    for pa in range(max(1, start_ay - 2), start_ay):
+    s_ay = segs[0]["ayah"]; prev_ctx = []
+    for pa in range(max(1, s_ay - 2), s_ay):
         try:
-            prev_ctx.append(f"آية {pa}: {_fetch_ayah_exact_quran_text(surah, pa)} | {_fetch_salafi_tafsir(surah, pa)[:260]}")
+            prev_ctx.append(f"آية {pa}: {_fetch_ayah_text(surah, pa)} | {_fetch_salafi_tafsir(surah, pa)[:260]}")
         except Exception:
             pass
 
     if gemini and gemini.available():
-        ayah_lines = []
-        for s in ayah_segments:
-            h = _extract_quranic_visual_hints(s["raw_text"])
-            tf = _fetch_salafi_tafsir(surah, s["ayah"])
-            ayah_lines.append(f"### آية {s['ayah']} ({s['dur']:.1f}ث): {s['raw_text']}\n   التفسير السلفي: {tf or 'اعتمد ظاهر القرآن وتفسير السلف'}" + (f"\n   ضابط السنة والتفسير: {h}" if h else ""))
-        valid_ap = "hellfire|volcano|earthquake|thunder|rain|wind|flood|water_spring|waterfall|birds|none"
-        valid_th = "hellfire|volcano|thunder|rain|wind|earthquake|flood|water_spring|waterfall|birds|cosmos|stories|paradise"
+        ay_lines = []
+        for s in segs:
+            h, tf = _extract_hints(s["raw_text"]), _fetch_salafi_tafsir(surah, s["ayah"])
+            ay_lines.append(f"### آية {s['ayah']} ({s['dur']:.1f}ث): {s['raw_text']}\n   التفسير: {tf or 'ظاهر القرآن وتفسير السلف'}" + (f"\n   السنة: {h}" if h else ""))
+        vap, vth = "hellfire|volcano|earthquake|thunder|rain|wind|flood|water_spring|waterfall|birds|none", "hellfire|volcano|thunder|rain|wind|earthquake|flood|water_spring|waterfall|birds|cosmos|stories|paradise"
         prompt = (
-            f"أنت عالم تفسير سلفي (على منهج ابن كثير والسعدي والبغوي) ومخرج سينمائي للقرآن ومهندس برومبتات IMAX.\n"
-            f"الضوابط الشرعية القطعية:\n"
-            f"1) الممنوع نهائياً: لا تجسيد للذات الإلهية، لا ملائكة (لا أجنحة ولا هيئات)، لا أنبياء ولا صحابة ولا مؤمنين ولا أهل جنة ولا أيدي/وجوه بشرية، ولا كتب أو دفاتر أو أوراق أو كتابات، ولا إسرائيليات أو أساطير (مثلاً: نار إبراهيم برداً وسلاماً لا وروداً حمراء! وانشقاق القمر فوق جبل حراء بحيث يُرى الجبل بين الفلقتين! وطريق البحر يبس جاف!).\n"
-            f"2) الاستثناء الوحيد للتجسيد: الكفار المعذبون في النار وهلاك فرعون وقارون ويأجوج ومأجوج بأبشع صورة منفرة مع ستر العورة، وتعيين allow_disbelievers_torment=true.\n"
-            f"3) الفهم الحرفي 100%: استنبط الحدث المادي الحرفي من التفسير المرفق لكل آية في literal_meaning_ar قبل كتابة prompt_en واضح بإضاءة كاشفة للتفاصيل (لا ظلام أسود أعمى!).\n"
-            f"4) الصوت الطبيعي الحقيقي: حدد audio_profile بدقة للمشهد البصري من ({valid_ap})، واختر 'none' إذا كان المشهد صامتاً (سماء/قمر/نجوم/صحراء ساكنة). لا ماء لنار ولا شلال لنبع صغير!\n"
-            f"5) للآيات >= 8.5ث التي بها تحوّل بصري قسّمها إلى 2 subscenes مع anchor_phrase (أول 3 كلمات عربية).\n\n"
-            f"سياق ما قبل المقطع:\n" + ("\n".join(prev_ctx) or "(بداية المقطع)") + "\n\n"
-            f"لكل آية في {surah_name} أرجع JSON List:\n"
-            f'[{{"ayah": {start_ay}, "subscenes": [{{"anchor_phrase": "أول 3 كلمات", "literal_meaning_ar": "المعنى المادي الحرفي", "theme": "{valid_th}", "audio_profile": "{valid_ap}", "bank_tags": [], "stock_tag": "islamic_...", "tafsir_brief": "English literal visual elements", "stock_queries": ["2 words", "2 words"], "forbidden_words": [], "draw_scene": {{"tag": "islamic_q_s{surah}_a{start_ay}", "scope": "islamic|shared", "keywords_ar": "كلمات", "prompt_en": "Photorealistic literal IMAX 9:16 scene...", "motion_prompt_en": "...", "allow_disbelievers_torment": false, "is_wrath": true}}}}]}}]\n\n'
-            f"وسوم المخزن ({len(known_tags)}):\n" + ("\n".join(catalog_lines[:120]) or "(فارغ)") + "\n\nالآيات والتفاسير:\n" + "\n".join(ayah_lines)
+            f"أنت مفسر سلفي (منهج ابن كثير والسعدي والبغوي) ومخرج سينمائي للقرآن.\n"
+            f"الضوابط الشرعية: لا تجسيد للذات الإلهية أو الملائكة (لا أجنحة ولا هيئات) أو الأنبياء أو الصحابة أو أهل الجنة أو أي أيدٍ/وجوه بشرية، ولا كتب أو دفاتر أو أوراق أو كتابات، ولا قصص شعبية مخالفة للتفسير (مثلاً: نار إبراهيم برداً وسلاماً لا وروداً حمراء! انشقاق القمر فوق جبل حراء بحيث يُرى الجبل بين الفلقتين! طريق البحر يبس جاف!).\n"
+            f"الاستثناء الوحيد: الكفار المعذبون في النار وهلاك فرعون وقارون ويأجوج ومأجوج بأبشع صورة منفرة مع ستر العورة (allow_disbelievers_torment=true).\n"
+            f"لكل آية استنبط الحدث المادي الحرفي أولاً في literal_meaning_ar ثم اكتب prompt_en إنجليزياً واضحاً بإضاءة كاشفة للتفاصيل، وحدد audio_profile للمشهد البصري من ({vap}) واختر 'none' للمشاهد الصامتة.\n"
+            f"للآيات >= 8.5ث قسّمها لـ 2 subscenes مع anchor_phrase.\n"
+            f"سياق سابق:\n" + ("\n".join(prev_ctx) or "(بداية)") + "\n\n"
+            f"أرجع JSON List لـ {surah_name}:\n"
+            f'[{{"ayah": {s_ay}, "subscenes": [{{"anchor_phrase": "أول 3 كلمات", "literal_meaning_ar": "المعنى الحرفي", "theme": "{vth}", "audio_profile": "{vap}", "bank_tags": [], "stock_tag": "islamic_...", "tafsir_brief": "English literal description", "stock_queries": ["2 words", "2 words"], "forbidden_words": [], "draw_scene": {{"tag": "islamic_q_s{surah}_a{s_ay}", "scope": "islamic|shared", "keywords_ar": "كلمات", "prompt_en": "Photorealistic literal IMAX 9:16...", "motion_prompt_en": "...", "allow_disbelievers_torment": false, "is_wrath": true}}}}]}}]\n\n'
+            f"وسوم المخزن ({len(known)}):\n" + ("\n".join(cat_lines[:110]) or "(فارغ)") + "\n\nالآيات والتفاسير:\n" + "\n".join(ay_lines)
         )
         res = gemini.call_json([{"text": prompt}])
-        if isinstance(res, list) and len(res) >= len(ayah_segments):
+        if isinstance(res, list) and len(res) >= len(segs):
             by_ay = {int(x.get("ayah", 0)): x for x in res if isinstance(x, dict)}
-            all_plans = []
-            for seg in ayah_segments:
+            out = []
+            for seg in segs:
                 it = by_ay.get(seg["ayah"], {})
-                raw_subs = ([sb for sb in (it.get("subscenes") or []) if isinstance(sb, dict)] or [it])[:2 if seg["dur"] >= 8.5 else 1]
-                durs = _compute_subscene_durations(seg["raw_text"], seg["dur"], raw_subs)
-                hint = _extract_quranic_visual_hints(seg["raw_text"])
-                sub_plans = []
-                for sb, sd in zip(raw_subs, durs):
+                subs = ([sb for sb in (it.get("subscenes") or []) if isinstance(sb, dict)] or [it])[:2 if seg["dur"] >= 8.5 else 1]
+                durs = _subscene_durs(seg["raw_text"], seg["dur"], subs); hint = _extract_hints(seg["raw_text"])
+                sp_list = []
+                for sb, sd in zip(subs, durs):
                     th = sb.get("theme") if sb.get("theme") in AYAH_SCENE_PROFILES else seg["theme"]
                     ap = str(sb.get("audio_profile") or "").strip().lower()
                     if ap not in AYAH_SCENE_PROFILES and ap != "none":
-                        ap = AYAH_SCENE_PROFILES[th].get("default_sfx", "none")
-                    st_tag = re.sub(r"[^a-z0-9_]", "_", str(sb.get("stock_tag") or "").lower()).strip("_")
-                    if len(st_tag) < 5:
-                        st_tag = AYAH_SCENE_PROFILES[th]["bank_tags"][0]
-                    sub_plans.append({"surah": surah, "ayah": seg["ayah"], "theme": th, "audio_profile": ap, "dur": sd, "lexicon_hint": hint, "literal_meaning_ar": str(sb.get("literal_meaning_ar") or "")[:140], "anchor_phrase": str(sb.get("anchor_phrase") or "")[:60], "bank_tags": [t for t in (sb.get("bank_tags") or []) if t in avail_tags], "stock_tag": st_tag, "tafsir_brief": str(sb.get("tafsir_brief") or f"Literal well-lit {th} scene")[:260], "stock_queries": [str(q).strip() for q in (sb.get("stock_queries") or []) if str(q).strip()] or AYAH_SCENE_PROFILES[th]["stock_queries"], "forbidden_words": {str(w).strip().lower() for w in (sb.get("forbidden_words") or []) if str(w).strip()}, "draw_scene": sb.get("draw_scene"), "gemini_planned_bank": True})
-                all_plans.append(sub_plans)
+                        ap = AYAH_SCENE_PROFILES[th]["default_sfx"]
+                    st_tg = re.sub(r"[^a-z0-9_]", "_", str(sb.get("stock_tag") or "").lower()).strip("_")
+                    if len(st_tg) < 5:
+                        st_tg = AYAH_SCENE_PROFILES[th]["bank_tags"][0]
+                    sp_list.append({"surah": surah, "ayah": seg["ayah"], "theme": th, "audio_profile": ap, "dur": sd, "lexicon_hint": hint, "literal_meaning_ar": str(sb.get("literal_meaning_ar") or "")[:140], "anchor_phrase": str(sb.get("anchor_phrase") or "")[:60], "bank_tags": [t for t in (sb.get("bank_tags") or []) if t in avail], "stock_tag": st_tg, "tafsir_brief": str(sb.get("tafsir_brief") or f"Literal well-lit {th} scene")[:250], "stock_queries": [str(q).strip() for q in (sb.get("stock_queries") or []) if str(q).strip()] or AYAH_SCENE_PROFILES[th]["stock_queries"], "forbidden_words": {str(w).strip().lower() for w in (sb.get("forbidden_words") or []) if str(w).strip()}, "draw_scene": sb.get("draw_scene"), "gemini_planned": True})
+                out.append(sp_list)
             print("   🤖 [Gemini التفسير والمخرج] تم استنباط المشاهد حرفياً من تفسير ابن كثير والسعدي.", flush=True)
-            return all_plans
+            return out
 
-    return [[{"surah": surah, "ayah": s["ayah"], "theme": s["theme"], "audio_profile": AYAH_SCENE_PROFILES[s["theme"]].get("default_sfx", "none"), "dur": s["dur"], "lexicon_hint": _extract_quranic_visual_hints(s["raw_text"]), "literal_meaning_ar": "", "anchor_phrase": "", "bank_tags": [t for t in AYAH_SCENE_PROFILES[s["theme"]]["bank_tags"] if t in avail_tags], "stock_tag": AYAH_SCENE_PROFILES[s["theme"]]["bank_tags"][0], "tafsir_brief": f"Dramatic well-lit {s['theme']} scene", "stock_queries": AYAH_SCENE_PROFILES[s["theme"]]["stock_queries"], "forbidden_words": set(), "draw_scene": None, "gemini_planned_bank": False}] for s in ayah_segments]
+    return [[{"surah": surah, "ayah": s["ayah"], "theme": s["theme"], "audio_profile": AYAH_SCENE_PROFILES[s["theme"]]["default_sfx"], "dur": s["dur"], "lexicon_hint": _extract_hints(s["raw_text"]), "literal_meaning_ar": "", "anchor_phrase": "", "bank_tags": [t for t in AYAH_SCENE_PROFILES[s["theme"]]["bank_tags"] if t in avail], "stock_tag": AYAH_SCENE_PROFILES[s["theme"]]["bank_tags"][0], "tafsir_brief": f"Dramatic well-lit {s['theme']} scene", "stock_queries": AYAH_SCENE_PROFILES[s["theme"]]["stock_queries"], "forbidden_words": set(), "draw_scene": None, "gemini_planned": False}] for s in segs]
 
 
-def _download_clean_stock_clip(url: str, out_mp4: Path, theme: str, tafsir_brief: str, gemini: _GeminiPoolClient | None, target_dur: float = 7.0, used_hashes: set[str] | None = None, bank_md5s: set[str] | None = None) -> bool:
+def _dl_stock_clip(url: str, out_mp4: Path, theme: str, brief: str, gemini: _GeminiPoolClient | None, tdur: float = 7.0, u_hashes: set[str] | None = None, b_md5s: set[str] | None = None) -> bool:
     tmp_dl, fdir = out_mp4.with_suffix(".rawdl"), out_mp4.parent / f"insp_{out_mp4.stem}"
-    is_wrath = bool(AYAH_SCENE_PROFILES.get(theme, {}).get("is_wrath", True))
+    is_wr = bool(AYAH_SCENE_PROFILES.get(theme, {}).get("is_wrath", True))
     try:
         if not _dl_file(url, tmp_dl, 40, 70000):
             return False
-        raw_hash = _file_md5(tmp_dl)
-        if (used_hashes and raw_hash in used_hashes) or (bank_md5s and raw_hash in bank_md5s):
+        rh = _file_md5(tmp_dl)
+        if (u_hashes and rh in u_hashes) or (b_md5s and rh in b_md5s):
             return False
         info = json.loads(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration", "-of", "json", str(tmp_dl)], capture_output=True, text=True, timeout=12).stdout or "{}")
         dur, st0 = float((info.get("format") or {}).get("duration") or 0), (info.get("streams") or [{}])[0]
         if dur < 3.8 or max(int(st0.get("width") or 0), int(st0.get("height") or 0)) < 720:
             return False
-        ss = 0.8 if dur >= (target_dur + 1.4) else (0.3 if dur >= (target_dur + 0.5) else 0.0)
-        gd = min(target_dur, max(3.8, dur - ss - (0.3 if dur - ss > 4.5 else 0.0)))
-        frames = _extract_4_frames_fast(tmp_dl, ss, gd, fdir)
-        if len(frames) < 2 or not _frames_pass_motion_and_visibility(frames, is_wrath) or _frames_have_human_or_face(frames) or _frames_have_burned_text(frames) or not _gemini_vision_inspect_frames(frames, tafsir_brief, False, gemini):
+        ss = 0.8 if dur >= (tdur + 1.4) else (0.3 if dur >= (tdur + 0.5) else 0.0)
+        gd = min(tdur, max(3.8, dur - ss - (0.3 if dur - ss > 4.5 else 0.0)))
+        frames = _extract_4_frames(tmp_dl, ss, gd, fdir)
+        if len(frames) < 2 or not _frames_pass_motion(frames, is_wr) or _frames_have_human(frames) or _frames_have_text(frames) or not _gemini_vision_check(frames, brief, False, gemini, strict_literal=False):
             return False
         _run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{ss:.2f}", "-i", str(tmp_dl), "-t", f"{gd:.2f}", "-vf", "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=24,format=yuv420p,setsar=1", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-an", str(out_mp4)], 55)
         if out_mp4.exists() and out_mp4.stat().st_size >= 30000:
-            if used_hashes is not None:
-                used_hashes.add(raw_hash)
-            if bank_md5s is not None:
-                bank_md5s.add(raw_hash)
+            if u_hashes is not None: u_hashes.add(rh)
+            if b_md5s is not None: b_md5s.add(rh)
             return True
     except Exception:
         pass
@@ -901,48 +879,46 @@ def _download_clean_stock_clip(url: str, out_mp4: Path, theme: str, tafsir_brief
     out_mp4.unlink(missing_ok=True); return False
 
 
-def _fetch_unique_clips_for_ayah(plan: dict, needed: int, work_dir: Path, used_urls: set[str], used_stock_ids: set[str], used_bank_fids: set[str], used_hashes: set[str], bank_md5s: set[str], bank_state: dict, sfx_cache: dict, gemini: _GeminiPoolClient | None, ai_ctx: dict, use_bank: bool = True, allow_ai: bool = True, target_clip_dur: float = 7.0) -> list[tuple[Path, str]]:
-    theme, prof, tafsir_brief, extra_forb = plan["theme"], AYAH_SCENE_PROFILES[plan["theme"]], plan["tafsir_brief"], plan["forbidden_words"]
-    found, bank_clips, t_start, dl_tries = [], bank_state.get("clips", {}), time.time(), 0
+def _fetch_clips(plan: dict, needed: int, work_dir: Path, u_urls: set[str], u_ids: set[str], u_fids: set[str], u_hashes: set[str], b_md5s: set[str], bank_state: dict, sfx_cache: dict, gemini: _GeminiPoolClient | None, ai_ctx: dict, use_bank: bool = True, allow_ai: bool = True, tdur: float = 7.0) -> list[tuple[Path, str]]:
+    theme, prof, brief, extra_forb = plan["theme"], AYAH_SCENE_PROFILES[plan["theme"]], plan["tafsir_brief"], plan["forbidden_words"]
+    found, b_clips, t0, dl_tries = [], bank_state.get("clips", {}), time.time(), 0
 
     if allow_ai and len(found) < needed:
-        if drawn := _try_ai_draw_for_ayah(plan, work_dir, ai_ctx, used_bank_fids, used_hashes, bank_state, sfx_cache, gemini):
+        if drawn := _try_ai_draw(plan, work_dir, ai_ctx, u_fids, u_hashes, bank_state, sfx_cache, gemini):
             found.append(drawn)
 
-    if use_bank and telegram_bank and bank_clips and len(found) < needed:
-        cand_tags = list(dict.fromkeys(plan.get("bank_tags") or []))
-        if not cand_tags and not plan.get("gemini_planned_bank"):
-            cand_tags = list(prof["bank_tags"])
+    if use_bank and telegram_bank and b_clips and len(found) < needed:
+        cand_tags = list(dict.fromkeys(plan.get("bank_tags") or [])) or ([] if plan.get("gemini_planned") else list(prof["bank_tags"]))
         for tg in cand_tags:
-            if len(found) >= needed or tg not in bank_clips:
+            if len(found) >= needed or tg not in b_clips:
                 continue
-            entries = bank_clips[tg] if isinstance(bank_clips[tg], list) else [bank_clips[tg]]
-            fresh = [e["file_id"] for e in entries if e.get("file_id") and e["file_id"] not in used_bank_fids]
+            entries = b_clips[tg] if isinstance(b_clips[tg], list) else [b_clips[tg]]
+            fresh = [e["file_id"] for e in entries if e.get("file_id") and e["file_id"] not in u_fids]
             if not fresh:
                 continue
-            random.shuffle(fresh); used_bank_fids.add(fresh[0])
+            random.shuffle(fresh); u_fids.add(fresh[0])
             out_p = work_dir / f"bk_{theme}_{len(found)}_{random.randint(1000,9999)}.mp4"
             if telegram_bank.download_file_id(fresh[0], out_p) and out_p.exists() and out_p.stat().st_size > 15000:
-                if (h := _file_md5(out_p)) in used_hashes:
+                if (h := _file_md5(out_p)) in u_hashes:
                     out_p.unlink(missing_ok=True); continue
                 allow_h = (tg in TORMENT_BANK_TAGS) or ("hellfire" in tg) or ("yajuj" in tg)
-                idir = work_dir / f"bki_{out_p.stem}"; frames = _extract_4_frames_fast(out_p, 0.2, min(4.0, _get_dur(out_p) - 0.3), idir)
-                bad = _frames_have_burned_text(frames) or (not allow_h and _frames_have_human_or_face(frames)) or not _gemini_vision_inspect_frames(frames, tafsir_brief, allow_h, gemini)
+                idir = work_dir / f"bki_{out_p.stem}"; frames = _extract_4_frames(out_p, 0.2, min(4.0, _get_dur(out_p) - 0.3), idir)
+                bad = _frames_have_text(frames) or (not allow_h and _frames_have_human(frames)) or not _gemini_vision_check(frames, brief, allow_h, gemini, strict_literal=True)
                 shutil.rmtree(idir, ignore_errors=True)
                 if bad:
                     out_p.unlink(missing_ok=True); continue
-                used_hashes.add(h); found.append((out_p, f"bank:{tg}"))
+                u_hashes.add(h); found.append((out_p, f"bank:{tg}"))
                 print(f"   🎞️ [آية {plan['ayah']} | {theme}] من المخزن (مفحوصة للتفسير): #{tg}", flush=True)
 
     queries = list(dict.fromkeys((plan.get("stock_queries") or []) + prof["stock_queries"]))[:4]
-    store_tag = plan.get("stock_tag") or prof["bank_tags"][0]; store_scope = "shared" if store_tag.startswith("world_") else "islamic"
-    ap = plan.get("audio_profile") or prof.get("default_sfx", "none")
+    st_tag = plan.get("stock_tag") or prof["bank_tags"][0]; st_scope = "shared" if st_tag.startswith("world_") else "islamic"
+    ap = plan.get("audio_profile") or prof["default_sfx"]
 
     if (px_k := (os.getenv("PEXELS_API_KEY") or os.getenv("PEXELS_KEY") or "").strip()) and len(found) < needed:
         for orient in ("portrait", None):
             for page in (1, 2):
                 for q in queries:
-                    if len(found) >= needed or dl_tries >= 10 or (time.time() - t_start) > 85:
+                    if len(found) >= needed or dl_tries >= 10 or (time.time() - t0) > 85:
                         break
                     try:
                         r = requests.get("https://api.pexels.com/videos/search", headers={"Authorization": px_k}, params={"query": q, "per_page": 15, "page": page} | ({"orientation": orient} if orient else {}), timeout=15)
@@ -951,28 +927,27 @@ def _fetch_unique_clips_for_ayah(plan: dict, needed: int, work_dir: Path, used_u
                         cands = []
                         for v in r.json().get("videos", []):
                             vk = f"pexels:{v.get('id')}"
-                            if vk in used_stock_ids or float(v.get("duration") or 0) < 4.0 or not _is_theme_matched_metadata(v.get("url", ""), theme, extra_forb, False):
+                            if vk in u_ids or float(v.get("duration") or 0) < 4.0 or not _is_theme_matched_metadata(v.get("url", ""), theme, extra_forb, False):
                                 continue
                             fs = sorted([f for f in (v.get("video_files") or []) if max(int(f.get("width") or 0), int(f.get("height") or 0)) >= 720], key=lambda x: (0 if int(x.get("height") or 0) >= int(x.get("width") or 0) else 1, abs(int(x.get("height") or 0) - 1280)))
-                            if fs and (u := fs[0].get("link")) and u not in used_urls:
+                            if fs and (u := fs[0].get("link")) and u not in u_urls:
                                 pics = v.get("video_pictures") or []
                                 cands.append({"vk": vk, "url": u, "thumb": (pics[len(pics) // 2].get("picture") if pics else None) or v.get("image") or "", "id": v.get("id", 0)})
-                        for c in _batch_prescreen_thumbnails(cands, tafsir_brief, gemini):
+                        for c in _prescreen_thumbs(cands, brief, gemini):
                             if len(found) >= needed or dl_tries >= 10:
                                 break
                             dl_tries += 1; out_p = work_dir / f"pxl_{theme}_{len(found)}_{c['id']}_{random.randint(10,99)}.mp4"
-                            if _download_clean_stock_clip(c["url"], out_p, theme, tafsir_brief, gemini, target_clip_dur, used_hashes, bank_md5s):
-                                used_urls.add(c["url"]); used_stock_ids.add(c["vk"]); found.append((out_p, c["vk"]))
-                                print(f"   🎥 [آية {plan['ayah']} | {theme}] شريحة Pexels (p{page})", flush=True)
-                                _store_clip_in_bank(out_p, store_tag, store_scope, ap, tafsir_brief, "stock:pexels_hd", c["vk"], used_bank_fids, bank_state, work_dir, sfx_cache, gemini)
+                            if _dl_stock_clip(c["url"], out_p, theme, brief, gemini, tdur, u_hashes, b_md5s):
+                                u_urls.add(c["url"]); u_ids.add(c["vk"]); found.append((out_p, c["vk"]))
+                                _store_clip(out_p, st_tag, st_scope, ap, brief, "stock:pexels_hd", c["vk"], u_fids, bank_state, work_dir, sfx_cache, gemini)
                     except Exception:
                         continue
 
     if (pb_k := (os.getenv("PIXABAY_API_KEY") or os.getenv("PIXABAY_KEY") or _CFG_PIXABAY_KEY or "").strip()) and len(found) < needed:
         for page in (1, 2):
-            for cat in (["nature", None] if prof.get("allow_uncategorized_pixabay") else ["nature"]):
+            for cat in (["nature", None] if prof["allow_uncategorized_pixabay"] else ["nature"]):
                 for q in queries:
-                    if len(found) >= needed or dl_tries >= 12 or (time.time() - t_start) > 95:
+                    if len(found) >= needed or dl_tries >= 12 or (time.time() - t0) > 95:
                         break
                     try:
                         r = requests.get("https://pixabay.com/api/videos/", params={"key": pb_k, "q": q, "video_type": "film", "order": "popular", "safesearch": "true", "per_page": 20, "page": page, "min_width": 720, "min_height": 720} | ({"category": cat} if cat else {}), timeout=15)
@@ -982,20 +957,19 @@ def _fetch_unique_clips_for_ayah(plan: dict, needed: int, work_dir: Path, used_u
                         cands = []
                         for hit in hits:
                             hk, dur = f"pixabay:{hit.get('id')}", float(hit.get("duration") or 0)
-                            if hk in used_stock_ids or dur < 4.0 or dur > 45 or not _is_theme_matched_metadata(str(hit.get("tags") or ""), theme, extra_forb, True):
+                            if hk in u_ids or dur < 4.0 or dur > 45 or not _is_theme_matched_metadata(str(hit.get("tags") or ""), theme, extra_forb, True):
                                 continue
                             vs = hit.get("videos", {}); med, lrg = vs.get("medium") or {}, vs.get("large") or {}
                             cv = med if max(int(med.get("width") or 0), int(med.get("height") or 0)) >= 720 and med.get("url") else lrg
-                            if (u := cv.get("url")) and u not in used_urls:
+                            if (u := cv.get("url")) and u not in u_urls:
                                 cands.append({"vk": hk, "url": u, "thumb": cv.get("thumbnail") or (vs.get("tiny") or {}).get("thumbnail") or "", "id": hit["id"]})
-                        for c in _batch_prescreen_thumbnails(cands, tafsir_brief, gemini):
+                        for c in _prescreen_thumbs(cands, brief, gemini):
                             if len(found) >= needed or dl_tries >= 12:
                                 break
                             dl_tries += 1; out_p = work_dir / f"px_{theme}_{len(found)}_{c['id']}_{random.randint(10,99)}.mp4"
-                            if _download_clean_stock_clip(c["url"], out_p, theme, tafsir_brief, gemini, target_clip_dur, used_hashes, bank_md5s):
-                                used_urls.add(c["url"]); used_stock_ids.add(c["vk"]); found.append((out_p, c["vk"]))
-                                print(f"   🎥 [آية {plan['ayah']} | {theme}] شريحة Pixabay (p{page})", flush=True)
-                                _store_clip_in_bank(out_p, store_tag, store_scope, ap, tafsir_brief, "stock:pixabay_hd", c["vk"], used_bank_fids, bank_state, work_dir, sfx_cache, gemini)
+                            if _dl_stock_clip(c["url"], out_p, theme, brief, gemini, tdur, u_hashes, b_md5s):
+                                u_urls.add(c["url"]); u_ids.add(c["vk"]); found.append((out_p, c["vk"]))
+                                _store_clip(out_p, st_tag, st_scope, ap, brief, "stock:pixabay_hd", c["vk"], u_fids, bank_state, work_dir, sfx_cache, gemini)
                     except Exception:
                         continue
     return found
@@ -1035,31 +1009,29 @@ def _pick_passage(args, state: dict, slot_key: str, excl_ids: set[str] | None = 
     return ch
 
 
-def _prepare_ayahs(surah: int, start_ay: int, max_end: int, rec_k: str, target_dur: float, work_dir: Path, def_th: str, strict_rec: bool, tag: str) -> tuple[list[dict], str]:
+def _prepare_ayahs(surah: int, start_ay: int, max_end: int, rec_k: str, tdur: float, work_dir: Path, def_th: str, strict_rec: bool, tag: str) -> tuple[list[dict], str]:
     _, total_ay = _fetch_surah_info(surah)
-    rcfg, urec, segs, cur_t, min_acc, max_cap = RECITERS[rec_k], rec_k, [], 0.0, max(36.0, target_dur * 0.65), max(target_dur + 20.0, 82.0)
+    rcfg, urec, segs, cur_t, min_acc, max_cap = RECITERS[rec_k], rec_k, [], 0.0, max(36.0, tdur * 0.65), max(tdur + 20.0, 82.0)
     for ay in range(start_ay, min(total_ay, max(max_end, start_ay + 25)) + 1):
         mp3, wc, ws = work_dir / f"{tag}_{surah}_{ay}.mp3", work_dir / f"{tag}_{surah}_{ay}.wav", work_dir / f"{tag}_{surah}_{ay}_s.wav"
-        ok = _download_ayah_audio_for_reciter(surah, ay, rcfg, mp3)
+        ok = _dl_ayah_audio(surah, ay, rcfg, mp3)
         if not ok and not segs and not strict_rec:
             for fb in RECITER_ROTATION_ORDER:
-                if fb != urec and _download_ayah_audio_for_reciter(surah, ay, RECITERS[fb], mp3):
+                if fb != urec and _dl_ayah_audio(surah, ay, RECITERS[fb], mp3):
                     urec, rcfg, ok = fb, RECITERS[fb], True; break
         if not ok:
-            if segs:
-                break
+            if segs: break
             raise RuntimeError(f"تعذر تحميل تلاوة {urec} للآية {surah}:{ay}")
         _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp3), "-af", "silenceremove=start_periods=1:start_silence=0.06:start_threshold=-56dB,areverse,silenceremove=start_periods=1:start_silence=0.45:start_threshold=-58dB,areverse,aresample=44100", str(wc)], 60)
         dur = _get_dur(wc)
-        if segs and cur_t >= min_acc and ((cur_t + dur) > max_cap or abs(target_dur - cur_t) <= abs(target_dur - (cur_t + dur))):
+        if segs and cur_t >= min_acc and ((cur_t + dur) > max_cap or abs(tdur - cur_t) <= abs(tdur - (cur_t + dur))):
             wc.unlink(missing_ok=True); mp3.unlink(missing_ok=True); break
         _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(wc), "-af", f"afade=t=in:st=0:d=0.03:curve=hsin,afade=t=out:st={max(0.0, dur - 0.12):.3f}:d=0.12:curve=hsin", str(ws)], 30)
         wc.unlink(missing_ok=True); ws.rename(wc); dur = _get_dur(wc)
-        txt = _fetch_ayah_exact_quran_text(surah, ay)
-        segs.append({"ayah": ay, "raw_text": txt, "start": cur_t, "end": cur_t + dur, "dur": dur, "wav": wc, "theme": _classify_ayah_theme(txt, def_th)})
+        txt = _fetch_ayah_text(surah, ay)
+        segs.append({"ayah": ay, "raw_text": txt, "start": cur_t, "end": cur_t + dur, "dur": dur, "wav": wc, "theme": _classify_theme(txt, def_th)})
         cur_t += dur; print(f"   📖 [{tag}] الآية {surah}:{ay} ({dur:.1f}ث)", flush=True)
-        if cur_t >= target_dur - 4.0 and ay >= max_end:
-            break
+        if cur_t >= tdur - 4.0 and ay >= max_end: break
     return segs, urec
 
 
@@ -1079,11 +1051,9 @@ def _assemble_variant(bmode: str, blbl: str, passage: dict, rec_k: str, auto_pic
         if auto_pick:
             prevs = []
             for a_i in range(chosen["start"], min(chosen["start"] + 3, chosen["max_end"] + 1)):
-                try:
-                    prevs.append(_fetch_ayah_exact_quran_text(surah, a_i))
-                except Exception:
-                    break
-            active_rec = _choose_reciter_via_gemini(chosen, prevs, gemini, rec_k)
+                try: prevs.append(_fetch_ayah_text(surah, a_i))
+                except Exception: break
+            active_rec = _choose_reciter(chosen, prevs, gemini, rec_k)
         print(f"\n🕌 [{blbl}] {s_name} (من الآية {chosen['start']}) | القارئ: {RECITERS[active_rec]['name_ar']}", flush=True)
         segs, final_rec = _prepare_ayahs(surah, chosen["start"], chosen["max_end"], active_rec, args.target_dur, work_dir, chosen["category"], strict_rec, bmode)
         if args.surah or segs[-1]["end"] >= 36.0 or att == 2:
@@ -1092,41 +1062,40 @@ def _assemble_variant(bmode: str, blbl: str, passage: dict, rec_k: str, auto_pic
 
     surah = chosen["surah"]; s_name, _ = _fetch_surah_info(surah); end_ay, tail_pad = segs[-1]["ayah"], 1.1
     total_dur = segs[-1]["end"] + tail_pad
-    all_sub_plans = _plan_scenes_via_gemini(surah, s_name, segs, bank_state, gemini)
-    for sg, sps in zip(segs, all_sub_plans):
+    all_plans = _plan_via_gemini(surah, s_name, segs, bank_state, gemini)
+    for sg, sps in zip(segs, all_plans):
         sg["theme"] = sps[0]["theme"]
 
     rec_wav = work_dir / f"{bmode}_rec.wav"
     _run(["ffmpeg", "-y", "-loglevel", "error", *[a for s in segs for a in ("-i", str(s["wav"]))], "-filter_complex", "".join(f"[{i}:a]" for i in range(len(segs))) + f"concat=n={len(segs)}:v=0:a=1,apad=pad_dur={tail_pad:.1f}[a]", "-map", "[a]", "-t", f"{total_dur:.3f}", str(rec_wav)], 60)
 
     timeline = []
-    for s_idx, (sg, sub_list) in enumerate(zip(segs, all_sub_plans)):
+    for s_idx, (sg, sub_list) in enumerate(zip(segs, all_plans)):
         for sub_idx, pl in enumerate(sub_list):
-            is_very_last = (s_idx == len(segs) - 1) and (sub_idx == len(sub_list) - 1)
-            th, sdur = pl["theme"], pl["dur"] + (tail_pad if is_very_last else 0.0)
+            is_last = (s_idx == len(segs) - 1) and (sub_idx == len(sub_list) - 1)
+            th, sdur = pl["theme"], pl["dur"] + (tail_pad if is_last else 0.0)
             nc = max(1, min(2, math.ceil(sdur / 7.2)))
             gt = min(7.4, max(4.8, (sdur / nc) + 0.5))
-            clips = _fetch_unique_clips_for_ayah(pl, nc, work_dir, u_urls, u_ids, u_fids, u_hashes, bank_md5s, bank_state, sfx_cache, gemini, ai_ctx, not args.skip_bank, True, gt)
+            clips = _fetch_clips(pl, nc, work_dir, u_urls, u_ids, u_fids, u_hashes, bank_md5s, bank_state, sfx_cache, gemini, ai_ctx, not args.skip_bank, True, gt)
             fb_used = th
             if len(clips) < nc:
-                for fb in AYAH_SCENE_PROFILES[th].get("fallback_themes", []):
+                for fb in AYAH_SCENE_PROFILES[th]["fallback_themes"]:
                     if fb != th:
-                        got = _fetch_unique_clips_for_ayah({"ayah": pl["ayah"], "theme": fb, "audio_profile": pl["audio_profile"], "bank_tags": [], "stock_tag": AYAH_SCENE_PROFILES[fb]["bank_tags"][0], "gemini_planned_bank": True, "tafsir_brief": pl["tafsir_brief"], "stock_queries": AYAH_SCENE_PROFILES[fb]["stock_queries"], "forbidden_words": pl["forbidden_words"]}, nc - len(clips), work_dir, u_urls, u_ids, u_fids, u_hashes, bank_md5s, bank_state, sfx_cache, gemini, ai_ctx, not args.skip_bank, False, gt)
+                        got = _fetch_clips({"ayah": pl["ayah"], "theme": fb, "audio_profile": pl["audio_profile"], "bank_tags": [], "stock_tag": AYAH_SCENE_PROFILES[fb]["bank_tags"][0], "gemini_planned": True, "tafsir_brief": pl["tafsir_brief"], "stock_queries": AYAH_SCENE_PROFILES[fb]["stock_queries"], "forbidden_words": pl["forbidden_words"]}, nc - len(clips), work_dir, u_urls, u_ids, u_fids, u_hashes, bank_md5s, bank_state, sfx_cache, gemini, ai_ctx, not args.skip_bank, False, gt)
                         if got:
                             clips.extend(got); fb_used = fb
-                        if len(clips) >= nc:
-                            break
+                        if len(clips) >= nc: break
             if not clips:
-                raise RuntimeError(f"تعذر توفير شرائح مطابقة للآية {surah}:{sg['ayah']} وفق الضوابط.")
+                raise RuntimeError(f"تعذر توفير شرائح مطابقة للآية {surah}:{sg['ayah']}.")
             for cp, cs in clips:
                 eff_th = fb_used if (not str(cs).startswith("ai:") and fb_used != th and len(clips) > 1) else th
-                timeline.append({"path": cp, "dur": sdur / len(clips), "theme": eff_th, "audio_profile": pl.get("audio_profile") or AYAH_SCENE_PROFILES[eff_th].get("default_sfx", "none"), "brief": pl["tafsir_brief"], "src": cs})
+                timeline.append({"path": cp, "dur": sdur / len(clips), "theme": eff_th, "audio_profile": pl.get("audio_profile") or AYAH_SCENE_PROFILES[eff_th]["default_sfx"], "brief": pl["tafsir_brief"], "src": cs})
 
     sfx_wav = _build_timeline_sfx(timeline, total_dur, work_dir, sfx_cache, gemini, bmode) if args.sfx_vol > 0 else None
     hdr_png, logo_png = work_dir / f"{bmode}_hdr.png", work_dir / f"{bmode}_logo.png"
     has_hdr = _render_header_png(f"{s_name} ({_ar_digits(chosen['start'])}-{_ar_digits(end_ay)})", RECITERS[final_rec]["name_ar"], hdr_png)
-    has_logo = _build_brand_logo_png(bmode, logo_png)
-    cards = [c for sg in segs for c in _split_long_ayah_visuals(sg["raw_text"], sg["ayah"], sg["start"], sg["end"])]
+    has_logo = _build_logo_png(bmode, logo_png)
+    cards = [c for sg in segs for c in _split_ayah_cards(sg["raw_text"], sg["ayah"], sg["start"], sg["end"])]
 
     inputs, next_i, sfx_i = ["-i", str(rec_wav)], 1, -1
     if sfx_wav and sfx_wav.exists():
@@ -1151,22 +1120,21 @@ def _assemble_variant(bmode: str, blbl: str, passage: dict, rec_k: str, auto_pic
             inputs.extend(["-loop", "1", "-t", f"{total_dur:.3f}", "-i", str(op)]); fc.append(f"[{cur_v}][{next_i}:v]overlay=0:0:shortest=1[{ol}];"); cur_v = ol; next_i += 1
     for ci, cd in enumerate(cards):
         sp = work_dir / f"{bmode}_sub_{ci}.png"
-        if _render_ayah_subtitle_png(cd["text"], sp):
+        if _render_sub_png(cd["text"], sp):
             inputs.extend(["-loop", "1", "-t", f"{total_dur:.3f}", "-i", str(sp)]); fc.append(f"[{cur_v}][{next_i}:v]overlay=0:0:enable='between(t,{cd['start']:.3f},{cd['end']:.3f})':shortest=1[vs{ci}];"); cur_v = f"vs{ci}"; next_i += 1
 
     sv = max(0.0, min(0.45, args.sfx_vol))
-    fade_a_st = max(0.0, total_dur - 1.25)
-    fade_v_st = max(0.0, total_dur - 0.55)
+    fade_a_st, fade_v_st = max(0.0, total_dur - 1.25), max(0.0, total_dur - 0.55)
     if sfx_i >= 0 and sv > 0:
         fc.append(f"[0:a]loudnorm=I=-14:TP=-1.5:LRA=11,volume=1.0[recit];[{sfx_i}:a]atrim=0:{total_dur:.3f},asetpts=PTS-STARTPTS,volume={sv:.2f}[sfx];[recit][sfx]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95,afade=t=out:st={fade_a_st:.3f}:d=1.20:curve=hsin[aout];")
     else:
         fc.append(f"[0:a]loudnorm=I=-14:TP=-1.5:LRA=11,alimiter=limit=0.95,afade=t=out:st={fade_a_st:.3f}:d=1.20:curve=hsin[aout];")
     fc.append(f"[{cur_v}]fade=t=out:st={fade_v_st:.3f}:d=0.55,format=yuv420p[vout]")
 
-    print(f"🎬 [{blbl}] جاري المونتاج ({len(timeline)} مشهد متطابق مع التفسير والتلاوة)...", flush=True)
+    print(f"🎬 [{blbl}] جاري المونتاج ({len(timeline)} مشهد متطابق مع التفسير)...", flush=True)
     _run(["ffmpeg", "-y", "-loglevel", "error", *inputs, "-filter_complex", "".join(fc), "-map", "[vout]", "-map", "[aout]", "-t", f"{total_dur:.3f}", "-c:v", "libx264", "-preset", "medium", "-crf", "25", "-maxrate", "950k", "-bufsize", "1900k", "-movflags", "+faststart", "-fps_mode", "cfr", "-c:a", "aac", "-b:a", "96k", "-ar", "44100", str(out_mp4)], 360)
     mb = out_mp4.stat().st_size / (1024 * 1024)
-    cap = f"📖 {s_name} (الآيات {chosen['start']}–{end_ay})\n🎙️ بصوت القارئ: {RECITERS[final_rec]['name_ar']}\n🏷️ الشعار: {blbl}\n⏱ المدة: {total_dur:.1f}ث | 🎞️ {len(timeline)} مشهد متطابق للتفسير | 📦 {mb:.1f} MB\n{'🔊 مؤثرات طبيعية نقية 10%' if sfx_wav else '🔇 تلاوة صافية خشوعاً'} | 🔥 {' • '.join(dict.fromkeys(s['theme'] for s in segs))}\n\n{_CFG_HASHTAGS}"
+    cap = f"📖 {s_name} (الآيات {chosen['start']}–{end_ay})\n🎙️ بصوت القارئ: {RECITERS[final_rec]['name_ar']}\n🏷️ الشعار: {blbl}\n⏱ المدة: {total_dur:.1f}ث | 🎞️ {len(timeline)} مشهد | 📦 {mb:.1f} MB\n{'🔊 مؤثرات طبيعية نقية' if sfx_wav else '🔇 تلاوة صافية خشوعاً'} | 🔥 {' • '.join(dict.fromkeys(s['theme'] for s in segs))}\n\n{_CFG_HASHTAGS}"
     print(f"✅ تم إنتاج [{blbl}] ({total_dur:.1f}ث | {mb:.1f} MB): {out_mp4}", flush=True)
     _send_telegram(out_mp4, cap)
     return {"date": datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M"), "variant": bmode, "passage_id": chosen["id"], "surah": surah, "ayahs": f"{chosen['start']}-{end_ay}", "reciter": final_rec, "clips_count": len(timeline), "duration": round(total_dur, 1)}
@@ -1182,7 +1150,7 @@ def main():
     deapi_k = (os.getenv("DEAPI_API_KEY") or os.getenv("DEAPI_KEY") or "").strip()
     hf_toks = api_bank_worker._parse_hf_tokens() if api_bank_worker else []
     ai_ctx = {"enabled": bool(api_bank_worker and (deapi_k or hf_toks)), "deapi_key": deapi_k, "hf_tokens": hf_toks, "exhausted_tokens": set(), "dead_spaces": set(), "drawn": 0, "max_draws": 12, "t0": time.time()}
-    print(f"🤖 مفاتيح Gemini: {len(gemini.keys)} | 🎨 الرسم: {'مفعل' if ai_ctx['enabled'] else 'معطل'} (deAPI={bool(deapi_k)}, HF×{len(hf_toks)}) | 🔊 نسبة المؤثرات: {int(args.sfx_vol*100)}%", flush=True)
+    print(f"🤖 Gemini: {len(gemini.keys)} | 🎨 الرسم: {'مفعل' if ai_ctx['enabled'] else 'معطل'} | 🔊 المؤثرات: {int(args.sfx_vol*100)}%", flush=True)
 
     auto_rec = not (args.reciter and args.reciter != "auto" and args.reciter in RECITERS)
     if not auto_rec:
@@ -1198,7 +1166,7 @@ def main():
         try:
             telegram_bank.sync_from_bot_updates(prune_deleted=True); bank_state = telegram_bank.load_bank_state()
             _, bank_md5s, bank_stock_ids = telegram_bank.get_used_media_fingerprints()
-            print(f"📦 بنك تلجرام: {len(bank_state.get('clips', {}))} وسم | {len(bank_md5s)} بصمة مخزنة.", flush=True)
+            print(f"📦 بنك تلجرام: {len(bank_state.get('clips', {}))} وسم | {len(bank_md5s)} بصمة.", flush=True)
         except Exception as e:
             print(f"⚠️ تعذر مزامنة البنك: {e}", flush=True)
 
@@ -1222,7 +1190,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-```
-
-✅ **اكتمل ملف `scripts/daily_quran_reel.py` بنجاح (نهاية الملف عند `main()`).**  
-إذا احتجت أي تعديل أو تجربة لاحقاً أنا جاهز بإذن الله.
