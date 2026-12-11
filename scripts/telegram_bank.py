@@ -7,7 +7,7 @@ scripts/telegram_bank.py
 2) يقرأ الفهرس المثبّت (Pinned bank_index.json) بعد فلترة أي رسائل محذوفة.
 3) يلتقط أي شرائح مرفوعة يدوياً عبر getUpdates.
 4) يمنع التكرار بحفظ بصمات (file_id / file_unique_id / md5 / stock_id).
-5) يعيد المحاولة تلقائياً عند انقطاعات الشبكة المؤقتة.
+5) يحفظ الوسم الصوتي الطبيعي المطابق (audio_profile) لكل شريحة.
 """
 
 from __future__ import annotations
@@ -167,9 +167,7 @@ def is_telegram_clip_alive(
     file_id: str = "",
     session: requests.Session | None = None,
 ) -> bool:
-    """
-    يتحقق صامتاً وبدون أي أثر ظاهر في القناة مما إذا كانت الرسالة لا تزال موجودة ولم تُحذف.
-    """
+    """يتحقق صامتاً وبدون أي أثر ظاهر في القناة مما إذا كانت الرسالة لا تزال موجودة ولم تُحذف."""
     if not tok:
         return True
     sess = session or requests
@@ -275,6 +273,7 @@ def register_clip_entry(
     file_unique_id: str = "",
     media_md5: str = "",
     stock_id: str = "",
+    audio_profile: str = "",
 ):
     clips = state.setdefault("clips", {})
     new_entry = {
@@ -289,6 +288,8 @@ def register_clip_entry(
         new_entry["md5"] = media_md5
     if stock_id:
         new_entry["stock_id"] = stock_id
+    if audio_profile:
+        new_entry["audio_profile"] = audio_profile
 
     if replace:
         clips[tag] = [new_entry]
@@ -317,6 +318,7 @@ def upload_clip_to_bank(
     save_state: bool = True,
     replace: bool = True,
     stock_id: str = "",
+    audio_profile: str = "",
 ) -> dict | None:
     tok = _get_bot_token()
     cid = _get_bank_chat_id()
@@ -326,7 +328,7 @@ def upload_clip_to_bank(
         return None
 
     clean_tag = re.sub(r"[^a-zA-Z0-9_]", "", tag.strip())
-    caption = f"#{clean_tag} | scope:{scope} | kind:{kind} | src:{source}"
+    caption = f"#{clean_tag} | scope:{scope} | kind:{kind} | src:{source}" + (f" | sfx:{audio_profile}" if audio_profile else "")
     media_md5 = _file_md5(vp)
 
     for attempt in range(3):
@@ -369,6 +371,7 @@ def upload_clip_to_bank(
                     file_unique_id=file_uid,
                     media_md5=media_md5,
                     stock_id=stock_id,
+                    audio_profile=audio_profile,
                 )
                 save_bank_state(state)
 
@@ -379,6 +382,7 @@ def upload_clip_to_bank(
                 "file_unique_id": file_uid,
                 "md5": media_md5,
                 "stock_id": stock_id,
+                "audio_profile": audio_profile,
                 "msg_id": msg_id,
                 "duration": vid_dur,
                 "source": source,
@@ -426,6 +430,7 @@ def merge_uploaded_records(records: list[dict], replace_older: bool = False, ver
                 file_unique_id=str(rec.get("file_unique_id") or ""),
                 media_md5=str(rec.get("md5") or ""),
                 stock_id=str(rec.get("stock_id") or ""),
+                audio_profile=str(rec.get("audio_profile") or ""),
             )
             if not already_has:
                 added += 1
@@ -549,6 +554,8 @@ def sync_from_bot_updates(prune_deleted: bool = True) -> int:
             fuid = vid_obj.get("file_unique_id") or ""
             cap = msg.get("caption") or ""
             tags = re.findall(r"#([a-zA-Z0-9_]+)", cap)
+            sfx_m = re.search(r"sfx:([a-zA-Z0-9_]+)", cap)
+            sfx_p = sfx_m.group(1) if sfx_m else ""
             if fid and tags:
                 for tg in tags:
                     entries = state.get("clips", {}).get(tg, [])
@@ -565,6 +572,7 @@ def sync_from_bot_updates(prune_deleted: bool = True) -> int:
                         source="telegram_sync",
                         replace=True,
                         file_unique_id=fuid,
+                        audio_profile=sfx_p,
                     )
                     if not already:
                         added += 1
@@ -641,7 +649,7 @@ def fetch_by_keywords(
     ]
     if not candidates:
         if "world" in allowed_kinds:
-            fallback_prefixes = tag_prefixes or (("asma_", "nabawi_") if "islamic" in allowed_scopes else ("world_",))
+            fallback_prefixes = tag_prefixes or (("islamic_",) if "islamic" in allowed_scopes else ("world_",))
             pool_tags = [t for t in available_tags if t.startswith(fallback_prefixes)]
             if pool_tags:
                 tg = random.choice(pool_tags)
@@ -671,11 +679,6 @@ def fetch_islamic_sacred(
     used_file_ids: set[str] | None = None,
     cache_dir: Path | None = None,
 ) -> tuple[str | None, Path | None]:
-    prefixes: tuple[str, ...] | None = None
-    if category == "asma":
-        prefixes = ("asma_",)
-    elif category == "nabawi":
-        prefixes = ("nabawi_",)
     return fetch_by_keywords(
         text_ar=text_ar,
         out_path=out_path,
@@ -683,7 +686,7 @@ def fetch_islamic_sacred(
         allowed_kinds=("world",),
         used_file_ids=used_file_ids,
         cache_dir=cache_dir,
-        tag_prefixes=prefixes,
+        tag_prefixes=None,
     )
 
 
