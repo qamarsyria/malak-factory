@@ -75,6 +75,24 @@
         "file_unique_id": "AgAD4ScAAkjp0VA",
         "md5": "f324fe2e66fcd2137518701a5a2c8828",
         "stock_id": "pixabay:275593"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAt9rG6o0JnzQVyxxsEC8382MfA_zLQACPR8AAl1P2FBVk5o-XzZBUz0E",
+        "msg_id": 735,
+        "duration": 8.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgADPR8AAl1P2FA",
+        "md5": "c39eb7d8dd1e4a35d58c2f3cc51d939d",
+        "stock_id": "pixabay:90877"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAuBrG6o7KUdt83yyofmHaA7kglaOCQACPh8AAl1P2FCARVwfM6gGvT0E",
+        "msg_id": 736,
+        "duration": 6.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgADPh8AAl1P2FA",
+        "md5": "1a6b84042ec8e2cb4b362fa764321049",
+        "stock_id": "pixabay:278750"
       }
     ],
     "islamic_mountains_crumbling": [
@@ -97,6 +115,24 @@
         "file_unique_id": "AgAD4ycAAkjp0VA",
         "md5": "a0f2a616c128bfcdb1e444506f5d6315",
         "stock_id": "pixabay:82743"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAthrG6k8-nFj5YTRVWIW0SQZLYpmDgACMx8AAl1P2FDvSsP1ejlfkD0E",
+        "msg_id": 728,
+        "duration": 6.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgADMx8AAl1P2FA",
+        "md5": "6ad465663536bf3c8942296fa6514dcc",
+        "stock_id": "pixabay:31342"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAtlrG6lRjdcm1yjDT5FnEg-Xpka0_wACNB8AAl1P2FASFaw5r_ovQD0E",
+        "msg_id": 729,
+        "duration": 6.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgADNB8AAl1P2FA",
+        "md5": "e56f4c6f9866571f079f4319616d26c8",
+        "stock_id": "pixabay:53640"
       }
     ],
     "islamic_tsunami_boiling_seas": [
@@ -442,6 +478,24 @@
         "file_unique_id": "AgADFiQAAkjp2VA",
         "md5": "0ea956f6d9953a35914ee952c8ba45f9",
         "stock_id": "pixabay:165042"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAtxrG6mqXorAH0rOeEbUQlVPWvTyZQACOB8AAl1P2FDY1S3exjW2AAE9BA",
+        "msg_id": 732,
+        "duration": 7.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgADOB8AAl1P2FA",
+        "md5": "a9c91a7ce860af7f702cebf04d3333e1",
+        "stock_id": "pixabay:125192"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAt1rG6m7eRGOxOkQ_pk3UssHVWD6fwACOR8AAl1P2FACOeHWHN-FnD0E",
+        "msg_id": 733,
+        "duration": 7.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgADOR8AAl1P2FA",
+        "md5": "e2d2483107b9fba237be33825243fdfe",
+        "stock_id": "pixabay:53642"
       }
     ],
     "world_ocean_day": [
@@ -500,6 +554,24 @@
         "msg_id": 323,
         "duration": 4.0,
         "source": "hf:Lightricks/LTX-2-3"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAtprG6lp5rtupXlHIiq2wtrBeM3nYgACNR8AAl1P2FCr2Kh0SqyI_z0E",
+        "msg_id": 730,
+        "duration": 8.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgADNR8AAl1P2FA",
+        "md5": "b5aaf29977c8388188b21c9fab11a022",
+        "stock_id": "pixabay:16160"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAttrG6mSt5u2UE_bDHisHgk2qM8bRAACNx8AAl1P2FCu6hVVf7MTvD0E",
+        "msg_id": 731,
+        "duration": 8.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgADNx8AAl1P2FA",
+        "md5": "defef4782ff282b34f90ed28d16929ba",
+        "stock_id": "pixabay:7619"
       }
     ],
     "islamic_hellfire_gates_zamharir": [
@@ -573,6 +645,15 @@
         "file_unique_id": "AgADwycAAkjp0VA",
         "md5": "f002eb38e76b75e6b71232cf2d9fdf46",
         "stock_id": "pixabay:1890"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAtZrG6hx2Z8MMHw9B_WPn_S30QABFGMAAjEfAAJdT9hQdKwuuiblZuQ9BA",
+        "msg_id": 726,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgADMR8AAl1P2FA",
+        "md5": "4007e8c8bb3e3743cb06d5fa3586f39d",
+        "stock_id": "pixabay:169951"
       }
     ],
     "islamic_saba_gardens_dam": [
@@ -996,6 +1077,15 @@
         "source": "hf:Lightricks/LTX-2-3",
         "file_unique_id": "AgADFygAAkjp0VA",
         "md5": "15e3b5289f61a2348883e4ff00991e8b"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAt5rG6naMIHB3OTX4vGXrTWg3gYBDwACOh8AAl1P2FDn4QjXPP1Epj0E",
+        "msg_id": 734,
+        "duration": 7.0,
+        "source": "stock:pixabay_hd",
+        "file_unique_id": "AgADOh8AAl1P2FA",
+        "md5": "96b61bb2d2ab81dc897884080b55429c",
+        "stock_id": "pixabay:138351"
       }
     ],
     "islamic_ibrahim_birds_four_hills": [
@@ -1207,6 +1297,86 @@
         "source": "hf:Lightricks/LTX-2-3",
         "file_unique_id": "AgADDiQAAkjp2VA",
         "md5": "f55f8d84cf365d051a0142a9b3b5881f"
+      }
+    ],
+    "islamic_q_s26_v61_sub1": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAs9rG6cP9E4oCtCmvmwWnFoH1Ws2CwACKR8AAl1P2FBT1zkXsSzkFD0E",
+        "msg_id": 719,
+        "duration": 4.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "file_unique_id": "AgADKR8AAl1P2FA",
+        "md5": "b338a31a66ed1a7e13955dc2462a4dd5"
+      }
+    ],
+    "islamic_q_s26_v61_sub2": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAtBrG6dIdqIvXMBzv0CVmxqCsI3PDgACKh8AAl1P2FCKvnEmNsYIXj0E",
+        "msg_id": 720,
+        "duration": 4.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "file_unique_id": "AgADKh8AAl1P2FA",
+        "md5": "9f1b85ac33e3368123b8f81a8f81cb8c"
+      }
+    ],
+    "islamic_q_s26_v62_sub1": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAtFrG6d0ZvVbKDwE6UM83CvaZ-f2LAACKx8AAl1P2FDQ_1xvSQ3BLj0E",
+        "msg_id": 721,
+        "duration": 4.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "file_unique_id": "AgADKx8AAl1P2FA",
+        "md5": "efe2c8f34c2d9dcf860e7b8f7927f74d"
+      }
+    ],
+    "islamic_q_s26_v63_sub1": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAtJrG6e_-IU6eM0Uh9MLQJ_7YJnw1wACLR8AAl1P2FD7gNwTw7-dQT0E",
+        "msg_id": 722,
+        "duration": 4.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "file_unique_id": "AgADLR8AAl1P2FA",
+        "md5": "78e39541d58c3dbea712195a0bfc78a7"
+      }
+    ],
+    "islamic_q_s26_v63_sub2": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAtNrG6f6ye2d2qII3EOrVXbfuA4CkwACLh8AAl1P2FAi1sexLLXKXz0E",
+        "msg_id": 723,
+        "duration": 4.0,
+        "source": "hf:Lightricks/LTX-2-3",
+        "file_unique_id": "AgADLh8AAl1P2FA",
+        "md5": "e9b518e8b7833e2111da43416fbc30a9"
+      }
+    ],
+    "islamic_q_s26_v64_sub1": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAtRrG6gmFNwo7nzaUsjYd5JX784NKwACLx8AAl1P2FB0tAaSsgl_Zz0E",
+        "msg_id": 724,
+        "duration": 4.0,
+        "source": "hf:Lightricks/LTX-2-3",
+        "file_unique_id": "AgADLx8AAl1P2FA",
+        "md5": "4befa546680f15982ba1acf24d710c2b"
+      }
+    ],
+    "islamic_q_s26_v65_sub1": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAtVrG6hOvCSa5WPQQ0ahFeD0a1zp_gACMB8AAl1P2FCkwD-TN_B5tD0E",
+        "msg_id": 725,
+        "duration": 4.0,
+        "source": "hf:Lightricks/LTX-2-3",
+        "file_unique_id": "AgADMB8AAl1P2FA",
+        "md5": "b968295a637fd01d2f1a04468f656006"
+      }
+    ],
+    "islamic_q_s26_v66_sub1": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACAtdrG6i1soPShdZ1pgneBW93ktFF0QACMh8AAl1P2FBZNkeJayCXCz0E",
+        "msg_id": 727,
+        "duration": 4.0,
+        "source": "hf:Lightricks/LTX-2-3",
+        "file_unique_id": "AgADMh8AAl1P2FA",
+        "md5": "8c0d3de430959fe54074be9bee7030b1"
       }
     ]
   },
