@@ -2,12 +2,10 @@
 """
 scripts/telegram_bank.py
 ========================
-مدير «بنك الشرائح الموحّد» على تلجرام لجميع المشاريع:
-1) يتحقق صامتاً من بقاء كل شريحة منشورة فعلياً في قناة المخزن (ويحذف المحذوف تلقائياً).
-2) يقرأ الفهرس المثبّت (Pinned bank_index.json) بعد فلترة أي رسائل محذوفة.
-3) يلتقط أي شرائح مرفوعة يدوياً عبر getUpdates.
-4) يمنع التكرار بحفظ بصمات (file_id / file_unique_id / md5 / stock_id).
-5) يحفظ الوسم الصوتي الطبيعي المطابق (audio_profile) لكل شريحة.
+مدير «بنك الشرائح الموحّد» على تلجرام:
+1) يميز مصدر كل شريحة بدقة: (ai_drawn | manual | stock).
+2) يلتقط الشرائح اليدوية من القناة (بوسم أو بدون وسم) ويوسم غير الموسوم تلقائياً عبر Gemini دون إخضاع اليدوي لفلاتر الرفض.
+3) ينظف المحذوف صامتاً، ويقرأ الفهرس المثبّت، ويمنع تكرار البصمات.
 """
 
 from __future__ import annotations
@@ -23,12 +21,14 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import Callable
 
 import requests
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 MANIFEST_FILE = _REPO_ROOT / "state" / "bank_manifest.json"
 BANK_STATE_FILE = _REPO_ROOT / "state" / "telegram_bank.json"
+GEMINI_CATALOG_FILE = _REPO_ROOT / "state" / "gemini_bank_catalog.json"
 
 VIDEO_W = 720
 VIDEO_H = 1280
@@ -63,10 +63,7 @@ def _file_md5(path: Path) -> str:
 def _get_media_dur(path: Path, fallback: float = 5.0) -> float:
     try:
         r = subprocess.run(
-            [
-                "ffprobe", "-v", "error", "-show_entries", "format=duration",
-                "-of", "default=noprint_wrappers=1:nokey=1", str(path),
-            ],
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
             capture_output=True, text=True, timeout=15,
         )
         v = float(r.stdout.strip() or 0)
@@ -78,15 +75,26 @@ def _get_media_dur(path: Path, fallback: float = 5.0) -> float:
 def _has_audio_stream(path: Path) -> bool:
     try:
         r = subprocess.run(
-            [
-                "ffprobe", "-v", "error", "-select_streams", "a",
-                "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(path),
-            ],
+            ["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(path)],
             capture_output=True, text=True, timeout=15,
         )
         return "audio" in (r.stdout or "").lower()
     except Exception:
         return False
+
+
+def infer_entry_origin(entry: dict, tag: str = "") -> str:
+    org = str(entry.get("origin") or "").strip().lower()
+    if org in ("ai_drawn", "manual", "stock"):
+        return org
+    src = str(entry.get("source") or "").strip().lower()
+    if entry.get("manual") or src in ("telegram_sync", "telegram_manual", "manual"):
+        return "manual"
+    if src.startswith(("deapi", "hf:", "flux_", "ai")):
+        return "ai_drawn"
+    if src.startswith(("stock", "pexels", "pixabay")) or entry.get("stock_id"):
+        return "stock"
+    return "ai_drawn" if str(tag).startswith("islamic_q_") else "stock"
 
 
 def load_bank_state() -> dict:
@@ -95,11 +103,12 @@ def load_bank_state() -> dict:
             data = json.loads(BANK_STATE_FILE.read_text(encoding="utf-8"))
             if isinstance(data, dict):
                 data.setdefault("clips", {})
+                data.setdefault("pending_manual", [])
                 data.setdefault("last_update_id", 0)
                 return data
         except Exception:
             pass
-    return {"clips": {}, "last_update_id": 0}
+    return {"clips": {}, "pending_manual": [], "last_update_id": 0}
 
 
 def save_bank_state(state: dict):
@@ -108,13 +117,11 @@ def save_bank_state(state: dict):
 
 
 def reset_bank_state():
-    """تصفير فهرس البنك المحلي تماماً للبدء النظيف بعد حذف الشرائح القديمة."""
-    save_bank_state({"clips": {}, "last_update_id": 0})
+    save_bank_state({"clips": {}, "pending_manual": [], "last_update_id": 0})
     print("🧹 تم تصفير state/telegram_bank.json بالكامل.", flush=True)
 
 
 def get_used_media_fingerprints(state: dict | None = None) -> tuple[set[str], set[str], set[str]]:
-    """يرجع البصمات المخزنة (file_unique_ids, md5s, stock_ids) لمنع تكرار رفع نفس الفيديو."""
     st = state if state is not None else load_bank_state()
     f_uids: set[str] = set()
     md5s: set[str] = set()
@@ -167,7 +174,6 @@ def is_telegram_clip_alive(
     file_id: str = "",
     session: requests.Session | None = None,
 ) -> bool:
-    """يتحقق صامتاً وبدون أي أثر ظاهر في القناة مما إذا كانت الرسالة لا تزال موجودة ولم تُحذف."""
     if not tok:
         return True
     sess = session or requests
@@ -177,11 +183,7 @@ def is_telegram_clip_alive(
             try:
                 r = sess.post(
                     f"https://api.telegram.org/bot{tok}/editMessageReplyMarkup",
-                    json={
-                        "chat_id": bank_cid,
-                        "message_id": int(msg_id),
-                        "reply_markup": {"inline_keyboard": []},
-                    },
+                    json={"chat_id": bank_cid, "message_id": int(msg_id), "reply_markup": {"inline_keyboard": []}},
                     timeout=12,
                 )
                 if r.status_code == 200:
@@ -201,11 +203,7 @@ def is_telegram_clip_alive(
 
     if file_id:
         try:
-            r2 = sess.get(
-                f"https://api.telegram.org/bot{tok}/getFile",
-                params={"file_id": file_id},
-                timeout=12,
-            )
+            r2 = sess.get(f"https://api.telegram.org/bot{tok}/getFile", params={"file_id": file_id}, timeout=12)
             if r2.status_code == 200 and r2.json().get("ok"):
                 return True
             desc2 = (r2.json().get("description") or "").lower()
@@ -220,7 +218,6 @@ def is_telegram_clip_alive(
 
 
 def prune_deleted_clips() -> int:
-    """يفحص جميع الشرائح المسجلة في telegram_bank.json ويحذف أي شريحة حُذفت من قناة تلجرام."""
     tok = _get_bot_token()
     bank_cid = _get_bank_chat_id()
     if not tok or not bank_cid:
@@ -274,13 +271,17 @@ def register_clip_entry(
     media_md5: str = "",
     stock_id: str = "",
     audio_profile: str = "",
+    origin: str = "",
+    keywords_ar: str = "",
 ):
     clips = state.setdefault("clips", {})
+    eff_origin = origin or infer_entry_origin({"source": source, "stock_id": stock_id}, tag=tag)
     new_entry = {
         "file_id": file_id,
         "msg_id": int(msg_id or 0),
         "duration": round(float(duration or 5.0), 2),
         "source": source,
+        "origin": eff_origin,
     }
     if file_unique_id:
         new_entry["file_unique_id"] = file_unique_id
@@ -290,6 +291,10 @@ def register_clip_entry(
         new_entry["stock_id"] = stock_id
     if audio_profile:
         new_entry["audio_profile"] = audio_profile
+    if keywords_ar:
+        new_entry["keywords_ar"] = keywords_ar
+    if eff_origin == "manual":
+        new_entry["manual"] = True
 
     if replace:
         clips[tag] = [new_entry]
@@ -316,9 +321,10 @@ def upload_clip_to_bank(
     duration: float = 5.0,
     source: str = "api_bank",
     save_state: bool = True,
-    replace: bool = True,
+    replace: bool = False,
     stock_id: str = "",
     audio_profile: str = "",
+    origin: str = "",
 ) -> dict | None:
     tok = _get_bot_token()
     cid = _get_bank_chat_id()
@@ -328,7 +334,11 @@ def upload_clip_to_bank(
         return None
 
     clean_tag = re.sub(r"[^a-zA-Z0-9_]", "", tag.strip())
-    caption = f"#{clean_tag} | scope:{scope} | kind:{kind} | src:{source}" + (f" | sfx:{audio_profile}" if audio_profile else "")
+    eff_origin = origin or infer_entry_origin({"source": source, "stock_id": stock_id}, tag=clean_tag)
+    caption = (
+        f"#{clean_tag} | scope:{scope} | kind:{kind} | origin:{eff_origin} | src:{source}"
+        + (f" | sfx:{audio_profile}" if audio_profile else "")
+    )
     media_md5 = _file_md5(vp)
 
     for attempt in range(3):
@@ -372,10 +382,11 @@ def upload_clip_to_bank(
                     media_md5=media_md5,
                     stock_id=stock_id,
                     audio_profile=audio_profile,
+                    origin=eff_origin,
                 )
                 save_bank_state(state)
 
-            print(f"   ☁️ [Bank Upload] #{clean_tag} -> file_id محفوظ ({vid_dur:.1f}ث)", flush=True)
+            print(f"   ☁️ [Bank Upload] #{clean_tag} [{eff_origin}] -> file_id محفوظ ({vid_dur:.1f}ث)", flush=True)
             return {
                 "tag": clean_tag,
                 "file_id": file_id,
@@ -383,6 +394,7 @@ def upload_clip_to_bank(
                 "md5": media_md5,
                 "stock_id": stock_id,
                 "audio_profile": audio_profile,
+                "origin": eff_origin,
                 "msg_id": msg_id,
                 "duration": vid_dur,
                 "source": source,
@@ -394,6 +406,46 @@ def upload_clip_to_bank(
             print(f"⚠️ خطأ أثناء رفع {clean_tag} لتلجرام: {str(e)[:100]}", flush=True)
             return None
     return None
+
+
+def _edit_telegram_caption(msg_id: int, new_caption: str):
+    tok, cid = _get_bot_token(), _get_bank_chat_id()
+    if not tok or not cid or int(msg_id or 0) <= 0:
+        return
+    try:
+        requests.post(
+            f"https://api.telegram.org/bot{tok}/editMessageCaption",
+            json={"chat_id": cid, "message_id": int(msg_id), "caption": new_caption[:1024]},
+            timeout=15,
+        )
+    except Exception:
+        pass
+
+
+def _save_manual_catalog_tag(info: dict):
+    tag = info.get("tag")
+    if not tag:
+        return
+    data = {"version": 1, "items": []}
+    if GEMINI_CATALOG_FILE.exists():
+        try:
+            d = json.loads(GEMINI_CATALOG_FILE.read_text(encoding="utf-8"))
+            if isinstance(d, dict) and isinstance(d.get("items"), list):
+                data = d
+        except Exception:
+            pass
+    if all(it.get("tag") != tag for it in data["items"]):
+        data["items"].append({
+            "tag": tag,
+            "scope": info.get("scope", "islamic"),
+            "kind": "world",
+            "origin": "manual",
+            "audio_profile": info.get("audio_profile", "none"),
+            "keywords_ar": info.get("keywords_ar", ""),
+            "prompt_en": info.get("prompt_en", "User manually selected and verified Islamic clip"),
+        })
+        GEMINI_CATALOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+        GEMINI_CATALOG_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def merge_uploaded_records(records: list[dict], replace_older: bool = False, verify_alive: bool = False) -> int:
@@ -431,6 +483,8 @@ def merge_uploaded_records(records: list[dict], replace_older: bool = False, ver
                 media_md5=str(rec.get("md5") or ""),
                 stock_id=str(rec.get("stock_id") or ""),
                 audio_profile=str(rec.get("audio_profile") or ""),
+                origin=str(rec.get("origin") or ""),
+                keywords_ar=str(rec.get("keywords_ar") or ""),
             )
             if not already_has:
                 added += 1
@@ -449,11 +503,7 @@ def download_file_id(file_id: str, out_path: Path) -> bool:
         return False
     for attempt in range(3):
         try:
-            r = requests.get(
-                f"https://api.telegram.org/bot{tok}/getFile",
-                params={"file_id": file_id},
-                timeout=20,
-            )
+            r = requests.get(f"https://api.telegram.org/bot{tok}/getFile", params={"file_id": file_id}, timeout=20)
             if r.status_code != 200 or not r.json().get("ok"):
                 return False
             fpath = (r.json().get("result") or {}).get("file_path")
@@ -477,18 +527,13 @@ def download_file_id(file_id: str, out_path: Path) -> bool:
 
 
 def sync_pinned_index_from_telegram() -> int:
-    """يقرأ الرسالة المثبّتة (bank_index.json) في قناة البنك مع التحقق من عدم حذف الرسائل."""
     tok = _get_bot_token()
     bank_cid = _get_bank_chat_id()
     if not tok or not bank_cid:
         return 0
 
     try:
-        r = requests.get(
-            f"https://api.telegram.org/bot{tok}/getChat",
-            params={"chat_id": bank_cid},
-            timeout=20,
-        )
+        r = requests.get(f"https://api.telegram.org/bot{tok}/getChat", params={"chat_id": bank_cid}, timeout=20)
         if r.status_code != 200 or not r.json().get("ok"):
             return 0
         pinned = (r.json().get("result") or {}).get("pinned_message") or {}
@@ -513,13 +558,79 @@ def sync_pinned_index_from_telegram() -> int:
         return 0
 
 
-def sync_from_bot_updates(prune_deleted: bool = True) -> int:
-    """ينظف المحذوف أولاً، ثم يزامن الرسالة المثبّتة + أي شرائح مرفوعة يدوياً عبر getUpdates."""
+def process_pending_manual_clips(auto_tagger: Callable[[Path, str], dict | None]) -> int:
+    """يوسم أي شرائح يدوية رُفعت في القناة بدون #وسم عبر فحص سريع من Gemini بدون إخضاعها لضوابط الرفض."""
+    state = load_bank_state()
+    pending = state.get("pending_manual") or []
+    if not pending:
+        return 0
+
+    tmp_dir = Path(tempfile.mkdtemp(prefix="tg_manual_tag_"))
+    tagged_count = 0
+    still_pending = []
+    try:
+        for item in pending:
+            fid = item.get("file_id")
+            fuid = item.get("file_unique_id", "")
+            mid = int(item.get("msg_id") or 0)
+            dur = float(item.get("duration") or 5.0)
+            raw_cap = str(item.get("caption") or "").strip()
+            if not fid:
+                continue
+
+            vp = tmp_dir / f"man_{mid}.mp4"
+            if not download_file_id(fid, vp):
+                still_pending.append(item)
+                continue
+
+            info = auto_tagger(vp, raw_cap)
+            if not isinstance(info, dict) or not info.get("tag"):
+                still_pending.append(item)
+                continue
+
+            tg = re.sub(r"[^a-zA-Z0-9_]", "_", str(info["tag"]).lower()).strip("_")
+            if len(tg) < 4:
+                tg = f"islamic_manual_{mid or random.randint(100,999)}"
+            ap = str(info.get("audio_profile") or "none").strip().lower()
+            kw = str(info.get("keywords_ar") or raw_cap or tg).strip()
+            sc = str(info.get("scope") or "islamic").strip()
+
+            register_clip_entry(
+                state,
+                tag=tg,
+                file_id=fid,
+                msg_id=mid,
+                duration=dur,
+                source="telegram_manual",
+                replace=False,
+                file_unique_id=fuid,
+                media_md5=_file_md5(vp),
+                audio_profile=ap,
+                origin="manual",
+                keywords_ar=kw,
+            )
+            _save_manual_catalog_tag({"tag": tg, "scope": sc, "audio_profile": ap, "keywords_ar": kw, "prompt_en": info.get("prompt_en", "")})
+            new_cap = f"#{tg} | origin:manual | sfx:{ap}" + (f" | {raw_cap[:120]}" if raw_cap else "")
+            _edit_telegram_caption(mid, new_cap)
+            tagged_count += 1
+            print(f"   🏷️✅ [وسم يدوي تلقائي] رسالة {mid} -> #{tg} ({kw[:40]})", flush=True)
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+    state["pending_manual"] = still_pending
+    if tagged_count > 0 or len(still_pending) != len(pending):
+        save_bank_state(state)
+    return tagged_count
+
+
+def sync_from_bot_updates(
+    prune_deleted: bool = True,
+    auto_tagger: Callable[[Path, str], dict | None] | None = None,
+) -> int:
     if prune_deleted:
         prune_deleted_clips()
 
     added = sync_pinned_index_from_telegram()
-
     tok = _get_bot_token()
     bank_cid = _get_bank_chat_id()
     if not tok:
@@ -536,49 +647,63 @@ def sync_from_bot_updates(prune_deleted: bool = True) -> int:
             params={"offset": offset, "limit": 100, "allowed_updates": json.dumps(["channel_post", "message"])},
             timeout=20,
         )
-        if r.status_code != 200 or not r.json().get("ok"):
-            return added
-        updates = r.json().get("result", [])
-        for upd in updates:
-            uid = int(upd.get("update_id", 0))
-            if uid > state.get("last_update_id", 0):
-                state["last_update_id"] = uid
-            msg = upd.get("channel_post") or upd.get("message") or {}
-            chat_id = str((msg.get("chat") or {}).get("id", ""))
-            if bank_cid and chat_id != bank_cid:
-                continue
-            vid_obj = msg.get("video") or msg.get("document")
-            if not vid_obj:
-                continue
-            fid = vid_obj.get("file_id")
-            fuid = vid_obj.get("file_unique_id") or ""
-            cap = msg.get("caption") or ""
-            tags = re.findall(r"#([a-zA-Z0-9_]+)", cap)
-            sfx_m = re.search(r"sfx:([a-zA-Z0-9_]+)", cap)
-            sfx_p = sfx_m.group(1) if sfx_m else ""
-            if fid and tags:
-                for tg in tags:
-                    entries = state.get("clips", {}).get(tg, [])
-                    already = any(
-                        e.get("file_id") == fid or (fuid and e.get("file_unique_id") == fuid)
-                        for e in (entries if isinstance(entries, list) else [entries])
-                    )
-                    register_clip_entry(
-                        state,
-                        tag=tg,
-                        file_id=fid,
-                        msg_id=msg.get("message_id", 0),
-                        duration=float(vid_obj.get("duration") or 5.0),
-                        source="telegram_sync",
-                        replace=True,
-                        file_unique_id=fuid,
-                        audio_profile=sfx_p,
-                    )
-                    if not already:
-                        added += 1
-        save_bank_state(state)
+        if r.status_code == 200 and r.json().get("ok"):
+            for upd in r.json().get("result", []):
+                uid = int(upd.get("update_id", 0))
+                if uid > state.get("last_update_id", 0):
+                    state["last_update_id"] = uid
+                msg = upd.get("channel_post") or upd.get("message") or {}
+                chat_id = str((msg.get("chat") or {}).get("id", ""))
+                if bank_cid and chat_id != bank_cid:
+                    continue
+                vid_obj = msg.get("video") or msg.get("document")
+                if not vid_obj:
+                    continue
+                fid = vid_obj.get("file_id")
+                fuid = vid_obj.get("file_unique_id") or ""
+                mid = int(msg.get("message_id", 0))
+                dur = float(vid_obj.get("duration") or 5.0)
+                cap = msg.get("caption") or ""
+                if not fid:
+                    continue
+
+                tags = re.findall(r"#([a-zA-Z0-9_]+)", cap)
+                org_m = re.search(r"origin:([a-zA-Z_]+)", cap)
+                sfx_m = re.search(r"sfx:([a-zA-Z0-9_]+)", cap)
+                eff_org = org_m.group(1) if org_m else "manual"
+                sfx_p = sfx_m.group(1) if sfx_m else ""
+
+                if tags:
+                    for tg in tags:
+                        entries = state.get("clips", {}).get(tg, [])
+                        already = any(
+                            e.get("file_id") == fid or (fuid and e.get("file_unique_id") == fuid)
+                            for e in (entries if isinstance(entries, list) else [entries])
+                        )
+                        register_clip_entry(
+                            state,
+                            tag=tg,
+                            file_id=fid,
+                            msg_id=mid,
+                            duration=dur,
+                            source="telegram_sync" if eff_org == "manual" else eff_org,
+                            replace=False,
+                            file_unique_id=fuid,
+                            audio_profile=sfx_p,
+                            origin=eff_org,
+                        )
+                        if not already:
+                            added += 1
+                else:
+                    pend = state.setdefault("pending_manual", [])
+                    if not any(p.get("file_id") == fid or (fuid and p.get("file_unique_id") == fuid) for p in pend):
+                        pend.append({"file_id": fid, "file_unique_id": fuid, "msg_id": mid, "duration": dur, "caption": cap})
+            save_bank_state(state)
     except Exception as e:
         print(f"⚠️ فشل مزامنة تحديثات تلجرام: {str(e)[:80]}", flush=True)
+
+    if auto_tagger is not None:
+        added += process_pending_manual_clips(auto_tagger)
     return added
 
 
@@ -587,6 +712,7 @@ def fetch_clip_by_tag(
     out_path: str | Path,
     used_file_ids: set[str] | None = None,
     cache_dir: Path | None = None,
+    allowed_origins: tuple[str, ...] | None = None,
 ) -> Path | None:
     state = load_bank_state()
     entries = state.get("clips", {}).get(tag)
@@ -594,6 +720,11 @@ def fetch_clip_by_tag(
         entries = [entries]
     if not entries:
         return None
+
+    if allowed_origins:
+        entries = [e for e in entries if infer_entry_origin(e, tag=tag) in allowed_origins]
+        if not entries:
+            return None
 
     used = used_file_ids if used_file_ids is not None else set()
     fresh = [e for e in entries if e.get("file_id") and e["file_id"] not in used]
@@ -680,13 +811,8 @@ def fetch_islamic_sacred(
     cache_dir: Path | None = None,
 ) -> tuple[str | None, Path | None]:
     return fetch_by_keywords(
-        text_ar=text_ar,
-        out_path=out_path,
-        allowed_scopes=("islamic", "shared"),
-        allowed_kinds=("world",),
-        used_file_ids=used_file_ids,
-        cache_dir=cache_dir,
-        tag_prefixes=None,
+        text_ar=text_ar, out_path=out_path, allowed_scopes=("islamic", "shared"),
+        allowed_kinds=("world",), used_file_ids=used_file_ids, cache_dir=cache_dir, tag_prefixes=None,
     )
 
 
@@ -697,13 +823,8 @@ def fetch_miracle_world(
     cache_dir: Path | None = None,
 ) -> tuple[str | None, Path | None]:
     return fetch_by_keywords(
-        text_ar=text_ar,
-        out_path=out_path,
-        allowed_scopes=("shared",),
-        allowed_kinds=("world",),
-        used_file_ids=used_file_ids,
-        cache_dir=cache_dir,
-        tag_prefixes=("world_miracle_",),
+        text_ar=text_ar, out_path=out_path, allowed_scopes=("shared",),
+        allowed_kinds=("world",), used_file_ids=used_file_ids, cache_dir=cache_dir, tag_prefixes=("world_miracle_",),
     )
 
 
@@ -718,11 +839,9 @@ def compose_world_with_fx(
     fps: int = FPS,
     keep_audio: bool = True,
 ) -> bool:
-    wp = Path(world_mp4)
-    op = Path(out_mp4)
+    wp, op = Path(world_mp4), Path(out_mp4)
     if not wp.exists():
         return False
-
     try:
         w_dur = _get_media_dur(wp, 5.0)
         has_aud = keep_audio and _has_audio_stream(wp)
@@ -730,43 +849,21 @@ def compose_world_with_fx(
 
         if w_dur >= target_dur - 0.10:
             bg_expr = f"[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps={fps},format=gbrp[bg]"
-            aud_expr = (
-                f"[0:a]atrim=0:{target_dur:.3f},asetpts=PTS-STARTPTS,"
-                f"afade=t=in:st=0:d=0.10,afade=t=out:st={fade_out_st:.3f}:d=0.25[a]"
-            )
+            aud_expr = f"[0:a]atrim=0:{target_dur:.3f},asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.10,afade=t=out:st={fade_out_st:.3f}:d=0.25[a]"
         elif target_dur <= w_dur * 1.35:
-            pts_f = target_dur / w_dur
-            tempo_f = max(0.5, min(2.0, 1.0 / pts_f))
+            pts_f = target_dur / w_dur; tempo_f = max(0.5, min(2.0, 1.0 / pts_f))
             bg_expr = f"[0:v]setpts={pts_f:.4f}*PTS,scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps={fps},format=gbrp[bg]"
-            aud_expr = (
-                f"[0:a]atempo={tempo_f:.4f},atrim=0:{target_dur:.3f},asetpts=PTS-STARTPTS,"
-                f"afade=t=in:st=0:d=0.10,afade=t=out:st={fade_out_st:.3f}:d=0.25[a]"
-            )
+            aud_expr = f"[0:a]atempo={tempo_f:.4f},atrim=0:{target_dur:.3f},asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.10,afade=t=out:st={fade_out_st:.3f}:d=0.25[a]"
         else:
-            bg_expr = (
-                f"[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps={fps},format=gbrp[fwd];"
-                f"[fwd]split[a][b];[b]reverse[rev];[a][rev]concat=n=2:v=1:a=0[pp];"
-                f"[pp]loop=loop=-1:size=32767:start=0[bg]"
-            )
-            aud_expr = (
-                f"[0:a]aloop=loop=-1:size=2000000000,atrim=0:{target_dur:.3f},asetpts=PTS-STARTPTS,"
-                f"afade=t=in:st=0:d=0.10,afade=t=out:st={fade_out_st:.3f}:d=0.25[a]"
-            )
+            bg_expr = f"[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps={fps},format=gbrp[fwd];[fwd]split[a][b];[b]reverse[rev];[a][rev]concat=n=2:v=1:a=0[pp];[pp]loop=loop=-1:size=32767:start=0[bg]"
+            aud_expr = f"[0:a]aloop=loop=-1:size=2000000000,atrim=0:{target_dur:.3f},asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.10,afade=t=out:st={fade_out_st:.3f}:d=0.25[a]"
 
         if fx_mp4 and Path(fx_mp4).exists():
             fx_dur = _get_media_dur(Path(fx_mp4), 5.0)
             if fx_dur >= target_dur - 0.10:
-                fx_expr = (
-                    f"[1:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps={fps},format=gbrp,"
-                    f"colorchannelmixer=rr={fx_opacity:.2f}:gg={fx_opacity:.2f}:bb={fx_opacity:.2f}[fx]"
-                )
+                fx_expr = f"[1:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps={fps},format=gbrp,colorchannelmixer=rr={fx_opacity:.2f}:gg={fx_opacity:.2f}:bb={fx_opacity:.2f}[fx]"
             else:
-                fx_expr = (
-                    f"[1:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps={fps},format=gbrp,"
-                    f"colorchannelmixer=rr={fx_opacity:.2f}:gg={fx_opacity:.2f}:bb={fx_opacity:.2f}[fxf];"
-                    f"[fxf]split[fa][fb];[fb]reverse[fxr];[fa][fxr]concat=n=2:v=1:a=0[fxp];"
-                    f"[fxp]loop=loop=-1:size=32767:start=0[fx]"
-                )
+                fx_expr = f"[1:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps={fps},format=gbrp,colorchannelmixer=rr={fx_opacity:.2f}:gg={fx_opacity:.2f}:bb={fx_opacity:.2f}[fxf];[fxf]split[fa][fb];[fb]reverse[fxr];[fa][fxr]concat=n=2:v=1:a=0[fxp];[fxp]loop=loop=-1:size=32767:start=0[fx]"
             fc = f"{bg_expr};{fx_expr};[bg][fx]blend=all_mode=screen:shortest=1,format=yuv420p,setsar=1[v]"
             inputs = ["-i", str(wp), "-i", str(fx_mp4)]
         else:
@@ -774,21 +871,9 @@ def compose_world_with_fx(
             inputs = ["-i", str(wp)]
 
         if has_aud:
-            fc = f"{fc};{aud_expr}"
-            cmd = [
-                "ffmpeg", "-y", "-loglevel", "error",
-                *inputs,
-                "-filter_complex", fc, "-map", "[v]", "-map", "[a]", "-t", f"{target_dur:.3f}",
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-fps_mode", "cfr",
-                "-c:a", "aac", "-b:a", "160k", "-ar", "44100", str(op),
-            ]
+            cmd = ["ffmpeg", "-y", "-loglevel", "error", *inputs, "-filter_complex", f"{fc};{aud_expr}", "-map", "[v]", "-map", "[a]", "-t", f"{target_dur:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-fps_mode", "cfr", "-c:a", "aac", "-b:a", "160k", "-ar", "44100", str(op)]
         else:
-            cmd = [
-                "ffmpeg", "-y", "-loglevel", "error",
-                *inputs,
-                "-filter_complex", fc, "-map", "[v]", "-t", f"{target_dur:.3f}",
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-fps_mode", "cfr", "-an", str(op),
-            ]
+            cmd = ["ffmpeg", "-y", "-loglevel", "error", *inputs, "-filter_complex", fc, "-map", "[v]", "-t", f"{target_dur:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-fps_mode", "cfr", "-an", str(op)]
 
         subprocess.run(cmd, check=True, capture_output=True, timeout=120)
         return op.exists() and op.stat().st_size > 15000
@@ -818,10 +903,11 @@ def main():
         st = load_bank_state()
         clips = st.get("clips", {})
         total_files = sum(len(v) if isinstance(v, list) else 1 for v in clips.values())
-        print(f"📊 حالة بنك تلجرام: {len(clips)} وسم جاهز | {total_files} شريحة مخزنة", flush=True)
+        print(f"📊 حالة بنك تلجرام: {len(clips)} وسم جاهز | {total_files} شريحة مخزنة | معلق يدوي: {len(st.get('pending_manual') or [])}", flush=True)
         for tg, vals in sorted(clips.items()):
-            cnt = len(vals) if isinstance(vals, list) else 1
-            print(f"   • #{tg}: {cnt} نسخة", flush=True)
+            lst = vals if isinstance(vals, list) else [vals]
+            orgs = ",".join(sorted({infer_entry_origin(e, tg) for e in lst}))
+            print(f"   • #{tg}: {len(lst)} نسخة [{orgs}]", flush=True)
 
 
 if __name__ == "__main__":
