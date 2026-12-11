@@ -20,12 +20,12 @@ on:
           - miracles
           - overlay
       rebuild_wrath:
-        description: "إعادة بناء شرائح الجحيم والغضب وسفينة نوح السابقة بشرائح نظيفة وصوت مضبوط"
+        description: "إعادة بناء شرائح الجحيم والغضب وسفينة نوح السابقة بشرائح نظيفة وصوت طبيعي مضبوط"
         required: false
         default: false
         type: boolean
       reset_bank:
-        description: "تصفير فهرس البنك المحلي بالكامل للبدء من الصفر بشرائح نظيفة بدون لوجو"
+        description: "تصفير فهرس البنك المحلي بالكامل للبدء من الصفر بشرائح منضبطة شرعياً"
         required: false
         default: false
         type: boolean
@@ -84,6 +84,7 @@ jobs:
           PIXABAY_KEY: ${{ secrets.PIXABAY_API_KEY || secrets.PIXABAY_KEY }}
           FREESOUND_API_KEY: ${{ secrets.FREESOUND_API_KEY }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          HF_HARD_TIMEOUT_SEC: "105"
           API_BANK_BATCH_SIZE: ${{ inputs.batch_size || '12' }}
           API_BATCH_MODE: ${{ inputs.batch_mode || 'gemini' }}
           API_REBUILD_WRATH: ${{ (github.event_name == 'workflow_dispatch' && (inputs.rebuild_wrath == true || github.event.inputs.rebuild_wrath == 'true')) && '1' || '0' }}
