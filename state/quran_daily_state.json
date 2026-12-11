@@ -1,5 +1,5 @@
 {
-  "reciter_idx": 2,
+  "reciter_idx": 3,
   "used_passages": [
     "thunder_13_12",
     "hellfire_67_6",
@@ -15,7 +15,8 @@
     "waqiah_56_10",
     "haqqah_69_4",
     "hashr_59_21",
-    "shuara_26_61"
+    "shuara_26_61",
+    "ibrahim_14_42"
   ],
   "used_passages_hawqala": [
     "fil_105_1",
@@ -25,7 +26,8 @@
     "dukhan_44_43",
     "hajj_22_19",
     "fajr_89_27",
-    "fussilat_41_13"
+    "fussilat_41_13",
+    "naml_27_87"
   ],
   "used_fids": [
     "BAACAgQAAyEGAAMBWIzFhwACAT9rGGZXrC_EK-Y1RoQJ0QqeW2bThgACRR8AAs-tyVDJOxWq8z76vT0E",
@@ -112,7 +114,26 @@
     "BAACAgQAAyEGAAMBWIzFhwACAtprG6lp5rtupXlHIiq2wtrBeM3nYgACNR8AAl1P2FCr2Kh0SqyI_z0E",
     "BAACAgQAAyEGAAMBWIzFhwACAttrG6mSt5u2UE_bDHisHgk2qM8bRAACNx8AAl1P2FCu6hVVf7MTvD0E",
     "BAACAgQAAyEGAAMBWIzFhwACAtxrG6mqXorAH0rOeEbUQlVPWvTyZQACOB8AAl1P2FDY1S3exjW2AAE9BA",
-    "BAACAgQAAyEGAAMBWIzFhwACAuBrG6o7KUdt83yyofmHaA7kglaOCQACPh8AAl1P2FCARVwfM6gGvT0E"
+    "BAACAgQAAyEGAAMBWIzFhwACAuBrG6o7KUdt83yyofmHaA7kglaOCQACPh8AAl1P2FCARVwfM6gGvT0E",
+    "BAACAgQAAyEGAAMBWIzFhwACAe9rGSnZcy_AvS7m7JWhD0DGZVAIxQACwicAAkjp0VA-6L4CZ-PlXT0E",
+    "BAACAgQAAyEGAAMBWIzFhwACAf5rGSspRHZb04gcmFa12l5Pd-7sLQACyycAAkjp0VBW8zj8Na605D0E",
+    "BAACAgQAAyEGAAMBWIzFhwACAklrGURdPP2FVBAe3Q3ttE5zMU-WHwAC_ScAAkjp0VBg19hlM6ES4T0E",
+    "BAACAgQAAyEGAAMBWIzFhwACAoZrGhtrwTikAaENNzQVAc-NuGW7cAACiikAAkjp0VCdpzU2sSOIoj0E",
+    "BAACAgQAAyEGAAMBWIzFhwACAx1rHCBv9TX18tUYG1Hf9fW3QVt70AACFyIAAl1P4FCPDDjymVEWRj0E",
+    "BAACAgQAAyEGAAMBWIzFhwACAx5rHCF9Te6XmqDytooYijWex4LxHwACGiIAAl1P4FATtstWMi95gz0E",
+    "BAACAgQAAyEGAAMBWIzFhwACAx9rHCJSUM9fBw4Bx_3zFg27TgzfpwACGyIAAl1P4FCTaV3bOF__yT0E",
+    "BAACAgQAAyEGAAMBWIzFhwACAxZrHB6zOaMJkL2iTQGsaTEmL91nswACByIAAl1P4FDxHdcy_YjPYD0E",
+    "BAACAgQAAyEGAAMBWIzFhwACAxdrHB8PioeH6ySUY8AnIpyGrJyiFgACECIAAl1P4FC20sWpj7i5jj0E",
+    "BAACAgQAAyEGAAMBWIzFhwACAxhrHB-F8s0w60F_t0kbWHre2HCA2AACESIAAl1P4FB_h10R7EBjXj0E",
+    "BAACAgQAAyEGAAMBWIzFhwACAxlrHB-a6HpB9w57dLwDbqCXmeZRvgACEiIAAl1P4FASwGtbOUu6-z0E",
+    "BAACAgQAAyEGAAMBWIzFhwACAxprHB_hzh6u5iRU38h6_kR3rQbj9AACEyIAAl1P4FDNgNtlBhWErz0E",
+    "BAACAgQAAyEGAAMBWIzFhwACAxtrHCAnqLNTnRtgpgWGKxkeXy1vEwACFCIAAl1P4FCnB5AGLjIAAaY9BA",
+    "BAACAgQAAyEGAAMBWIzFhwACAxxrHCA9VM6I81n_X-oPVoYwcdiAUQACFSIAAl1P4FCYcaNd01kXxz0E",
+    "BAACAgQAAyEGAAMBWIzFhwACAyBrHCK24-EYqHQWgpXUW4q53IiJJwACHSIAAl1P4FCL3zce352SFD0E",
+    "BAACAgQAAyEGAAMBWIzFhwACAyFrHCLuN1gcSU6rwhf-Chiv4k6EiwACHyIAAl1P4FD5HSBHYO1Xyj0E",
+    "BAACAgQAAyEGAAMBWIzFhwACAyJrHCNE4CJzjz_IhT52AQOKFOif-AACICIAAl1P4FDHNusU1byAjz0E",
+    "BAACAgQAAyEGAAMBWIzFhwACAyNrHCOEHEdwE9I2Pmvn8nwTdebQCAACIiIAAl1P4FAISjgpSKGWIT0E",
+    "BAACAgQAAyEGAAMBWIzFhwACAyRrHCQkDL2-aYEOqTPEj_QN7IysQwACIyIAAl1P4FB6IM-9Y1LRDT0E"
   ],
   "used_hashes": [
     "0423ed660f1714da0af2f2e22451c528",
@@ -183,7 +204,25 @@
     "e46d65929a2084f7b19159609b7f12cb",
     "eda174c7296f4b0e67724f0c05dc3566",
     "f002eb38e76b75e6b71232cf2d9fdf46",
-    "fc6ea1ced1a283270c45e22424ba62f2"
+    "fc6ea1ced1a283270c45e22424ba62f2",
+    "15aef83099c86626cc2aaa34ff9402d3",
+    "3f5c824ba98164659aa72f5c0217a144",
+    "3f75ac7786937019a9773df528bcf8c6",
+    "4fa9635b98c42188873192bd0d969f3f",
+    "508f82e24a723db4966f3d262ef77f0d",
+    "61a9df8ce14828facc92470e9b8b5ae2",
+    "720cdf9be6122216cb39a513f77ce8ee",
+    "75b9244ddc9bbf5e031a8a6cafabe7a1",
+    "808ae60bc97125a5b975a6348df7e62c",
+    "90efd03723094d8eccb387a7a2fd4c98",
+    "9f9675f6346b66e694e2b03820c52e0e",
+    "ad1b474d83743b038847e097656fa493",
+    "af3d0e4366301c9bcbb21a9245c35953",
+    "af783e68c1dff4fed44aa913c2876d20",
+    "b59ddf10d75aa9df48b163a852c54ccb",
+    "c3507aa426be7d904b768a1f74646977",
+    "c909f2766d2ec437f4fc296c1e8db9fd",
+    "d347ef60a33d8ee4bcab0260b168d8cd"
   ],
   "history": [
     {
@@ -397,6 +436,26 @@
       "reciter": "muaiqly",
       "clips_count": 10,
       "duration": 61.4
+    },
+    {
+      "date": "2026-12-11 16:12",
+      "variant": "malak",
+      "passage_id": "ibrahim_14_42",
+      "surah": 14,
+      "ayahs": "42-44",
+      "reciter": "dussary",
+      "clips_count": 8,
+      "duration": 75.8
+    },
+    {
+      "date": "2026-12-11 16:28",
+      "variant": "hawqala",
+      "passage_id": "naml_27_87",
+      "surah": 27,
+      "ayahs": "87-91",
+      "reciter": "muaiqly",
+      "clips_count": 10,
+      "duration": 64.0
     }
   ]
 }
