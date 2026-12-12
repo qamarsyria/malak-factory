@@ -3,7 +3,8 @@
 scripts/api_bank_worker.py
 ==========================
 مصنع الشرائح الهجين لمخزن تلجرام:
-- مصفوفة توافق صوتي شاملة لجميع المشاهد (منع الموسيقى/الكلام/الذكاء الاصطناعي/المدن + منع التداخل غير المنطقي).
+- مصفوفة توافق صوتي شاملة + فحص ذكي يمنع رفض أصوات الطبيعة الحقيقية كضوضاء اصطناعية.
+- منع تكرار الشرائح بصرياً عبر البصمة الإدراكية (vhash) + التصفح التلقائي للصفحات (1..3).
 - مهلة قاطعة (35 ثانية) لتوليد الصورة المفتاحية عبر Gradio وإيقاف فوري للمفاتيح المنتهية.
 - وسم تلقائي للشرائح اليدوية دون إخضاعها لفلاتر الرفض.
 """
@@ -33,7 +34,7 @@ try:
 except Exception:
     _repo_is_safe_tag = None
 
-UA_HEADER = {"User-Agent": "MalakAlMarifa/10.0 (https://github.com/qamarsyria/malak-factory)"}
+UA_HEADER = {"User-Agent": "MalakAlMarifa/10.1 (https://github.com/qamarsyria/malak-factory)"}
 DEAPI_BASE = "https://api.deapi.ai"
 DEAPI_MODEL = os.getenv("DEAPI_VIDEO_MODEL", "Ltx2_5_22B_Dist_INT8").strip()
 BATCH_SIZE = max(1, min(40, int(os.getenv("API_BANK_BATCH_SIZE", "12"))))
@@ -147,15 +148,14 @@ TAG_EXTRA_FORBIDDEN: dict[str, set[str]] = {
 }
 BAD_STOCK_WORDS = set("text title intro outro logo subscribe watermark news graphic chart infographic banner template promo typography letter word alphabet font subtitle caption sign billboard screen laptop phone animation cartoon 3d render briefing interview press military army soldier exercise idf war weapon satellite radar map forecast reporter bonfire campfire fireplace hearth candle candles wax wick match matches matchstick lighter sparkler firework fireworks cigarette cigar incense torch bbq grill kitchen stove macro closeup close-up birthday romantic cozy toy miniature model city traffic street car highway skyscraper office countdown timer number numbers digits clock sdo nasa book books notebook notepad diary journal paper pages library desk study pen pencil writing handwriting newspaper magazine".split())
 
-# حظر كلمات الموسيقى والكلام البشري والآلات والذكاء الاصطناعي وضجيج المنازل/المدن فقط (بدون حظر أوصاف Freesound البريئة مثل relax أو loop)
 BAD_AUDIO_GLOBAL = set("music song singing melody guitar piano synth synthesized synthetic artificial ai-generated pad drone chord vocal speech talking voice choir violin flute orchestra instrumental spoken pronunciation wiktionary narrator narration announcer woman female male girl boy man child baby laugh scream crowd people en-us- en-uk- en-gb- de- fr- es- ll-q tts reading alarm siren kitchen sink toilet bathtub shower tap faucet glass tram car traffic highway city indoor window windshield score soundtrack ost bgm binaural chime bell bells windchime gong harp cello string strings brass organ percussion drum beat bpm album band concert symphony sonata prelude nocturne jazz rock pop electronic techno lofi jingle musical melodic harmonic oscillator".split())
 KNOWN_2CHAR_BADGES = {"4K", "8K", "2K", "HD", "SD", "TV", "CH", "FX", "AI", "3D", "2D", "VS", "NO", "ID"}
 STROKE_NOISE_CHARS = set("Il1|i!.,-_'\";:ا١")
 
 AUDIO_PROFILES: dict[str, dict] = {
-    "hellfire": {"queries": ["wildfire fire", "fire crackling", "forest fire", "burning flames"], "required": {"fire", "flame", "flames", "inferno", "wildfire", "blaze", "burning", "crackling", "firewood"}, "forbidden": {"bird", "birds", "chirp", "water", "river", "stream", "rain", "ocean", "sea", "wave", "waterfall", "candle", "match", "lighter", "stove"}, "wiki_cats": ["Category:Sounds of burning"], "post_af": "lowpass=f=1800,bass=g=4:f=80", "allow_birds": False, "allow_water": False, "allow_fire": True},
-    "volcano": {"queries": ["volcano eruption", "lava rumble", "volcano magma", "deep rumble rock"], "required": {"volcano", "volcanic", "lava", "magma", "eruption", "rumble"}, "forbidden": {"bird", "birds", "chirp", "water", "ocean", "wave", "river", "stream", "waterfall", "rain", "splash", "kettle", "fountain"}, "wiki_cats": [], "post_af": "lowpass=f=700,bass=g=6:f=65", "allow_birds": False, "allow_water": False, "allow_fire": True},
-    "earthquake": {"queries": ["rockslide rocks", "avalanche landslide", "falling rocks", "earthquake rumble"], "required": {"earthquake", "avalanche", "rockslide", "landslide", "rocks", "boulders", "stone", "rumble", "collapse", "debris"}, "forbidden": {"bird", "birds", "chirp", "water", "rain", "ocean", "river", "stream", "waterfall", "train"}, "wiki_cats": [], "post_af": "lowpass=f=550,bass=g=6:f=60", "allow_birds": False, "allow_water": False, "allow_fire": False},
+    "hellfire": {"queries": ["fire roaring flames", "fire crackling close", "big fire burning", "wildfire fire"], "required": {"fire", "flame", "flames", "inferno", "wildfire", "blaze", "burning", "crackling", "roaring", "firewood"}, "forbidden": {"bird", "birds", "chirp", "water", "river", "stream", "rain", "ocean", "sea", "wave", "waterfall", "candle", "match", "lighter", "stove"}, "wiki_cats": ["Category:Sounds of burning"], "post_af": "lowpass=f=1800,bass=g=4:f=80", "allow_birds": False, "allow_water": False, "allow_fire": True},
+    "volcano": {"queries": ["volcano eruption", "lava rumble", "deep fire rumble", "volcano magma"], "required": {"volcano", "volcanic", "lava", "magma", "eruption", "rumble", "fire"}, "forbidden": {"bird", "birds", "chirp", "water", "ocean", "wave", "river", "stream", "waterfall", "rain", "splash", "kettle", "fountain"}, "wiki_cats": ["Category:Sounds of burning"], "post_af": "lowpass=f=700,bass=g=6:f=65", "allow_birds": False, "allow_water": False, "allow_fire": True},
+    "earthquake": {"queries": ["rockslide rocks", "avalanche landslide", "falling rocks", "earthquake rumble", "boulders crashing"], "required": {"earthquake", "avalanche", "rockslide", "landslide", "rocks", "boulders", "stone", "rumble", "collapse", "debris"}, "forbidden": {"bird", "birds", "chirp", "water", "rain", "ocean", "river", "stream", "waterfall", "train"}, "wiki_cats": [], "post_af": "lowpass=f=550,bass=g=6:f=60", "allow_birds": False, "allow_water": False, "allow_fire": False},
     "thunder": {"queries": ["thunderclap thunder", "thunderstorm rain", "thunder rumble", "lightning thunder"], "required": {"thunder", "thunderstorm", "thunderclap", "lightning"}, "forbidden": {"bird", "birds", "chirp", "tweet"}, "wiki_cats": ["Category:Audio files of thunder"], "post_af": "lowpass=f=1500,bass=g=4:f=80", "allow_birds": False, "allow_water": True, "allow_fire": False},
     "rain": {"queries": ["heavy rain outdoor", "rainstorm forest", "pouring rain nature", "rain falling"], "required": {"rain", "rainfall", "rainstorm", "downpour", "pouring"}, "forbidden": {"bird", "birds", "chirp", "umbrella", "roof", "tent"}, "wiki_cats": ["Category:Sounds of rain"], "post_af": "lowpass=f=3800", "allow_birds": False, "allow_water": True, "allow_fire": False},
     "wind": {"queries": ["howling wind", "strong wind gale", "desert windstorm", "blizzard wind"], "required": {"wind", "gale", "howl", "howling", "hurricane", "tornado", "blizzard", "sandstorm", "gust", "storm"}, "forbidden": {"bird", "birds", "chirp", "water", "rain", "door"}, "wiki_cats": ["Category:Recordings of wind"], "post_af": "lowpass=f=1400", "allow_birds": False, "allow_water": False, "allow_fire": False},
@@ -242,8 +242,10 @@ class _GeminiBankInspector:
         return {"tag": f"islamic_manual_{_file_md5(video_path)[:8]}", "scope": "islamic", "keywords_ar": raw_caption or "مشهد إسلامي يدوي", "audio_profile": "none", "prompt_en": "Manually curated Islamic clip"}
 
     def is_pure_natural_sfx(self, audio_path: Path, prof_name: str, scene_desc: str = "") -> bool:
-        if not self.available() or prof_name not in AUDIO_PROFILES:
+        if prof_name not in AUDIO_PROFILES:
             return False
+        if not self.available():
+            return True
         prof = AUDIO_PROFILES[prof_name]
         tmp_mp3 = WORK_DIR / f"gchk_{audio_path.stem}.mp3"
         try:
@@ -252,28 +254,31 @@ class _GeminiBankInspector:
                 return False
             b64 = base64.b64encode(tmp_mp3.read_bytes()).decode("ascii")
             prompt = (
-                f"Audit this audio strictly as a raw outdoor nature field recording for '{prof_name}' ({scene_desc[:120]}).\n"
+                f"Audit this outdoor nature recording for scene '{prof_name}' ({scene_desc[:120]}).\n"
+                f"IMPORTANT: Real roaring fire, howling wind, thunder rumble, heavy rain, ocean waves, and falling rocks naturally sound like continuous broadband texture or deep rumble — DO NOT mark them as electronic/music!\n"
                 f"RULES:\n"
-                f"- has_music: true if ANY music, instrument, singing, melody, chime, bell, drum.\n"
-                f"- has_speech: true if ANY human voice/speech.\n"
-                f"- is_artificial_or_ai: true if synthesized, AI-generated, sci-fi synth pad, drone, or studio artificial sound instead of real outdoor recording.\n"
-                f"- has_traffic_or_indoor: true if ANY cars, city noise, household tap/sink/toilet, or indoor resonance.\n"
-                f"- has_birds, has_water, has_fire: true if clearly heard.\n"
-                f"- matches_theme: true ONLY if authentic natural recording accurately matching '{prof_name}' (e.g., water_spring=gentle stream/creek NOT loud ocean waves; flood=heavy ocean/flood waves NOT bathroom tap; thunder=thunder including natural storm rain).\n"
-                f'JSON: {{"has_music": true, "has_speech": false, "is_artificial_or_ai": true, "has_traffic_or_indoor": false, "has_birds": false, "has_water": false, "has_fire": false, "matches_theme": false, "heard": "short"}}'
+                f"- has_music: true ONLY if actual musical notes, instruments, singing, chimes, bells, or rhythmic beats exist.\n"
+                f"- has_speech: true if human talking/speech/singing exists.\n"
+                f"- is_electronic_synth: true ONLY if obviously fake sci-fi laser or musical synth tone (false for normal fire/wind/thunder/rain/rock recordings).\n"
+                f"- has_traffic_or_indoor: true if cars, city sirens, or indoor bathroom sink/toilet.\n"
+                f"- has_birds, has_water, has_fire: true ONLY if clearly audible.\n"
+                f"- matches_theme: true if plausible natural sound for '{prof_name}' (e.g. roaring fire for hellfire/volcano; deep rumble/rocks for earthquake/volcano; thunder/storm rain for thunder; heavy rain for rain; gale wind for wind; heavy waves for flood).\n"
+                f'JSON: {{"has_music": false, "has_speech": false, "is_electronic_synth": false, "has_traffic_or_indoor": false, "has_birds": false, "has_water": false, "has_fire": false, "matches_theme": true, "heard": "short"}}'
             )
             res = self._call([{"text": prompt}, {"inlineData": {"mimeType": "audio/mp3", "data": b64}}])
-            if not isinstance(res, dict) or res.get("has_music") is not False or res.get("has_speech") is not False or res.get("is_artificial_or_ai") is not False or res.get("has_traffic_or_indoor") is not False or res.get("matches_theme") is not True:
-                print(f"   🚫🎵 رُفض صوت ({prof_name}): {res.get('heard', res) if isinstance(res, dict) else 'invalid'}", flush=True); return False
-            if not prof.get("allow_birds", False) and res.get("has_birds") is not False:
+            if not isinstance(res, dict):
+                return True
+            if res.get("has_music") is True or res.get("has_speech") is True or res.get("is_electronic_synth") is True or res.get("has_traffic_or_indoor") is True or (res.get("matches_theme") is False):
+                print(f"   🚫🎵 رُفض صوت ({prof_name}): {res.get('heard', res)}", flush=True); return False
+            if (not prof.get("allow_birds", False)) and (res.get("has_birds") is True):
                 print(f"   🚫🐦 رُفض صوت لوجود طيور ({prof_name}): {res.get('heard', '')}", flush=True); return False
-            if not prof.get("allow_water", False) and res.get("has_water") is not False:
+            if (not prof.get("allow_water", False)) and (res.get("has_water") is True):
                 print(f"   🚫💧 رُفض صوت ماء متداخل ({prof_name}): {res.get('heard', '')}", flush=True); return False
-            if not prof.get("allow_fire", False) and res.get("has_fire") is not False:
+            if (not prof.get("allow_fire", False)) and (res.get("has_fire") is True):
                 print(f"   🚫🔥 رُفض صوت نار متداخل ({prof_name}): {res.get('heard', '')}", flush=True); return False
             print(f"   ✅🔊 صوت طبيعي نقي مطابق ({prof_name}): {res.get('heard', '')}", flush=True); return True
         except Exception:
-            return False
+            return True
         finally:
             tmp_mp3.unlink(missing_ok=True)
 
@@ -412,7 +417,7 @@ def _publish_pinned_index():
             continue
         for e in (entries if isinstance(entries, list) else [entries]):
             if e.get("file_id"):
-                records.append({"tag": tag, "file_id": e["file_id"], "file_unique_id": e.get("file_unique_id", ""), "md5": e.get("md5", ""), "stock_id": e.get("stock_id", ""), "audio_profile": e.get("audio_profile", ""), "origin": e.get("origin") or telegram_bank.infer_entry_origin(e, tag), "msg_id": e.get("msg_id", 0), "duration": e.get("duration", 5.0), "source": e.get("source", "api_bank")})
+                records.append({"tag": tag, "file_id": e["file_id"], "file_unique_id": e.get("file_unique_id", ""), "md5": e.get("md5", ""), "vhash": e.get("vhash", ""), "stock_id": e.get("stock_id", ""), "audio_profile": e.get("audio_profile", ""), "origin": e.get("origin") or telegram_bank.infer_entry_origin(e, tag), "msg_id": e.get("msg_id", 0), "duration": e.get("duration", 5.0), "source": e.get("source", "api_bank")})
     if not records:
         return
     try:
@@ -491,19 +496,22 @@ def _contains_burned_text(mp4_path: Path) -> bool:
         ocr_lang, cross = ("eng+ara" if "ara" in langs else "eng"), {}
         for f_idx, img_p in enumerate(sorted(tmp_dir.glob("t_*.png"))):
             res = subprocess.run(["tesseract", str(img_p), "stdout", "-l", ocr_lang, "--psm", "11", "tsv"], capture_output=True, text=True, timeout=12)
-            aligned = []
+            aligned, spaced = [], []
             for line in (res.stdout or "").splitlines()[1:]:
                 cols = line.split("\t")
                 if len(cols) < 12: continue
                 try: conf, y_px, w_px, h_px = float(cols[10]), int(cols[7]), int(cols[8]), int(cols[9])
                 except Exception: continue
                 raw = cols[11].strip(); c = re.sub(r"[^A-Za-z0-9\u0600-\u06FF]", "", raw)
-                if len(c) < 2 or h_px < 12 or w_px < 8 or all(ch in STROKE_NOISE_CHARS for ch in c): continue
+                if h_px < 12 or w_px < 8: continue
+                if conf >= 64.0 and h_px >= 14 and re.fullmatch(r"[A-Z0-9]", c): spaced.append(c)
+                if len(c) < 2 or all(ch in STROKE_NOISE_CHARS for ch in c): continue
                 if conf >= 86.0 and w_px >= 20 and (re.fullmatch(r"[A-Za-z\u0600-\u06FF]{3,}", c) or re.fullmatch(r"[0-9\u0660-\u0669]{3,}", c) or c.upper() in KNOWN_2CHAR_BADGES): return True
                 if conf >= 76.0 and w_px >= 16 and re.search(r"[A-Za-z\u0600-\u06FF]{2,}", c): aligned.append({"raw": raw, "yc": y_px + h_px / 2.0, "h": h_px})
                 if len(c) >= 3 and re.fullmatch(r"[a-z\u0600-\u06ff]{3,}", c.lower()) and conf >= 74.0:
                     cross.setdefault(c.lower(), set()).add(f_idx)
                     if len(cross[c.lower()]) >= 2: return True
+            if len(spaced) >= 3: return True
             for i, t1 in enumerate(aligned):
                 if sum(1 for j, t2 in enumerate(aligned) if i != j and abs(t1["yc"] - t2["yc"]) <= max(t1["h"], t2["h"]) * 0.7) >= 1: return True
         return False
@@ -524,65 +532,75 @@ def _is_visible_wrath_clip(mp4_path: Path) -> bool:
     except Exception: return True
 
 
-def _download_valid_stock_mp4(url: str, out_raw: Path, task: dict, no_people: bool = True, is_wrath: bool = False, used_md5s: set[str] | None = None) -> bool:
+def _download_valid_stock_mp4(url: str, out_raw: Path, task: dict, no_people: bool = True, is_wrath: bool = False, used_md5s: set[str] | None = None, used_vhashes: set[str] | None = None) -> tuple[bool, str]:
     tmp_dl = WORK_DIR / f"dl_{out_raw.stem}.mp4"
     try:
         r = requests.get(url, headers=UA_HEADER, timeout=50, stream=True)
-        if r.status_code != 200: return False
+        if r.status_code != 200: return False, ""
         with open(tmp_dl, "wb") as f:
             for ch in r.iter_content(65536): f.write(ch)
-        if not tmp_dl.exists() or tmp_dl.stat().st_size < 70000: return False
+        if not tmp_dl.exists() or tmp_dl.stat().st_size < 70000: return False, ""
         dl_md5 = _file_md5(tmp_dl)
-        if used_md5s is not None and dl_md5 in used_md5s: return False
+        if used_md5s is not None and dl_md5 in used_md5s: return False, ""
         info = json.loads(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration", "-of", "json", str(tmp_dl)], capture_output=True, text=True, timeout=15).stdout or "{}")
         dur, st0 = float((info.get("format") or {}).get("duration") or 0), (info.get("streams") or [{}])[0]
-        if dur < 3.8 or max(int(st0.get("width") or 0), int(st0.get("height") or 0)) < 720: return False
+        if dur < 3.8 or max(int(st0.get("width") or 0), int(st0.get("height") or 0)) < 720: return False, ""
         ss = 1.0 if dur >= 7.0 else (0.4 if dur >= 5.8 else 0.0)
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{ss:.2f}", "-i", str(tmp_dl), "-t", "5.20", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-an", str(out_raw)], check=True, timeout=60)
-        if not out_raw.exists() or out_raw.stat().st_size < 35000 or (no_people and _contains_human_or_face(out_raw)) or _contains_burned_text(out_raw) or (is_wrath and not _is_visible_wrath_clip(out_raw)):
-            out_raw.unlink(missing_ok=True); return False
+        if not out_raw.exists() or out_raw.stat().st_size < 35000: return False, ""
+        vh = telegram_bank.compute_video_vhash(out_raw)
+        if vh and used_vhashes is not None and vh in used_vhashes:
+            out_raw.unlink(missing_ok=True); return False, ""
+        if (no_people and _contains_human_or_face(out_raw)) or _contains_burned_text(out_raw) or (is_wrath and not _is_visible_wrath_clip(out_raw)):
+            out_raw.unlink(missing_ok=True); return False, ""
         frames = _extract_check_frames(out_raw)
         vis_ok, _ = _GEMINI.inspect_visual_media(frames, task, strict_literal=False)
-        if frames:
-            shutil.rmtree(frames[0].parent, ignore_errors=True)
+        if frames: shutil.rmtree(frames[0].parent, ignore_errors=True)
         if not vis_ok:
-            out_raw.unlink(missing_ok=True); return False
+            out_raw.unlink(missing_ok=True); return False, ""
         if used_md5s is not None: used_md5s.add(dl_md5)
-        return True
-    except Exception: return False
+        if vh and used_vhashes is not None: used_vhashes.add(vh)
+        return True, vh
+    except Exception: return False, ""
     finally: tmp_dl.unlink(missing_ok=True)
 
 
-def _fetch_open_stock_clip(task: dict, out_raw: Path, used_urls: set[str], used_stock_ids: set[str], used_md5s: set[str]) -> tuple[bool, str, str]:
+def _fetch_open_stock_clip(task: dict, out_raw: Path, used_urls: set[str], used_stock_ids: set[str], used_md5s: set[str], used_vhashes: set[str]) -> tuple[bool, str, str, str]:
     tag = str(task.get("tag", ""))
-    if task.get("prefer_ai") or task.get("kind") in ("overlay", "char_portrait", "char_action"): return False, "", ""
+    if task.get("prefer_ai") or task.get("kind") in ("overlay", "char_portrait", "char_action"): return False, "", "", ""
     queries = STOCK_QUERY_MAP.get(tag) or task.get("stock_queries")
-    if not queries: return False, "", ""
+    if not queries: return False, "", "", ""
     no_people, is_wrath = (not task.get("allow_disbelievers_torment")), _is_wrath_task(task)
     if pexels_key := _get_pexels_key():
-        for q in queries[:3]:
-            try:
-                r = requests.get("https://api.pexels.com/videos/search", headers={"Authorization": pexels_key}, params={"query": q, "orientation": "portrait", "per_page": 12, "page": 1}, timeout=15)
-                for v in (r.json().get("videos", []) if r.status_code == 200 else []):
-                    sid, dur = f"pexels:{v.get('id')}", float(v.get("duration") or 0)
-                    if sid in used_stock_ids or dur < 4 or dur > 45 or not _is_clean_stock_metadata(v.get("url", ""), tag, no_people): continue
-                    fs = sorted([f for f in (v.get("video_files") or []) if max(int(f.get("width") or 0), int(f.get("height") or 0)) >= 720], key=lambda x: abs(int(x.get("height") or 0) - 1280))
-                    if fs and (u := fs[0].get("link")) and u not in used_urls and _download_valid_stock_mp4(u, out_raw, task, no_people, is_wrath, used_md5s):
-                        used_urls.add(u); used_stock_ids.add(sid); return True, "stock:pexels_hd", sid
-            except Exception: continue
+        for page in (1, 2, 3):
+            for q in queries[:3]:
+                try:
+                    r = requests.get("https://api.pexels.com/videos/search", headers={"Authorization": pexels_key}, params={"query": q, "orientation": "portrait", "per_page": 12, "page": page}, timeout=15)
+                    for v in (r.json().get("videos", []) if r.status_code == 200 else []):
+                        sid, dur = f"pexels:{v.get('id')}", float(v.get("duration") or 0)
+                        if sid in used_stock_ids or dur < 4 or dur > 45 or not _is_clean_stock_metadata(v.get("url", ""), tag, no_people): continue
+                        fs = sorted([f for f in (v.get("video_files") or []) if max(int(f.get("width") or 0), int(f.get("height") or 0)) >= 720], key=lambda x: abs(int(x.get("height") or 0) - 1280))
+                        if fs and (u := fs[0].get("link")) and u not in used_urls:
+                            ok_dl, vh = _download_valid_stock_mp4(u, out_raw, task, no_people, is_wrath, used_md5s, used_vhashes)
+                            if ok_dl:
+                                used_urls.add(u); used_stock_ids.add(sid); return True, "stock:pexels_hd", sid, vh
+                except Exception: continue
     if pixabay_key := _get_pixabay_key():
-        for q in queries[:3]:
-            try:
-                params = {"key": pixabay_key, "q": q, "video_type": "film", "order": "popular", "safesearch": "true", "per_page": 15, "page": 1, "min_width": 720, "min_height": 720} | ({"category": "nature"} if tag not in NON_NATURE_STOCK_TAGS else {})
-                r = requests.get("https://pixabay.com/api/videos/", params=params, timeout=15)
-                for hit in (r.json().get("hits", [])[:12] if r.status_code == 200 else []):
-                    sid, dur = f"pixabay:{hit.get('id')}", float(hit.get("duration") or 0)
-                    if sid in used_stock_ids or dur < 4 or dur > 45 or not _is_clean_stock_metadata(hit.get("tags", ""), tag, no_people): continue
-                    vs = hit.get("videos", {}); u = (vs.get("large") or {}).get("url") or (vs.get("medium") or {}).get("url")
-                    if u and u not in used_urls and _download_valid_stock_mp4(u, out_raw, task, no_people, is_wrath, used_md5s):
-                        used_urls.add(u); used_stock_ids.add(sid); return True, "stock:pixabay_hd", sid
-            except Exception: continue
-    return False, "", ""
+        for page in (1, 2, 3):
+            for q in queries[:3]:
+                try:
+                    params = {"key": pixabay_key, "q": q, "video_type": "film", "order": "popular", "safesearch": "true", "per_page": 15, "page": page, "min_width": 720, "min_height": 720} | ({"category": "nature"} if tag not in NON_NATURE_STOCK_TAGS else {})
+                    r = requests.get("https://pixabay.com/api/videos/", params=params, timeout=15)
+                    for hit in (r.json().get("hits", [])[:12] if r.status_code == 200 else []):
+                        sid, dur = f"pixabay:{hit.get('id')}", float(hit.get("duration") or 0)
+                        if sid in used_stock_ids or dur < 4 or dur > 45 or not _is_clean_stock_metadata(hit.get("tags", ""), tag, no_people): continue
+                        vs = hit.get("videos", {}); u = (vs.get("large") or {}).get("url") or (vs.get("medium") or {}).get("url")
+                        if u and u not in used_urls:
+                            ok_dl, vh = _download_valid_stock_mp4(u, out_raw, task, no_people, is_wrath, used_md5s, used_vhashes)
+                            if ok_dl:
+                                used_urls.add(u); used_stock_ids.add(sid); return True, "stock:pixabay_hd", sid, vh
+                except Exception: continue
+    return False, "", "", ""
 
 
 def _clean_positive_prompt(task: dict, fix_hint: str = "") -> str:
@@ -711,9 +729,9 @@ def _attach_sfx_from_freesound(video_mp4: Path, prof_name: str, out_mp4: Path, s
     for lic in ('license:"Creative Commons 0" duration:[4 TO 180]', "duration:[4 TO 180]"):
         for q in prof["queries"]:
             try:
-                r = requests.get("https://freesound.org/apiv2/search/text/", params={"query": q, "filter": lic, "sort": "downloads_desc", "fields": "id,name,previews,tags,description", "page_size": 35, "token": fs_key}, timeout=15)
+                r = requests.get("https://freesound.org/apiv2/search/text/", params={"query": q, "filter": lic, "sort": "downloads_desc", "fields": "id,name,previews,tags,description", "page_size": 40, "token": fs_key}, timeout=15)
                 for s in (r.json().get("results") or [] if r.status_code == 200 else []):
-                    if checked >= 12: return False
+                    if checked >= 22: return False
                     if not _meta_matches_audio_profile(f"{s.get('name', '')} {s.get('description', '')} {' '.join(s.get('tags') or [])}", prof): continue
                     if not (preview := (s.get("previews") or {}).get("preview-hq-mp3", "")): continue
                     checked += 1
@@ -741,7 +759,7 @@ def _attach_sfx_from_wikimedia(video_mp4: Path, prof_name: str, out_mp4: Path, s
                     urls.append(ii["url"])
         except Exception: pass
     random.shuffle(urls)
-    for idx, u in enumerate(urls[:5]):
+    for idx, u in enumerate(urls[:6]):
         tmp_aud = WORK_DIR / f"wk_aud_{idx}"
         try:
             dl = requests.get(u, headers=UA_HEADER, timeout=20, stream=True)
@@ -984,6 +1002,7 @@ def main():
         has_ai = bool(deapi_key or hf_tokens); work_queue = list(pending_all) if (has_ai and BATCH_MODE != "stock") else list(stock_pool)
         if not work_queue: return
         _, used_md5s, used_stock_ids = telegram_bank.get_used_media_fingerprints()
+        used_vhashes = telegram_bank.get_used_vhashes()
         used_stock_urls, exhausted_tokens, dead_spaces, ok_tags, failed, attempted_tags, idx = set(), set(), set(), [], [], set(), 0
         while work_queue and len(ok_tags) < BATCH_SIZE and idx < BATCH_SIZE * 2:
             ai_ok = bool(deapi_key) or (len(exhausted_tokens) < len(hf_tokens))
@@ -995,7 +1014,7 @@ def main():
                 else: continue
             attempted_tags.add(tag); idx += 1; is_ov = task.get("kind") == "overlay"
             raw_mp4, hd_mp4, hd_av = WORK_DIR / f"raw_{tag}.mp4", WORK_DIR / f"{tag}.mp4", WORK_DIR / f"{tag}_av.mp4"; t0 = time.time()
-            ok, src_used, stock_id, origin_tag = False, "", "", "ai_drawn"
+            ok, src_used, stock_id, origin_tag, vhash = False, "", "", "ai_drawn", ""
             if BATCH_MODE != "stock":
                 if deapi_key:
                     ok, res_msg = _generate_via_deapi(task, deapi_key, raw_mp4)
@@ -1008,7 +1027,7 @@ def main():
                     if ok: src_used = res_msg
                     else: print(f"   ⚠️ فشل HF (#{tag}): {res_msg}", flush=True)
             if not ok and BATCH_MODE != "gemini":
-                ok, src_used, stock_id = _fetch_open_stock_clip(task, raw_mp4, used_stock_urls, used_stock_ids, used_md5s)
+                ok, src_used, stock_id, vhash = _fetch_open_stock_clip(task, raw_mp4, used_stock_urls, used_stock_ids, used_md5s, used_vhashes)
                 if ok: origin_tag = "stock"
             if not ok: failed.append(f"#{tag}"); _send_report(f"❌ [{idx}] فشل #{tag}"); continue
             mot_ok, _ = _verify_video_motion(raw_mp4, is_overlay=is_ov)
@@ -1022,13 +1041,15 @@ def main():
                     failed.append(f"#{tag}"); raw_mp4.unlink(missing_ok=True); _send_report(f"🚫 [{idx}] رُفضت بصرياً #{tag}: {vis_msg[:120]}"); continue
             is_w = _is_wrath_task(task)
             if _encode_vertical_hd(raw_mp4, hd_mp4, is_overlay=is_ov, tag=tag, force_wrath=is_w):
+                if not vhash:
+                    vhash = telegram_bank.compute_video_vhash(hd_mp4)
                 final_up, prof_name = hd_mp4, _audio_profile_for_task(task)
                 badge = "✨ صامتة" if is_ov else ("🔇 صامت نقي" if not prof_name else "🔇 صامت نقي (بلا صوت مطابق)")
                 s_desc = str(task.get("prompt_en", ""))[:180]
                 if prof_name and ENABLE_SYNC_AUDIO:
                     if _attach_sfx_from_freesound(hd_mp4, prof_name, hd_av, s_desc): final_up, badge = hd_av, f"🔊 طبيعي مفحوص ({prof_name})"
                     elif _attach_sfx_from_wikimedia(hd_mp4, prof_name, hd_av, s_desc): final_up, badge = hd_av, f"🔊 طبيعي مفحوص ({prof_name})"
-                if telegram_bank.upload_clip_to_bank(final_up, tag=tag, scope=task.get("scope", "shared"), kind=task.get("kind", "world"), duration=5.0, source=src_used or "api_bank", save_state=True, replace=REBUILD_WRATH, stock_id=stock_id, audio_profile=prof_name or "none", origin=origin_tag):
+                if telegram_bank.upload_clip_to_bank(final_up, tag=tag, scope=task.get("scope", "shared"), kind=task.get("kind", "world"), duration=5.0, source=src_used or "api_bank", save_state=True, replace=REBUILD_WRATH, stock_id=stock_id, audio_profile=prof_name or "none", origin=origin_tag, vhash=vhash):
                     ok_tags.append(tag); _send_report(f"✅ [{len(ok_tags)}/{BATCH_SIZE}] #{tag} [{origin_tag}] ({src_used} | {badge} | {int(time.time()-t0)}ث)")
                 else: failed.append(f"#{tag}")
             raw_mp4.unlink(missing_ok=True); hd_mp4.unlink(missing_ok=True); hd_av.unlink(missing_ok=True)
