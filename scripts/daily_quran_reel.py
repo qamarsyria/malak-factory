@@ -1,3 +1,15 @@
+Playground
+806,312 tokens
+
+ما عم يطلع زر النسخ هنا
+3:17 PM
+بسيطة جداً من الهاتف بدون زر النسخ:
+
+1. **احذف الملف القديم تماماً** من GitHub (`scripts/daily_quran_reel.py` ← النقاط الثلاث `...` ← `Delete file` ← `Commit`).
+2. أنشئ ملفاً جديداً فارغاً بنفس الاسم: `scripts/daily_quran_reel.py`.
+3. حدّد الكود التالي من كلمة `#!/usr/bin/env python3` حتى `main()` والصقه؛ وإذا دخلت علامة ` ``` ` في آخر سطر بعد اللصق **احذف هذا السطر الأخير فقط** ثم اضغط `Commit`.
+
+```python
 #!/usr/bin/env python3
 """scripts/daily_quran_reel.py — الريل القرآني بالمنهج السلفي + ختم القرآن كاملاً بلا تكرار + منع تكرار الشرائح بـ vhash + صوت طبيعي نقي."""
 from __future__ import annotations
@@ -1211,4 +1223,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-```
