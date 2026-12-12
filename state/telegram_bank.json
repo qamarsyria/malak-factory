@@ -76,6 +76,18 @@
         "file_unique_id": "AgADFyQAAkjp2VA",
         "md5": "1ba9ef2d7101048b509de1893dfcc692",
         "stock_id": "pixabay:211700"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA15rHcjw-7-kgjmy6WkzKb_JxhVL9QACmyoAApDo8VDen2b6VR8Uoz0E",
+        "msg_id": 862,
+        "duration": 8.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADmyoAApDo8VA",
+        "md5": "da28233c4bf2d3fc64a26596d90b9bf6",
+        "stock_id": "pixabay:387139",
+        "audio_profile": "hellfire",
+        "vhash": "493d2f0784528383"
       }
     ],
     "islamic_volcano_eruption": [
@@ -196,6 +208,18 @@
         "stock_id": "pixabay:88207",
         "audio_profile": "earthquake",
         "vhash": "00000000337ffe1e"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA1trHciLQrQ8VaS_ROZR11OfS2F-FAACmCoAApDo8VCJB5KI_lbhSD0E",
+        "msg_id": 859,
+        "duration": 7.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADmCoAApDo8VA",
+        "md5": "6fa1366972d5db7089bf23ce81363969",
+        "stock_id": "pixabay:204738",
+        "audio_profile": "earthquake",
+        "vhash": "1f01000000000000"
       }
     ],
     "islamic_mountains_crumbling": [
@@ -375,6 +399,30 @@
         "stock_id": "pixabay:26824",
         "audio_profile": "earthquake",
         "vhash": "e6fcf8dcc3c341d8"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA1xrHcid_w_f-YWZUBGK-mGUsz-vGQACmSoAApDo8VDc34HFgAFzvj0E",
+        "msg_id": 860,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADmSoAApDo8VA",
+        "md5": "ee9cc36eba9598a948db9659e6b6465e",
+        "stock_id": "pixabay:213804",
+        "audio_profile": "earthquake",
+        "vhash": "1151100b0f1f1d8b"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA11rHcjTxXZT0s4YfBan1zxm7O9uRAACmioAApDo8VBGiO2V1xiu-T0E",
+        "msg_id": 861,
+        "duration": 6.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADmioAApDo8VA",
+        "md5": "36b4d8adeef5927821f336abbe7f4bb7",
+        "stock_id": "pixabay:143679",
+        "audio_profile": "earthquake",
+        "vhash": "1f1f0783e0f0c880"
       }
     ],
     "fx_butterflies_glass": [
@@ -940,6 +988,30 @@
         "md5": "cc992ff78ca3bae934b9c43f21776d1c",
         "stock_id": "pixabay:213398",
         "audio_profile": "wind"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA1lrHchpZAhE8rX5iDwt9zOYGV1PgQAClioAApDo8VAd2Xcgnzmw4D0E",
+        "msg_id": 857,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADlioAApDo8VA",
+        "md5": "6b3401cce7d3d56238db905a536735cd",
+        "stock_id": "pixabay:307130",
+        "audio_profile": "earthquake",
+        "vhash": "4fff8b4b78397170"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA1prHch_-kKyWX7k1RBIbYa-U1weCQAClyoAApDo8VAY29ZhvvXr2T0E",
+        "msg_id": 858,
+        "duration": 6.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADlyoAApDo8VA",
+        "md5": "22baafadd63f6ba43a7217c841f649f2",
+        "stock_id": "pixabay:354976",
+        "audio_profile": "earthquake",
+        "vhash": "080b0119130763c1"
       }
     ],
     "islamic_angels_light": [
@@ -1460,6 +1532,18 @@
         "stock_id": "pixabay:6960",
         "audio_profile": "none",
         "vhash": "0707050d170e8e18"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA1hrHcgB--r8HkX9SKOtxkMawwhs7QAClSoAApDo8VDGy5b6emkv1D0E",
+        "msg_id": 856,
+        "duration": 7.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADlSoAApDo8VA",
+        "md5": "0a7003ea36704c75aa4b1bf21181228c",
+        "stock_id": "pixabay:1099",
+        "audio_profile": "none",
+        "vhash": "0303030303031133"
       }
     ],
     "islamic_bilqis_sheba": [
