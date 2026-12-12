@@ -5,7 +5,8 @@ scripts/telegram_bank.py
 مدير «بنك الشرائح الموحّد» على تلجرام:
 1) يميز مصدر كل شريحة بدقة: (ai_drawn | manual | stock).
 2) يلتقط الشرائح اليدوية من القناة (بوسم أو بدون وسم) ويوسم غير الموسوم تلقائياً عبر Gemini دون إخضاع اليدوي لفلاتر الرفض.
-3) ينظف المحذوف صامتاً، ويقرأ الفهرس المثبّت، ويمنع تكرار البصمات.
+3) يحسب البصمة البصرية الإدراكية (vhash) لمنع رفع أو تخزين أي شريحة مكررة بصرياً داخل المخزن.
+4) ينظف المحذوف صامتاً، ويقرأ الفهرس المثبّت.
 """
 
 from __future__ import annotations
@@ -58,6 +59,37 @@ def _file_md5(path: Path) -> str:
         for chunk in iter(lambda: f.read(65536), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def compute_video_vhash(video_path: str | Path) -> str:
+    """يحسب بصمة بصرية إدراكية (64-bit dHash) لمنتصف الفيديو لاكتشاف التكرار حتى مع تغير الدقة أو الصوت."""
+    vp = Path(video_path)
+    if not vp.exists():
+        return ""
+    tmp_jpg = vp.with_suffix(".vh.jpg")
+    try:
+        from PIL import Image
+        dur = _get_media_dur(vp, 3.0)
+        ss = max(0.2, min(dur * 0.45, dur - 0.3))
+        subprocess.run(
+            ["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{ss:.2f}", "-i", str(vp), "-frames:v", "1", "-q:v", "4", str(tmp_jpg)],
+            check=True, capture_output=True, timeout=12,
+        )
+        if not tmp_jpg.exists():
+            return ""
+        with Image.open(tmp_jpg) as im:
+            g = im.convert("L").resize((9, 8), Image.Resampling.BILINEAR)
+            px = list(g.getdata())
+        bits = 0
+        for row in range(8):
+            off = row * 9
+            for col in range(8):
+                bits = (bits << 1) | (1 if px[off + col] > px[off + col + 1] else 0)
+        return f"{bits:016x}"
+    except Exception:
+        return ""
+    finally:
+        tmp_jpg.unlink(missing_ok=True)
 
 
 def _get_media_dur(path: Path, fallback: float = 5.0) -> float:
@@ -137,6 +169,18 @@ def get_used_media_fingerprints(state: dict | None = None) -> tuple[set[str], se
             if e.get("stock_id"):
                 stock_ids.add(str(e["stock_id"]))
     return f_uids, md5s, stock_ids
+
+
+def get_used_vhashes(state: dict | None = None) -> set[str]:
+    st = state if state is not None else load_bank_state()
+    vhs: set[str] = set()
+    for entries in (st.get("clips") or {}).values():
+        if isinstance(entries, dict):
+            entries = [entries]
+        for e in entries:
+            if e.get("vhash"):
+                vhs.add(str(e["vhash"]))
+    return vhs
 
 
 def _load_extra_catalog_items() -> list[dict]:
@@ -273,6 +317,7 @@ def register_clip_entry(
     audio_profile: str = "",
     origin: str = "",
     keywords_ar: str = "",
+    vhash: str = "",
 ):
     clips = state.setdefault("clips", {})
     eff_origin = origin or infer_entry_origin({"source": source, "stock_id": stock_id}, tag=tag)
@@ -293,6 +338,8 @@ def register_clip_entry(
         new_entry["audio_profile"] = audio_profile
     if keywords_ar:
         new_entry["keywords_ar"] = keywords_ar
+    if vhash:
+        new_entry["vhash"] = vhash
     if eff_origin == "manual":
         new_entry["manual"] = True
 
@@ -307,6 +354,7 @@ def register_clip_entry(
     if any(
         e.get("file_id") == file_id
         or (file_unique_id and e.get("file_unique_id") == file_unique_id)
+        or (vhash and e.get("vhash") == vhash)
         for e in entries
     ):
         return
@@ -325,6 +373,7 @@ def upload_clip_to_bank(
     stock_id: str = "",
     audio_profile: str = "",
     origin: str = "",
+    vhash: str = "",
 ) -> dict | None:
     tok = _get_bot_token()
     cid = _get_bank_chat_id()
@@ -335,11 +384,21 @@ def upload_clip_to_bank(
 
     clean_tag = re.sub(r"[^a-zA-Z0-9_]", "", tag.strip())
     eff_origin = origin or infer_entry_origin({"source": source, "stock_id": stock_id}, tag=clean_tag)
+    media_md5 = _file_md5(vp)
+    eff_vhash = vhash or compute_video_vhash(vp)
+
+    if not replace:
+        cur_state = load_bank_state()
+        _, cur_md5s, cur_sids = get_used_media_fingerprints(cur_state)
+        cur_vhs = get_used_vhashes(cur_state)
+        if (stock_id and stock_id in cur_sids) or (media_md5 in cur_md5s) or (eff_vhash and eff_vhash in cur_vhs):
+            print(f"   ⏭️ [منع تكرار المخزن] تم تخطي رفع نسخة مكررة لـ #{clean_tag}", flush=True)
+            return None
+
     caption = (
         f"#{clean_tag} | scope:{scope} | kind:{kind} | origin:{eff_origin} | src:{source}"
         + (f" | sfx:{audio_profile}" if audio_profile else "")
     )
-    media_md5 = _file_md5(vp)
 
     for attempt in range(3):
         try:
@@ -383,6 +442,7 @@ def upload_clip_to_bank(
                     stock_id=stock_id,
                     audio_profile=audio_profile,
                     origin=eff_origin,
+                    vhash=eff_vhash,
                 )
                 save_bank_state(state)
 
@@ -392,6 +452,7 @@ def upload_clip_to_bank(
                 "file_id": file_id,
                 "file_unique_id": file_uid,
                 "md5": media_md5,
+                "vhash": eff_vhash,
                 "stock_id": stock_id,
                 "audio_profile": audio_profile,
                 "origin": eff_origin,
@@ -485,6 +546,7 @@ def merge_uploaded_records(records: list[dict], replace_older: bool = False, ver
                 audio_profile=str(rec.get("audio_profile") or ""),
                 origin=str(rec.get("origin") or ""),
                 keywords_ar=str(rec.get("keywords_ar") or ""),
+                vhash=str(rec.get("vhash") or ""),
             )
             if not already_has:
                 added += 1
@@ -559,7 +621,6 @@ def sync_pinned_index_from_telegram() -> int:
 
 
 def process_pending_manual_clips(auto_tagger: Callable[[Path, str], dict | None]) -> int:
-    """يوسم أي شرائح يدوية رُفعت في القناة بدون #وسم عبر فحص سريع من Gemini بدون إخضاعها لضوابط الرفض."""
     state = load_bank_state()
     pending = state.get("pending_manual") or []
     if not pending:
@@ -608,6 +669,7 @@ def process_pending_manual_clips(auto_tagger: Callable[[Path, str], dict | None]
                 audio_profile=ap,
                 origin="manual",
                 keywords_ar=kw,
+                vhash=compute_video_vhash(vp),
             )
             _save_manual_catalog_tag({"tag": tg, "scope": sc, "audio_profile": ap, "keywords_ar": kw, "prompt_en": info.get("prompt_en", "")})
             new_cap = f"#{tg} | origin:manual | sfx:{ap}" + (f" | {raw_cap[:120]}" if raw_cap else "")
