@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scripts/daily_quran_reel.py — الريل القرآني بالمنهج السلفي + الاستعاذة + مطابقة الصوت والمشهد للآية."""
+"""scripts/daily_quran_reel.py — الريل القرآني بالمنهج السلفي + الاستعاذة الصافية + مطابقة الصوت والمشهد للآية."""
 from __future__ import annotations
 
 import argparse, base64, datetime, hashlib, html, io, json, math, os, random, re, shutil, subprocess, sys, tempfile, time
@@ -33,7 +33,7 @@ try:
 except Exception:
     _repo_is_safe_tag = None
 
-UA_HEADER = {"User-Agent": "MalakAlMarifa/11.0 (https://github.com/qamarsyria/malak-factory)"}
+UA_HEADER = {"User-Agent": "MalakAlMarifa/11.1 (https://github.com/qamarsyria/malak-factory)"}
 DAILY_STATE_FILE = _REPO_ROOT / "state" / "quran_daily_state.json"
 GEMINI_CATALOG_FILE = _REPO_ROOT / "state" / "gemini_bank_catalog.json"
 CHANNEL_NAME_AR = os.getenv("CHANNEL_BRAND_AR", "ملاك المعرفة").strip()
@@ -142,15 +142,17 @@ class _GeminiPoolClient:
         raw = "\n".join([os.getenv("GEMINI_API_KEYS", ""), os.getenv("GEMINI_API_KEY", ""), os.getenv("GOOGLE_API_KEY", "")])
         self.keys = list(dict.fromkeys(k.strip() for k in re.split(r"[\s,;]+", raw) if len(k.strip()) > 20))
         self.idx, self.cooldowns, self.dead, self.dead_models = 0, {}, set(), set()
-        self.models = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite"]
+        self.models = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"]
 
     def available(self) -> bool:
         return len(self.keys) > len(self.dead)
 
-    def call_json(self, parts: list[dict]) -> dict | list | None:
+    def call_json(self, parts: list[dict], max_budget_sec: float = 24.0) -> dict | list | None:
         if not self.available(): return None
-        now = time.time()
-        for _ in range(max(len(self.keys), 2)):
+        t_start, tries = time.time(), 0
+        for _ in range(min(len(self.keys), 6)):
+            if (time.time() - t_start) > max_budget_sec or tries >= 6: break
+            now = time.time()
             key = None
             for _ in range(len(self.keys)):
                 k = self.keys[self.idx]; self.idx = (self.idx + 1) % len(self.keys)
@@ -159,14 +161,23 @@ class _GeminiPoolClient:
             if not key: break
             for m in self.models:
                 if m in self.dead_models: continue
+                if (time.time() - t_start) > max_budget_sec or tries >= 6: break
+                tries += 1
                 try:
-                    r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent", headers={"Content-Type": "application/json", "x-goog-api-key": key}, json={"contents": [{"role": "user", "parts": parts}], "generationConfig": {"responseMimeType": "application/json"}}, timeout=28)
+                    r = requests.post(
+                        f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent",
+                        headers={"Content-Type": "application/json", "x-goog-api-key": key},
+                        json={"contents": [{"role": "user", "parts": parts}], "generationConfig": {"responseMimeType": "application/json"}},
+                        timeout=(6, 12),
+                    )
                     if r.status_code in (401, 403): self.dead.add(key); break
                     if r.status_code == 404: self.dead_models.add(m); continue
-                    if r.status_code == 429: self.cooldowns[key] = time.time() + 30.0; break
+                    if r.status_code == 400: return None
+                    if r.status_code == 429: self.cooldowns[key] = time.time() + 35.0; break
                     if r.status_code == 200 and (txt := (((r.json().get("candidates") or [{}])[0].get("content") or {}).get("parts") or [{}])[0].get("text", "").strip()):
                         return json.loads(re.sub(r"^```json\s*|\s*```$", "", txt, flags=re.S).strip())
-                except Exception: continue
+                except Exception:
+                    continue
         return None
 
 
@@ -174,14 +185,21 @@ def _run(cmd: list[str], timeout: int = 60):
     return subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=timeout)
 
 
-def _dl_file(url: str, dest: Path, timeout: int = 30, min_bytes: int = 2500) -> bool:
+def _dl_file(url: str, dest: Path, timeout: int = 25, min_bytes: int = 2500, max_bytes: int = 40_000_000) -> bool:
     try:
-        r = requests.get(url, headers=UA_HEADER, timeout=timeout, stream=True)
+        t0 = time.time()
+        r = requests.get(url, headers=UA_HEADER, timeout=(6, min(14, timeout)), stream=True)
         if r.status_code != 200: return False
+        total = 0
         with open(dest, "wb") as f:
-            for ch in r.iter_content(65536): f.write(ch)
+            for ch in r.iter_content(65536):
+                if (time.time() - t0) > timeout: return False
+                total += len(ch)
+                if total > max_bytes: return False
+                f.write(ch)
         return dest.exists() and dest.stat().st_size >= min_bytes
-    except Exception: return False
+    except Exception:
+        return False
 
 
 def _norm_ar(text: str) -> str:
@@ -466,24 +484,35 @@ def _prescreen_thumbs(candidates: list[dict], stock_brief: str, gemini: _GeminiP
     return candidates
 
 
-def _gemini_audio_pure(audio_path: Path, sfx_profile: str, visual_brief: str, gemini: _GeminiPoolClient | None) -> bool:
-    if not gemini or not gemini.available() or sfx_profile not in AYAH_SCENE_PROFILES: return False
+def _gemini_audio_pure(audio_path: Path, sfx_profile: str, visual_brief: str, gemini: _GeminiPoolClient | None) -> tuple[bool, bool]:
+    """يرجع (مقبول_شرعياً_وبصرياً, هل_رد_Gemini_صالح)."""
+    if not gemini or not gemini.available() or sfx_profile not in AYAH_SCENE_PROFILES:
+        return False, False
     prof = AYAH_SCENE_PROFILES[sfx_profile]
     tmp_mp3 = audio_path.with_suffix(".gchk.mp3")
     try:
         _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(audio_path), "-t", "8", "-ac", "1", "-ar", "22050", "-c:a", "libmp3lame", "-b:a", "64k", str(tmp_mp3)], 20)
-        if not tmp_mp3.exists() or tmp_mp3.stat().st_size < 3000: return False
+        if not tmp_mp3.exists() or tmp_mp3.stat().st_size < 3000:
+            return False, True
         res = gemini.call_json([
             {"text": f"Audit this audio strictly as a raw outdoor nature field recording for '{sfx_profile}' ({visual_brief[:120]}).\nRULES:\n- has_music: true if ANY music, instrument, singing, melody, chime, bell, drum.\n- has_speech: true if ANY human voice/speech.\n- is_artificial_or_ai: true if synthesized, AI-generated, sci-fi synth pad, drone, or studio artificial sound instead of real outdoor recording.\n- has_traffic_or_indoor: true if ANY cars, city noise, household tap/sink/toilet, or indoor resonance.\n- has_birds, has_water, has_fire: true if clearly heard.\n- matches_scene: true ONLY if authentic natural recording accurately matching '{sfx_profile}' (water_spring=gentle stream/creek/calm lake NOT ocean; flood=heavy ocean/flood waves NOT tap; rain=outdoor rain on trees/nature; volcano=deep volcanic rumble/lava/fire; thunder=thunder including natural storm rain).\nJSON: {{\"has_music\": true, \"has_speech\": false, \"is_artificial_or_ai\": true, \"has_traffic_or_indoor\": false, \"has_birds\": false, \"has_water\": false, \"has_fire\": false, \"matches_scene\": false, \"heard\": \"short\"}}"},
             {"inlineData": {"mimeType": "audio/mp3", "data": base64.b64encode(tmp_mp3.read_bytes()).decode("ascii")}},
-        ])
-        if not isinstance(res, dict) or res.get("has_music") is not False or res.get("has_speech") is not False or res.get("is_artificial_or_ai") is not False or res.get("has_traffic_or_indoor") is not False or res.get("matches_scene") is not True:
-            print(f"   🚫🎵 رُفض صوت ({sfx_profile}): {res.get('heard', res) if isinstance(res, dict) else 'invalid'}", flush=True); return False
+        ], max_budget_sec=20.0)
+        if not isinstance(res, dict):
+            print(f"   ⚠️🎵 تعذر فحص الصوت عبر Gemini ({sfx_profile})", flush=True)
+            return False, False
+        if res.get("has_music") is not False or res.get("has_speech") is not False or res.get("is_artificial_or_ai") is not False or res.get("has_traffic_or_indoor") is not False or res.get("matches_scene") is not True:
+            print(f"   🚫🎵 رُفض صوت ({sfx_profile}): {res.get('heard', res)}", flush=True)
+            return False, True
         if (not prof["allow_birds"] and res.get("has_birds") is not False) or (not prof["allow_water"] and res.get("has_water") is not False) or (not prof["allow_fire"] and res.get("has_fire") is not False):
-            print(f"   🚫🔊 رُفض صوت متداخل ({sfx_profile}): {res.get('heard', '')}", flush=True); return False
-        print(f"   ✅🔊 صوت طبيعي نقي ({sfx_profile}): {res.get('heard', '')}", flush=True); return True
-    except Exception: return False
-    finally: tmp_mp3.unlink(missing_ok=True)
+            print(f"   🚫🔊 رُفض صوت متداخل ({sfx_profile}): {res.get('heard', '')}", flush=True)
+            return False, True
+        print(f"   ✅🔊 صوت طبيعي نقي ({sfx_profile}): {res.get('heard', '')}", flush=True)
+        return True, True
+    except Exception:
+        return False, False
+    finally:
+        tmp_mp3.unlink(missing_ok=True)
 
 
 def _fetch_surah_info(surah: int) -> tuple[str, int]:
@@ -516,7 +545,7 @@ def _dl_istiadha_audio(rec_k: str, rec_cfg: dict, out_mp3: Path) -> bool:
         urls.append(f"https://cdn.islamic.network/quran/audio/128/{aq}/0.mp3")
     urls.append("https://everyayah.com/data/audhubillah.mp3")
     for u in urls:
-        if _dl_file(u, out_mp3, 20, 4000):
+        if _dl_file(u, out_mp3, 18, 4000, 1_500_000):
             try:
                 d = _get_dur(out_mp3)
                 if 1.0 <= d <= 9.0: return True
@@ -525,19 +554,37 @@ def _dl_istiadha_audio(rec_k: str, rec_cfg: dict, out_mp3: Path) -> bool:
     return False
 
 
+def _trim_istiadha_only(wav_path: Path):
+    """إذا احتوى ملف الاستعاذة على سكتة فاصلة ثم البسملة (المدة > 4.6ث)، يقص ما بعد السكتة لإلغاء البسملة."""
+    try:
+        dur = _get_dur(wav_path)
+        if dur <= 4.6: return
+        r = subprocess.run(["ffmpeg", "-i", str(wav_path), "-af", "silencedetect=noise=-36dB:d=0.22", "-f", "null", "-"], capture_output=True, text=True, timeout=15)
+        for m in re.finditer(r"silence_start:\s*([\d.]+)", r.stderr or ""):
+            st = float(m.group(1))
+            if 2.0 <= st <= 4.5:
+                cut_p = wav_path.with_suffix(".cut.wav")
+                _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(wav_path), "-t", f"{st + 0.08:.3f}", str(cut_p)], 20)
+                if cut_p.exists() and cut_p.stat().st_size > 15000:
+                    wav_path.unlink(missing_ok=True); cut_p.rename(wav_path)
+                break
+    except Exception:
+        pass
+
+
 def _dl_ayah_audio(surah: int, ayah: int, rec_cfg: dict, out_mp3: Path) -> bool:
     for folder in rec_cfg.get("folders", []):
-        if _dl_file(f"https://everyayah.com/data/{folder}/{surah:03d}{ayah:03d}.mp3", out_mp3, 25): return True
+        if _dl_file(f"https://everyayah.com/data/{folder}/{surah:03d}{ayah:03d}.mp3", out_mp3, 22): return True
     if q_id := rec_cfg.get("quran_com_id"):
         try:
             r = requests.get(f"https://api.quran.com/api/v4/recitations/{q_id}/by_ayah/{surah}:{ayah}", timeout=15)
             files = (r.json().get("audio_files") or []) if r.status_code == 200 else []
-            if files and _dl_file(files[0]["url"] if files[0]["url"].startswith("http") else "https://verses.quran.com/" + files[0]["url"].lstrip("/"), out_mp3, 25): return True
+            if files and _dl_file(files[0]["url"] if files[0]["url"].startswith("http") else "https://verses.quran.com/" + files[0]["url"].lstrip("/"), out_mp3, 22): return True
         except Exception: pass
     if aq := rec_cfg.get("alquran_cloud"):
         try:
             r = requests.get(f"https://api.alquran.cloud/v1/ayah/{surah}:{ayah}/{aq}", timeout=15)
-            if r.status_code == 200 and r.json().get("code") == 200 and (u := (r.json().get("data") or {}).get("audio")) and _dl_file(u, out_mp3, 25): return True
+            if r.status_code == 200 and r.json().get("code") == 200 and (u := (r.json().get("data") or {}).get("audio")) and _dl_file(u, out_mp3, 22): return True
         except Exception: pass
     return False
 
@@ -667,70 +714,79 @@ def _fetch_sfx_sample(sfx_profile: str, visual_brief: str, work_dir: Path, cache
     if not sfx_profile or sfx_profile == "none" or sfx_profile not in AYAH_SCENE_PROFILES: return None
     if sfx_profile in cache: return cache[sfx_profile]
     visited = set(_visited or set()) | {sfx_profile}
-    prof = AYAH_SCENE_PROFILES[sfx_profile]; paf = prof.get("sfx_post_af", "anull"); checked = 0
+    prof = AYAH_SCENE_PROFILES[sfx_profile]; paf = prof.get("sfx_post_af", "anull")
+    sfx_t0, checked, gemini_fails = time.time(), 0, 0
+    print(f"   🔊 جاري البحث عن صوت طبيعي نقي ({sfx_profile})...", flush=True)
+
     if (fs := (os.getenv("FREESOUND_API_KEY") or _CFG_FREESOUND_KEY or "").strip()) and prof.get("sfx_queries"):
         for q in prof["sfx_queries"]:
+            if checked >= 8 or (time.time() - sfx_t0) > 32 or gemini_fails >= 2: break
             try:
-                r = requests.get("https://freesound.org/apiv2/search/text/", params={"query": q, "filter": "duration:[4 TO 180]", "sort": "downloads_desc", "fields": "id,name,previews,tags,description", "page_size": 50, "token": fs}, timeout=15)
+                r = requests.get("https://freesound.org/apiv2/search/text/", params={"query": q, "filter": "duration:[4 TO 180]", "sort": "downloads_desc", "fields": "id,name,previews,tags,description", "page_size": 40, "token": fs}, timeout=12)
                 for s in (r.json().get("results") or [] if r.status_code == 200 else []):
-                    if checked >= 18: break
+                    if checked >= 8 or (time.time() - sfx_t0) > 32 or gemini_fails >= 2: break
                     if _meta_audio_ok(f"{s.get('name', '')} {s.get('description', '')} {' '.join(s.get('tags') or [])}", prof) and (pv := (s.get("previews") or {}).get("preview-hq-mp3", "")):
                         checked += 1; rm, cw = work_dir / f"fs_{sfx_profile}_{s['id']}.mp3", work_dir / f"sfx_{sfx_profile}.wav"
-                        if _dl_file(pv, rm, 20, 20000) and _get_dur(rm) >= 3.5 and _passes_spectral_audit(rm) and _gemini_audio_pure(rm, sfx_profile, visual_brief, gemini):
-                            _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(rm), "-af", f"{paf},aresample=44100,aformat=channel_layouts=stereo,loudnorm=I=-16:TP=-1.5:LRA=11", str(cw)], 30)
-                            rm.unlink(missing_ok=True)
-                            if cw.exists() and cw.stat().st_size > 20000: cache[sfx_profile] = cw; return cw
+                        if _dl_file(pv, rm, 14, 15000, 4_500_000) and _get_dur(rm) >= 3.5 and _passes_spectral_audit(rm):
+                            ok_p, gem_ok = _gemini_audio_pure(rm, sfx_profile, visual_brief, gemini)
+                            if not gem_ok: gemini_fails += 1
+                            if ok_p:
+                                _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(rm), "-af", f"{paf},aresample=44100,aformat=channel_layouts=stereo,loudnorm=I=-16:TP=-1.5:LRA=11", str(cw)], 25)
+                                rm.unlink(missing_ok=True)
+                                if cw.exists() and cw.stat().st_size > 20000: cache[sfx_profile] = cw; return cw
                         rm.unlink(missing_ok=True)
             except Exception: continue
-    cands = []
-    for cat in prof.get("wiki_cats", []):
-        try:
-            r = requests.get("https://commons.wikimedia.org/w/api.php", headers=UA_HEADER, params={"action": "query", "generator": "categorymembers", "gcmtitle": cat, "gcmtype": "file", "gcmlimit": "25", "prop": "imageinfo|categories", "iiprop": "url|mime|size", "cllimit": "30", "format": "json"}, timeout=15)
-            for pg in ((r.json().get("query") or {}).get("pages", {}).values() if r.status_code == 200 else []):
-                ii = (pg.get("imageinfo") or [{}])[0]; cats_t = " ".join(str(c.get("title") or "") for c in (pg.get("categories") or []))
-                mime = str(ii.get("mime") or "").lower()
-                if _meta_audio_ok(f"{pg.get('title', '')} {cats_t}", prof) and (mime.startswith("audio/") or "ogg" in mime) and 25_000 <= int(ii.get("size") or 0) <= 12_000_000:
-                    cands.append(ii["url"])
-        except Exception: pass
-    random.shuffle(cands)
-    for idx, url in enumerate(cands[:6]):
-        ra, cw = work_dir / f"wk_{sfx_profile}_{idx}", work_dir / f"sfx_{sfx_profile}.wav"
-        try:
-            if _dl_file(url, ra, 20, 20000) and _get_dur(ra) >= 4.0 and _passes_spectral_audit(ra) and _gemini_audio_pure(ra, sfx_profile, visual_brief, gemini):
-                _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(ra), "-af", f"{paf},aresample=44100,aformat=channel_layouts=stereo,loudnorm=I=-16:TP=-1.5:LRA=11", str(cw)], 35)
-                ra.unlink(missing_ok=True)
-                if cw.exists() and cw.stat().st_size > 20000: cache[sfx_profile] = cw; return cw
-        except Exception: pass
-        ra.unlink(missing_ok=True)
-    for fb_sfx in SFX_FALLBACK_CHAIN.get(sfx_profile, []):
-        if fb_sfx not in visited:
-            if fb_wav := _fetch_sfx_sample(fb_sfx, visual_brief, work_dir, cache, gemini, visited):
-                print(f"   🔄🔊 بديل صوتي ({sfx_profile} -> {fb_sfx})", flush=True)
-                cache[sfx_profile] = fb_wav
-                return fb_wav
+
+    if (time.time() - sfx_t0) <= 34 and gemini_fails < 2 and prof.get("wiki_cats"):
+        cands = []
+        for cat in prof["wiki_cats"]:
+            try:
+                r = requests.get("https://commons.wikimedia.org/w/api.php", headers=UA_HEADER, params={"action": "query", "generator": "categorymembers", "gcmtitle": cat, "gcmtype": "file", "gcmlimit": "20", "prop": "imageinfo|categories", "iiprop": "url|mime|size", "cllimit": "30", "format": "json"}, timeout=10)
+                for pg in ((r.json().get("query") or {}).get("pages", {}).values() if r.status_code == 200 else []):
+                    ii = (pg.get("imageinfo") or [{}])[0]; cats_t = " ".join(str(c.get("title") or "") for c in (pg.get("categories") or []))
+                    mime = str(ii.get("mime") or "").lower()
+                    if _meta_audio_ok(f"{pg.get('title', '')} {cats_t}", prof) and (mime.startswith("audio/") or "ogg" in mime) and 25_000 <= int(ii.get("size") or 0) <= 4_500_000:
+                        cands.append(ii["url"])
+            except Exception: pass
+        random.shuffle(cands)
+        for idx, url in enumerate(cands[:3]):
+            if (time.time() - sfx_t0) > 40 or gemini_fails >= 2: break
+            ra, cw = work_dir / f"wk_{sfx_profile}_{idx}", work_dir / f"sfx_{sfx_profile}.wav"
+            try:
+                if _dl_file(url, ra, 14, 15000, 4_500_000) and _get_dur(ra) >= 4.0 and _passes_spectral_audit(ra):
+                    ok_p, gem_ok = _gemini_audio_pure(ra, sfx_profile, visual_brief, gemini)
+                    if not gem_ok: gemini_fails += 1
+                    if ok_p:
+                        _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(ra), "-af", f"{paf},aresample=44100,aformat=channel_layouts=stereo,loudnorm=I=-16:TP=-1.5:LRA=11", str(cw)], 30)
+                        ra.unlink(missing_ok=True)
+                        if cw.exists() and cw.stat().st_size > 20000: cache[sfx_profile] = cw; return cw
+            except Exception: pass
+            ra.unlink(missing_ok=True)
+
+    if len(visited) <= 2:
+        for fb_sfx in SFX_FALLBACK_CHAIN.get(sfx_profile, []):
+            if fb_sfx not in visited:
+                if fb_wav := _fetch_sfx_sample(fb_sfx, visual_brief, work_dir, cache, gemini, visited):
+                    print(f"   🔄🔊 بديل صوتي ({sfx_profile} -> {fb_sfx})", flush=True)
+                    cache[sfx_profile] = fb_wav
+                    return fb_wav
     cache[sfx_profile] = None; return None
 
 
 def _store_clip(clip_p: Path, tag: str, scope: str, sfx_profile: str, visual_brief: str, source: str, stock_id: str, origin_tag: str, used_fids: set[str], bank_state: dict, work_dir: Path, sfx_cache: dict, gemini: _GeminiPoolClient | None, custom_item: dict | None = None):
     if telegram_bank is None or not _is_world_bank_tag(tag) or not clip_p.exists() or clip_p.stat().st_size < 15000: return
     eff_sfx = _resolve_clip_sfx(tag, sfx_profile, sfx_profile if sfx_profile in AYAH_SCENE_PROFILES else "stories", visual_brief)
-    upload_p, tmp_av, sfx_ok = clip_p, work_dir / f"av_{tag}_{random.randint(100,999)}.mp4", False
     try:
         if custom_item: _register_gemini_item(custom_item)
-        if eff_sfx and eff_sfx != "none":
-            if smp := _fetch_sfx_sample(eff_sfx, visual_brief, work_dir, sfx_cache, gemini):
-                cdur = _get_dur(clip_p)
-                _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(clip_p), "-stream_loop", "-1", "-i", str(smp), "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-af", f"afade=t=in:st=0:d=0.25:curve=hsin,afade=t=out:st={max(0.0, cdur - 0.55):.3f}:d=0.55:curve=hsin", "-t", f"{cdur:.3f}", "-movflags", "+faststart", str(tmp_av)], 45)
-                if tmp_av.exists() and tmp_av.stat().st_size > 20000: upload_p, sfx_ok = tmp_av, True
         before = {e.get("file_id") for e in (bank_state.get("clips", {}).get(tag) or []) if isinstance(e, dict)}
-        if telegram_bank.upload_clip_to_bank(upload_p, tag=tag, scope=scope, kind="world", duration=round(_get_dur(upload_p), 1), source=source, save_state=True, replace=False, stock_id=stock_id, audio_profile=eff_sfx or "none", origin=origin_tag):
+        print(f"   ☁️⬆️ جاري حفظ #{tag} بالمخزن...", flush=True)
+        if telegram_bank.upload_clip_to_bank(clip_p, tag=tag, scope=scope, kind="world", duration=round(_get_dur(clip_p), 1), source=source, save_state=True, replace=False, stock_id=stock_id, audio_profile=eff_sfx or "none", origin=origin_tag):
             bank_state["clips"] = telegram_bank.load_bank_state().get("clips", {})
             for e in (bank_state["clips"].get(tag) or []):
                 if isinstance(e, dict) and e.get("file_id") and e["file_id"] not in before: used_fids.add(e["file_id"])
-            print(f"   ☁️💾 خُزّنت بالمخزن #{tag} [{origin_tag}] ({'🔊 طبيعي مفحوص' if sfx_ok else '🔇 صامت نقي'})", flush=True)
+            print(f"   ☁️💾 خُزّنت بالمخزن #{tag} [{origin_tag}] (ملف صوت: {eff_sfx or 'none'})", flush=True)
     except Exception as e:
         print(f"   ⚠️ تعذر التخزين (#{tag}): {e}", flush=True)
-    finally: tmp_av.unlink(missing_ok=True)
 
 
 def _encode_visible(src_mp4: Path, out_mp4: Path) -> bool:
@@ -743,7 +799,7 @@ def _encode_visible(src_mp4: Path, out_mp4: Path) -> bool:
 def _try_ai_draw(plan: dict, work_dir: Path, ai_ctx: dict, used_fids: set[str], used_hashes: set[str], bank_state: dict, sfx_cache: dict, gemini: _GeminiPoolClient | None) -> tuple[Path, str] | None:
     ds = plan.get("draw_scene")
     if not isinstance(ds, dict) or api_bank_worker is None or not ai_ctx.get("enabled"): return None
-    if ai_ctx["drawn"] >= ai_ctx["max_draws"] or (time.time() - ai_ctx["t0"]) > 420 or (not ai_ctx["deapi_key"] and len(ai_ctx["exhausted_tokens"]) >= len(ai_ctx["hf_tokens"])):
+    if ai_ctx["drawn"] >= ai_ctx["max_draws"] or (time.time() - ai_ctx["t0"]) > 360 or (not ai_ctx["deapi_key"] and len(ai_ctx["exhausted_tokens"]) >= len(ai_ctx["hf_tokens"])):
         return None
     raw_tag = re.sub(r"[^a-z0-9_]", "_", str(ds.get("tag") or "").lower()).strip("_")
     if len(raw_tag) < 6 or not _is_world_bank_tag(raw_tag):
@@ -865,7 +921,7 @@ def _plan_via_gemini(surah: int, surah_name: str, segs: list[dict], bank_state: 
             f'[{{"ayah": {s_ay}, "subscenes": [{{"anchor_phrase": "أول 3 كلمات", "literal_meaning_ar": "المعنى الحرفي", "theme": "{vth}", "audio_profile": "{vap}", "bank_tags": [], "stock_tag": "islamic_...", "tafsir_brief": "English literal description", "stock_queries": ["2 words", "2 words"], "forbidden_words": [], "draw_scene": {{"tag": "islamic_q_s{surah}_a{s_ay}", "scope": "islamic|shared", "keywords_ar": "كلمات", "prompt_en": "Photorealistic literal IMAX 9:16...", "motion_prompt_en": "...", "allow_disbelievers_torment": false, "is_wrath": true}}}}]}}]\n\n'
             f"المخزن المتاح ({len(cat_lines)}):\n" + ("\n".join(cat_lines[:130]) or "(فارغ)") + "\n\nالآيات والتفاسير:\n" + "\n".join(ay_lines)
         )
-        res = gemini.call_json([{"text": prompt}])
+        res = gemini.call_json([{"text": prompt}], max_budget_sec=30.0)
         if isinstance(res, list) and len(res) >= len(segs):
             by_ay = {int(x.get("ayah", 0)): x for x in res if isinstance(x, dict)}
             out = []
@@ -899,7 +955,7 @@ def _dl_stock_clip(url: str, out_mp4: Path, theme: str, stock_brief: str, gemini
     tmp_dl, fdir = out_mp4.with_suffix(".rawdl"), out_mp4.parent / f"insp_{out_mp4.stem}"
     is_wr = bool(AYAH_SCENE_PROFILES.get(theme, {}).get("is_wrath", True))
     try:
-        if not _dl_file(url, tmp_dl, 35, 70000): return False
+        if not _dl_file(url, tmp_dl, 30, 70000): return False
         rh = _file_md5(tmp_dl)
         if (u_hashes and rh in u_hashes) or (b_md5s and rh in b_md5s): return False
         info = json.loads(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration", "-of", "json", str(tmp_dl)], capture_output=True, text=True, timeout=12).stdout or "{}")
@@ -1063,6 +1119,7 @@ def _prepare_ayahs(surah: int, start_ay: int, max_end: int, rec_k: str, tdur: fl
     isti_mp3, isti_wav, isti_s = work_dir / f"{tag}_isti.mp3", work_dir / f"{tag}_isti.wav", work_dir / f"{tag}_isti_s.wav"
     if _dl_istiadha_audio(urec, rcfg, isti_mp3):
         _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(isti_mp3), "-af", "silenceremove=start_periods=1:start_silence=0.05:start_threshold=-54dB,areverse,silenceremove=start_periods=1:start_silence=0.35:start_threshold=-56dB,areverse,aresample=44100", str(isti_wav)], 40)
+        _trim_istiadha_only(isti_wav)
         id_dur = _get_dur(isti_wav)
         _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(isti_wav), "-af", f"afade=t=in:st=0:d=0.03:curve=hsin,afade=t=out:st={max(0.0, id_dur - 0.12):.3f}:d=0.12:curve=hsin", str(isti_s)], 30)
         isti_wav.unlink(missing_ok=True); isti_s.rename(isti_wav); id_dur = _get_dur(isti_wav)
@@ -1153,7 +1210,7 @@ def _assemble_variant(bmode: str, blbl: str, passage: dict, rec_k: str, auto_pic
     timeline = []
     for pl in scene_blocks:
         th, sdur, is_ist = pl["theme"], pl["dur"], bool(pl.get("is_istiadha"))
-        if ((time.time() - v_t0) > 650 or (time.time() - global_t0) > 1650) and (hold := _find_compatible_hold(timeline, th)):
+        if ((time.time() - v_t0) > 540 or (time.time() - global_t0) > 1500) and (hold := _find_compatible_hold(timeline, th)):
             eff_ap = "none" if is_ist else _resolve_clip_sfx(hold[1], pl.get("audio_profile") or AYAH_SCENE_PROFILES[th]["default_sfx"], th, pl["tafsir_brief"])
             timeline.append({"path": hold[0], "dur": sdur, "theme": th, "audio_profile": eff_ap, "brief": pl["tafsir_brief"], "src": hold[1]})
             continue
