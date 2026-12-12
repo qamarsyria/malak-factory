@@ -40,9 +40,9 @@ on:
           - stories
           - paradise
       sfx_vol:
-        description: "مستوى صوت المؤثرات الطبيعية بالخلفية (0.0 صامت إلى 0.40، الافتراضي 0.10)"
+        description: "مستوى صوت المؤثرات الطبيعية بالخلفية (0.0 صامت إلى 0.40 قوي، الافتراضي 0.24)"
         required: false
-        default: "0.10"
+        default: "0.24"
       skip_bank:
         description: "تخطي بنك تلجرام والسحب/الرسم مباشرة"
         required: false
@@ -119,7 +119,7 @@ jobs:
             --reciter "${{ inputs.reciter || 'auto' }}" \
             --surah "${{ inputs.surah || '0' }}" \
             --start-ayah "${{ inputs.start_ayah || '0' }}" \
-            --sfx-vol "${{ inputs.sfx_vol || '0.10' }}" \
+            --sfx-vol "${{ inputs.sfx_vol || '0.24' }}" \
             --target-dur "60" \
             $EXTRA_FLAGS \
             --out-prefix "daily_quran_reel"
