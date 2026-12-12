@@ -1,4 +1,4 @@
- #!/usr/bin/env python3
+#!/usr/bin/env python3
 """scripts/daily_quran_reel.py — الريل القرآني بالمنهج السلفي + ختم القرآن كاملاً بلا تكرار + منع تكرار الشرائح بـ vhash + صوت طبيعي نقي."""
 from __future__ import annotations
 
@@ -667,7 +667,8 @@ def _try_ai_draw(plan: dict, work_dir: Path, ai_ctx: dict, used_fids: set[str], 
     prompt_en, allow_t = str(ds.get("prompt_en") or "").strip(), bool(ds.get("allow_disbelievers_torment", False))
     if len(prompt_en) < 20 or not _is_sharia_safe_prompt(prompt_en, allow_t): return None
     hint = plan.get("lexicon_hint", "")
-    lit_prompt = f"{prompt_en}. {f'Verified Tafsir/Sunnah physical details: {hint}. ' if hint else ''}Dramatic clear lighting revealing foreground and background cleanly (never pitch-black), zero books, zero text."
+    hint_part = f"Verified Tafsir/Sunnah physical details: {hint}. " if hint else ""
+    lit_prompt = f"{prompt_en}. {hint_part}Dramatic clear lighting revealing foreground and background cleanly (never pitch-black), zero books, zero text."
     scope = "shared" if str(ds.get("scope")) == "shared" else "islamic"
     is_wrath = bool(ds.get("is_wrath", AYAH_SCENE_PROFILES[plan["theme"]].get("is_wrath", False)))
     ap = plan["audio_profile"]
@@ -971,7 +972,6 @@ def _pick_passage(args, state: dict, slot_key: str, excl_ids: set[str] | None = 
     excl = excl_ids or set()
     pool = ([p for p in QURAN_PASSAGES if p["category"] == args.preset] if (args.preset and args.preset not in ("auto", "random")) else QURAN_PASSAGES) or QURAN_PASSAGES
 
-    # أولوية للمقاطع الموضوعية التي لم تُنشر أي آية من أول آياتها بعد
     fresh_curated = [
         p for p in pool
         if p["id"] not in excl
@@ -983,16 +983,13 @@ def _pick_passage(args, state: dict, slot_key: str, excl_ids: set[str] | None = 
         if ch["id"] not in state[slot_key]: state[slot_key].append(ch["id"])
         return ch
 
-    # بعد استهلاك المقاطع الموضوعية المختارة: المشي عبر جميع سور القرآن الـ 114 آيةً بآية دون أي تكرار!
     for s_num in range(2, 115):
         tot = SURAH_AYAH_COUNTS.get(s_num, 7)
         for ay in range(1, tot + 1):
             if f"{s_num}:{ay}" not in published:
-                # نبحث عن بداية متصلة لا تقل عن آيتين (أو نهاية السورة)
                 cat = "stories" if s_num in (7, 11, 12, 18, 20, 21, 26, 28, 71) else ("paradise" if s_num in (55, 76, 89) else "cosmos")
                 return {"id": f"khatmah_s{s_num}_a{ay}", "category": cat, "surah": s_num, "start": ay, "max_end": min(tot, ay + 14)}
 
-    # السورة الأولى الفاتحة إن كانت متبقية
     for ay in range(1, 8):
         if f"1:{ay}" not in published:
             return {"id": f"khatmah_s1_a{ay}", "category": "paradise", "surah": 1, "start": ay, "max_end": 7}
@@ -1140,7 +1137,9 @@ def _assemble_variant(bmode: str, blbl: str, passage: dict, rec_k: str, auto_pic
     state["published_ayahs"] = list(dict.fromkeys(list(state.get("published_ayahs") or []) + pub_keys))
     _save_daily_state(state)
 
-    cap = f"📖 {s_name} (الآيات {start_ay}–{end_ay})\n🎙️ بصوت القارئ: {RECITERS[final_rec]['name_ar']}\n🏷️ الشعار: {blbl}\n⏱ المدة: {total_dur:.1f}ث | 🎞️ {len(timeline)} مشهد | 📦 {mb:.1f} MB | 📜 {len(state['published_ayahs'])}/{TOTAL_QURAN_AYAHS} آية\n{'🔊 مؤثرات طبيعية نقية' if sfx_wav else '🔇 تلاوة صافية خشوعاً'} | 🔥 {' • '.join(dict.fromkeys(s['theme'] for s in segs))}\n\n{_CFG_HASHTAGS}"
+    sfx_lbl = "🔊 مؤثرات طبيعية نقية" if sfx_wav else "🔇 تلاوة صافية خشوعاً"
+    th_lbl = " • ".join(dict.fromkeys(s["theme"] for s in segs))
+    cap = f"📖 {s_name} (الآيات {start_ay}–{end_ay})\n🎙️ بصوت القارئ: {RECITERS[final_rec]['name_ar']}\n🏷️ الشعار: {blbl}\n⏱ المدة: {total_dur:.1f}ث | 🎞️ {len(timeline)} مشهد | 📦 {mb:.1f} MB | 📜 {len(state['published_ayahs'])}/{TOTAL_QURAN_AYAHS} آية\n{sfx_lbl} | 🔥 {th_lbl}\n\n{_CFG_HASHTAGS}"
     print(f"✅ تم إنتاج [{blbl}] ({total_dur:.1f}ث | {mb:.1f} MB | تقدم الختمة: {len(state['published_ayahs'])}/{TOTAL_QURAN_AYAHS}): {out_mp4}", flush=True)
     _send_telegram(out_mp4, cap)
     return {"date": datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M"), "variant": bmode, "passage_id": chosen["id"], "surah": surah, "ayahs": f"{start_ay}-{end_ay}", "reciter": final_rec, "clips_count": len(timeline), "duration": round(total_dur, 1)}
@@ -1213,6 +1212,3 @@ def main():
 if __name__ == "__main__":
     main()
 ```
-
----
-اكتب **"تم"** لإرسال **الملف (4/4)** الأخير (`.github/workflows/daily_quran_reel.yml` بتعديل `sfx_vol` الافتراضي إلى `0.24` لوضوح الصوت الطبيعي أسفل التلاوة).
