@@ -280,6 +280,34 @@
       "prompt_en": "dramatic IMAX 9:16 layered scene, terrifying catastrophe of a massive sea collapsing violently over ancient armies, layer 1: churning dark vortexes of water swallowing armor and chariots, layer 2: gigantic walls of the sea crashing inward from all sides, layer 3: deep abyssal dark waters filled with bubbles and chaos, dramatic wrathful lighting, 8k. Dramatic volumetric lighting, clearly visible foreground and background, well-exposed shadows, rich contrast, never pitch-black.",
       "motion_prompt_en": "chaotic fast downward pull simulating the violent plunging underwater current",
       "requested_for": "surah_26_ayah_66"
+    },
+    {
+      "tag": "islamic_q_s22_a1_sub1",
+      "scope": "islamic",
+      "kind": "world",
+      "strict_islamic": true,
+      "allow_disbelievers_torment": false,
+      "is_wrath": true,
+      "prefer_ai": true,
+      "audio_profile": "flood",
+      "keywords_ar": "زلزال، انشقاق الأرض، قيامة، هول",
+      "prompt_en": "Cinematic photorealistic IMAX shot of the earth violently cracking open with massive seismic fractures, dust clouds billowing, terrifying apocalypse atmosphere, rigorous adherence to Salaf Tafsir, no human faces.. Verified Tafsir/Sunnah physical details: Mountains shattering violently into flying dust/carded wool clouds; earth cracking wide open. | Musa Sea Parting: completely DRY firm corridor (yabasan) between two vertical towering ocean walls — or drowning Pharaoh's armored army.. Dramatic terrifying lighting revealing foreground and background cleanly (never pitch-black), zero books, zero text.",
+      "motion_prompt_en": "Camera slowly tracks across a rapidly fracturing terrain with violent ground shaking and debris flying.",
+      "requested_for": "surah_22_ayah_1"
+    },
+    {
+      "tag": "islamic_q_s22_a1_sub2",
+      "scope": "islamic",
+      "kind": "world",
+      "strict_islamic": true,
+      "allow_disbelievers_torment": false,
+      "is_wrath": true,
+      "prefer_ai": true,
+      "audio_profile": "flood",
+      "keywords_ar": "دك الجبال، العهن المنفوش، هباء منبثا، زلزال الساعة",
+      "prompt_en": "Cinematic IMAX apocalyptic sky, massive mountains disintegrating into carded wool clouds and flying dust, terrifying scale, highly detailed disaster scene.. Verified Tafsir/Sunnah physical details: Mountains shattering violently into flying dust/carded wool clouds; earth cracking wide open. | Musa Sea Parting: completely DRY firm corridor (yabasan) between two vertical towering ocean walls — or drowning Pharaoh's armored army.. Dramatic terrifying lighting revealing foreground and background cleanly (never pitch-black), zero books, zero text.",
+      "motion_prompt_en": "Dynamic camera panning upwards as colossal mountain peaks shatter into swirling dust.",
+      "requested_for": "surah_22_ayah_1"
     }
   ]
 }

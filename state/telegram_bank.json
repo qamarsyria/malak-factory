@@ -38,6 +38,18 @@
         "stock_id": "pixabay:360",
         "audio_profile": "hellfire",
         "vhash": "9f243130b0973f8e"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA2trHjdCIjkCkzQc8KEd52QYfIP6IgAC0SoAApDo8VA0OpmIkqheij0E",
+        "msg_id": 875,
+        "duration": 6.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgAD0SoAApDo8VA",
+        "md5": "e4411737b0065f5b9a42a89b05378bf8",
+        "stock_id": "pixabay:224032",
+        "audio_profile": "hellfire",
+        "vhash": "7222363ccebe7b5f"
       }
     ],
     "islamic_hellfire_zaqqum_boiling": [
@@ -1893,6 +1905,19 @@
         "stock_id": "pixabay:137087",
         "audio_profile": "none",
         "vhash": "dfbe9f9753828388"
+      }
+    ],
+    "islamic_q_s22_a1_sub1": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA2prHjXR6NpJithvVGf_0eJIDuAkXwACzyoAApDo8VDPEQ3o9ES86z0E",
+        "msg_id": 874,
+        "duration": 4.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "file_unique_id": "AgADzyoAApDo8VA",
+        "md5": "b2ca5d0481243b6ab09898b450b45fc9",
+        "audio_profile": "flood",
+        "vhash": "fd7b6b0b4f481030"
       }
     ]
   },
