@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """scripts/daily_quran_reel.py — الريل القرآني بالمنهج السلفي + الاستعاذة الصافية + مطابقة الصوت والمشهد للآية."""
 from __future__ import annotations
 
@@ -32,7 +33,7 @@ try:
 except Exception:
     _repo_is_safe_tag = None
 
-UA_HEADER = {"User-Agent": "MalakAlMarifa/12.1 (https://github.com/qamarsyria/malak-factory)"}
+UA_HEADER = {"User-Agent": "MalakAlMarifa/12.3 (https://github.com/qamarsyria/malak-factory)"}
 DAILY_STATE_FILE = _REPO_ROOT / "state" / "quran_daily_state.json"
 GEMINI_CATALOG_FILE = _REPO_ROOT / "state" / "gemini_bank_catalog.json"
 CHANNEL_NAME_AR = os.getenv("CHANNEL_BRAND_AR", "ملاك المعرفة").strip()
@@ -109,7 +110,7 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         {"bird", "birds", "chirp", "water", "river", "stream", "rain", "ocean", "sea", "wave", "waterfall", "candle", "match", "lighter", "stove", "bbq", "grill", "pan"},
         ["Category:Sounds of burning", "Category:Sounds of fire"],
         ["fire crackling", "wildfire", "burning fire", "forest fire"],
-        "highpass=f=60,lowpass=f=6500,treble=g=2:f=3200", _G_HELL, True, "hellfire", ab=False, aw=False, af=True,
+        "highpass=f=95,lowpass=f=6500,treble=g=2.5:f=2800", _G_HELL, True, "hellfire", ab=False, aw=False, af=True,
     ),
     "volcano": _p(
         "بركان حمم شواظ",
@@ -125,7 +126,7 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         {"bird", "birds", "chirp", "water", "ocean", "rain", "river", "stream", "waterfall", "splash", "kettle"},
         ["Category:Sounds of volcanoes", "Category:Sounds of fire", "Category:Audio files of explosions"],
         ["volcano", "lava", "eruption", "deep rumble"],
-        "highpass=f=55,lowpass=f=4500,equalizer=f=320:t=q:w=1.4:g=4", _G_HELL, True, "volcano", ab=False, aw=False, af=True,
+        "highpass=f=95,lowpass=f=4800,equalizer=f=450:t=q:w=1.2:g=5", _G_HELL, True, "volcano", ab=False, aw=False, af=True,
     ),
     "apocalypse_sky": _p(
         "كورت انكدرت انفطرت انتثرت انشقت كشطت طمست فرجت ورده كالدهان كالمهل نفخ صور اجداث صيحه واحده فزع بروج",
@@ -141,7 +142,7 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         {"bird", "birds", "chirp", "calm"},
         ["Category:Audio files of thunder", "Category:Audio files of explosions"],
         ["thunderstorm", "earthquake rumble", "deep thunder"],
-        "highpass=f=55,lowpass=f=4500,equalizer=f=340:t=q:w=1.4:g=4", _G_HELL, True, "earthquake", ab=False, aw=False, af=False,
+        "highpass=f=95,lowpass=f=4800,equalizer=f=450:t=q:w=1.2:g=5", _G_HELL, True, "earthquake", ab=False, aw=False, af=False,
     ),
     "thunder": _p(
         "رعد برق صاعق صواعق صيح",
@@ -157,7 +158,7 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         {"bird", "birds", "chirp", "tweet"},
         ["Category:Audio files of thunder"],
         ["thunderclap", "thunderstorm", "thunder"],
-        "highpass=f=55,lowpass=f=4800,equalizer=f=300:t=q:w=1.5:g=3", f"{_G_CLEAR},colorbalance=rs=-0.03:gs=0.00:bs=0.05", True, "thunder", ab=False, aw=True, af=False,
+        "highpass=f=95,lowpass=f=5000,equalizer=f=420:t=q:w=1.3:g=4", f"{_G_CLEAR},colorbalance=rs=-0.03:gs=0.00:bs=0.05", True, "thunder", ab=False, aw=True, af=False,
     ),
     "rain": _p(
         "مطر منهمر ودق غمام امطرنا غيث",
@@ -189,7 +190,7 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         {"bird", "birds", "chirp", "water", "rain", "door"},
         ["Category:Recordings of wind"],
         ["wind blowing", "howling wind", "gale wind"],
-        "highpass=f=80,lowpass=f=3200", _G_CLEAR, True, "wind", ab=False, aw=False, af=False,
+        "highpass=f=110,lowpass=f=3600", _G_CLEAR, True, "wind", ab=False, aw=False, af=False,
     ),
     "earthquake": _p(
         "زلزل زلزال دكت دكا رجه رجف بست نسفت سيرت عهن جبال خسف تشقق تصعد مدت قبور بعثرت اثقال قارعه طامه صاخه حاقه تنهار دمار",
@@ -205,7 +206,7 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         {"bird", "birds", "water", "rain", "ocean", "river", "stream", "waterfall", "train"},
         ["Category:Sounds of avalanches", "Category:Audio files of thunder"],
         ["rockslide", "landslide", "earthquake", "avalanche", "falling rocks"],
-        "highpass=f=55,lowpass=f=4200,equalizer=f=320:t=q:w=1.4:g=4", _G_CLEAR, True, "earthquake", ab=False, aw=False, af=False,
+        "highpass=f=95,lowpass=f=4500,equalizer=f=450:t=q:w=1.2:g=5", _G_CLEAR, True, "earthquake", ab=False, aw=False, af=False,
     ),
     "flood": _p(
         "بحار بحر سجرت فجرت طوفان موج غرق اغرقنا سفينه جري تبتلع يغيض اليم عرم فرعون",
@@ -221,7 +222,7 @@ AYAH_SCENE_PROFILES: dict[str, dict] = {
         {"bird", "birds", "gull", "seagull", "fire", "fountain", "stream", "brook"},
         ["Category:Sounds of waves", "Category:Audio files of ocean waves"],
         ["ocean waves", "crashing waves", "sea waves"],
-        "highpass=f=70,lowpass=f=4200", f"{_G_CLEAR},colorbalance=rs=-0.03:gs=0.00:bs=0.05", True, "flood", ab=False, aw=True, af=False,
+        "highpass=f=95,lowpass=f=4500", f"{_G_CLEAR},colorbalance=rs=-0.03:gs=0.00:bs=0.05", True, "flood", ab=False, aw=True, af=False,
     ),
     "water_spring": _p(
         "عين عيون ينبوع تفجرت انبجست مغتسل سري نبع زمزم نهر كوثر تسنيم سلسبيل بركات بركه بحيره ماء",
@@ -327,8 +328,8 @@ SFX_FALLBACK_CHAIN: dict[str, list[str]] = {
     "wind": ["rain", "thunder"],
 }
 SFX_REL_GAIN: dict[str, float] = {
-    "rain": 1.15, "water_spring": 1.10, "waterfall": 1.00, "birds": 1.00,
-    "wind": 1.10, "hellfire": 1.20, "volcano": 1.25, "thunder": 1.20, "earthquake": 1.25, "flood": 1.15,
+    "rain": 1.00, "water_spring": 1.00, "waterfall": 1.00, "birds": 1.00,
+    "wind": 1.05, "hellfire": 1.12, "volcano": 1.15, "thunder": 1.12, "earthquake": 1.15, "flood": 1.08,
 }
 
 BAD_STOCK_WORDS = set("text title intro outro logo subscribe watermark news graphic chart infographic banner template promo typography letter word alphabet font subtitle caption sign billboard screen laptop phone animation cartoon 3d render briefing interview press military army soldier war weapon satellite radar map bonfire campfire fireplace hearth candle candles match lighter sparkler firework cigarette cigar torch bbq grill kitchen stove macro close-up birthday romantic cozy toy miniature model countdown timer number numbers digits clock sdo nasa panel book books notebook notepad diary journal paper pages library desk study pen pencil writing handwriting newspaper magazine industrial factory refinery pipeline wood logs twig charcoal coal camping camper tent".split())
@@ -558,9 +559,9 @@ def _get_dur(path: Path) -> float:
     return max(0.3, float((r.stdout or "").strip() or 5.0))
 
 
-def _measure_band_db(path: Path, af: str) -> float:
+def _measure_band_db(path: Path, af: str, max_sec: int = 30) -> float:
     try:
-        r = subprocess.run(["ffmpeg", "-v", "info", "-i", str(path), "-t", "12", "-af", f"{af},volumedetect", "-f", "null", "-"], capture_output=True, text=True, timeout=18)
+        r = subprocess.run(["ffmpeg", "-v", "info", "-i", str(path), "-t", str(max_sec), "-af", f"{af},volumedetect", "-f", "null", "-"], capture_output=True, text=True, timeout=18)
         m = re.search(r"mean_volume:\s*([-\d.]+)\s*dB", r.stderr or "")
         return float(m.group(1)) if m else -99.0
     except Exception: return -99.0
@@ -584,6 +585,30 @@ def _local_halal_audio_audit(path: Path, sfx_profile: str) -> bool:
     if sfx_profile in ("rain", "water_spring", "waterfall", "flood", "wind"):
         return mid_db > -42.0 and high_db > -56.0
     return True
+
+
+def _ensure_phone_audible_sfx(cw: Path, sfx_profile: str) -> None:
+    """يضمن أن المؤثر الصوتي يمتلك طاقة واضحة في النطاق المسموع على الجوال (200-2500 Hz) وليس مجرد ذبذبات تحت-سمعية."""
+    if not cw.exists():
+        return
+    mid_db = _measure_band_db(cw, "bandpass=f=1000:w=1600")
+    if mid_db >= -23.5:
+        return
+    dur = max(4.0, _get_dur(cw))
+    upgraded = cw.with_suffix(".aud.wav")
+    try:
+        if sfx_profile in ("earthquake", "volcano", "apocalypse_sky"):
+            tex = f"anoisesrc=color=pink:r=44100:d={dur:.2f},bandpass=f=480:w=420,tremolo=f=0.40:d=0.45,volume=0.80[t1];anoisesrc=color=pink:r=44100:d={dur:.2f},highpass=f=900,lowpass=f=3400,compand=attacks=0.004:decays=0.07:points=-80/-80|-16/-80|-9/-5|0/-1,volume=0.55[t2];[0:a][t1][t2]amix=inputs=3:duration=first:normalize=0,highpass=f=95,aformat=channel_layouts=stereo,loudnorm=I=-13:TP=-1.0:LRA=8[out]"
+        elif sfx_profile == "hellfire":
+            tex = f"anoisesrc=color=pink:r=44100:d={dur:.2f},highpass=f=1200,lowpass=f=5800,compand=attacks=0.002:decays=0.04:points=-80/-80|-15/-80|-8/-4|0/-1,volume=0.85[cr];[0:a][cr]amix=inputs=2:duration=first:normalize=0,highpass=f=95,aformat=channel_layouts=stereo,loudnorm=I=-13:TP=-1.0:LRA=8[out]"
+        else:
+            tex = "[0:a]highpass=f=95,equalizer=f=700:t=q:w=1.2:g=5,aformat=channel_layouts=stereo,loudnorm=I=-13:TP=-1.0:LRA=8[out]"
+        _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(cw), "-filter_complex", tex, "-map", "[out]", str(upgraded)], 25)
+        if upgraded.exists() and upgraded.stat().st_size > 20000:
+            cw.unlink(missing_ok=True); upgraded.rename(cw)
+            print(f"   📱🔊 تعزيز نطاق سماعة الجوال لـ {sfx_profile} (mid={_measure_band_db(cw, 'bandpass=f=1000:w=1600'):.1f} dB)", flush=True)
+    except Exception:
+        upgraded.unlink(missing_ok=True)
 
 
 def _clean_html(txt: str) -> str:
@@ -794,35 +819,35 @@ def _synthesize_natural_sfx(sfx_profile: str, out_wav: Path, dur: float = 10.0) 
     try:
         if sfx_profile == "hellfire":
             fc = (
-                f"anoisesrc=color=brown:r=44100:d={dur:.1f},highpass=f=65,lowpass=f=850,tremolo=f=0.45:d=0.42,volume=0.80[roar];"
-                f"anoisesrc=color=pink:r=44100:d={dur:.1f},highpass=f=1200,lowpass=f=6200,compand=attacks=0.002:decays=0.04:points=-80/-80|-15/-80|-8/-4|0/-1,volume=0.90[crackle];"
-                f"anoisesrc=color=pink:r=44100:d={dur:.1f},bandpass=f=650:w=550,tremolo=f=0.7:d=0.35,volume=0.35[blaze];"
-                f"[roar][crackle][blaze]amix=inputs=3:normalize=0,aformat=channel_layouts=stereo,loudnorm=I=-15:TP=-1.5:LRA=11[out]"
+                f"anoisesrc=color=brown:r=44100:d={dur:.1f},highpass=f=95,lowpass=f=900,tremolo=f=0.45:d=0.40,volume=0.85[roar];"
+                f"anoisesrc=color=pink:r=44100:d={dur:.1f},highpass=f=1200,lowpass=f=6000,compand=attacks=0.002:decays=0.04:points=-80/-80|-15/-80|-8/-4|0/-1,volume=0.95[crackle];"
+                f"anoisesrc=color=pink:r=44100:d={dur:.1f},bandpass=f=650:w=550,tremolo=f=0.7:d=0.35,volume=0.45[blaze];"
+                f"[roar][crackle][blaze]amix=inputs=3:normalize=0,aformat=channel_layouts=stereo,loudnorm=I=-13:TP=-1.0:LRA=8[out]"
             )
         elif sfx_profile in ("volcano", "earthquake", "apocalypse_sky"):
             fc = (
-                f"anoisesrc=color=brown:r=44100:d={dur:.1f},highpass=f=60,lowpass=f=480,tremolo=f=0.38:d=0.52,volume=0.85[sub];"
-                f"anoisesrc=color=pink:r=44100:d={dur:.1f},bandpass=f=420:w=360,tremolo=f=0.30:d=0.45,volume=0.65[rumble_mid];"
-                f"anoisesrc=color=pink:r=44100:d={dur:.1f},highpass=f=900,lowpass=f=3600,compand=attacks=0.004:decays=0.07:points=-80/-80|-16/-80|-9/-5|0/-1,volume=0.48[debris];"
-                f"[sub][rumble_mid][debris]amix=inputs=3:normalize=0,aformat=channel_layouts=stereo,loudnorm=I=-15:TP=-1.5:LRA=11[out]"
+                f"anoisesrc=color=brown:r=44100:d={dur:.1f},highpass=f=95,lowpass=f=520,tremolo=f=0.38:d=0.48,volume=0.80[sub];"
+                f"anoisesrc=color=pink:r=44100:d={dur:.1f},bandpass=f=480:w=400,tremolo=f=0.30:d=0.42,volume=0.80[rumble_mid];"
+                f"anoisesrc=color=pink:r=44100:d={dur:.1f},highpass=f=900,lowpass=f=3600,compand=attacks=0.004:decays=0.07:points=-80/-80|-16/-80|-9/-5|0/-1,volume=0.60[debris];"
+                f"[sub][rumble_mid][debris]amix=inputs=3:normalize=0,aformat=channel_layouts=stereo,loudnorm=I=-13:TP=-1.0:LRA=8[out]"
             )
         elif sfx_profile == "thunder":
             fc = (
-                f"anoisesrc=color=brown:r=44100:d={dur:.1f},highpass=f=60,lowpass=f=650,tremolo=f=0.28:d=0.68,volume=0.90[roll];"
-                f"anoisesrc=color=pink:r=44100:d={dur:.1f},highpass=f=350,lowpass=f=3400,volume=0.38[storm];"
-                f"[roll][storm]amix=inputs=2:normalize=0,aformat=channel_layouts=stereo,loudnorm=I=-15:TP=-1.5:LRA=11[out]"
+                f"anoisesrc=color=brown:r=44100:d={dur:.1f},highpass=f=95,lowpass=f=680,tremolo=f=0.28:d=0.62,volume=0.85[roll];"
+                f"anoisesrc=color=pink:r=44100:d={dur:.1f},highpass=f=350,lowpass=f=3400,volume=0.50[storm];"
+                f"[roll][storm]amix=inputs=2:normalize=0,aformat=channel_layouts=stereo,loudnorm=I=-13:TP=-1.0:LRA=8[out]"
             )
         elif sfx_profile == "wind":
-            fc = f"anoisesrc=color=pink:r=44100:d={dur:.1f},bandpass=f=520:w=420,tremolo=f=0.28:d=0.60,aformat=channel_layouts=stereo,loudnorm=I=-15:TP=-1.5:LRA=11[out]"
+            fc = f"anoisesrc=color=pink:r=44100:d={dur:.1f},bandpass=f=540:w=440,tremolo=f=0.28:d=0.58,aformat=channel_layouts=stereo,loudnorm=I=-13:TP=-1.0:LRA=8[out]"
         elif sfx_profile == "flood":
             fc = (
-                f"anoisesrc=color=brown:r=44100:d={dur:.1f},highpass=f=70,lowpass=f=1100,tremolo=f=0.20:d=0.68,volume=0.80[surf];"
-                f"anoisesrc=color=pink:r=44100:d={dur:.1f},bandpass=f=1600:w=1200,tremolo=f=0.20:d=0.60,volume=0.42[foam];"
-                f"[surf][foam]amix=inputs=2:normalize=0,aformat=channel_layouts=stereo,loudnorm=I=-15:TP=-1.5:LRA=11[out]"
+                f"anoisesrc=color=brown:r=44100:d={dur:.1f},highpass=f=95,lowpass=f=1100,tremolo=f=0.20:d=0.62,volume=0.80[surf];"
+                f"anoisesrc=color=pink:r=44100:d={dur:.1f},bandpass=f=1600:w=1200,tremolo=f=0.20:d=0.58,volume=0.52[foam];"
+                f"[surf][foam]amix=inputs=2:normalize=0,aformat=channel_layouts=stereo,loudnorm=I=-13:TP=-1.0:LRA=8[out]"
             )
         elif sfx_profile in ("rain", "water_spring", "waterfall", "paradise"):
             hp, lp, tf = ("380", "4800", "0.14") if sfx_profile == "rain" else ("260", "3500", "0.32")
-            fc = f"anoisesrc=color=pink:r=44100:d={dur:.1f},highpass=f={hp},lowpass=f={lp},tremolo=f={tf}:d=0.22,aformat=channel_layouts=stereo,loudnorm=I=-16:TP=-1.5:LRA=11[out]"
+            fc = f"anoisesrc=color=pink:r=44100:d={dur:.1f},highpass=f={hp},lowpass=f={lp},tremolo=f={tf}:d=0.22,aformat=channel_layouts=stereo,loudnorm=I=-14:TP=-1.0:LRA=8[out]"
         else:
             return False
         _run(["ffmpeg", "-y", "-loglevel", "error", "-filter_complex", fc, "-map", "[out]", str(out_wav)], 25)
@@ -1011,7 +1036,7 @@ def _is_sharia_safe_prompt(prompt_en: str, allow_torment: bool) -> bool:
 
 
 def _fallback_salafi_draw_scene(surah: int, ayah: int, theme: str, hint: str, raw_text: str) -> dict | None:
-    """يبني خطة رسم سلفية حرفية مهيبـة تلقائياً للآيات الحرجة إذا تعذر Gemini."""
+    """يبني خطة رسم سلفية حرفية مهيبة تلقائياً للآيات الحرجة إذا تعذر Gemini."""
     if theme == "hellfire":
         return {
             "tag": f"islamic_hell_s{surah}_a{ayah}",
@@ -1079,7 +1104,8 @@ def _meta_audio_ok(blob: str, prof: dict) -> bool:
 
 def _fetch_sfx_sample(sfx_profile: str, visual_brief: str, work_dir: Path, cache: dict[str, Path | None], gemini: _GeminiPoolClient | None, _visited: set[str] | None = None) -> Path | None:
     if not sfx_profile or sfx_profile == "none" or sfx_profile not in AYAH_SCENE_PROFILES: return None
-    if sfx_profile in cache and cache[sfx_profile] is not None: return cache[sfx_profile]
+    if sfx_profile in cache and cache[sfx_profile] is not None and cache[sfx_profile].exists():
+        return cache[sfx_profile]
     visited = set(_visited or set()) | {sfx_profile}
     prof = AYAH_SCENE_PROFILES[sfx_profile]; paf = prof.get("sfx_post_af", "anull")
     sfx_t0, checked = time.time(), 0
@@ -1099,9 +1125,10 @@ def _fetch_sfx_sample(sfx_profile: str, visual_brief: str, work_dir: Path, cache
                         if _dl_file(pv, rm, 14, 15000, 4_500_000) and _get_dur(rm) >= 3.5 and _passes_spectral_audit(rm):
                             ok_p, gem_ok = _gemini_audio_pure(rm, sfx_profile, visual_brief, gemini)
                             if ok_p or (not gem_ok and _local_halal_audio_audit(rm, sfx_profile)):
-                                _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(rm), "-af", f"{trim_af},{paf},aresample=44100,aformat=channel_layouts=stereo,loudnorm=I=-15:TP=-1.5:LRA=11", str(cw)], 25)
+                                _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(rm), "-af", f"{trim_af},{paf},aresample=44100,aformat=channel_layouts=stereo,loudnorm=I=-13:TP=-1.0:LRA=8", str(cw)], 25)
                                 rm.unlink(missing_ok=True)
                                 if cw.exists() and cw.stat().st_size > 20000 and _get_dur(cw) >= 2.0 and _measure_band_db(cw, "anull") > -28.0:
+                                    _ensure_phone_audible_sfx(cw, sfx_profile)
                                     if ok_p:
                                         print(f"   ✅🔊 مؤثر Freesound موثق ({sfx_profile} | {_measure_band_db(cw, 'anull'):.1f} dB)", flush=True)
                                         cache[sfx_profile] = cw; return cw
@@ -1139,9 +1166,10 @@ def _fetch_sfx_sample(sfx_profile: str, visual_brief: str, work_dir: Path, cache
                 if _dl_file(url, ra, 14, 15000, 4_500_000) and _get_dur(ra) >= 3.5 and _passes_spectral_audit(ra):
                     ok_p, gem_ok = _gemini_audio_pure(ra, sfx_profile, visual_brief, gemini)
                     if ok_p or (not gem_ok and _local_halal_audio_audit(ra, sfx_profile)):
-                        _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(ra), "-af", f"{trim_af},{paf},aresample=44100,aformat=channel_layouts=stereo,loudnorm=I=-15:TP=-1.5:LRA=11", str(cw)], 30)
+                        _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(ra), "-af", f"{trim_af},{paf},aresample=44100,aformat=channel_layouts=stereo,loudnorm=I=-13:TP=-1.0:LRA=8", str(cw)], 30)
                         ra.unlink(missing_ok=True)
                         if cw.exists() and cw.stat().st_size > 20000 and _get_dur(cw) >= 2.0 and _measure_band_db(cw, "anull") > -28.0:
+                            _ensure_phone_audible_sfx(cw, sfx_profile)
                             if ok_p:
                                 print(f"   ✅🔊 مؤثر Wikimedia موثق ({sfx_profile} | {_measure_band_db(cw, 'anull'):.1f} dB)", flush=True)
                                 cache[sfx_profile] = cw; return cw
@@ -1195,7 +1223,7 @@ def _encode_visible(src_mp4: Path, out_mp4: Path) -> bool:
 def _try_ai_draw(plan: dict, work_dir: Path, ai_ctx: dict, run_used_fids: set[str], u_hashes: set[str], bank_state: dict, gemini: _GeminiPoolClient | None) -> tuple[Path, str] | None:
     ds = plan.get("draw_scene")
     if not isinstance(ds, dict) or api_bank_worker is None or not ai_ctx.get("enabled"): return None
-    if ai_ctx["drawn"] >= ai_ctx["max_draws"] or (time.time() - ai_ctx["t0"]) > 420 or (not ai_ctx["deapi_key"] and len(ai_ctx["exhausted_tokens"]) >= len(ai_ctx["hf_tokens"])):
+    if ai_ctx["drawn"] >= ai_ctx["max_draws"] or (time.time() - ai_ctx["t0"]) > 960 or (not ai_ctx["deapi_key"] and len(ai_ctx["exhausted_tokens"]) >= len(ai_ctx["hf_tokens"])):
         return None
     raw_tag = re.sub(r"[^a-z0-9_]", "_", str(ds.get("tag") or "").lower()).strip("_")
     if len(raw_tag) < 6 or not _is_world_bank_tag(raw_tag):
@@ -1495,26 +1523,38 @@ def _fetch_clips(plan: dict, needed: int, work_dir: Path, u_urls: set[str], u_id
 
 
 def _build_timeline_sfx(timeline: list[dict], total_dur: float, work_dir: Path, cache: dict, gemini: _GeminiPoolClient | None, tag: str) -> Path | None:
-    wavs, active_cnt, cur = [], 0, 0.0
+    spans: list[dict] = []
+    cur = 0.0
     for i, ts in enumerate(timeline):
         dur = max(0.3, (total_dur - cur) if i == len(timeline) - 1 else ts["dur"]); cur += dur
-        sfx_p = ts.get("audio_profile") or "none"
-        smp = _fetch_sfx_sample(sfx_p, ts.get("brief", ""), work_dir, cache, gemini) if sfx_p != "none" else None
+        ap = ts.get("audio_profile") or "none"
+        if spans and spans[-1]["ap"] == ap:
+            spans[-1]["dur"] += dur
+        else:
+            spans.append({"ap": ap, "dur": dur, "brief": ts.get("brief", "")})
+
+    wavs, active_spans = [], 0
+    for i, sp in enumerate(spans):
+        dur, sfx_p = sp["dur"], sp["ap"]
+        smp = _fetch_sfx_sample(sfx_p, sp["brief"], work_dir, cache, gemini) if sfx_p != "none" else None
         out = work_dir / f"{tag}_sfx_{i}.wav"
         if smp and smp.exists():
-            active_cnt += 1
+            active_spans += 1
+            _ensure_phone_audible_sfx(smp, sfx_p)
             gain = SFX_REL_GAIN.get(sfx_p, 1.0)
-            _run(["ffmpeg", "-y", "-loglevel", "error", "-stream_loop", "-1", "-i", str(smp), "-t", f"{dur:.3f}", "-af", f"volume={gain:.2f},afade=t=in:st=0:d=0.30:curve=hsin,afade=t=out:st={max(0.0, dur - 0.35):.3f}:d=0.35:curve=hsin,aresample=44100,aformat=channel_layouts=stereo", str(out)], 30)
+            _run(["ffmpeg", "-y", "-loglevel", "error", "-stream_loop", "-1", "-i", str(smp), "-t", f"{dur:.3f}", "-af", f"volume={gain:.2f},afade=t=in:st=0:d=0.20:curve=hsin,afade=t=out:st={max(0.0, dur - 0.25):.3f}:d=0.25:curve=hsin,aresample=44100,aformat=channel_layouts=stereo", str(out)], 30)
+            print(f"   🎵 [مقطع صوتي {i+1}] {sfx_p} ({dur:.1f}ث) | مصدر={smp.name} | mid={_measure_band_db(out, 'bandpass=f=1000:w=1600'):.1f} dB", flush=True)
         else:
             _run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"anullsrc=r=44100:cl=stereo:d={dur:.3f}", str(out)], 20)
         wavs.append(out)
-    if active_cnt == 0:
+    if active_spans == 0:
         print("   🔇 [تجهيز المؤثرات] لا توجد مشاهد بصوت نشط في هذا المقطع.", flush=True)
         return None
     full = work_dir / f"{tag}_full_sfx.wav"
     _run(["ffmpeg", "-y", "-loglevel", "error", *[a for p in wavs for a in ("-i", str(p))], "-filter_complex", "".join(f"[{i}:a]" for i in range(len(wavs))) + f"concat=n={len(wavs)}:v=0:a=1[a]", "-map", "[a]", "-t", f"{total_dur:.3f}", str(full)], 60)
-    db_lvl = _measure_band_db(full, "anull") if full.exists() else -99.0
-    print(f"   🔊 [تجهيز المؤثرات] مسار الصوت جاهز ({db_lvl:.1f} dB | مشاهد بصوت={active_cnt}/{len(timeline)})", flush=True)
+    db_lvl = _measure_band_db(full, "anull", 90) if full.exists() else -99.0
+    mid_lvl = _measure_band_db(full, "bandpass=f=1000:w=1600", 90) if full.exists() else -99.0
+    print(f"   🔊 [تجهيز المؤثرات] كامل={db_lvl:.1f} dB | نطاق الجوال={mid_lvl:.1f} dB | مقاطع صوتية={active_spans}/{len(spans)}", flush=True)
     return full if (full.exists() and db_lvl > -48.0) else None
 
 
@@ -1691,24 +1731,24 @@ def _assemble_variant(bmode: str, blbl: str, passage: dict, rec_k: str, auto_pic
             inputs.extend(["-loop", "1", "-t", f"{total_dur:.3f}", "-i", str(sp)]); fc.append(f"[{cur_v}][{next_i}:v]overlay=0:0:enable='between(t,{cd['start']:.3f},{cd['end']:.3f})':shortest=1[vs{ci}];"); cur_v = f"vs{ci}"; next_i += 1
 
     sv = max(0.0, min(0.50, args.sfx_vol))
-    eff_sv = min(0.85, sv * 2.10)
+    eff_sv = min(0.95, max(0.35, sv * 2.80)) if sv > 0 else 0.0
     fade_a_st, fade_v_st = max(0.0, total_dur - 1.25), max(0.0, total_dur - 0.55)
     if sfx_i >= 0 and eff_sv > 0:
         fc.append(
-            f"[0:a]loudnorm=I=-14:TP=-1.5:LRA=11,aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,asplit=2[recit][recit_sc];"
-            f"[{sfx_i}:a]atrim=0:{total_dur:.3f},asetpts=PTS-STARTPTS,aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,volume={eff_sv:.2f}[sfx_pre];"
-            f"[sfx_pre][recit_sc]sidechaincompress=threshold=0.24:ratio=1.5:attack=60:release=450[sfx];"
+            f"[0:a]loudnorm=I=-14:TP=-1.5:LRA=11,aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo[recit];"
+            f"[{sfx_i}:a]atrim=0:{total_dur:.3f},asetpts=PTS-STARTPTS,aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,"
+            f"equalizer=f=2000:t=q:w=1.0:g=-2.5,volume={eff_sv:.2f}[sfx];"
             f"[recit][sfx]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95,afade=t=out:st={fade_a_st:.3f}:d=1.20:curve=hsin[aout];"
         )
     else:
         fc.append(f"[0:a]loudnorm=I=-14:TP=-1.5:LRA=11,alimiter=limit=0.95,afade=t=out:st={fade_a_st:.3f}:d=1.20:curve=hsin[aout];")
     fc.append(f"[{cur_v}]fade=t=out:st={fade_v_st:.3f}:d=0.55,format=yuv420p[vout]")
 
-    print(f"🎬 [{blbl}] جاري المونتاج ({len(timeline)} مشهد | مستوى مزج المؤثرات={int(eff_sv*100)}%)...", flush=True)
+    print(f"🎬 [{blbl}] جاري المونتاج ({len(timeline)} مشهد | دمج مباشر للمؤثرات={int(eff_sv*100)}% بدون خنق)...", flush=True)
     _run(["ffmpeg", "-y", "-loglevel", "error", *inputs, "-filter_complex", "".join(fc), "-map", "[vout]", "-map", "[aout]", "-t", f"{total_dur:.3f}", "-c:v", "libx264", "-preset", "medium", "-crf", "25", "-maxrate", "950k", "-bufsize", "1900k", "-movflags", "+faststart", "-fps_mode", "cfr", "-c:a", "aac", "-b:a", "128k", "-ar", "44100", str(out_mp4)], 360)
     mb = out_mp4.stat().st_size / (1024 * 1024)
     cap = f"📖 {s_name} (الآيات {chosen['start']}–{end_ay})\n🎙️ بصوت القارئ: {RECITERS[final_rec]['name_ar']}\n🏷️ الشعار: {blbl}\n⏱ المدة: {total_dur:.1f}ث | 🎞️ {len(timeline)} مشهد | 📦 {mb:.1f} MB\n{'🔊 مؤثرات طبيعية نقية مطابقة للمشهد' if sfx_wav else '🔇 تلاوة صافية خشوعاً'} | 🔥 {' • '.join(dict.fromkeys(s['theme'] for s in ayah_segs))}\n\n{_CFG_HASHTAGS}"
-    print(f"✅ تم إنتاج [{blbl}] ({total_dur:.1f}ث | {mb:.1f} MB): {out_mp4}", flush=True)
+    print(f"✅ تم إنتاج [{blbl}] ({total_dur:.1f}ث | {mb:.1f} MB | مستوى صوت الفيديو={_measure_band_db(out_mp4, 'anull', 90):.1f} dB): {out_mp4}", flush=True)
     _send_telegram(out_mp4, cap)
     return {"date": datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M"), "variant": bmode, "passage_id": chosen["id"], "surah": surah, "ayahs": f"{chosen['start']}-{end_ay}", "reciter": final_rec, "clips_count": len(timeline), "duration": round(total_dur, 1)}
 
