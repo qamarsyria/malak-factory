@@ -194,6 +194,8 @@ jobs:
       - name: Apply v4.0-clean RVC to YouTube Husary
         if: steps.audio.outcome == 'success' && env.ENABLE_YT_RVC == 'true'
         id: rvc_audio
+        env:
+          RVC_MIX_RATIO: "0.20"
         run: |
           python -u scripts/apply_rvc_to_quran.py \
             "out/yt_${{ steps.gen.outputs.ep_name }}.mp3" \
@@ -224,7 +226,7 @@ jobs:
           ENABLE_QURAN_SFX: "1"
           USE_ISLAMIC_CARDS: "1"
           ENABLE_HERO_I2V: "1"
-          MAX_HERO_I2V_SHOTS: "2"
+          MAX_HERO_I2V_SHOTS: "16"
           ENABLE_8D_RAYS: "0"
           ENABLE_8D_PARTICLES: "0"
         run: |
