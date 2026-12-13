@@ -2,7 +2,7 @@
 apply_rvc_to_quran.py — تطبيق بصمة الصوت (clean.pth v4.0) على آيات القرآن فقط في حلقات القصص
 - يقرأ: <yt_audio.mp3> <yt_meta.json> <out_yt_rvc.mp3>
 - يُبقي فقرات السرد (Gemini) كما هي بدون RVC للحفاظ على نقائها.
-- يمزج آيات القارئ الأصلي (80%) مع بصمة clean.pth (20%) مع هندسة الوضوح وصدى المسجد الهادئ،
+- يمزج الصوت الأصلي (55%) مع بصمة clean.pth (45%) مع هندسة الوضوح وصدى المسجد الهادئ،
   ويحدّث مدد _meta.json لتبقى الترجمة والرسم العثماني متطابقة تماماً مع الصوت.
 """
 
@@ -22,8 +22,8 @@ RVC_DIR = _REPO_ROOT / "rvc"
 TARGET_SR = 48000
 GAP_SEC = 0.20
 
-ORIG_VOICE_RATIO = 0.80  # نسبة صوت القارئ الأصلي (80%)
-RVC_VOICE_RATIO = 0.20   # نسبة صوت البصمة RVC (20%)
+ORIG_VOICE_RATIO = 0.55  # نسبة صوت القارئ الأصلي (55%)
+RVC_VOICE_RATIO = 0.45   # نسبة صوت البصمة RVC (45%)
 
 
 def get_dur(path: Path) -> float:
@@ -75,9 +75,9 @@ def run_rvc_cli(
 
 
 def _parse_my_pitch(raw_spec: str, audio_for_f0: Path) -> int:
-    s = (raw_spec or "0").strip().lower()
+    s = (raw_spec or "-4").strip().lower()
     if s == "auto":
-        auto_pitch = 0
+        auto_pitch = -4
         try:
             import librosa
             import numpy as np
@@ -89,14 +89,14 @@ def _parse_my_pitch(raw_spec: str, audio_for_f0: Path) -> int:
                 auto_pitch = round(12 * math.log2(125.0 / input_hz))
                 print(f"   🎯 تحليل طبقة الصوت لبصمتي: {input_hz:.1f} Hz | Auto={auto_pitch}", flush=True)
         except Exception as e:
-            print(f"   ⚠️ تعذر التحليل التلقائي ({e}) — استخدام 0", flush=True)
+            print(f"   ⚠️ تعذر التحليل التلقائي ({e}) — استخدام -4", flush=True)
         return max(-7, min(5, auto_pitch))
 
     val = int(re.sub(r"[^0-9\-+]", "", s))
     return max(-12, min(12, val))
 
 
-def convert_ayah_with_clean(in_48k: Path, out_wav: Path, pitch_spec: str = "0"):
+def convert_ayah_with_clean(in_48k: Path, out_wav: Path, pitch_spec: str = "-4"):
     clean_w = RVC_DIR / "assets" / "weights" / "clean.pth"
     if not clean_w.exists():
         raise RuntimeError(f"❌ ملف بصمتي clean.pth غير موجود في: {clean_w}")
@@ -153,7 +153,7 @@ def convert_ayah_with_clean(in_48k: Path, out_wav: Path, pitch_spec: str = "0"):
         check=True, capture_output=True,
     )
 
-    # تجهيز الصوت الأصلي بنفس مستوى الصوت (-16 LUFS) لضمان دقة نسبة 80% / 20%
+    # تجهيز الصوت الأصلي بنفس مستوى الصوت (-16 LUFS) لضمان دقة نسبة 55% / 45%
     subprocess.run(
         [
             "ffmpeg", "-y", "-i", str(src_for_rvc),
@@ -163,7 +163,7 @@ def convert_ayah_with_clean(in_48k: Path, out_wav: Path, pitch_spec: str = "0"):
         check=True, capture_output=True,
     )
 
-    # مزامنة المدة بدقة ثم مزج 80% صوت القارئ الأصلي + 20% صوت البصمة RVC
+    # مزامنة المدة بدقة ثم مزج 55% صوت القارئ الأصلي + 45% صوت البصمة RVC
     orig_dur = get_dur(orig_clean)
     rvc_dur = get_dur(dry_clean)
     rvc_align = ""
@@ -227,7 +227,7 @@ def apply_rvc_to_episode(in_mp3: str, meta_json: str, out_mp3: str):
 
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
     segments = meta.get("segments", [])
-    pitch_spec = os.getenv("RVC_MY_PITCH", "0").strip()
+    pitch_spec = os.getenv("RVC_MY_PITCH", "-4").strip()
 
     work = Path(tempfile.mkdtemp(prefix="rvc_ep_"))
     try:
@@ -321,7 +321,7 @@ def apply_rvc_to_episode(in_mp3: str, meta_json: str, out_mp3: str):
 
         meta["total_duration"] = get_dur(out_path)
         meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
-        print(f"✅ تم تطبيق بصمة clean.pth (20% RVC + 80% أصلي) على {converted_count} آية: {out_path.name} ({meta['total_duration']/60:.1f} دقيقة)", flush=True)
+        print(f"✅ تم تطبيق بصمة clean.pth (45% RVC + 55% أصلي | pitch={pitch_spec}) على {converted_count} آية: {out_path.name} ({meta['total_duration']/60:.1f} دقيقة)", flush=True)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
