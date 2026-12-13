@@ -4,6 +4,7 @@ story_audio.py — المرحلة 4: بناء الصوت + الترجمة الن
 - يضبط التشكيل الصوتي ويفرض نطق اسم القناة بدون شدة على اللام (مَلَاكُ المَعْرِفَةِ).
 - يولّد ترجمة إنكليزية نصية دقيقة لكل شريحة غير قرآنية (text_en) لتظهر على الشاشة فقط دون نطق صوتي.
 - يستثني نصوص القرآن الكريم (type == "quran") من الترجمة تماماً.
+- يختار قارئ القرآن عشوائياً بين (الدوسري، المعيقلي، القطامي، الحصري)، مع تخصيص الدوسري لآيات الغضب والتهديد والوعيد.
 """
 
 import os
@@ -105,18 +106,21 @@ else:
             return False
 
 
-RECITER_YT = {
-    "id": "Husary_128kbps",
-    "name": "الشيخ محمود خليل الحصري",
-}
+RECITER_DOSARI = {"id": "Yasser_Ad-Dussary_128kbps", "name": "ياسر الدوسري"}
+RECITER_MUEAQLY = {"id": "MaherAlMuaiqly128kbps", "name": "ماهر المعيقلي"}
+RECITER_QATAMI = {"id": "Nasser_Alqatami_128kbps", "name": "ناصر القطامي"}
+RECITER_HUSARY = {"id": "Husary_128kbps", "name": "محمود خليل الحصري"}
 
-RECITER_LIST_SOCIAL = [
-    {"id": "Alafasy_128kbps",                 "name": "مشاري راشد العفاسي"},
-    {"id": "Abdurrahmaan_As-Sudais_192kbps",  "name": "عبد الرحمن السديس"},
-    {"id": "Ghamadi_40kbps",                  "name": "سعد الغامدي"},
-    {"id": "Yasser_Ad-Dussary_128kbps",       "name": "ياسر الدوسري"},
-    {"id": "Nasser_Alqatami_128kbps",         "name": "ناصر القطامي"},
+RECITER_LIST_REAL = [
+    RECITER_DOSARI,
+    RECITER_MUEAQLY,
+    RECITER_QATAMI,
+    RECITER_HUSARY,
 ]
+
+# للحفاظ على التوافق إن استُدعيت من خارج الملف
+RECITER_YT = RECITER_HUSARY
+RECITER_LIST_SOCIAL = RECITER_LIST_REAL
 
 QURAN_BASE_URL = "https://everyayah.com/data"
 AYAH_LIBRARY = _REPO_ROOT / "data" / "libraries" / "ayah-library.json.gz"
@@ -560,6 +564,92 @@ def get_simple_ayah_text(surah: int, ayah: int) -> str:
     return QURAN_LOCAL_CACHE.get(key, "")
 
 
+WRATH_CHECK_PROMPT = """أنت عالم متخصص في التفسير ومقاصد الآيات القرآنية.
+
+حدّد هل يغلب على الآية/الآيات التالية طابع **الغضب الإلهي أو التهديد أو الوعيد أو العذاب أو العقاب أو الهلاك أو أهوال جهنم والانتقام من الكافرين/الظالمين** أم لا.
+
+السورة: {surah_name} (رقم {surah}) | الآيات: {ayahs}
+النص القرآني:
+{ayah_text}
+
+القواعد:
+- أجب `true` إذا كانت الآية تتضمن: وعيداً، تهديداً، غضباً من الله، ذكر العذاب الشديد، أهوال النار وجهنم، عقاب المكذبين والطغاة، إهلاك الأمم، أو توبيخاً شديداً.
+- أجب `false` إذا كانت الآية في: الرحمة، البشارة، الجنة، الدعاء بالنجاة والمغفرة، القصص السردي الهادئ، التسبيح، أو الأحكام العامة دون تهديد أو وعيد.
+
+أعد JSON فقط:
+{{
+  "is_wrath_or_threat": true,
+  "reason": "سبب مختصر"
+}}"""
+
+
+def _normalize_ar_plain(text: str) -> str:
+    t = re.sub(r"[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]", "", text or "")
+    t = t.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا").replace("ٱ", "ا")
+    t = t.replace("ى", "ي").replace("ة", "ه")
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def _keyword_wrath_fallback(plain_text: str) -> bool:
+    norm = _normalize_ar_plain(plain_text)
+    if not norm:
+        return False
+    threat_phrases = [
+        "عذاب اليم", "عذاب شديد", "عذاب عظيم", "عذاب مهين", "عذاب غليظ",
+        "عذاب الحريق", "عذاب السعير", "عذاب جهنم", "عذاب النار", "عذاب الخزي",
+        "بئس المصير", "بئس المهاد", "ساءت مصيرا", "ساءت مستقرا",
+        "ويل ل", "فويل ل", "فذوقوا", "ذوقوا عذاب", "ان بطش ربك",
+        "غضب الله", "بغضب من الله", "لعنهم الله", "اولئك اصحاب النار",
+        "نار جهنم", "جهنم وبئس", "تصلى نارا", "ساصليه سقر", "في سقر",
+        "لظي", "الحطمه", "الهاويه", "زقوم", "حميم", "غسلين",
+        "فاهلكناهم", "فدمرناهم", "فاخذهم الله", "فأخذتهم الصاعقه", "رجز",
+        "انتقام", "ذو انتقام", "نكال", "خزي في الحياه", "مأواهم النار",
+    ]
+    return any(p in norm for p in threat_phrases)
+
+
+def _is_wrath_or_threat_ayah(surah: int, ayahs: list[int], sname: str, ep_cache: Path) -> bool:
+    ayah_sig = hashlib.md5(",".join(map(str, ayahs)).encode("utf-8")).hexdigest()[:10]
+    cache_file = ep_cache / f"quran_tone_{surah}_{ayah_sig}.json"
+    if cache_file.exists():
+        try:
+            data = json.loads(cache_file.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and "is_wrath_or_threat" in data:
+                return bool(data["is_wrath_or_threat"])
+        except Exception:
+            pass
+
+    ayah_texts = [get_simple_ayah_text(surah, a) for a in ayahs]
+    full_ayah_text = " ".join(t for t in ayah_texts if t).strip()
+    plain_text = re.sub(r"[\u064B-\u065F\u0670\u06D6-\u06ED]", "", full_ayah_text).strip()
+    if not plain_text:
+        return False
+
+    res = _call_gemini_json(
+        WRATH_CHECK_PROMPT.format(
+            surah_name=sname or f"سورة {surah}",
+            surah=surah,
+            ayahs=ayahs,
+            ayah_text=plain_text,
+        ),
+        timeout=35,
+        light_thinking=True,
+    )
+    if isinstance(res, dict) and isinstance(res.get("is_wrath_or_threat"), bool):
+        is_wrath = bool(res["is_wrath_or_threat"])
+    else:
+        is_wrath = _keyword_wrath_fallback(plain_text)
+
+    try:
+        cache_file.write_text(
+            json.dumps({"is_wrath_or_threat": is_wrath}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+    except Exception:
+        pass
+    return is_wrath
+
+
 def prepare_quran_for_gemini_tts(text: str) -> str:
     if not text:
         return ""
@@ -630,6 +720,33 @@ def download_human_ayah(surah: int, ayah: int, reciter_id: str, out_path: Path) 
     except Exception as e:
         print(f"   ⚠️ فشل تحميل {filename} ({reciter_id}): {str(e)[:80]}", flush=True)
     return False
+
+
+def _download_with_reciter_fallback(
+    surah: int,
+    ayah: int,
+    preferred_reciter: dict,
+    ep_cache: Path,
+    prefix: str,
+) -> tuple[dict, Path, Path]:
+    """يحمّل الآية بصوت القارئ المحدد، مع احتياطي لنسخة 64kbps للمعيقلي أو بقية القراء الأربعة."""
+    candidates = [preferred_reciter]
+    if preferred_reciter["id"] == "MaherAlMuaiqly128kbps":
+        candidates.append({"id": "Maher_AlMuaiqly_64kbps", "name": preferred_reciter["name"]})
+    for r in RECITER_LIST_REAL:
+        if r["id"] != preferred_reciter["id"]:
+            candidates.append(r)
+
+    for cand in candidates:
+        raw_mp3 = ep_cache / f"{prefix}_{cand['id']}_{surah}_{ayah}.mp3"
+        norm_wav = ep_cache / f"{prefix}_{cand['id']}_{surah}_{ayah}_norm.wav"
+        if norm_wav.exists() and norm_wav.stat().st_size > 1000:
+            return cand, raw_mp3, norm_wav
+        if download_human_ayah(surah, ayah, cand["id"], raw_mp3):
+            normalize_wav(str(raw_mp3), str(norm_wav), gentle_loudnorm=True, volume_mult=RECITER_VOLUME_MULT)
+            return cand, raw_mp3, norm_wav
+
+    raise RuntimeError(f"❌ فشل تحميل آية {surah}:{ayah} من جميع القراء")
 
 
 def get_dur(p) -> float:
@@ -783,25 +900,21 @@ def _build_gemini_quran_chunks(
     }
 
 
-def _build_husary_quran_chunks(
+def _build_human_quran_chunks(
     idx: int, s: int, ayahs: list[int], sname: str, display: str,
-    ep_cache: Path, silence_path: Path, wav_out: list[Path],
+    chosen_reciter: dict, ep_cache: Path, silence_path: Path, wav_out: list[Path],
 ) -> dict | None:
     yt_chunks = []
     for a in ayahs:
-        raw_mp3 = ep_cache / f"yt_husary_{s}_{a}.mp3"
-        norm_wav = ep_cache / f"yt_husary_{s}_{a}_norm.wav"
-        if not norm_wav.exists():
-            if not download_human_ayah(s, a, RECITER_YT["id"], raw_mp3):
-                raise RuntimeError(f"❌ فشل تحميل آية الحصري {s}:{a}")
-            normalize_wav(str(raw_mp3), str(norm_wav), gentle_loudnorm=True, volume_mult=RECITER_VOLUME_MULT)
-
+        used_reciter, _raw_mp3, norm_wav = _download_with_reciter_fallback(
+            s, a, chosen_reciter, ep_cache, prefix="yt"
+        )
         wav_out.extend([norm_wav, silence_path])
         yt_chunks.append({
             "surah": s,
             "ayah": a,
             "surah_name": sname,
-            "reciter": RECITER_YT["name"],
+            "reciter": used_reciter["name"],
             "text": f"{display} - آية {a}",
             "text_en": "",
             "duration": round(get_dur(norm_wav) + SILENCE_DUR, 3),
@@ -815,7 +928,7 @@ def _build_husary_quran_chunks(
         "surah_name": sname,
         "ayah_numbers": ayahs,
         "display": display,
-        "reciter": RECITER_YT["name"],
+        "reciter": chosen_reciter["name"],
         "chunks": yt_chunks,
     }
 
@@ -838,9 +951,11 @@ def build_episode_audio(
 
     yt_quran_mode = os.getenv("YT_QURAN_MODE", "").strip().lower()
     if build_yt_gemini:
-        yt_quran_mode = "husary"
-    elif yt_quran_mode not in ("gemini", "husary"):
-        yt_quran_mode = "gemini" if str(ep.get("story_id", "")).startswith("daily_") else "husary"
+        yt_quran_mode = "human"
+    elif yt_quran_mode in ("husary", "human", "real"):
+        yt_quran_mode = "human"
+    elif yt_quran_mode != "gemini":
+        yt_quran_mode = "gemini" if str(ep.get("story_id", "")).startswith("daily_") else "human"
 
     work = Path(tempfile.mkdtemp(prefix="ep_audio_"))
     ep_name = Path(json_path).stem
@@ -862,15 +977,15 @@ def build_episode_audio(
     title_hash = hashlib.md5(title_ar.encode("utf-8")).hexdigest()[:8]
     title_en = translate_title_en(title_ar, cache_file=ep_cache / f"title_en_v2_{title_hash}.txt")
 
-    reciter_bag = RECITER_LIST_SOCIAL.copy()
+    reciter_bag = RECITER_LIST_REAL.copy()
     random.shuffle(reciter_bag)
     reciter_idx = 0
     last_reciter_id = None
 
-    def next_social_reciter():
+    def next_random_real_reciter():
         nonlocal reciter_bag, reciter_idx, last_reciter_id
         if reciter_idx >= len(reciter_bag):
-            reciter_bag = RECITER_LIST_SOCIAL.copy()
+            reciter_bag = RECITER_LIST_REAL.copy()
             random.shuffle(reciter_bag)
             if len(reciter_bag) > 1 and reciter_bag[0]["id"] == last_reciter_id:
                 reciter_bag[0], reciter_bag[1] = reciter_bag[1], reciter_bag[0]
@@ -955,11 +1070,24 @@ def build_episode_audio(
                     continue
                 display = seg.get("display") or (f"{sname}: {ayahs[0]}" if sname else f"{s}:{ayahs[0]}")
 
+                is_wrath = _is_wrath_or_threat_ayah(s, ayahs, sname, ep_cache)
+                if is_wrath:
+                    chosen_reciter = RECITER_DOSARI
+                    last_reciter_id = RECITER_DOSARI["id"]
+                    tone_label = "🔥 آيات غضب/وعيد/تهديد"
+                else:
+                    chosen_reciter = next_random_real_reciter()
+                    tone_label = "🎲 اختيار عشوائي"
+
                 if build_yt:
                     if yt_quran_mode == "gemini":
                         entry = _build_gemini_quran_chunks(idx, s, ayahs, sname, display, ep_cache, work, silence_path, yt_wavs)
                     else:
-                        entry = _build_husary_quran_chunks(idx, s, ayahs, sname, display, ep_cache, silence_path, yt_wavs)
+                        print(f"   🎙️ آيات اليوتيوب {s}:{ayahs} ({tone_label}) → {chosen_reciter['name']}", flush=True)
+                        entry = _build_human_quran_chunks(
+                            idx, s, ayahs, sname, display,
+                            chosen_reciter, ep_cache, silence_path, yt_wavs,
+                        )
                     if entry:
                         yt_meta.append(entry)
 
@@ -969,28 +1097,12 @@ def build_episode_audio(
                         yt_gemini_meta.append(g_entry)
 
                 if build_social:
-                    reciter_social = next_social_reciter()
-                    print(f"   🎙️ آيات السوشيال {s}:{ayahs} → {reciter_social['name']}", flush=True)
+                    print(f"   🎙️ آيات السوشيال {s}:{ayahs} ({tone_label}) → {chosen_reciter['name']}", flush=True)
                     social_chunks = []
                     for a in ayahs:
-                        used_reciter = reciter_social
-                        raw_mp3 = ep_cache / f"soc_{used_reciter['id']}_{s}_{a}.mp3"
-                        norm_wav = ep_cache / f"soc_{used_reciter['id']}_{s}_{a}_norm.wav"
-                        if not norm_wav.exists():
-                            if not download_human_ayah(s, a, used_reciter["id"], raw_mp3):
-                                ok_fb = False
-                                for fb in RECITER_LIST_SOCIAL:
-                                    fb_mp3 = ep_cache / f"soc_{fb['id']}_{s}_{a}.mp3"
-                                    if download_human_ayah(s, a, fb["id"], fb_mp3):
-                                        used_reciter = fb
-                                        raw_mp3 = fb_mp3
-                                        norm_wav = ep_cache / f"soc_{fb['id']}_{s}_{a}_norm.wav"
-                                        ok_fb = True
-                                        break
-                                if not ok_fb:
-                                    raise RuntimeError(f"❌ فشل تحميل آية {s}:{a}")
-                            normalize_wav(str(raw_mp3), str(norm_wav), gentle_loudnorm=True, volume_mult=RECITER_VOLUME_MULT)
-
+                        used_reciter, _raw_mp3, norm_wav = _download_with_reciter_fallback(
+                            s, a, chosen_reciter, ep_cache, prefix="soc"
+                        )
                         social_wavs.extend([norm_wav, silence_path])
                         social_chunks.append({
                             "surah": s,
@@ -1009,7 +1121,7 @@ def build_episode_audio(
                             "surah_name": sname,
                             "ayah_numbers": ayahs,
                             "display": display,
-                            "reciter": reciter_social["name"],
+                            "reciter": chosen_reciter["name"],
                             "chunks": social_chunks,
                         })
 
