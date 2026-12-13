@@ -1,6 +1,7 @@
 """
 story_video.py — المرحلة 5: بناء الفيديو الطولي 720×1280 بحجم اقتصادي ونقاء حاد
 - يضبط معدل الإطارات (15 FPS) وسقف الضغط (-maxrate 165k + صوت 36k) بحيث لا يتجاوز فيديو الـ 3 دقائق ~3-4.4 MB.
+- يحقن نصوص القرآن الحقيقية قبل التخطيط البصري لضمان التطابق الحرفي وتزامن المشاهد والمؤثرات الصوتية.
 - يعرض الترجمة الإنكليزية الدقيقة نصاً على الشاشة لجميع الفقرات باستثناء القرآن الكريم.
 - يحفظ الرسم العثماني (AmiriQuran) واسم القناة (مَلَاكُ المَعْرِفَةِ).
 """
@@ -188,6 +189,47 @@ def get_ayah_text_safe(surah: int, ayah: int) -> str:
     if ayah in surah_map:
         return surah_map[ayah]
     return AYAH_LOOKUP.get(f"{surah}:{ayah}", "")
+
+
+def _hydrate_quran_texts(meta: dict) -> dict:
+    """يحقن نصوص القرآن الحقيقية في الشرائح قبل التخطيط البصري لضمان التطابق الحرفي."""
+    hydrated_segs = []
+    for seg in meta.get("segments", []):
+        stype = seg.get("type", "")
+        if stype != "quran":
+            hydrated_segs.append(seg)
+            continue
+
+        ayahs = seg.get("ayah_numbers", [])
+        new_chunks = []
+        for c_idx, chunk_data in enumerate(seg.get("chunks", [])):
+            surah = int(chunk_data.get("surah") or seg.get("surah") or 0)
+            a_num = int(
+                chunk_data.get("ayah")
+                or (ayahs[c_idx] if c_idx < len(ayahs) else (ayahs[0] if len(ayahs) == 1 else 0))
+            )
+            sname = (
+                chunk_data.get("surah_name")
+                or seg.get("surah_name")
+                or SURAH_NAME_LOOKUP.get(surah, "")
+            ).replace("سورة ", "").strip()
+
+            real_text = get_ayah_text_safe(surah, a_num) if (surah and a_num) else ""
+            display_ref = ""
+            if real_text:
+                display_ref = f"[ سورة {sname} : {a_num} ]" if sname else f"[ {surah}:{a_num} ]"
+
+            ch_copy = dict(chunk_data)
+            if real_text:
+                ch_copy["text"] = real_text
+                ch_copy["_display_ref"] = display_ref
+            new_chunks.append(ch_copy)
+
+        seg_copy = dict(seg)
+        seg_copy["chunks"] = new_chunks
+        hydrated_segs.append(seg_copy)
+
+    return {**meta, "segments": hydrated_segs}
 
 
 def find_arabic_font() -> str:
@@ -380,7 +422,7 @@ def suggest_visual_query(scene_text: str, seg_type: str = "", explicit_visual: s
 def detect_scenes(segments: list, max_scene_dur: float | None = None, skip_types: set[str] | None = None) -> list:
     if max_scene_dur is None:
         total_dur = sum(float(c.get("duration", 0)) for seg in segments for c in seg.get("chunks", []))
-        max_scene_dur = 22.0 if total_dur > 240.0 else 13.0
+        max_scene_dur = 18.0 if total_dur > 240.0 else 11.0
 
     scenes = []
     current = None
@@ -403,7 +445,7 @@ def detect_scenes(segments: list, max_scene_dur: float | None = None, skip_types
                 current is None
                 or current["seg_type"] != stype
                 or (not is_quran and current["duration"] >= max_scene_dur)
-                or (is_quran and current["duration"] >= 26.0)
+                or (is_quran and current["duration"] >= 20.0)
             )
             if need_new:
                 query = suggest_visual_query(
@@ -496,6 +538,50 @@ def _make_islamic_fallback_bg(path: Path, W: int, H: int) -> str:
     draw.rectangle([18, 18, W - 18, H - 18], outline=(180, 145, 55), width=2)
     img.save(path, "JPEG", quality=92)
     return str(path)
+
+
+def _try_pexels_video(q: str, work_dir: Path, used_urls: set, scene_id: int) -> str | None:
+    px_k = (os.getenv("PEXELS_API_KEY") or os.getenv("PEXELS_KEY") or "").strip()
+    if not px_k:
+        return None
+    try:
+        r = requests.get(
+            "https://api.pexels.com/videos/search",
+            headers={"Authorization": px_k},
+            params={"query": q, "orientation": "portrait", "per_page": 15, "page": 1},
+            timeout=15,
+        )
+        if r.status_code != 200:
+            return None
+        vids = r.json().get("videos", [])
+        random.shuffle(vids)
+        for v in vids:
+            vurl = v.get("url", "")
+            if not is_safe_tag(vurl):
+                continue
+            fs = sorted(
+                [f for f in (v.get("video_files") or []) if max(int(f.get("width") or 0), int(f.get("height") or 0)) >= 720],
+                key=lambda x: abs(int(x.get("height") or 0) - 1280),
+            )
+            if not fs:
+                continue
+            u = fs[0].get("link")
+            if not u or u in used_urls:
+                continue
+            resp = requests.get(u, timeout=45, stream=True)
+            if resp.status_code != 200:
+                continue
+            out = work_dir / f"pxl_vid_{scene_id}_{v.get('id', 0)}.mp4"
+            with open(out, "wb") as f:
+                for ch in resp.iter_content(16384):
+                    f.write(ch)
+            if out.stat().st_size > 50000 and _is_valid_video(out):
+                used_urls.add(u)
+                return str(out)
+            out.unlink(missing_ok=True)
+    except Exception:
+        pass
+    return None
 
 
 def _try_pixabay_video(q: str, work_dir: Path, used_urls: set, scene_id: int) -> str | None:
@@ -677,6 +763,10 @@ def fetch_media(query: str, work_dir: Path, used_urls: set, used_local: set, W: 
             if res:
                 return _maybe_cache(res)
 
+        res = _try_pexels_video(q, work_dir, used_urls, scene_id)
+        if res:
+            return _maybe_cache(res)
+
         res = _try_pixabay_video(q, work_dir, used_urls, scene_id)
         if res:
             return _maybe_cache(res)
@@ -746,7 +836,7 @@ def _apply_cinematic_scrim(overlay: Image.Image, is_quran: bool, W: int, H: int,
     scrim = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw = ImageDraw.Draw(scrim)
     if is_quran:
-        draw.rectangle([0, 0, W, H], fill=(4, 14, 18, 130))
+        draw.rectangle([0, 0, W, H], fill=(4, 14, 18, 120))
         glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         gd = ImageDraw.Draw(glow)
         gd.ellipse([W // 2 - 260, H // 2 - 300, W // 2 + 260, H // 2 + 260], fill=(212, 175, 55, 22))
@@ -1153,6 +1243,7 @@ def prepare_scene_backgrounds(meta: dict, work_dir: Path, W: int, H: int, skip_t
 
 def build_video(meta: dict, audio_path: str, output_mp4: str, W: int, H: int, work_dir: Path, show_reciter: bool = True):
     load_ayahs()
+    meta = _hydrate_quran_texts(meta)
     segments = meta["segments"]
     ep_title = meta.get("title", "")
     story_id = str(meta.get("story_id", ""))
@@ -1179,7 +1270,7 @@ def build_video(meta: dict, audio_path: str, output_mp4: str, W: int, H: int, wo
     final_audio_input = audio_path
 
     if use_cinema:
-        print("🎥 تفعيل مخرج الواقعية السينمائية 3D + الدفتر الصوفي الإسلامي", flush=True)
+        print("🎥 تفعيل مخرج الواقعية السينمائية (أولوية رسومات المخزن -> الرسم بالذكاء -> المؤثرات الحقيقية)", flush=True)
         cinema_meta = meta
         if card_mode:
             cinema_meta = {
@@ -1213,7 +1304,6 @@ def build_video(meta: dict, audio_path: str, output_mp4: str, W: int, H: int, wo
         chunks = seg.get("chunks", [])
         is_quran = (stype == "quran")
         is_card_seg = card_mode and (stype in CARD_SEG_TYPES)
-        ayahs = seg.get("ayah_numbers", [])
 
         for c_idx, chunk_data in enumerate(chunks):
             c_dur = float(chunk_data.get("duration", 0))
@@ -1243,6 +1333,8 @@ def build_video(meta: dict, audio_path: str, output_mp4: str, W: int, H: int, wo
                     continue
 
             if use_cinema:
+                if (seg_idx, c_idx) not in chunk_bg_map:
+                    continue
                 bg_video = chunk_bg_map[(seg_idx, c_idx)]
                 bg_cmd = ["-i", str(bg_video)]
             else:
@@ -1255,24 +1347,9 @@ def build_video(meta: dict, audio_path: str, output_mp4: str, W: int, H: int, wo
                 bg_cmd = ["-ss", f"{bg_offset:.3f}", "-t", f"{c_dur:.3f}", "-i", str(bg_video)]
 
             reciter = chunk_data.get("reciter") or seg.get("reciter", "")
-            display_ref = ""
-
-            if is_quran:
-                surah = int(chunk_data.get("surah") or seg.get("surah") or 0)
-                a_num = int(
-                    chunk_data.get("ayah")
-                    or (ayahs[c_idx] if c_idx < len(ayahs) else (ayahs[0] if len(ayahs) == 1 else 0))
-                )
-                sname = (
-                    chunk_data.get("surah_name")
-                    or seg.get("surah_name")
-                    or SURAH_NAME_LOOKUP.get(surah, "")
-                ).replace("سورة ", "").strip()
-
-                real_text = get_ayah_text_safe(surah, a_num) if (surah and a_num) else ""
-                if real_text:
-                    c_text = f"﴿ {real_text} ﴾"
-                    display_ref = f"[ سورة {sname} : {a_num} ]" if sname else f"[ {surah}:{a_num} ]"
+            display_ref = chunk_data.get("_display_ref", "")
+            if is_quran and display_ref and c_text and not c_text.startswith("﴿"):
+                c_text = f"﴿ {c_text} ﴾"
 
             slides = make_caption_slides(
                 chunk_text=c_text,
@@ -1291,7 +1368,7 @@ def build_video(meta: dict, audio_path: str, output_mp4: str, W: int, H: int, wo
 
             if not slides:
                 subprocess.run(
-                    ["ffmpeg", "-y"] + bg_cmd + ["-t", f"{c_dur:.3f}", "-vf", f"fps={VIDEO_FPS}", *ENCODE_ARGS, str(out_chunk)],
+                    ["ffmpeg", "-y", "-loglevel", "error"] + bg_cmd + ["-t", f"{c_dur:.3f}", "-vf", f"fps={VIDEO_FPS},format=yuv420p,setsar=1", *ENCODE_ARGS, str(out_chunk)],
                     check=True, capture_output=True,
                 )
             else:
@@ -1310,7 +1387,7 @@ def build_video(meta: dict, audio_path: str, output_mp4: str, W: int, H: int, wo
                     + "[bg][txt]overlay=shortest=1,format=yuv420p,setsar=1[v]"
                 )
                 subprocess.run(
-                    ["ffmpeg", "-y"] + bg_cmd + slide_inputs + [
+                    ["ffmpeg", "-y", "-loglevel", "error"] + bg_cmd + slide_inputs + [
                         "-filter_complex", fc, "-map", "[v]",
                         "-t", f"{c_dur:.3f}",
                         *ENCODE_ARGS, str(out_chunk),
@@ -1325,20 +1402,22 @@ def build_video(meta: dict, audio_path: str, output_mp4: str, W: int, H: int, wo
     concat_file.write_text("\n".join(concat_lines), encoding="utf-8")
 
     Path(output_mp4).parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(
+    res_final = subprocess.run(
         [
-            "ffmpeg", "-y",
+            "ffmpeg", "-y", "-loglevel", "error",
             "-f", "concat", "-safe", "0", "-i", str(concat_file),
             "-i", final_audio_input,
             "-map", "0:v", "-map", "1:a",
             *FINAL_ENCODE_ARGS,
-            "-c:a", "aac", "-ac", "1", "-b:a", "36k",
+            "-c:a", "aac", "-ac", "1", "-ar", "24000", "-b:a", "36k",
             "-movflags", "+faststart",
             "-shortest",
             output_mp4,
         ],
-        check=True, capture_output=True,
+        capture_output=True, text=True,
     )
+    if res_final.returncode != 0:
+        raise RuntimeError(f"❌ فشل المونتاج النهائي: {res_final.stderr[-400:]}")
     size_mb = Path(output_mp4).stat().st_size / 1024 / 1024
     print(f"✅ {Path(output_mp4).name}: {size_mb:.1f} MB | {audio_dur/60:.1f} دقيقة", flush=True)
 
