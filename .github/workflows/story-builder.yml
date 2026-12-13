@@ -198,10 +198,10 @@ jobs:
         continue-on-error: true
         env:
           RVC_MIX_RATIO: "0.20"
-          OMP_NUM_THREADS: "1"
-          MKL_NUM_THREADS: "1"
-          OPENBLAS_NUM_THREADS: "1"
-          NUMEXPR_NUM_THREADS: "1"
+          OMP_NUM_THREADS: "4"
+          MKL_NUM_THREADS: "4"
+          OPENBLAS_NUM_THREADS: "4"
+          NUMEXPR_NUM_THREADS: "4"
         run: |
           python -u scripts/apply_rvc_to_quran.py \
             "out/yt_${{ steps.gen.outputs.ep_name }}.mp3" \
