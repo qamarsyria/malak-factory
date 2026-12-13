@@ -2,7 +2,7 @@
 apply_rvc_to_quran.py — تطبيق بصمة الصوت (clean.pth v4.0) على آيات القرآن فقط في حلقات القصص
 - يقرأ: <yt_audio.mp3> <yt_meta.json> <out_yt_rvc.mp3>
 - يُبقي فقرات السرد (Gemini) كما هي بدون RVC للحفاظ على نقائها.
-- يحوّل آيات الحصري فقط ببصمة clean.pth مع هندسة الوضوح وصدى المسجد الهادئ،
+- يمزج آيات القارئ الأصلي (80%) مع بصمة clean.pth (20%) مع هندسة الوضوح وصدى المسجد الهادئ،
   ويحدّث مدد _meta.json لتبقى الترجمة والرسم العثماني متطابقة تماماً مع الصوت.
 """
 
@@ -21,6 +21,9 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 RVC_DIR = _REPO_ROOT / "rvc"
 TARGET_SR = 48000
 GAP_SEC = 0.20
+
+ORIG_VOICE_RATIO = 0.80  # نسبة صوت القارئ الأصلي (80%)
+RVC_VOICE_RATIO = 0.20   # نسبة صوت البصمة RVC (20%)
 
 
 def get_dur(path: Path) -> float:
@@ -72,9 +75,9 @@ def run_rvc_cli(
 
 
 def _parse_my_pitch(raw_spec: str, audio_for_f0: Path) -> int:
-    s = (raw_spec or "-2").strip().lower()
+    s = (raw_spec or "0").strip().lower()
     if s == "auto":
-        auto_pitch = -2
+        auto_pitch = 0
         try:
             import librosa
             import numpy as np
@@ -86,14 +89,14 @@ def _parse_my_pitch(raw_spec: str, audio_for_f0: Path) -> int:
                 auto_pitch = round(12 * math.log2(125.0 / input_hz))
                 print(f"   🎯 تحليل طبقة الصوت لبصمتي: {input_hz:.1f} Hz | Auto={auto_pitch}", flush=True)
         except Exception as e:
-            print(f"   ⚠️ تعذر التحليل التلقائي ({e}) — استخدام -2", flush=True)
+            print(f"   ⚠️ تعذر التحليل التلقائي ({e}) — استخدام 0", flush=True)
         return max(-7, min(5, auto_pitch))
 
     val = int(re.sub(r"[^0-9\-+]", "", s))
     return max(-12, min(12, val))
 
 
-def convert_ayah_with_clean(in_48k: Path, out_wav: Path, pitch_spec: str = "-2"):
+def convert_ayah_with_clean(in_48k: Path, out_wav: Path, pitch_spec: str = "0"):
     clean_w = RVC_DIR / "assets" / "weights" / "clean.pth"
     if not clean_w.exists():
         raise RuntimeError(f"❌ ملف بصمتي clean.pth غير موجود في: {clean_w}")
@@ -103,6 +106,8 @@ def convert_ayah_with_clean(in_48k: Path, out_wav: Path, pitch_spec: str = "-2")
     pre_cleaned = out_wav.with_name(out_wav.stem + "_pre.wav")
     rvc_raw = out_wav.with_name(out_wav.stem + "_raw.wav")
     dry_clean = out_wav.with_name(out_wav.stem + "_dry.wav")
+    orig_clean = out_wav.with_name(out_wav.stem + "_orig.wav")
+    mixed_dry = out_wav.with_name(out_wav.stem + "_mix.wav")
 
     # إزالة الصمت الخلفي قبل المعالجة حتى لا يتمدد مع التبطيء أو الصدى
     subprocess.run(
@@ -127,7 +132,7 @@ def convert_ayah_with_clean(in_48k: Path, out_wav: Path, pitch_spec: str = "-2")
     )
 
     final_pitch = _parse_my_pitch(pitch_spec, pre_cleaned)
-    print(f"   🎙️ تحويل الآية ببصمة clean.pth (pitch={final_pitch})...", flush=True)
+    print(f"   🎙️ تحويل الآية ببصمة clean.pth (pitch={final_pitch} | RVC={int(RVC_VOICE_RATIO*100)}% / Orig={int(ORIG_VOICE_RATIO*100)}%)...", flush=True)
     run_rvc_cli(pre_cleaned, rvc_raw, "assets/weights/clean.pth", idx_arg, final_pitch, 0.38, 0.80, 0.25)
 
     clarity_chain = (
@@ -148,8 +153,42 @@ def convert_ayah_with_clean(in_48k: Path, out_wav: Path, pitch_spec: str = "-2")
         check=True, capture_output=True,
     )
 
-    # صدى مسجد هادئ ومتزن للآية
-    dry_dur = get_dur(dry_clean)
+    # تجهيز الصوت الأصلي بنفس مستوى الصوت (-16 LUFS) لضمان دقة نسبة 80% / 20%
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-i", str(src_for_rvc),
+            "-af", "highpass=f=60,lowpass=f=15500,loudnorm=I=-16:TP=-1.5:LRA=11,alimiter=limit=0.95",
+            "-ar", str(TARGET_SR), "-ac", "1", "-c:a", "pcm_s16le", str(orig_clean),
+        ],
+        check=True, capture_output=True,
+    )
+
+    # مزامنة المدة بدقة ثم مزج 80% صوت القارئ الأصلي + 20% صوت البصمة RVC
+    orig_dur = get_dur(orig_clean)
+    rvc_dur = get_dur(dry_clean)
+    rvc_align = ""
+    if orig_dur > 0 and rvc_dur > 0 and abs(rvc_dur - orig_dur) > 0.01:
+        sync_tempo = rvc_dur / orig_dur
+        if 0.90 <= sync_tempo <= 1.10:
+            rvc_align = f"atempo={sync_tempo:.6f},"
+
+    filter_complex = (
+        f"[0:a]aresample={TARGET_SR}[orig];"
+        f"[1:a]{rvc_align}aresample={TARGET_SR}[rvc];"
+        f"[orig][rvc]amix=inputs=2:duration=first:weights={ORIG_VOICE_RATIO} {RVC_VOICE_RATIO}:normalize=0,"
+        f"alimiter=limit=0.95[mix]"
+    )
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-i", str(orig_clean), "-i", str(dry_clean),
+            "-filter_complex", filter_complex, "-map", "[mix]",
+            "-ar", str(TARGET_SR), "-ac", "1", "-c:a", "pcm_s16le", str(mixed_dry),
+        ],
+        check=True, capture_output=True,
+    )
+
+    # صدى مسجد هادئ ومتزن للمزيج النهائي للآية
+    dry_dur = get_dur(mixed_dry)
     echoed_tmp = out_wav.with_name(out_wav.stem + "_echo.wav")
     af_echo = (
         "apad=pad_dur=0.65,"
@@ -158,7 +197,7 @@ def convert_ayah_with_clean(in_48k: Path, out_wav: Path, pitch_spec: str = "-2")
     )
     subprocess.run(
         [
-            "ffmpeg", "-y", "-i", str(dry_clean), "-af", af_echo,
+            "ffmpeg", "-y", "-i", str(mixed_dry), "-af", af_echo,
             "-ar", str(TARGET_SR), "-ac", "1", "-c:a", "pcm_s16le", str(echoed_tmp),
         ],
         check=True, capture_output=True,
@@ -188,7 +227,7 @@ def apply_rvc_to_episode(in_mp3: str, meta_json: str, out_mp3: str):
 
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
     segments = meta.get("segments", [])
-    pitch_spec = os.getenv("RVC_MY_PITCH", "-2").strip()
+    pitch_spec = os.getenv("RVC_MY_PITCH", "0").strip()
 
     work = Path(tempfile.mkdtemp(prefix="rvc_ep_"))
     try:
@@ -282,7 +321,7 @@ def apply_rvc_to_episode(in_mp3: str, meta_json: str, out_mp3: str):
 
         meta["total_duration"] = get_dur(out_path)
         meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
-        print(f"✅ تم تطبيق بصمة clean.pth على {converted_count} آية: {out_path.name} ({meta['total_duration']/60:.1f} دقيقة)", flush=True)
+        print(f"✅ تم تطبيق بصمة clean.pth (20% RVC + 80% أصلي) على {converted_count} آية: {out_path.name} ({meta['total_duration']/60:.1f} دقيقة)", flush=True)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
