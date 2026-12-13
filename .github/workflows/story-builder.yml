@@ -57,7 +57,7 @@ jobs:
           era = gstate.get("current_era", "")
           needs = needs_manual_review(era)
           output_file = os.environ.get("GITHUB_OUTPUT", "/tmp/out")
-          with open(output_file, "a") as f:
+          with open(output_file, "a", encoding="utf-8") as f:
               f.write(f"needs_review={'true' if needs else 'false'}\n")
           print(f"era={era} needs_review={needs}")
           EOF
@@ -194,8 +194,14 @@ jobs:
       - name: Apply v4.0-clean RVC to YouTube Husary
         if: steps.audio.outcome == 'success' && env.ENABLE_YT_RVC == 'true'
         id: rvc_audio
+        timeout-minutes: 15
+        continue-on-error: true
         env:
           RVC_MIX_RATIO: "0.20"
+          OMP_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+          OPENBLAS_NUM_THREADS: "1"
+          NUMEXPR_NUM_THREADS: "1"
         run: |
           python -u scripts/apply_rvc_to_quran.py \
             "out/yt_${{ steps.gen.outputs.ep_name }}.mp3" \
@@ -240,7 +246,7 @@ jobs:
             social
 
           if [ "$ENABLE_YT_RVC" = "true" ]; then
-            if [ -f "out/yt_rvc_${{ steps.gen.outputs.ep_name }}.mp3" ]; then
+            if [ "${{ steps.rvc_audio.outcome }}" = "success" ] && [ -s "out/yt_rvc_${{ steps.gen.outputs.ep_name }}.mp3" ]; then
               python -u scripts/story_video.py \
                 "out/yt_${{ steps.gen.outputs.ep_name }}_meta.json" \
                 "out/yt_rvc_${{ steps.gen.outputs.ep_name }}.mp3" \
@@ -361,7 +367,7 @@ jobs:
           fi
 
       - name: Notify failure
-        if: failure()
+        if: failure() || cancelled()
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
