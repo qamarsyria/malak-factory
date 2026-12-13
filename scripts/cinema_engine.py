@@ -251,13 +251,13 @@ SFX_PROFILES: dict[str, dict] = {
         "allow_birds": True, "allow_water": True, "allow_fire": False, "gain": 0.95,
     },
     "wind": {
-        "queries": ["howling wind", "strong wind gale", "desert windstorm", "wind blowing trees"],
-        "required": {"wind", "gale", "howl", "howling", "hurricane", "tornado", "blizzard", "sandstorm", "gust", "storm"},
-        "forbidden": {"bird", "birds", "chirp", "water", "rain", "door"},
+        "queries": ["howling wind", "desert wind blowing", "strong wind outdoor", "wind gust nature", "wind blowing trees"],
+        "required": {"wind", "gale", "howl", "howling", "breeze", "hurricane", "tornado", "blizzard", "sandstorm", "gust", "storm"},
+        "forbidden": {"bird", "birds", "chirp", "water", "rain", "door", "chime"},
         "wiki_cats": ["Category:Recordings of wind"],
-        "wiki_queries": ["wind blowing", "howling wind", "gale wind"],
-        "post_af": "highpass=f=100,lowpass=f=4400",
-        "allow_birds": False, "allow_water": False, "allow_fire": False, "gain": 1.00,
+        "wiki_queries": ["wind blowing", "howling wind", "gale wind", "desert wind"],
+        "post_af": "highpass=f=75,lowpass=f=4800",
+        "allow_birds": False, "allow_water": False, "allow_fire": False, "gain": 1.12,
     },
     "flood": {
         "queries": ["stormy ocean waves", "crashing sea waves", "roaring ocean surf", "raging flood river"],
@@ -302,11 +302,11 @@ SFX_FALLBACK_CHAIN = {
     "earthquake": ["thunder", "volcano"],
     "hellfire": ["volcano", "earthquake"],
     "waterfall": ["water_spring"],
-    "water_spring": ["waterfall", "birds"],
+    "water_spring": ["waterfall"],
     "birds": ["water_spring"],
     "rain": ["thunder", "water_spring"],
     "flood": ["rain", "thunder"],
-    "wind": ["rain", "thunder"],
+    "wind": [],
     "thunder": ["rain", "wind"],
 }
 
@@ -365,8 +365,67 @@ _RUNTIME_STATE = {
 
 
 def _norm_ar(text: str) -> str:
-    t = re.sub(r"[\u064B-\u065F\u0670\u06D6-\u06ED]", "", text or "")
-    return t.replace("ٱ", "ا").replace("أ", "ا").replace("إ", "ا").replace("آ", "ا").replace("ة", "ه").replace("ى", "ي").replace("ؤ", "و").replace("ئ", "ي").lower().strip()
+    t = re.sub(r"[\u0610-\u061A\u0640\u064B-\u065F\u0670\u06D6-\u06ED۞۩﴿﴾]", "", text or "")
+    t = t.replace("ٱ", "ا").replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
+    t = t.replace("ة", "ه").replace("ى", "ي").replace("ؤ", "و").replace("ئ", "ي")
+    return re.sub(r"\s+", " ", t).lower().strip()
+
+
+def _ar_skeleton(text: str) -> str:
+    """هيكل مقارن يتجاوز اختلاف الألف الخنجرية العثمانية مثل (السموت / السماوات)."""
+    t = _norm_ar(text)
+    t = re.sub(r"[^\u0621-\u064A\s]", "", t)
+    words = [w[0] + w[1:].replace("ا", "") if len(w) > 2 else w for w in t.split()]
+    return " ".join(words)
+
+
+def _find_anchor_pos(raw_text: str, anchor_phrase: str) -> float:
+    """يعيد نسبة موضع بداية جملة الانتقال (0.0 .. 1.0) بدقة حتى مع الرسم العثماني."""
+    if not raw_text or not anchor_phrase:
+        return -1.0
+    nf = _norm_ar(raw_text)
+    anc = _norm_ar(anchor_phrase)
+    if nf and anc:
+        pos = nf.find(anc)
+        if pos < 0 and len(anc.split()) >= 2:
+            pos = nf.find(" ".join(anc.split()[:2]))
+        if pos >= 0:
+            return pos / max(1, len(nf))
+
+    sf = _ar_skeleton(raw_text)
+    sanc = _ar_skeleton(anchor_phrase)
+    if sf and sanc:
+        pos = sf.find(sanc)
+        if pos < 0 and len(sanc.split()) >= 2:
+            pos = sf.find(" ".join(sanc.split()[:2]))
+        if pos >= 0:
+            return pos / max(1, len(sf))
+    return -1.0
+
+
+def _infer_matching_sfx(c_text: str, planned_sfx: str, mood: str) -> str:
+    """يضمن مطابقة المؤثر الصوتي (خصوصاً الرياح والماء والنار والرعد) لكلمات الشريحة ومعناها."""
+    norm = _norm_ar(c_text)
+    if not norm:
+        return _normalize_sfx_profile(planned_sfx, mood)
+
+    if any(w in norm for w in ("نار", "جهنم", "جحيم", "سعير", "حريق", "لهب", "شواظ")):
+        return "hellfire"
+    if any(w in norm for w in ("زلزل", "زلزلت", "رجفه", "صيحه", "دكا", "خسف")):
+        return "earthquake"
+    if any(w in norm for w in ("رعد", "برق", "صاعقه", "صواعق")):
+        return "thunder"
+    if any(w in norm for w in ("مطر", "امطار", "غيث", "وابل", "صيب", "ودق")):
+        return "rain"
+    if any(w in norm for w in ("ريح", "رياح", "عاصف", "عواصف", "صرصر", "ذاريات", "مرسلات", "هبوب", "اعصار")):
+        return "wind"
+    if any(w in norm for w in ("بحر", "يم", "موج", "طوفان", "سفينه", "فلك", "غرق")):
+        return "flood"
+    if any(w in norm for w in ("شلال", "شلالات")):
+        return "waterfall"
+    if any(w in norm for w in ("نهر", "انهار", "عيون", "ينبوع", "ماء", "سيل", "جدول")):
+        return "water_spring"
+    return _normalize_sfx_profile(planned_sfx, mood)
 
 
 def _file_md5(path: Path) -> str:
@@ -985,7 +1044,7 @@ def _build_story_visual_bible(ep_title: str, segments: list) -> dict:
         st = seg.get("type", "narration")
         if st in ("cta", "outro"):
             continue
-        txt = " ".join((c.get("text") or "").strip() for c in seg.get("chunks", []))
+        txt = " ".join(((c.get("_plain_ar") or c.get("text") or "").strip()) for c in seg.get("chunks", []))
         if txt:
             full_summary_parts.append(f"[{st}] {txt[:240]}")
     story_digest = "\n".join(full_summary_parts)[:2400]
@@ -1037,16 +1096,12 @@ def _normalize_shot_durations(shots: list[dict], total_dur: float, raw_text: str
     n = len(shots)
     has_anchors = bool(raw_text and n > 1 and any(s.get("anchor_phrase") for s in shots[1:]))
     if has_anchors:
-        nf = _norm_ar(raw_text)
-        fl = max(1, len(nf))
         fracs = [0.0]
         min_step = 0.16 if n >= 3 else 0.22
         for i in range(1, n):
-            anc = _norm_ar(str(shots[i].get("anchor_phrase") or ""))
-            pos = nf.find(anc) if anc else -1
-            if pos < 0 and len(anc.split()) >= 2:
-                pos = nf.find(" ".join(anc.split()[:2]))
-            f = (pos / fl) if pos > 0 else (i / n)
+            f = _find_anchor_pos(raw_text, str(shots[i].get("anchor_phrase") or ""))
+            if f <= 0:
+                f = i / n
             fracs.append(max(fracs[-1] + min_step, min(1.0 - min_step * (n - i), f)))
         fracs.append(1.0)
         raw_durs = [max(1.8, total_dur * (fracs[i + 1] - fracs[i])) for i in range(n)]
@@ -1076,7 +1131,7 @@ def _fallback_shots_for_chunk(c_text: str, c_dur: float, stype: str, bible: dict
     allow_h = _allows_ordinary_humans(c_text, stype, story_id)
     allow_anim = (not is_quran) and _detect_allowed_animals(c_text)
     n_shots = _target_shots_for_duration(c_dur, is_quran)
-    t = c_text or ""
+    t = _norm_ar(c_text or "")
     world = bible.get("story_world", "ancient Middle Eastern sunlit stone village and mountains")
     anchor = bible.get("episode_anchor", "luminous golden hour natural light")
 
@@ -1098,7 +1153,14 @@ def _fallback_shots_for_chunk(c_text: str, c_dur: float, stype: str, bible: dict
             "serene deep night cosmos with golden light shafts through dark nebulae above mountain silhouettes",
         ]
         fb_q, sfx = "milky way night sky mountains", "none"
-    elif any(w in t for w in ("سوق", "تاجر", "بيع", "شراء", "دراهم", "دينار", "تجارة", "صدقة", "فقير", "خبز", "طعام")):
+    elif any(w in t for w in ("ريح", "رياح", "عاصف", "عاصفه", "صرصر", "اعصار", "هبوب", "ذاريات")):
+        mood = "storm_trial"
+        base_envs = [
+            "dramatic desert sandstorm sweeping across rugged dunes under dark swirling clouds, blowing sand in motion",
+            "strong wind bending mountain trees and sweeping mist across rocky ridges under stormy sky",
+        ]
+        fb_q, sfx = "desert wind sandstorm", "wind"
+    elif any(w in t for w in ("سوق", "تاجر", "بيع", "شراء", "دراهم", "دينار", "تجاره", "صدقه", "فقير", "خبز", "طعام")):
         mood = "ancient_civilization"
         if allow_h:
             base_envs = [
@@ -1111,7 +1173,7 @@ def _fallback_shots_for_chunk(c_text: str, c_dur: float, stype: str, bible: dict
                 "warm loaves of bread and clay pitcher on a weathered wooden table in soft morning sunlight",
             ]
         fb_q, sfx = "ancient stone market sunlight", "wind"
-    elif any(w in t for w in ("سفر", "طريق", "صحراء", "رمال", "قافلة", "هجرة", "ليل", "خيمة")):
+    elif any(w in t for w in ("سفر", "طريق", "صحراء", "رمال", "قافله", "هجره", "ليل", "خيمه")):
         mood = "ancient_civilization"
         if allow_h:
             base_envs = [
@@ -1131,7 +1193,7 @@ def _fallback_shots_for_chunk(c_text: str, c_dur: float, stype: str, bible: dict
             "heavy aged wooden doorway of an old stone house opening slightly to warm amber dawn light",
         ]
         fb_q, sfx = "stone cave sunbeam", "wind"
-    elif any(w in t for w in ("سفينة", "بحر", "موج", "طوفان", "ريح", "عاصفة", "رعد", "برق")):
+    elif any(w in t for w in ("سفينه", "بحر", "موج", "طوفان", "عاصفه", "رعد", "برق")):
         mood = "storm_trial"
         base_envs = [
             "historic bare wooden sailing ship bow cutting through dramatic dark ocean waves beneath storm clouds",
@@ -1139,7 +1201,7 @@ def _fallback_shots_for_chunk(c_text: str, c_dur: float, stype: str, bible: dict
         ]
         fb_q = "storm ocean waves"
         sfx = "thunder" if any(w in t for w in ("رعد", "برق")) else "flood"
-    elif any(w in t for w in ("جنة", "نهار", "نهر", "عيون", "ينبوع", "مطر", "غيث")):
+    elif any(w in t for w in ("جنه", "نهار", "نهر", "عيون", "ينبوع", "مطر", "غيث")):
         mood = "serenity_quran"
         base_envs = [
             "tranquil emerald forest river flowing over mossy stones under golden dawn sunbeams, zero people",
@@ -1147,7 +1209,7 @@ def _fallback_shots_for_chunk(c_text: str, c_dur: float, stype: str, bible: dict
         ]
         fb_q = "emerald river forest"
         sfx = "rain" if any(w in t for w in ("مطر", "غيث")) else "water_spring"
-    elif any(w in t for w in ("مسجد", "محراب", "صلاة", "دعاء", "خشوع")):
+    elif any(w in t for w in ("مسجد", "محراب", "صلاه", "دعاء", "خشوع")):
         mood = "serenity_quran"
         base_envs = [
             "serene empty stone mosque prayer hall with natural daylight streaming through carved geometric wooden lattice",
@@ -1175,18 +1237,18 @@ def _fallback_shots_for_chunk(c_text: str, c_dur: float, stype: str, bible: dict
             "shot_type": st,
             "camera_move": "dolly_in" if st == "closeup" else ("dolly_out" if st == "wide" else CAMERA_MOVES[(i + len(t)) % len(CAMERA_MOVES)]),
             "mood": mood,
-            "sfx_type": sfx,
+            "sfx_type": _infer_matching_sfx(c_text, sfx, mood),
             "bank_tags": [],
             "draw_tag": f"story_s{seg_idx}_c{c_idx}_sub{i}",
-            "keywords_ar": t[:60],
+            "keywords_ar": (c_text or "")[:60],
             "allow_humans": allow_h,
             "allow_animals": allow_anim,
             "is_hero_climax": True,
-            "narration_ar": t[:220],
+            "narration_ar": (c_text or "")[:220],
             "prompt_en": f"{st} cinematic shot, {env}, {anchor}",
             "fallback_query": fb_q,
         })
-    return _normalize_shot_durations(shots, c_dur, t)
+    return _normalize_shot_durations(shots, c_dur, c_text)
 
 
 def _enforce_shot_safety(shot: dict, c_text: str, stype: str, seg_idx: int = 0, c_idx: int = 0, story_id: str = "") -> dict:
@@ -1235,7 +1297,7 @@ def _enforce_shot_safety(shot: dict, c_text: str, stype: str, seg_idx: int = 0, 
     if shot.get("camera_move") not in CAMERA_MOVES:
         shot["camera_move"] = random.choice(CAMERA_MOVES)
     shot["particles"] = "none"
-    shot["sfx_type"] = _normalize_sfx_profile(str(shot.get("sfx_type") or ""), shot["mood"])
+    shot["sfx_type"] = _infer_matching_sfx(c_text, str(shot.get("sfx_type") or ""), shot["mood"])
     if stype in ("cta", "outro", "hadith", "fiqh", "adhkar", "dua"):
         shot["sfx_type"] = "none"
     if not shot.get("draw_tag"):
@@ -1287,7 +1349,7 @@ def plan_episode_shots(meta: dict) -> dict:
             ckey = f"{seg_idx}_{c_idx}"
             if ckey in cached_chunks_plan:
                 continue
-            c_text = (chunk.get("text") or "").strip()
+            c_text = (chunk.get("_plain_ar") or chunk.get("text") or "").strip()
             allow_h = _allows_ordinary_humans(c_text, stype, story_id)
             allow_anim = (stype != "quran") and _detect_allowed_animals(c_text)
             current_batch.append({
@@ -1334,7 +1396,7 @@ STRICT RULES:
    - WHEN "allow_ordinary_men" IS false (Quran, Creation/Ghayb, Prophets, Companions, Angels, Women mentions): ZERO humans, ZERO faces, ZERO silhouettes! Use dynamic physical environments, flowing water, drifting clouds, stormy waves, or cosmos.
    - ANIMALS: Only if "allow_animals" is true.
    - DYNAMIC MOTION: Describe active motion in every `prompt_en` (flowing rivers, drifting storm clouds, billowing sand, flickering wildfire, rushing waves, moving cosmos) so every shot renders as living video, never a static photo.
-3. HALAL NATURAL SFX (`sfx_type`): Choose ONLY from: `hellfire|volcano|earthquake|thunder|rain|wind|flood|water_spring|waterfall|birds|none`.
+3. HALAL NATURAL SFX (`sfx_type`): Match the EXACT meaning of the verse/slide! Use `wind` for wind/sandstorm/desert breeze, `rain` for rain, `thunder` for thunder/lightning, `flood` for ocean/waves/ship, `water_spring`/`waterfall` for rivers/springs/gardens, `hellfire`/`volcano`/`earthquake` for torment/destruction. Choose ONLY from: `hellfire|volcano|earthquake|thunder|rain|wind|flood|water_spring|waterfall|birds|none`.
 4. `draw_tag`: concise snake_case tag (`story_{re.sub(r'[^a-z0-9_]', '_', story_id)[:14]}_...`) and `keywords_ar` (2-4 Arabic words).
 
 Input Chunks:
@@ -1396,7 +1458,7 @@ Return ONLY valid JSON:
             if c_dur <= 0:
                 continue
             ck = f"{seg_idx}_{c_idx}"
-            c_text = chunk.get("text", "")
+            c_text = chunk.get("_plain_ar") or chunk.get("text", "")
             base_entry = cached_chunks_plan.get(ck)
             if base_entry and base_entry.get("shots"):
                 shots_copy = [dict(s) for s in base_entry["shots"]]
@@ -1508,7 +1570,6 @@ Return ONLY JSON:
             return False, "vision_guard_detected_unwanted_animal"
         return True, "ok"
 
-    # إذا تعذر رد Gemini وكان المقطع قد يحتوي بشراً، نرفضه احتياطاً لمنع تسرّب أي نساء
     if allow_humans and _frames_have_human([img_path]):
         return False, "unverified_human_rejected_for_women_safety"
     if (not allow_humans) and _frames_have_human([img_path]):
@@ -2268,7 +2329,8 @@ def generate_and_guard_shot(
 
     base_seed = int(hashlib.md5(shot_id.encode("utf-8")).hexdigest()[:8], 16) % 2147483000
     max_ai_draws = max(0, int(os.getenv("MAX_AI_DRAWS_PER_EP", "16")))
-    can_draw = (os.getenv("AI_DRAW_FIRST", "1") == "1") and (_RUNTIME_STATE["ai_draws_count"] < max_ai_draws)
+    with _STATE_LOCK:
+        can_draw = (os.getenv("AI_DRAW_FIRST", "1") == "1") and (_RUNTIME_STATE["ai_draws_count"] < max_ai_draws)
 
     # 2) الرسم بالذكاء الاصطناعي أولاً (فيديو مباشر عبر deAPI أو صورة مفتاحية لترقيتها عبر I2V)
     if can_draw:
@@ -2482,7 +2544,6 @@ def prepare_and_render_episode_chunks(
             if media_path.suffix.lower() != ".mp4" and needs_i2v:
                 i2v_candidates.append((seg_idx, c_idx, s_idx, float(sh["duration"])))
 
-    # ترقية الرسومات المولدة إلى فيديو حقيقي متحرك I2V (وليس صور ثابتة)
     max_i2v = max(2, int(os.getenv("MAX_HERO_I2V_SHOTS", "16")))
     upgraded = 0
     for seg_idx, c_idx, s_idx, sdur in i2v_candidates:
@@ -2496,7 +2557,6 @@ def prepare_and_render_episode_chunks(
             asset["i2v_path"] = vid_path
             upgraded += 1
         else:
-            # إذا استُنفد رصيد I2V، نحاول جلب فيديو مخزن/ستوك متحرك بدلاً من ترك صورة ثابتة
             fallback_v = _fallback_stock_media(
                 asset["shot"].get("fallback_query", "desert dunes sunset"),
                 allow_humans=bool(asset["shot"].get("allow_humans", False)),
@@ -2528,7 +2588,8 @@ def prepare_and_render_episode_chunks(
                 chunk_bg_map[(seg_idx, c_idx)] = cache_chunk_mp4
                 continue
 
-            shots_scaled = _normalize_shot_durations([dict(s) for s in shots], c_dur, chunk.get("text", ""))
+            anchor_txt = chunk.get("_plain_ar") or chunk.get("text", "")
+            shots_scaled = _normalize_shot_durations([dict(s) for s in shots], c_dur, anchor_txt)
             n = len(shots_scaled)
             min_slot = min(s["duration"] for s in shots_scaled)
             fade_dur = min(0.38, min_slot * 0.30) if n > 1 else 0.0
@@ -2659,14 +2720,14 @@ def _local_halal_audio_audit(path: Path, sfx_profile: str) -> bool:
     low_db = _measure_band_db(path, "lowpass=f=320")
     mid_db = _measure_band_db(path, "highpass=f=220,lowpass=f=2600")
     high_db = _measure_band_db(path, "highpass=f=2800")
-    if max(low_db, mid_db, high_db) < -50.0 or mid_db < -40.0:
+    if max(low_db, mid_db, high_db) < -50.0 or mid_db < -42.0:
         return False
     if sfx_profile in ("volcano", "earthquake", "thunder"):
-        return low_db > -38.0 and (mid_db > -42.0 or low_db >= mid_db - 6.0)
+        return low_db > -38.0 and (mid_db > -44.0 or low_db >= mid_db - 6.0)
     if sfx_profile == "hellfire":
         return low_db > -42.0 and mid_db > -40.0 and high_db > -52.0
     if sfx_profile in ("rain", "water_spring", "waterfall", "flood", "wind"):
-        return mid_db > -40.0 and high_db > -54.0
+        return mid_db > -44.0 and high_db > -56.0
     return True
 
 
@@ -2748,6 +2809,7 @@ def _fetch_sfx_sample(
     visited = set(_visited or set()) | {sfx_profile}
     prof = SFX_PROFILES[sfx_profile]
     paf = prof.get("post_af", "anull")
+    min_mid_db = -46.0 if sfx_profile in ("wind", "thunder", "volcano", "earthquake") else -38.0
     sfx_t0, checked, local_backup = time.time(), 0, None
     norm_af = (
         f"silenceremove=start_periods=1:start_silence=0.05:start_threshold=-36dB,"
@@ -2781,7 +2843,7 @@ def _fetch_sfx_sample(
                             if ok_p or (not gem_ok and _local_halal_audio_audit(rm, sfx_profile)):
                                 subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(rm), "-af", norm_af, str(cw)], check=True, capture_output=True, timeout=25)
                                 rm.unlink(missing_ok=True)
-                                if cw.exists() and cw.stat().st_size > 20000 and _get_vid_dur(cw) >= 3.0 and _measure_band_db(cw, "highpass=f=220,lowpass=f=2600") > -34.0:
+                                if cw.exists() and cw.stat().st_size > 20000 and _get_vid_dur(cw) >= 3.0 and _measure_band_db(cw, "highpass=f=220,lowpass=f=2600") > min_mid_db:
                                     if ok_p:
                                         shutil.copy2(cw, cached_wav)
                                         print(f"   ✅🔊 مؤثر Freesound موثق ({sfx_profile} id={s['id']})", flush=True)
@@ -2839,7 +2901,7 @@ def _fetch_sfx_sample(
                     if ok_p or (not gem_ok and _local_halal_audio_audit(ra, sfx_profile)):
                         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(ra), "-af", norm_af, str(cw)], check=True, capture_output=True, timeout=30)
                         ra.unlink(missing_ok=True)
-                        if cw.exists() and cw.stat().st_size > 20000 and _get_vid_dur(cw) >= 3.0 and _measure_band_db(cw, "highpass=f=220,lowpass=f=2600") > -34.0:
+                        if cw.exists() and cw.stat().st_size > 20000 and _get_vid_dur(cw) >= 3.0 and _measure_band_db(cw, "highpass=f=220,lowpass=f=2600") > min_mid_db:
                             if ok_p:
                                 shutil.copy2(cw, cached_wav)
                                 print(f"   ✅🔊 مؤثر Wikimedia موثق ({sfx_profile} {wtitle[:36]})", flush=True)
@@ -2918,7 +2980,7 @@ def build_halal_ambient_mix(meta: dict, plan: dict, voice_audio_path: str, work_
                         ap = "none"
                     else:
                         ap = _normalize_sfx_profile(str(sh.get("sfx_type") or "none"), sh.get("mood", ""))
-                    vol = 0.20 if is_quran else 0.14
+                    vol = 0.25 if is_quran else 0.20
                     if spans and spans[-1]["ap"] == ap and abs(spans[-1]["vol"] - vol) < 0.01 and (spans[-1]["dur"] + sd) <= 28.0:
                         spans[-1]["dur"] += sd
                     else:
@@ -2977,4 +3039,3 @@ def build_halal_ambient_mix(meta: dict, plan: dict, voice_audio_path: str, work_
     except Exception as e:
         print(f"   ⚠️ تعذر خلط المؤثر الطبيعي (سيبقى الصوت الصافي): {str(e)[:90]}", flush=True)
     return voice_audio_path
-```
