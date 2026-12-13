@@ -2,7 +2,7 @@ name: 🎬 بناء حلقة قصص
 
 on:
   schedule:
-    - cron: '0 0 * * *'   # يومياً منتصف الليل UTC
+    - cron: '0 0 * * *'   # يفحص يومياً منتصف الليل UTC ويمرر التشغيل يوماً بعد يوم بدقة
   workflow_dispatch:
     inputs:
       build_youtube_rvc:
@@ -15,18 +15,39 @@ jobs:
   prepare:
     runs-on: ubuntu-latest
     outputs:
+      should_run: ${{ steps.schedule_gate.outputs.should_run }}
       needs_review: ${{ steps.check.outputs.needs_review }}
     steps:
+      - name: Check every-other-day schedule gate
+        id: schedule_gate
+        run: |
+          python - <<'EOF'
+          import os, datetime
+          ev = os.environ.get("GITHUB_EVENT_NAME", "")
+          if ev != "schedule":
+              run_now = True
+          else:
+              days = datetime.date.today().toordinal()
+              run_now = (days % 2 == 0)
+          output_file = os.environ.get("GITHUB_OUTPUT", "/tmp/out")
+          with open(output_file, "a", encoding="utf-8") as f:
+              f.write(f"should_run={'true' if run_now else 'false'}\n")
+          print(f"📅 event={ev} | should_run={run_now}")
+          EOF
+
       - uses: actions/checkout@v4
+        if: steps.schedule_gate.outputs.should_run == 'true'
         with:
           token: ${{ secrets.GH_PAT }}
 
       - uses: actions/setup-python@v5
+        if: steps.schedule_gate.outputs.should_run == 'true'
         with:
           python-version: '3.10'
 
       - name: Check review requirement
         id: check
+        if: steps.schedule_gate.outputs.should_run == 'true'
         run: |
           python - <<'EOF'
           import sys, os
@@ -43,7 +64,7 @@ jobs:
 
   review-gate:
     needs: prepare
-    if: needs.prepare.outputs.needs_review == 'true'
+    if: needs.prepare.outputs.should_run == 'true' && needs.prepare.outputs.needs_review == 'true'
     runs-on: ubuntu-latest
     environment: story-review
     steps:
@@ -53,6 +74,7 @@ jobs:
     needs: [prepare, review-gate]
     if: |
       always() &&
+      needs.prepare.outputs.should_run == 'true' &&
       needs.prepare.result == 'success' &&
       (needs.review-gate.result == 'success' || needs.review-gate.result == 'skipped')
     runs-on: ubuntu-22.04
@@ -76,8 +98,14 @@ jobs:
 
       - name: Install system deps
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y ffmpeg git wget fonts-hosny-amiri libraqm-dev libfribidi-dev libharfbuzz-dev
+          for attempt in 1 2 3; do
+            sudo apt-get clean
+            if sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg git wget fonts-hosny-amiri libraqm-dev libfribidi-dev libharfbuzz-dev tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara; then
+              break
+            fi
+            sleep 5
+          done
+          fc-cache -f
 
       - name: Install RVC deps & models (for YouTube v4.0-clean)
         if: env.ENABLE_YT_RVC == 'true'
@@ -177,11 +205,23 @@ jobs:
         if: steps.audio.outcome == 'success'
         env:
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          PIXABAY_KEY: ${{ secrets.PIXABAY_API_KEY || secrets.PIXABAY_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          FREESOUND_API_KEY: ${{ secrets.FREESOUND_API_KEY }}
+          DEAPI_API_KEY: ${{ secrets.DEAPI_API_KEY }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_TOKENS: ${{ secrets.HF_TOKENS }}
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_BANK_CHAT_ID: ${{ secrets.TELEGRAM_BANK_CHAT_ID }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           SHARE_EPISODE_MEDIA: "1"
           CINEMA_ANIME_MODE: "1"
+          AI_DRAW_FIRST: "1"
+          MAX_AI_DRAWS_PER_EP: "16"
+          ENABLE_HALAL_SFX: "1"
+          ENABLE_QURAN_SFX: "1"
           USE_ISLAMIC_CARDS: "1"
           ENABLE_HERO_I2V: "1"
           MAX_HERO_I2V_SHOTS: "2"
