@@ -1,7 +1,7 @@
 """
 story_video.py — المرحلة 5: بناء الفيديو الطولي 720×1280 (صفر صور ثابتة + صفر نساء + تزامن كامل)
 - يضبط معدل الإطارات (15 FPS) وسقف الضغط (-maxrate 165k + صوت 36k) بحيث لا يتجاوز فيديو الـ 3 دقائق ~3-4.4 MB.
-- يحقن نصوص القرآن الحقيقية قبل التخطيط البصري لضمان التطابق الحرفي وتزامن المشاهد والمؤثرات الصوتية.
+- يحقن نصوص القرآن الحقيقية (العثماني للعرض + نسخة مبسطة للتخطيط البصري) قبل التخطيط لضمان التطابق الحرفي وتزامن المشاهد والمؤثرات الصوتية.
 - يعرض الترجمة الإنكليزية الدقيقة نصاً على الشاشة لجميع الفقرات باستثناء القرآن الكريم.
 - يحفظ الرسم العثماني (AmiriQuran) واسم القناة (مَلَاكُ المَعْرِفَةِ).
 """
@@ -220,6 +220,8 @@ def _hydrate_quran_texts(meta: dict) -> dict:
             ch_copy = dict(chunk_data)
             if real_text:
                 ch_copy["text"] = real_text
+                plain_q = re.sub(r"[\u0610-\u061A\u0640\u064B-\u065F\u0670\u06D6-\u06ED۞۩]", "", real_text)
+                ch_copy["_plain_ar"] = re.sub(r"\s+", " ", plain_q.replace("ٱ", "ا")).strip()
                 ch_copy["_display_ref"] = display_ref
             new_chunks.append(ch_copy)
 
@@ -1212,7 +1214,11 @@ def build_video(meta: dict, audio_path: str, output_mp4: str, W: int, H: int, wo
 
             if not slides:
                 subprocess.run(
-                    ["ffmpeg", "-y", "-loglevel", "error"] + bg_cmd + ["-t", f"{c_dur:.3f}", "-vf", f"fps={VIDEO_FPS},format=yuv420p,setsar=1", *ENCODE_ARGS, str(out_chunk)],
+                    ["ffmpeg", "-y", "-loglevel", "error"] + bg_cmd + [
+                        "-t", f"{c_dur:.3f}",
+                        "-vf", f"fps={VIDEO_FPS},tpad=stop_mode=clone:stop_duration=0.25,format=yuv420p,setsar=1",
+                        *ENCODE_ARGS, str(out_chunk),
+                    ],
                     check=True, capture_output=True,
                 )
             else:
@@ -1225,7 +1231,7 @@ def build_video(meta: dict, audio_path: str, output_mp4: str, W: int, H: int, wo
 
                 concat_txt = "".join(f"[t{k}]" for k in range(len(slides)))
                 fc = (
-                    f"[0:v]fps={VIDEO_FPS}[bg];"
+                    f"[0:v]fps={VIDEO_FPS},tpad=stop_mode=clone:stop_duration=0.25[bg];"
                     + ";".join(slide_filters)
                     + f";{concat_txt}concat=n={len(slides)}:v=1:a=0[txt];"
                     + "[bg][txt]overlay=shortest=1,format=yuv420p,setsar=1[v]"
