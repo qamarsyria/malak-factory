@@ -1,15 +1,17 @@
 """
-cinema_engine.py — محرك الواقعية السينمائية 3D (Story Bible + Environmental POV + fx_8d)
-- يبني هوية بصرية موحدة لكل قصة (Story Visual Bible) حتى تكون اللقطات من وحي القصة وتسلسلها.
-- يدعم تدوير 7 توكنات (HF_TOKENS كل توكن بسطر) في ZeroGPU للصور والتحريك I2V بدون تصادم في الكاش.
-- يسمح بالبشر العاديين بلباس تاريخي محتشم للرجال في قصص العِبر والتاريخ، ويمنع منعاً باتاً:
-  الذات الإلهية، والأنبياء والمرسلين، والملائكة، والصحابة والمبشرين بالجنة، والنساء المسلمات.
+cinema_engine.py — محرك الواقعية السينمائية 3D + أولوية البنك/الرسم + المؤثرات الطبيعية الحقيقية
+الترتيب الصارم لمصادر الفيديو لكل لقطة:
+1) مخزن تلجرام: الشرائح اليدوية والمرسومة سابقاً فقط (manual / ai_drawn) المطابقة للطلب.
+2) الرسم بالذكاء الاصطناعي (deAPI / Gemini Image / ZeroGPU / HF / AI Horde) + تخزينه فوراً كـ ai_drawn.
+3) عند تعذر الرسم فقط: مخزن تلجرام (stock) ثم Pexels/Pixabay مع الفرز المسبق والفحص الرباعي.
+4) المؤثرات الصوتية: تسجيلات طبيعية حقيقية (Freesound / Wikimedia) مفحوصة طيفياً وبـ Gemini Audio ومتزامنة مع كل لقطة فرعية.
 """
 
 from __future__ import annotations
 
 import os
 import re
+import io
 import sys
 import json
 import math
@@ -26,13 +28,24 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 
 import requests
-from PIL import Image, ImageOps
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(_REPO_ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from config import PIXABAY_KEY
 from filters_loader import is_safe_tag, is_safe_query
+
+try:
+    from config import FREESOUND_API_KEY as _CFG_FREESOUND_KEY
+except Exception:
+    _CFG_FREESOUND_KEY = ""
+
+try:
+    import telegram_bank
+except Exception:
+    telegram_bank = None
 
 try:
     import numpy as np
@@ -59,19 +72,21 @@ except Exception:
     HAS_GRADIO = False
 
 try:
-    from fx_8d import render_8d_animation_clip, compute_depth_map_8d
+    from fx_8d import render_8d_animation_clip
     HAS_FX8D = True
 except Exception:
     render_8d_animation_clip = None
-    compute_depth_map_8d = None
     HAS_FX8D = False
 
 CINEMA_AVAILABLE = HAS_CV2 and (np is not None)
 CINEMA_FPS = max(12, int(os.getenv("CINEMA_FPS", "15")))
+UA_HEADER = {"User-Agent": "MalakAlMarifa/15.0 (https://github.com/qamarsyria/malak-factory)"}
 
 _STATE_LOCK = threading.Lock()
 _CLIENT_INIT_LOCK = threading.Lock()
 _VISION_LOCK = threading.Lock()
+_BANK_LOCK = threading.Lock()
+_SFX_LOCK = threading.Lock()
 _LAST_VISION_TS = 0.0
 
 PHOTOREAL_NATURE_STYLE = (
@@ -91,7 +106,7 @@ BASE_NEGATIVE = (
     "cartoon, comic, pop art, flat 2d, vector art, clipart, chibi, stick figure, sketch, "
     "watercolor filter, cheap illustration, deformed hands, extra limbs, distorted face, "
     "modern car, airplane, skyscraper, electricity pole, neon sign, wristwatch, modern clothing, suit, jeans, "
-    "gift ribbon, text, words, letters, watermark, logo, signature, border, "
+    "gift ribbon, text, words, letters, watermark, logo, signature, border, book, notebook, diary, "
     "glowing halo around head, angelic wings, idol statue, sculpture, church, cross, crucifix, "
     "bell tower, cathedral, nudity, revealing clothes, bikini, woman, women, female, girl"
 )
@@ -110,7 +125,8 @@ NO_HUMANS_ADDON = (
 _FORBIDDEN_STOCK_RE = re.compile(
     r"\b(?:church|cathedral|chapel|basilica|monastery|abbey|bell\s*tower|steeple|gothic|"
     r"crucifix|cross|altar|priest|nun|monk|statue|sculpture|idol|buddha|hindu|shrine|"
-    r"ribbon|gift|bow|present|vector|clipart|cartoon|illustration|drawing|giraffe|sheep|ram|goat|bikini|woman|girl)\b",
+    r"ribbon|gift|bow|present|vector|clipart|cartoon|illustration|drawing|giraffe|sheep|ram|goat|"
+    r"bikini|woman|girl|firework|fireworks|pyrotechnic|confetti|campfire|bonfire|bbq|grill|book|notebook)\b",
     re.IGNORECASE,
 )
 
@@ -145,30 +161,158 @@ _STORY_ANIMALS_RE = re.compile(
 MOOD_PALETTES = {
     "cosmic_awe": {
         "desc": "deep obsidian night cosmos and radiant golden volumetric light shafts, vast luminous celestial nebula",
-        "default_particles": "none",
-        "default_sfx": "desert_breeze",
+        "default_sfx": "none",
     },
     "ancient_civilization": {
         "desc": "warm sunlit golden desert sandstone canyons, ancient mud-brick or stone streets, warm glowing brass lanterns",
-        "default_particles": "none",
         "default_sfx": "wind",
     },
     "storm_trial": {
         "desc": "dramatic dark thunderclouds over turbulent ocean waves or stormy desert cliffs, realistic golden lightning glow",
-        "default_particles": "none",
-        "default_sfx": "rain_thunder",
+        "default_sfx": "thunder",
     },
     "serenity_quran": {
         "desc": "tranquil deep emerald mountain lake, cascading turquoise waterfalls and soft golden dawn mist, serene sacred stillness",
-        "default_particles": "none",
-        "default_sfx": "none",
+        "default_sfx": "water_spring",
     },
     "sacred_heritage": {
         "desc": "peaceful sunlit paradise valley, crystal mountain waterfall, warm dawn sunbeams through lush blooming foliage",
-        "default_particles": "none",
-        "default_sfx": "stream_water",
+        "default_sfx": "water_spring",
+    },
+    "wrath_torment": {
+        "desc": "terrifying roaring volcanic molten lava chasm, dark storm ash clouds and crimson heat glow, dramatic volumetric lighting",
+        "default_sfx": "hellfire",
     },
 }
+
+SFX_ALIASES = {
+    "desert_breeze": "wind",
+    "rain_thunder": "thunder",
+    "stream_water": "water_spring",
+    "ocean": "flood",
+    "embers": "hellfire",
+    "water_stream": "water_spring",
+}
+
+SFX_PROFILES: dict[str, dict] = {
+    "hellfire": {
+        "queries": ["wildfire roaring flames", "forest fire blazing", "raging fire inferno", "fire crackling roar"],
+        "required": {"fire", "flame", "flames", "inferno", "wildfire", "blaze", "burning", "roar", "crackling"},
+        "forbidden": {"bird", "birds", "chirp", "water", "river", "stream", "rain", "ocean", "sea", "wave", "waves", "waterfall", "candle", "match", "lighter", "stove", "bbq", "grill", "pan", "firework", "fireworks"},
+        "wiki_cats": ["Category:Sounds of burning", "Category:Sounds of fire"],
+        "wiki_queries": ["wildfire", "forest fire", "fire crackling", "burning fire"],
+        "post_af": "highpass=f=85,lowpass=f=6400",
+        "allow_birds": False, "allow_water": False, "allow_fire": True, "gain": 1.00,
+    },
+    "volcano": {
+        "queries": ["volcano eruption", "lava rumble", "volcano magma", "deep rumble fire"],
+        "required": {"volcano", "volcanic", "lava", "magma", "eruption", "rumble", "explosion", "boom"},
+        "forbidden": {"bird", "birds", "chirp", "water", "ocean", "rain", "river", "stream", "waterfall", "splash", "kettle"},
+        "wiki_cats": ["Category:Sounds of volcanoes", "Category:Sounds of fire"],
+        "wiki_queries": ["volcano", "lava", "eruption", "deep rumble"],
+        "post_af": "highpass=f=85,lowpass=f=5000",
+        "allow_birds": False, "allow_water": False, "allow_fire": True, "gain": 1.05,
+    },
+    "earthquake": {
+        "queries": ["rockslide rocks", "avalanche landslide", "falling rocks", "earthquake rumble", "deep ground rumble"],
+        "required": {"earthquake", "avalanche", "rockslide", "landslide", "rocks", "boulders", "stone", "rumble", "collapse", "debris"},
+        "forbidden": {"bird", "birds", "water", "rain", "ocean", "river", "stream", "waterfall", "train"},
+        "wiki_cats": ["Category:Sounds of avalanches", "Category:Audio files of thunder"],
+        "wiki_queries": ["rockslide", "landslide", "earthquake", "avalanche"],
+        "post_af": "highpass=f=85,lowpass=f=4800",
+        "allow_birds": False, "allow_water": False, "allow_fire": False, "gain": 1.05,
+    },
+    "thunder": {
+        "queries": ["thunderclap thunder", "thunderstorm rain", "thunder rumble", "lightning thunder"],
+        "required": {"thunder", "thunderclap", "thunderstorm", "lightning"},
+        "forbidden": {"bird", "birds", "chirp", "tweet"},
+        "wiki_cats": ["Category:Audio files of thunder"],
+        "wiki_queries": ["thunderclap", "thunderstorm", "thunder"],
+        "post_af": "highpass=f=85,lowpass=f=5400",
+        "allow_birds": False, "allow_water": True, "allow_fire": False, "gain": 1.02,
+    },
+    "rain": {
+        "queries": ["rain forest trees", "rain on leaves", "heavy rain outdoor", "pouring rain nature"],
+        "required": {"rain", "rainfall", "rainstorm", "downpour", "pouring"},
+        "forbidden": {"umbrella", "indoor", "car", "traffic", "city"},
+        "wiki_cats": ["Category:Sounds of rain"],
+        "wiki_queries": ["heavy rain", "rainfall", "rain"],
+        "post_af": "highpass=f=110,lowpass=f=5800",
+        "allow_birds": True, "allow_water": True, "allow_fire": False, "gain": 0.95,
+    },
+    "wind": {
+        "queries": ["howling wind", "strong wind gale", "desert windstorm", "wind blowing trees"],
+        "required": {"wind", "gale", "howl", "howling", "hurricane", "tornado", "blizzard", "sandstorm", "gust", "storm"},
+        "forbidden": {"bird", "birds", "chirp", "water", "rain", "door"},
+        "wiki_cats": ["Category:Recordings of wind"],
+        "wiki_queries": ["wind blowing", "howling wind", "gale wind"],
+        "post_af": "highpass=f=100,lowpass=f=4400",
+        "allow_birds": False, "allow_water": False, "allow_fire": False, "gain": 1.00,
+    },
+    "flood": {
+        "queries": ["stormy ocean waves", "crashing sea waves", "roaring ocean surf", "raging flood river"],
+        "required": {"ocean", "waves", "sea", "surf", "tsunami", "flood", "rapids"},
+        "forbidden": {"bird", "birds", "gull", "seagull", "fire", "fountain", "stream", "brook", "sine", "hz"},
+        "wiki_cats": ["Category:Sounds of waves", "Category:Audio files of ocean waves"],
+        "wiki_queries": ["ocean waves", "crashing waves", "sea surf"],
+        "post_af": "highpass=f=90,lowpass=f=5400",
+        "allow_birds": False, "allow_water": True, "allow_fire": False, "gain": 0.98,
+    },
+    "water_spring": {
+        "queries": ["flowing brook stream", "mountain creek water", "gentle river stream", "natural water spring"],
+        "required": {"stream", "brook", "creek", "river", "spring", "water", "lake"},
+        "forbidden": {"fire", "volcano", "fountain", "pipe", "drain", "kettle", "toilet", "sink"},
+        "wiki_cats": ["Category:Sounds of rivers and streams"],
+        "wiki_queries": ["stream water", "mountain brook", "flowing river"],
+        "post_af": "highpass=f=120,lowpass=f=5200",
+        "allow_birds": True, "allow_water": True, "allow_fire": False, "gain": 0.95,
+    },
+    "waterfall": {
+        "queries": ["waterfall nature", "waterfall cascade", "flowing waterfall"],
+        "required": {"waterfall", "cascade"},
+        "forbidden": {"fire", "volcano"},
+        "wiki_cats": ["Category:Audio files of waterfalls"],
+        "wiki_queries": ["waterfall"],
+        "post_af": "highpass=f=100,lowpass=f=5200",
+        "allow_birds": True, "allow_water": True, "allow_fire": False, "gain": 0.95,
+    },
+    "birds": {
+        "queries": ["birds flock flying", "wild birds nature", "songbirds outdoor"],
+        "required": {"bird", "birds", "songbird", "songbirds", "flock", "wings", "chirp"},
+        "forbidden": {"fire", "hell", "volcano", "earthquake", "thunder", "cage", "parrot"},
+        "wiki_cats": ["Category:Sounds of birds"],
+        "wiki_queries": ["birds singing", "wild birds"],
+        "post_af": "anull",
+        "allow_birds": True, "allow_water": True, "allow_fire": False, "gain": 0.90,
+    },
+}
+
+SFX_FALLBACK_CHAIN = {
+    "volcano": ["hellfire", "earthquake"],
+    "earthquake": ["thunder", "volcano"],
+    "hellfire": ["volcano", "earthquake"],
+    "waterfall": ["water_spring"],
+    "water_spring": ["waterfall", "birds"],
+    "birds": ["water_spring"],
+    "rain": ["thunder", "water_spring"],
+    "flood": ["rain", "thunder"],
+    "wind": ["rain", "thunder"],
+    "thunder": ["rain", "wind"],
+}
+
+BAD_AUDIO_GLOBAL = set(
+    "music song singing melody guitar piano synth synthesized synthetic artificial ai-generated pad drone chord "
+    "vocal speech talking voice choir violin flute orchestra instrumental spoken pronunciation wiktionary narrator "
+    "narration announcer woman female male girl boy man child baby laugh scream crowd people en-us- en-uk- en-gb- "
+    "de- fr- es- ll-q tts reading alarm siren kitchen sink toilet bathtub shower tap faucet glass tram car traffic "
+    "highway city indoor window windshield score soundtrack ost bgm binaural chime bell bells windchime gong harp "
+    "cello string strings brass organ percussion drum beat bpm album band concert symphony sonata prelude nocturne "
+    "jazz rock pop electronic techno lofi jingle musical melodic harmonic oscillator firework fireworks sine square "
+    "sawtooth hz khz tone beep frequency waveform calibration signal generator white pink brown".split()
+)
+
+KNOWN_2CHAR_BADGES = {"4K", "8K", "2K", "HD", "SD", "TV", "CH", "FX", "AI", "3D", "2D", "VS", "NO", "ID"}
+STROKE_NOISE_CHARS = set("Il1|i!.,-_'\";:ا١")
 
 CAMERA_MOVES = ("dolly_in", "dolly_out", "truck_left", "truck_right", "tilt_up")
 XFADE_TYPES = ("fade", "dissolve", "smoothleft", "smoothright")
@@ -176,23 +320,23 @@ XFADE_TYPES = ("fade", "dissolve", "smoothleft", "smoothright")
 _DEFAULT_IMAGE_SPACES = [
     s.strip() for s in os.getenv(
         "HF_IMAGE_SPACES",
-        "black-forest-labs/FLUX.1-schnell,Tongyi-MAI/Z-Image-Turbo"
+        "black-forest-labs/FLUX.1-schnell,Tongyi-MAI/Z-Image-Turbo",
     ).split(",") if s.strip()
 ]
 
 _DEFAULT_I2V_SPACES = [
     s.strip() for s in os.getenv(
         "HF_I2V_SPACES",
-        "Wan-AI/Wan2.2-I2V-A14B,Lightricks/LTX-Video"
+        "Wan-AI/Wan2.2-I2V-A14B,Lightricks/LTX-Video",
     ).split(",") if s.strip()
 ]
 
 _RUNTIME_STATE = {
     "hf_checked": False,
-    "hf_token_invalid": False,
     "zerogpu_exhausted": False,
     "hf_inference_disabled": False,
     "gemini_image_disabled": False,
+    "deapi_disabled": False,
     "horde_disabled": False,
     "horde_failures": 0,
     "horde_models": None,
@@ -200,12 +344,65 @@ _RUNTIME_STATE = {
     "space_clients": {},
     "space_apis": {},
     "exhausted_tokens": set(),
+    "bank_synced": False,
+    "bank_state": None,
+    "bank_md5s": set(),
+    "bank_vhashes": set(),
+    "bank_stock_ids": set(),
+    "run_used_fids": set(),
+    "ai_draws_count": 0,
 }
+
+
+def _norm_ar(text: str) -> str:
+    t = re.sub(r"[\u064B-\u065F\u0670\u06D6-\u06ED]", "", text or "")
+    return t.replace("ٱ", "ا").replace("أ", "ا").replace("إ", "ا").replace("آ", "ا").replace("ة", "ه").replace("ى", "ي").replace("ؤ", "و").replace("ئ", "ي").lower().strip()
+
+
+def _file_md5(path: Path) -> str:
+    h = hashlib.md5()
+    with open(path, "rb") as f:
+        for ch in iter(lambda: f.read(65536), b""):
+            h.update(ch)
+    return h.hexdigest()
+
+
+def _get_vid_dur(path: Path) -> float:
+    try:
+        r = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+             "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
+            capture_output=True, text=True, timeout=15,
+        )
+        return float((r.stdout or "").strip() or 0)
+    except Exception:
+        return 0.0
+
+
+def _cache_root() -> Path:
+    p = Path(tempfile.gettempdir()) / "story_media_cache"
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def _share_enabled() -> bool:
+    return os.getenv("SHARE_EPISODE_MEDIA", "0") == "1"
+
+
+def _normalize_sfx_profile(raw: str, mood: str = "") -> str:
+    s = (raw or "").strip().lower()
+    s = SFX_ALIASES.get(s, s)
+    if s == "none":
+        return "none"
+    if s in SFX_PROFILES:
+        return s
+    fb = MOOD_PALETTES.get(mood, {}).get("default_sfx", "none")
+    return SFX_ALIASES.get(fb, fb)
 
 
 def _get_hf_tokens_pool() -> list[str]:
     raw = os.getenv("HF_TOKENS", "") or os.getenv("HF_TOKEN", "") or os.getenv("HUGGINGFACE_HUB_TOKEN", "")
-    tokens = [t.strip() for t in re.split(r"[,\s]+", raw) if t.strip()]
+    tokens = list(dict.fromkeys(t.strip() for t in re.split(r"[,\s]+", raw) if t.strip()))
     with _STATE_LOCK:
         avail = [t for t in tokens if t not in _RUNTIME_STATE["exhausted_tokens"]]
     random.shuffle(avail)
@@ -222,7 +419,7 @@ def _mark_hf_token_exhausted(tok: str | None, reason: str = ""):
                 t for t in re.split(r"[,\s]+", (os.getenv("HF_TOKENS", "") or os.getenv("HF_TOKEN", "")))
                 if t.strip() and t.strip() not in _RUNTIME_STATE["exhausted_tokens"]
             ]
-            print(f"   🔄 تدوير التوكن ({reason}) — المتبقي في الرصيد: {len(rem)}", flush=True)
+            print(f"   🔄 تدوير التوكن ({reason}) — المتبقي: {len(rem)}", flush=True)
 
 
 def _detect_allowed_animals(text: str) -> bool:
@@ -233,7 +430,7 @@ def _detect_allowed_animals(text: str) -> bool:
 
 
 def _allows_ordinary_humans(text: str, stype: str) -> bool:
-    if stype in ("quran", "cta", "outro"):
+    if stype in ("quran", "cta", "outro", "hadith", "fiqh", "adhkar", "dua"):
         return False
     cleaned = re.sub(
         r"م[\u064B-\u065F]*ل[\u064B-\u065F]*ا[\u064B-\u065F]*ك[\u064B-\u065F]*"
@@ -245,37 +442,14 @@ def _allows_ordinary_humans(text: str, stype: str) -> bool:
     return not bool(_FORBIDDEN_HUMAN_ENTITIES_RE.search(norm))
 
 
-def _purge_invalid_hf_token(reason: str = "401"):
-    with _STATE_LOCK:
-        if not _RUNTIME_STATE["hf_token_invalid"]:
-            print(f"   🔓 HF_TOKEN ({reason}) — التحويل للوصول العام المجاني.", flush=True)
-        _RUNTIME_STATE["hf_token_invalid"] = True
-        _RUNTIME_STATE["hf_inference_disabled"] = True
-        _RUNTIME_STATE["space_clients"].clear()
-        _RUNTIME_STATE["space_apis"].clear()
-        os.environ.pop("HF_TOKEN", None)
-        os.environ.pop("HUGGINGFACE_HUB_TOKEN", None)
-
-
 def _check_hf_token_once():
     with _STATE_LOCK:
         if _RUNTIME_STATE["hf_checked"]:
             return
         _RUNTIME_STATE["hf_checked"] = True
     pool = _get_hf_tokens_pool()
-    if not pool:
-        return
-    print(f"🤗 تم تحميل {len(pool)} توكن(ات) HF_TOKENS — تفعيل ZeroGPU السريع بتدوير التوكنات.", flush=True)
-
-
-def _cache_root() -> Path:
-    p = Path(tempfile.gettempdir()) / "story_media_cache"
-    p.mkdir(parents=True, exist_ok=True)
-    return p
-
-
-def _share_enabled() -> bool:
-    return os.getenv("SHARE_EPISODE_MEDIA", "0") == "1"
+    if pool:
+        print(f"🤗 تم تحميل {len(pool)} توكن(ات) HF_TOKENS للرسم بالذكاء الاصطناعي.", flush=True)
 
 
 def _get_gemini_pool_and_models():
@@ -295,7 +469,7 @@ def _get_gemini_pool_and_models():
             if clean_m and clean_m not in seen:
                 seen.add(clean_m)
                 models.append(clean_m)
-        for fb in ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"):
+        for fb in ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite"):
             if fb not in seen:
                 seen.add(fb)
                 models.append(fb)
@@ -336,7 +510,7 @@ def _call_gemini_json(parts: list[dict], timeout: int = 45, max_tokens: int = 40
                     "responseMimeType": "application/json",
                 }
                 if use_temperature:
-                    gen_cfg["temperature"] = 0.22
+                    gen_cfg["temperature"] = 0.20
                 if use_thinking:
                     tc = _thinking_cfg(model)
                     if tc:
@@ -397,6 +571,363 @@ def _call_gemini_json(parts: list[dict], timeout: int = 45, max_tokens: int = 40
     return None
 
 
+def _auto_tag_manual_bridge(video_path: Path, raw_cap: str = "") -> dict | None:
+    frames = _extract_video_frames(video_path, max_frames=4)
+    if not frames:
+        return {
+            "tag": f"islamic_manual_{_file_md5(video_path)[:8]}",
+            "scope": "islamic",
+            "keywords_ar": raw_cap or "مشهد إسلامي يدوي",
+            "audio_profile": "none",
+            "prompt_en": "Manually curated Islamic clip",
+        }
+    try:
+        grid = Image.new("RGB", (540, 960), (0, 0, 0))
+        for i, p in enumerate(frames[:4]):
+            with Image.open(p) as im:
+                grid.paste(im.convert("RGB").resize((270, 480), Image.Resampling.BILINEAR), ((i % 2) * 270, (i // 2) * 480))
+        buf = io.BytesIO()
+        grid.save(buf, "JPEG", quality=80)
+        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        manifest_tags = []
+        if telegram_bank:
+            manifest_tags = [
+                f"{it['tag']}: {it.get('keywords_ar', '')}"
+                for it in telegram_bank._load_manifest_items()
+                if it.get("kind") == "world"
+            ][:80]
+        prompt = (
+            f"The owner manually uploaded and pre-approved this video clip to the bank.\n"
+            f"User caption: '{raw_cap}'\nPick the closest tag from catalog OR create a new tag starting with 'islamic_manual_'.\n"
+            f"Catalog:\n" + "\n".join(manifest_tags) + "\n"
+            'Return JSON: {"tag": "islamic_...", "scope": "islamic|shared", "keywords_ar": "كلمات، عربية", '
+            '"audio_profile": "hellfire|volcano|earthquake|thunder|rain|wind|flood|water_spring|waterfall|birds|none", "prompt_en": "short description"}'
+        )
+        res = _call_gemini_json([{"text": prompt}, {"inline_data": {"mime_type": "image/jpeg", "data": b64}}], timeout=25, max_tokens=512)
+        if isinstance(res, dict) and res.get("tag"):
+            return res
+    except Exception:
+        pass
+    finally:
+        shutil.rmtree(frames[0].parent, ignore_errors=True)
+    return {
+        "tag": f"islamic_manual_{_file_md5(video_path)[:8]}",
+        "scope": "islamic",
+        "keywords_ar": raw_cap or "مشهد إسلامي يدوي",
+        "audio_profile": "none",
+        "prompt_en": "Manually curated Islamic clip",
+    }
+
+
+def _sync_bank_once() -> dict:
+    with _BANK_LOCK:
+        if _RUNTIME_STATE["bank_synced"] and _RUNTIME_STATE["bank_state"] is not None:
+            return _RUNTIME_STATE["bank_state"]
+
+        bank_state = {"clips": {}}
+        if telegram_bank is not None and os.getenv("SKIP_TELEGRAM_BANK", "0") != "1":
+            try:
+                telegram_bank.sync_from_bot_updates(prune_deleted=True, auto_tagger=_auto_tag_manual_bridge)
+                bank_state = telegram_bank.load_bank_state()
+                _, md5s, stock_ids = telegram_bank.get_used_media_fingerprints(bank_state)
+                vhs = telegram_bank.get_used_vhashes(bank_state)
+                _RUNTIME_STATE["bank_md5s"] = set(md5s)
+                _RUNTIME_STATE["bank_stock_ids"] = set(stock_ids)
+                _RUNTIME_STATE["bank_vhashes"] = set(vhs)
+                print(
+                    f"📦 مخزن تلجرام جاهز: {len(bank_state.get('clips', {}))} وسم | {len(md5s)} بصمة",
+                    flush=True,
+                )
+            except Exception as e:
+                print(f"⚠️ تعذر مزامنة مخزن تلجرام: {str(e)[:90]}", flush=True)
+
+        _RUNTIME_STATE["bank_state"] = bank_state
+        _RUNTIME_STATE["bank_synced"] = True
+        return bank_state
+
+
+def _get_bank_drawn_catalog_summary() -> list[str]:
+    if telegram_bank is None:
+        return []
+    bank_state = _sync_bank_once()
+    b_clips = bank_state.get("clips") or {}
+    if not b_clips:
+        return []
+    items = telegram_bank._load_manifest_items()
+    item_kw = {it["tag"]: it.get("keywords_ar", "") for it in items if it.get("tag")}
+    lines = []
+    for tg, ents in b_clips.items():
+        if str(tg).startswith(("fx_", "char_", "asma_", "nabawi_")):
+            continue
+        lst = ents if isinstance(ents, list) else [ents]
+        orgs = {telegram_bank.infer_entry_origin(e, tg) for e in lst if isinstance(e, dict)}
+        if not (orgs & {"manual", "ai_drawn"}):
+            continue
+        kws = item_kw.get(tg) or next((str(e.get("keywords_ar") or "") for e in lst if isinstance(e, dict) and e.get("keywords_ar")), "")
+        lines.append(f"- {tg} [{','.join(sorted(orgs))}]: {kws}")
+    return lines[:100]
+
+
+def _tag_matches_shot(tag: str, mood: str, narration_ar: str, allow_humans: bool) -> bool:
+    low = (tag or "").lower()
+    norm_ar = _norm_ar(narration_ar)
+    if "moon_splitting" in low and "قمر" not in norm_ar:
+        return False
+    if (not allow_humans) and any(k in low for k in ("char_", "human", "men_", "merchant", "crowd", "traveler")):
+        return False
+    if mood in ("serenity_quran", "sacred_heritage") and any(
+        w in low for w in ("hellfire", "volcano", "earthquake", "chains", "zaqqum", "zamharir", "tar", "drowning", "yajuj", "qarun", "okhdood", "torment", "tsunami", "crumbling", "cosmic_explosion")
+    ):
+        return False
+    if mood == "wrath_torment" and any(
+        w in low for w in ("paradise", "oasis", "spring", "lotus", "enchanted", "garden", "calm_river", "waterfall", "birds", "hoopoe", "healing", "moon_splitting", "night_qadr")
+    ):
+        return False
+    if mood == "cosmic_awe" and any(
+        w in low for w in ("paradise", "lotus", "garden", "volcano", "hellfire", "chains", "zaqqum")
+    ):
+        return False
+    return True
+
+
+def _extract_video_frames(video_path: Path, max_frames: int = 4) -> list[Path]:
+    fdir = Path(tempfile.mkdtemp(prefix=f"frm_{video_path.stem[:12]}_"))
+    dur = max(0.8, _get_vid_dur(video_path) or 4.0)
+    fracs = (0.12, 0.36, 0.62, 0.86)[:max_frames]
+    frames: list[Path] = []
+    for i, fr in enumerate(fracs):
+        fp = fdir / f"f_{i:02d}.jpg"
+        try:
+            subprocess.run(
+                [
+                    "ffmpeg", "-y", "-loglevel", "error",
+                    "-ss", f"{max(0.0, dur * fr):.2f}", "-i", str(video_path),
+                    "-frames:v", "1", "-vf", "scale=480:854:force_original_aspect_ratio=increase,crop=480:854",
+                    "-q:v", "3", str(fp),
+                ],
+                check=True, capture_output=True, timeout=12,
+            )
+            if fp.exists() and fp.stat().st_size > 1200:
+                frames.append(fp)
+        except Exception:
+            continue
+    return frames
+
+
+def _frames_have_human(frames: list[Path]) -> bool:
+    if not HAS_CV2 or not frames:
+        return False
+    try:
+        fc = cv2.CascadeClassifier(str(Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"))
+        pc = cv2.CascadeClassifier(str(Path(cv2.data.haarcascades) / "haarcascade_profileface.xml"))
+        hog = cv2.HOGDescriptor()
+        hog.setSVMDetector(cv2.HOGDescriptor_getDefaultPeopleDetector())
+        for p in frames:
+            img = cv2.imread(str(p))
+            if img is None:
+                continue
+            g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+            if len(fc.detectMultiScale(g, 1.15, 5, minSize=(36, 36))) > 0 or len(pc.detectMultiScale(g, 1.15, 5, minSize=(36, 36))) > 0:
+                return True
+            b, w = hog.detectMultiScale(img, winStride=(8, 8), padding=(8, 8), scale=1.05)
+            if len(b) > 0 and any(float(x) > 0.72 for x in w):
+                return True
+    except Exception:
+        pass
+    return False
+
+
+def _frames_have_burned_text(frames: list[Path]) -> bool:
+    if not shutil.which("tesseract") or not frames:
+        return False
+    try:
+        langs = subprocess.run(["tesseract", "--list-langs"], capture_output=True, text=True, timeout=8).stdout or ""
+        ocr_lang, cross = ("eng+ara" if "ara" in langs else "eng"), {}
+        for f_idx, img_p in enumerate(frames[:3]):
+            res = subprocess.run(
+                ["tesseract", str(img_p), "stdout", "-l", ocr_lang, "--psm", "11", "tsv"],
+                capture_output=True, text=True, timeout=12,
+            )
+            aligned = []
+            for line in (res.stdout or "").splitlines()[1:]:
+                cols = line.split("\t")
+                if len(cols) < 12:
+                    continue
+                try:
+                    conf, y_px, w_px, h_px = float(cols[10]), int(cols[7]), int(cols[8]), int(cols[9])
+                except Exception:
+                    continue
+                raw = cols[11].strip()
+                c = re.sub(r"[^A-Za-z0-9\u0600-\u06FF]", "", raw)
+                if len(c) < 2 or h_px < 12 or w_px < 8 or all(ch in STROKE_NOISE_CHARS for ch in c):
+                    continue
+                if conf >= 86.0 and w_px >= 20 and (
+                    re.fullmatch(r"[A-Za-z\u0600-\u06FF]{3,}", c)
+                    or re.fullmatch(r"[0-9\u0660-\u0669]{3,}", c)
+                    or c.upper() in KNOWN_2CHAR_BADGES
+                ):
+                    return True
+                if conf >= 76.0 and w_px >= 16 and re.search(r"[A-Za-z\u0600-\u06FF]{2,}", c):
+                    aligned.append({"raw": raw, "yc": y_px + h_px / 2.0, "h": h_px})
+                if len(c) >= 3 and re.fullmatch(r"[a-z\u0600-\u06ff]{3,}", c.lower()) and conf >= 74.0:
+                    cross.setdefault(c.lower(), set()).add(f_idx)
+                    if len(cross[c.lower()]) >= 2:
+                        return True
+            for i, t1 in enumerate(aligned):
+                if sum(1 for j, t2 in enumerate(aligned) if i != j and abs(t1["yc"] - t2["yc"]) <= max(t1["h"], t2["h"]) * 0.7) >= 1:
+                    return True
+    except Exception:
+        pass
+    return False
+
+
+def _pull_from_bank_by_origins(
+    shot: dict,
+    target_origins: tuple[str, ...],
+    out_mp4: Path,
+) -> tuple[Path | None, str]:
+    if telegram_bank is None or os.getenv("SKIP_TELEGRAM_BANK", "0") == "1":
+        return None, ""
+
+    bank_state = _sync_bank_once()
+    b_clips = bank_state.get("clips") or {}
+    if not b_clips:
+        return None, ""
+
+    mood = shot.get("mood", "ancient_civilization")
+    narration_ar = str(shot.get("narration_ar", ""))
+    allow_humans = bool(shot.get("allow_humans", False))
+    allow_animals = bool(shot.get("allow_animals", False))
+    expected_scene = str(shot.get("prompt_en", ""))
+    norm_nar = _norm_ar(narration_ar)
+
+    cand_tags: list[str] = []
+    for bt in (shot.get("bank_tags") or []):
+        if bt in b_clips and bt not in cand_tags:
+            cand_tags.append(bt)
+    if shot.get("draw_tag") and shot["draw_tag"] in b_clips and shot["draw_tag"] not in cand_tags:
+        cand_tags.append(shot["draw_tag"])
+
+    # بحث بالكلمات العربية في الفهرس عند عدم وجود bank_tags كافية
+    items = telegram_bank._load_manifest_items()
+    item_kw = {it["tag"]: it.get("keywords_ar", "") for it in items if it.get("tag")}
+    scored_tags: list[tuple[int, str]] = []
+    for tg, ents in b_clips.items():
+        if str(tg).startswith(("fx_", "char_", "asma_", "nabawi_")) or tg in cand_tags:
+            continue
+        if not _tag_matches_shot(tg, mood, narration_ar, allow_humans):
+            continue
+        lst = ents if isinstance(ents, list) else [ents]
+        if not any(telegram_bank.infer_entry_origin(e, tg) in target_origins for e in lst if isinstance(e, dict)):
+            continue
+        kws_raw = item_kw.get(tg) or next((str(e.get("keywords_ar") or "") for e in lst if isinstance(e, dict) and e.get("keywords_ar")), "")
+        kws = [_norm_ar(k) for k in re.split(r"[،,\s]+", kws_raw) if len(k.strip()) >= 3]
+        score = sum(2 if len(k) >= 4 else 1 for k in kws if k in norm_nar)
+        if score >= 2:
+            scored_tags.append((score, tg))
+    scored_tags.sort(key=lambda kv: -kv[0])
+    cand_tags.extend(tg for _, tg in scored_tags[:4])
+
+    for tg in cand_tags:
+        if tg not in b_clips or not _tag_matches_shot(tg, mood, narration_ar, allow_humans):
+            continue
+        entries = b_clips[tg] if isinstance(b_clips[tg], list) else [b_clips[tg]]
+        matching = []
+        with _BANK_LOCK:
+            used_fids = _RUNTIME_STATE["run_used_fids"]
+            for e in entries:
+                if not isinstance(e, dict) or not e.get("file_id"):
+                    continue
+                org = telegram_bank.infer_entry_origin(e, tg)
+                if org in target_origins and e["file_id"] not in used_fids:
+                    matching.append((e, org))
+        if not matching:
+            continue
+        random.shuffle(matching)
+        chosen, org = matching[0]
+        fid = chosen["file_id"]
+        tmp_dl = out_mp4.with_suffix(f".bk_{org}.mp4")
+        if telegram_bank.download_file_id(fid, tmp_dl) and tmp_dl.exists() and tmp_dl.stat().st_size > 15000:
+            with _BANK_LOCK:
+                _RUNTIME_STATE["run_used_fids"].add(fid)
+            if org == "manual":
+                shutil.move(str(tmp_dl), str(out_mp4))
+                print(f"   🖐️✅ [المخزن — يدوي بدون رفض] #{tg}", flush=True)
+                return out_mp4, f"manual:{tg}"
+
+            frames = _extract_video_frames(tmp_dl, max_frames=4)
+            bad = False
+            if frames:
+                if _frames_have_burned_text(frames) or ((not allow_humans) and _frames_have_human(frames)):
+                    bad = True
+                else:
+                    ok_v, reason = _vision_guard_check(
+                        frames[len(frames) // 2],
+                        allow_humans=allow_humans,
+                        allow_animals=allow_animals,
+                        expected_scene=expected_scene,
+                        narration_ar=narration_ar,
+                    )
+                    if not ok_v:
+                        bad = True
+                        print(f"   👁️🚫 رُفضت شريحة المخزن ({org}:#{tg}): {reason}", flush=True)
+                shutil.rmtree(frames[0].parent, ignore_errors=True)
+            if bad:
+                tmp_dl.unlink(missing_ok=True)
+                continue
+            shutil.move(str(tmp_dl), str(out_mp4))
+            lbl = "رسومات سابقة بالمخزن" if org == "ai_drawn" else "مخزن مستورد"
+            print(f"   {'🎨✅' if org == 'ai_drawn' else '🎞️✅'} [{lbl}] #{tg}", flush=True)
+            return out_mp4, f"{org}:{tg}"
+        tmp_dl.unlink(missing_ok=True)
+    return None, ""
+
+
+def _store_clip_to_bank(
+    clip_mp4: Path,
+    tag: str,
+    origin: str,
+    sfx_profile: str,
+    source: str,
+    stock_id: str = "",
+    keywords_ar: str = "",
+):
+    if telegram_bank is None or os.getenv("SKIP_TELEGRAM_BANK", "0") == "1":
+        return
+    if not os.getenv("TELEGRAM_BOT_TOKEN") or not (os.getenv("TELEGRAM_BANK_CHAT_ID") or os.getenv("TELEGRAM_CHAT_ID")):
+        return
+    if not clip_mp4.exists() or clip_mp4.stat().st_size < 15000:
+        return
+    clean_tag = re.sub(r"[^a-z0-9_]", "_", (tag or "").lower()).strip("_") or f"story_clip_{int(time.time())}"
+    with _BANK_LOCK:
+        try:
+            dur = round(_get_vid_dur(clip_mp4) or 5.0, 1)
+            rec = telegram_bank.upload_clip_to_bank(
+                clip_mp4,
+                tag=clean_tag,
+                scope="islamic" if origin == "ai_drawn" else "shared",
+                kind="world",
+                duration=dur,
+                source=source,
+                save_state=True,
+                replace=False,
+                stock_id=stock_id,
+                audio_profile=sfx_profile or "none",
+                origin=origin,
+            )
+            if rec and rec.get("file_id"):
+                _RUNTIME_STATE["run_used_fids"].add(rec["file_id"])
+                _RUNTIME_STATE["bank_state"] = telegram_bank.load_bank_state()
+                if keywords_ar:
+                    st = _RUNTIME_STATE["bank_state"]
+                    for e in st.get("clips", {}).get(clean_tag, []):
+                        if isinstance(e, dict) and e.get("file_id") == rec["file_id"]:
+                            e["keywords_ar"] = keywords_ar[:160]
+                    telegram_bank.save_bank_state(st)
+        except Exception as e:
+            print(f"   ⚠️ تعذر حفظ #{clean_tag} بالمخزن: {str(e)[:80]}", flush=True)
+
+
 def _build_story_visual_bible(ep_title: str, segments: list) -> dict:
     full_summary_parts = []
     for seg in segments[:14]:
@@ -434,26 +965,43 @@ Return ONLY JSON:
         }
     return {
         "story_world": "ancient Middle Eastern stone villages, desert dunes, and sunlit valleys",
-        "story_props": ["brass lantern", "ancient parchment scroll", "carved stone doorway"],
+        "story_props": ["brass lantern", "aged stone arch", "carved wooden doorway"],
         "episode_anchor": "warm golden hour natural light and deep natural realism",
     }
 
 
 def _target_shots_for_duration(c_dur: float, is_quran: bool) -> int:
     if is_quran:
-        return 2 if c_dur >= 24.0 else 1
-    if c_dur < 10.0:
+        return 3 if c_dur >= 24.0 else (2 if c_dur >= 12.0 else 1)
+    if c_dur < 8.5:
         return 1
-    if c_dur < 18.0:
+    if c_dur < 16.0:
         return 2
     return 3
 
 
-def _normalize_shot_durations(shots: list[dict], total_dur: float) -> list[dict]:
+def _normalize_shot_durations(shots: list[dict], total_dur: float, raw_text: str = "") -> list[dict]:
     if not shots:
         return shots
     n = len(shots)
-    raw_durs = [max(0.8, float(s.get("duration") or (total_dur / n))) for s in shots]
+    has_anchors = bool(raw_text and n > 1 and any(s.get("anchor_phrase") for s in shots[1:]))
+    if has_anchors:
+        nf = _norm_ar(raw_text)
+        fl = max(1, len(nf))
+        fracs = [0.0]
+        min_step = 0.16 if n >= 3 else 0.22
+        for i in range(1, n):
+            anc = _norm_ar(str(shots[i].get("anchor_phrase") or ""))
+            pos = nf.find(anc) if anc else -1
+            if pos < 0 and len(anc.split()) >= 2:
+                pos = nf.find(" ".join(anc.split()[:2]))
+            f = (pos / fl) if pos > 0 else (i / n)
+            fracs.append(max(fracs[-1] + min_step, min(1.0 - min_step * (n - i), f)))
+        fracs.append(1.0)
+        raw_durs = [max(1.8, total_dur * (fracs[i + 1] - fracs[i])) for i in range(n)]
+    else:
+        raw_durs = [max(0.8, float(s.get("duration") or (total_dur / n))) for s in shots]
+
     ratio = total_dur / max(0.1, sum(raw_durs))
     scaled = [max(0.75, round(d * ratio, 3)) for d in raw_durs]
     if n > 1:
@@ -472,7 +1020,7 @@ def _normalize_shot_durations(shots: list[dict], total_dur: float) -> list[dict]
     return shots
 
 
-def _fallback_shots_for_chunk(c_text: str, c_dur: float, stype: str, bible: dict) -> list[dict]:
+def _fallback_shots_for_chunk(c_text: str, c_dur: float, stype: str, bible: dict, seg_idx: int = 0, c_idx: int = 0) -> list[dict]:
     is_quran = (stype == "quran")
     allow_h = _allows_ordinary_humans(c_text, stype)
     allow_anim = (not is_quran) and _detect_allowed_animals(c_text)
@@ -481,20 +1029,24 @@ def _fallback_shots_for_chunk(c_text: str, c_dur: float, stype: str, bible: dict
     world = bible.get("story_world", "ancient Middle Eastern sunlit stone village and mountains")
     anchor = bible.get("episode_anchor", "luminous golden hour natural light")
 
-    if stype in ("cta", "outro"):
+    if stype in ("cta", "outro", "hadith", "fiqh", "adhkar", "dua"):
         mood = "sacred_heritage"
+        base_envs = ["tranquil sunlit limestone courtyard with calm water reflection and warm golden dawn light"]
+        fb_q, sfx = "sunrise mountain lake mist", "none"
+    elif any(w in t for w in ("جهنم", "نار", "جحيم", "سعير", "حميم", "عذاب")):
+        mood = "wrath_torment"
         base_envs = [
-            "tranquil sunlit limestone courtyard with calm water reflection and warm golden dawn light",
-            "peaceful mountain lake surrounded by pine forests and morning mist under golden sunrise",
+            "colossal volcanic abyss with surging rivers of glowing crimson molten magma and dark ash smoke",
+            "cracking obsidian cliffs glowing with intense crimson firelight beneath stormy dark clouds",
         ]
-        fb_q = "sunrise mountain lake mist"
-    elif any(w in t for w in ("قلم", "لوح", "كتاب", "مقادير", "علم", "غيب", "مكتبة")):
+        fb_q, sfx = "molten lava flowing", "hellfire"
+    elif any(w in t for w in ("قلم", "لوح", "مقادير", "غيب", "نجوم", "كواكب", "سماوات")):
         mood = "cosmic_awe"
         base_envs = [
-            "macro cinematic shot of an open ancient blank parchment scroll resting on carved dark walnut wood",
             "vast starry milky way galaxy swirling above dark jagged desert mountain peaks at night",
+            "serene deep night desert horizon beneath luminous stars and soft golden celestial glow",
         ]
-        fb_q = "milky way night sky mountains"
+        fb_q, sfx = "milky way night sky mountains", "none"
     elif any(w in t for w in ("سوق", "تاجر", "بيع", "شراء", "دراهم", "دينار", "تجارة", "صدقة", "فقير", "خبز", "طعام")):
         mood = "ancient_civilization"
         if allow_h:
@@ -507,7 +1059,7 @@ def _fallback_shots_for_chunk(c_text: str, c_dur: float, stype: str, bible: dict
                 "rustic ancient stone marketplace stalls with woven baskets of wheat and brass scales bathed in warm morning light, uninhabited",
                 "warm loaves of bread and clay pitcher on a weathered wooden table beside a glowing brass lantern",
             ]
-        fb_q = "ancient stone market sunlight"
+        fb_q, sfx = "ancient stone market sunlight", "wind"
     elif any(w in t for w in ("سفر", "طريق", "صحراء", "رمال", "قافلة", "هجرة", "ليل", "خيمة")):
         mood = "ancient_civilization"
         if allow_h:
@@ -520,28 +1072,37 @@ def _fallback_shots_for_chunk(c_text: str, c_dur: float, stype: str, bible: dict
                 "fresh footprints fading across golden desert sand dunes at dawn with a glowing woven tent in the distance, zero people",
                 "warm glowing brass lantern hanging outside an empty traditional tent under starry desert night",
             ]
-        fb_q = "desert dunes sunset"
+        fb_q, sfx = "desert dunes sunset", "wind"
     elif any(w in t for w in ("كهف", "غار", "سجن", "حجر", "باب", "بيت", "دار")):
         mood = "storm_trial"
         base_envs = [
             "atmospheric ancient carved stone cave entrance with a gentle golden shaft of morning light inside",
             "heavy aged wooden doorway of an old stone house opening slightly to warm amber dawn light",
         ]
-        fb_q = "stone cave sunbeam"
+        fb_q, sfx = "stone cave sunbeam", "wind"
     elif any(w in t for w in ("سفينة", "بحر", "موج", "طوفان", "ريح", "عاصفة", "رعد", "برق")):
         mood = "storm_trial"
         base_envs = [
-            "historic wooden sailing ship bow cutting through dramatic dark ocean waves beneath storm clouds",
-            "turbulent ocean waves crashing against rugged coastal cliffs under storm clouds",
+            "historic bare wooden sailing ship bow cutting through dramatic dark ocean waves beneath storm clouds",
+            "turbulent ocean waves crashing against rugged coastal cliffs under storm clouds and lightning",
         ]
         fb_q = "storm ocean waves"
+        sfx = "thunder" if any(w in t for w in ("رعد", "برق")) else "flood"
+    elif any(w in t for w in ("جنة", "نهار", "نهر", "عيون", "ينبوع", "مطر", "غيث")):
+        mood = "serenity_quran"
+        base_envs = [
+            "tranquil emerald forest river flowing over mossy stones under golden dawn sunbeams, zero people",
+            "crystal mountain waterfall cascading into a clear turquoise valley pool surrounded by lush greenery",
+        ]
+        fb_q = "emerald river forest"
+        sfx = "rain" if any(w in t for w in ("مطر", "غيث")) else "water_spring"
     elif any(w in t for w in ("مسجد", "محراب", "صلاة", "دعاء", "خشوع")):
         mood = "serenity_quran"
         base_envs = [
             "serene empty stone mosque prayer hall with natural daylight streaming through carved geometric wooden lattice",
             "ancient stone courtyard fountain reflecting golden dawn light in quiet tranquility, zero people",
         ]
-        fb_q = "islamic arch sunlight"
+        fb_q, sfx = "islamic arch sunlight", "none"
     else:
         mood = "serenity_quran" if is_quran else "sacred_heritage"
         base_envs = [
@@ -549,9 +1110,7 @@ def _fallback_shots_for_chunk(c_text: str, c_dur: float, stype: str, bible: dict
             "misty emerald alpine mountains reflected in a calm turquoise lake under soft golden sunrise",
         ]
         fb_q = "turquoise alpine lake mountains"
-
-    if is_quran:
-        mood = "serenity_quran"
+        sfx = "none" if stype in ("summary", "teaser") else "water_spring"
 
     shot_types = ("wide", "medium", "closeup")
     shots = []
@@ -561,22 +1120,25 @@ def _fallback_shots_for_chunk(c_text: str, c_dur: float, stype: str, bible: dict
         shots.append({
             "sub_idx": i,
             "duration": round(c_dur / n_shots, 3),
+            "anchor_phrase": "",
             "shot_type": st,
             "camera_move": "dolly_in" if st == "closeup" else ("dolly_out" if st == "wide" else CAMERA_MOVES[(i + len(t)) % len(CAMERA_MOVES)]),
             "mood": mood,
-            "particles": "none",
-            "sfx_type": "none" if is_quran else MOOD_PALETTES[mood]["default_sfx"],
+            "sfx_type": sfx,
+            "bank_tags": [],
+            "draw_tag": f"story_s{seg_idx}_c{c_idx}_sub{i}",
+            "keywords_ar": t[:60],
             "allow_humans": allow_h,
             "allow_animals": allow_anim,
-            "is_hero_climax": (i == 0 and stype in ("narration", "teaser")),
+            "is_hero_climax": (i == 0 and stype in ("narration", "quran")),
             "narration_ar": t[:220],
             "prompt_en": f"{st} cinematic shot, {env}, {anchor}",
             "fallback_query": fb_q,
         })
-    return _normalize_shot_durations(shots, c_dur)
+    return _normalize_shot_durations(shots, c_dur, t)
 
 
-def _enforce_shot_safety(shot: dict, c_text: str, stype: str) -> dict:
+def _enforce_shot_safety(shot: dict, c_text: str, stype: str, seg_idx: int = 0, c_idx: int = 0) -> dict:
     is_quran = (stype == "quran")
     allow_h = _allows_ordinary_humans(c_text, stype)
     allow_anim = (not is_quran) and _detect_allowed_animals(c_text)
@@ -588,7 +1150,6 @@ def _enforce_shot_safety(shot: dict, c_text: str, stype: str) -> dict:
     prompt = re.sub(r"[^\x20-\x7E]", " ", str(shot.get("prompt_en", ""))).strip()
     if len(prompt) < 15:
         prompt = "atmospheric ancient stone alley glowing softly in golden morning light"
-
     prompt = _FORBIDDEN_STOCK_RE.sub("ancient stone", prompt)
 
     if not shot["allow_humans"]:
@@ -598,10 +1159,10 @@ def _enforce_shot_safety(shot: dict, c_text: str, stype: str) -> dict:
             prompt,
             flags=re.IGNORECASE,
         )
-        prompt += ", environmental storytelling POV, uninhabited physical setting and story props, zero people, zero faces, zero wings"
+        prompt += ", environmental storytelling POV, uninhabited physical setting and story props, zero people, zero faces, zero wings, zero books"
     else:
         prompt = re.sub(r"\b(?:woman|women|female|girl|lady|ladies|wife|mother|daughter)\b", "man", prompt, flags=re.IGNORECASE)
-        prompt += ", ordinary historical Middle Eastern men in modest ancient robes and turbans, zero women, zero halos, zero wings, zero modern clothes"
+        prompt += ", ordinary historical Middle Eastern men in modest ancient robes and turbans, zero women, zero halos, zero wings, zero modern clothes, zero books"
 
     if not shot["allow_animals"]:
         prompt = re.sub(
@@ -623,10 +1184,15 @@ def _enforce_shot_safety(shot: dict, c_text: str, stype: str) -> dict:
     if shot.get("camera_move") not in CAMERA_MOVES:
         shot["camera_move"] = random.choice(CAMERA_MOVES)
     shot["particles"] = "none"
-    if is_quran:
+    shot["sfx_type"] = _normalize_sfx_profile(str(shot.get("sfx_type") or ""), shot["mood"])
+    if stype in ("cta", "outro", "hadith", "fiqh", "adhkar", "dua"):
         shot["sfx_type"] = "none"
-    elif shot.get("sfx_type") not in ("wind", "desert_breeze", "ocean", "rain_thunder", "embers", "stream_water", "none"):
-        shot["sfx_type"] = MOOD_PALETTES[shot["mood"]]["default_sfx"]
+    if not shot.get("draw_tag"):
+        shot["draw_tag"] = f"story_s{seg_idx}_c{c_idx}_sub{shot.get('sub_idx', 0)}"
+    shot["bank_tags"] = [
+        str(t).strip() for t in (shot.get("bank_tags") or [])
+        if str(t).strip() and _tag_matches_shot(str(t), shot["mood"], c_text, shot["allow_humans"])
+    ]
     return shot
 
 
@@ -635,7 +1201,12 @@ def plan_episode_shots(meta: dict) -> dict:
     story_id = meta.get("story_id", "")
     segments = meta.get("segments", [])
 
-    plan_key = hashlib.md5(f"v7_3d_{story_id}:{ep_title}:{len(segments)}".encode("utf-8")).hexdigest()[:10]
+    _sync_bank_once()
+    bank_catalog_lines = _get_bank_drawn_catalog_summary()
+
+    # مفتاح الخطة يربطها بهوية القصة والحلقة دون الاعتماد على اختلاف مدد القراء بين النسخ
+    sig_parts = [f"{s.get('type')}:{len(s.get('chunks', []))}" for s in segments]
+    plan_key = hashlib.md5(f"v8_3d_{story_id}:{ep_title}:{'|'.join(sig_parts)}".encode("utf-8")).hexdigest()[:10]
     shared_plan_file = _cache_root() / f"cinema_plan_{plan_key}.json"
 
     cached_chunks_plan: dict[str, dict] = {}
@@ -680,19 +1251,21 @@ def plan_episode_shots(meta: dict) -> dict:
                 "allow_animals": allow_anim,
                 "text": c_text[:450],
             })
-            if len(current_batch) >= 10:
+            if len(current_batch) >= 8:
                 pending_batches.append(current_batch)
                 current_batch = []
     if current_batch:
         pending_batches.append(current_batch)
 
     if pending_batches:
-        print(f"🎬 AI Shot Director: تخطيط مشاهد من وحي القصة لـ {sum(len(b) for b in pending_batches)} مقطع...", flush=True)
+        print(f"🎬 AI Shot Director: تخطيط مشاهد متزامنة مع السرد والآيات لـ {sum(len(b) for b in pending_batches)} مقطع...", flush=True)
 
     props_str = ", ".join(bible.get("story_props", []))
+    bank_catalog_txt = "\n".join(bank_catalog_lines) or "(لا توجد رسومات سابقة حالياً)"
+
     for batch in pending_batches:
         batch_desc = json.dumps(batch, ensure_ascii=False, indent=2)
-        prompt = f"""You are an Elite Live-Action Documentary Cinematographer for an Islamic storytelling series ("Mallak Al-Ma'rifah").
+        prompt = f"""You are an Elite Salafi-compliant Islamic Documentary Cinematographer for ("Malak Al-Ma'rifah").
 Episode: "{ep_title}"
 
 STORY VISUAL BIBLE (KEEP ALL SHOTS INSIDE THIS UNIFIED WORLD):
@@ -700,17 +1273,19 @@ STORY VISUAL BIBLE (KEEP ALL SHOTS INSIDE THIS UNIFIED WORLD):
 - Recurring Story Props: {props_str}
 - Lighting Anchor: {episode_anchor}
 
-Task: Translate each Arabic narration chunk into literal, photorealistic, dramatic film shots matching `n_shots` directly depicting the exact story events and objects!
+EXISTING DRAWN/MANUAL BANK CATALOG (Priority 1 — pick matching `bank_tags` ONLY if visually & literally accurate for that exact moment, never pick `islamic_moon_splitting` unless moon splitting is literally mentioned):
+{bank_catalog_txt}
 
-STRICT ISLAMIC EDITORIAL RULES:
-1. WHEN "allow_ordinary_men" IS true:
-   - You MAY show ordinary historical people (merchants, travelers, builders, crowds, rulers, poor villagers) wearing modest pre-modern Middle Eastern robes and turbans!
-   - STRICTLY MEN ONLY — ZERO women, ZERO glowing halos, ZERO angelic wings, ZERO modern clothing.
-2. WHEN "allow_ordinary_men" IS false (Quran, Prophets, Companions, Angels, Muslim women, or CTA):
-   - You MUST use ENVIRONMENTAL STORYTELLING (POV): ZERO humans, ZERO faces, ZERO silhouettes!
-   - Instead, show the exact physical setting & story props (footprints in sand, glowing tent, cave entrance, wooden ship on waves, empty prayer hall, open parchment scroll with pen, weathered doorway opening to dawn light).
-3. ANIMALS: Only include animals if "allow_animals" is true.
-4. MOTION MATCHING: Use "dolly_in" for suspense/discovery/closeups, "dolly_out" for vast scale/awe, "truck_left"/"truck_right" for journeys/markets.
+STRICT RULES:
+1. SYNC & SUB-SCENES: Output EXACTLY `n_shots` sequential sub-shots per chunk. For `n_shots > 1`, provide `anchor_phrase` = exact 2-4 consecutive Arabic words from the chunk's `text` where that sub-shot should start!
+2. SHARIA RULES:
+   - WHEN "allow_ordinary_men" IS true: ordinary historical MEN ONLY in modest robes/turbans (ZERO women, ZERO halos, ZERO wings, ZERO books/notebooks).
+   - WHEN "allow_ordinary_men" IS false (Quran, Prophets, Companions, Angels, Women): ZERO humans, ZERO faces, ZERO silhouettes! Use pure physical environments and nature.
+   - ANIMALS: Only if "allow_animals" is true.
+3. HALAL NATURAL SFX (`sfx_type`): Choose ONLY from: `hellfire|volcano|earthquake|thunder|rain|wind|flood|water_spring|waterfall|birds|none`.
+   - Use `none` for cosmic sky/stars, pure dialogue/explanation without physical outdoor nature, or summary/teaser/cta.
+   - Use literal outdoor nature SFX (`thunder`, `rain`, `wind`, `flood`, `water_spring`, `hellfire`, `earthquake`) when the scene depicts that physical event (even during `quran` recitation).
+4. `draw_tag`: concise snake_case tag (`story_{re.sub(r'[^a-z0-9_]', '_', story_id)[:14]}_...`) and `keywords_ar` (2-4 Arabic words).
 
 Input Chunks:
 {batch_desc}
@@ -720,10 +1295,14 @@ Return ONLY valid JSON:
   "chunks": {{
     "0_0": [
       {{
+        "anchor_phrase": "أول 3 كلمات عند الانتقال",
         "shot_type": "wide|medium|closeup",
         "camera_move": "dolly_in|dolly_out|truck_left|truck_right|tilt_up",
-        "mood": "cosmic_awe|ancient_civilization|storm_trial|serenity_quran|sacred_heritage",
-        "sfx_type": "wind|desert_breeze|ocean|rain_thunder|embers|stream_water|none",
+        "mood": "cosmic_awe|ancient_civilization|storm_trial|serenity_quran|sacred_heritage|wrath_torment",
+        "sfx_type": "hellfire|volcano|earthquake|thunder|rain|wind|flood|water_spring|waterfall|birds|none",
+        "bank_tags": [],
+        "draw_tag": "islamic_story_...",
+        "keywords_ar": "صحراء، جبال، قافلة",
         "allow_humans": true,
         "is_hero_climax": true,
         "duration": 7.5,
@@ -733,7 +1312,7 @@ Return ONLY valid JSON:
     ]
   }}
 }}"""
-        res = _call_gemini_json([{"text": prompt}], timeout=55, max_tokens=5120)
+        res = _call_gemini_json([{"text": prompt}], timeout=55, max_tokens=6144)
         if res and isinstance(res.get("chunks"), dict):
             for item in batch:
                 ck = item["key"]
@@ -744,19 +1323,19 @@ Return ONLY valid JSON:
                         if not isinstance(sh, dict):
                             continue
                         sh["sub_idx"] = s_i
-                        cleaned_list.append(_enforce_shot_safety(sh, item["text"], item["type"]))
+                        cleaned_list.append(_enforce_shot_safety(sh, item["text"], item["type"], item["seg_idx"], item["c_idx"]))
                     if cleaned_list:
                         cached_chunks_plan[ck] = {
-                            "shots": _normalize_shot_durations(cleaned_list, item["duration"]),
+                            "shots": _normalize_shot_durations(cleaned_list, item["duration"], item["text"]),
                         }
                         continue
                 cached_chunks_plan[ck] = {
-                    "shots": _fallback_shots_for_chunk(item["text"], item["duration"], item["type"], bible)
+                    "shots": _fallback_shots_for_chunk(item["text"], item["duration"], item["type"], bible, item["seg_idx"], item["c_idx"])
                 }
         else:
             for item in batch:
                 cached_chunks_plan[item["key"]] = {
-                    "shots": _fallback_shots_for_chunk(item["text"], item["duration"], item["type"], bible)
+                    "shots": _fallback_shots_for_chunk(item["text"], item["duration"], item["type"], bible, item["seg_idx"], item["c_idx"])
                 }
 
     final_chunks: dict[str, list[dict]] = {}
@@ -767,13 +1346,14 @@ Return ONLY valid JSON:
             if c_dur <= 0:
                 continue
             ck = f"{seg_idx}_{c_idx}"
+            c_text = chunk.get("text", "")
             base_entry = cached_chunks_plan.get(ck)
             if base_entry and base_entry.get("shots"):
                 shots_copy = [dict(s) for s in base_entry["shots"]]
-                shots_copy = [_enforce_shot_safety(s, chunk.get("text", ""), stype) for s in shots_copy]
-                final_chunks[ck] = _normalize_shot_durations(shots_copy, c_dur)
+                shots_copy = [_enforce_shot_safety(s, c_text, stype, seg_idx, c_idx) for s in shots_copy]
+                final_chunks[ck] = _normalize_shot_durations(shots_copy, c_dur, c_text)
             else:
-                final_chunks[ck] = _fallback_shots_for_chunk(chunk.get("text", ""), c_dur, stype, bible)
+                final_chunks[ck] = _fallback_shots_for_chunk(c_text, c_dur, stype, bible, seg_idx, c_idx)
 
     if _share_enabled():
         try:
@@ -823,15 +1403,15 @@ def _vision_guard_check(
     )
 
     guard_prompt = f"""Inspect this vertical frame strictly for realism, Islamic compliance, and story alignment.
-Intended scene: "{expected_scene[:180]}"
+Intended scene: "{expected_scene[:200]}"
 Arabic narration snippet: "{narration_ar[:180]}"
 
 Rejection rules:
 1. {human_rule}
 2. {animal_rule}
-3. Reject if it looks like cheap 2D vector clipart, pop-art comic, kids cartoon, gift ribbon, or smeared watercolor filter.
-4. Reject crosses, churches, statues, idols, gibberish text, watermarks, modern vehicles, or severe glitches.
-5. Reject if the image is completely off-topic from the intended story scene.
+3. Reject if it looks like cheap 2D vector clipart, pop-art comic, kids cartoon, gift ribbon, fireworks, party sparks, or smeared watercolor filter.
+4. Reject crosses, churches, statues, idols, books/notebooks/scrolls with writing, gibberish text, watermarks, modern vehicles, or severe glitches.
+5. Reject if mostly pitch-black solid frame or completely off-topic from the intended story scene.
 
 Return ONLY JSON:
 {{
@@ -1066,6 +1646,68 @@ def _build_gradio_kwargs(space_id: str, prompt: str, neg_prompt: str, seed: int,
     return ep_name, kwargs
 
 
+def _call_deapi_video(prompt: str, seed: int, out_mp4: Path) -> bool:
+    api_key = (os.getenv("DEAPI_API_KEY") or os.getenv("DEAPI_KEY") or "").strip()
+    if not api_key or _RUNTIME_STATE["deapi_disabled"]:
+        return False
+    model = os.getenv("DEAPI_VIDEO_MODEL", "Ltx2_5_22B_Dist_INT8").strip()
+    headers = {"Authorization": f"Bearer {api_key}", "Accept": "application/json", "Content-Type": "application/json"}
+    payload = {"model": model, "prompt": prompt, "width": 768, "height": 1344, "frames": 120, "fps": 24, "seed": 1000 + (seed % 900000)}
+    req_id = ""
+    for _ in range(2):
+        try:
+            r = requests.post("https://api.deapi.ai/api/v2/videos/generations", headers=headers, json=payload, timeout=45)
+        except Exception:
+            return False
+        if r.status_code == 429:
+            time.sleep(20)
+            continue
+        if r.status_code in (401, 402, 403):
+            with _STATE_LOCK:
+                _RUNTIME_STATE["deapi_disabled"] = True
+            return False
+        if r.status_code not in (200, 201, 202):
+            return False
+        req_id = (r.json().get("data") or {}).get("request_id") or r.json().get("request_id") or ""
+        if req_id:
+            break
+    if not req_id:
+        return False
+    t0 = time.time()
+    while (time.time() - t0) < 220:
+        time.sleep(6)
+        try:
+            jr = requests.get(f"https://api.deapi.ai/api/v2/jobs/{req_id}", headers=headers, timeout=30)
+            if jr.status_code != 200:
+                continue
+            jdata = jr.json().get("data") or jr.json()
+            status = str(jdata.get("status", "")).lower()
+            if status == "done":
+                dl = requests.get(jdata.get("result_url") or jdata.get("url") or "", stream=True, timeout=120)
+                if dl.status_code == 200:
+                    tmp = out_mp4.with_suffix(".deapi_raw.mp4")
+                    with open(tmp, "wb") as f:
+                        for ch in dl.iter_content(65536):
+                            f.write(ch)
+                    if tmp.exists() and tmp.stat().st_size > 30000:
+                        subprocess.run(
+                            [
+                                "ffmpeg", "-y", "-loglevel", "error", "-i", str(tmp),
+                                "-vf", f"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps={CINEMA_FPS},format=yuv420p,setsar=1",
+                                "-t", "5.0", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", str(out_mp4),
+                            ],
+                            check=True, capture_output=True, timeout=90,
+                        )
+                        tmp.unlink(missing_ok=True)
+                        return out_mp4.exists() and out_mp4.stat().st_size > 25000
+                return False
+            if status in ("error", "failed", "canceled"):
+                return False
+        except Exception:
+            continue
+    return False
+
+
 def _call_gemini_image(prompt: str, out_path: Path) -> bool:
     if _RUNTIME_STATE["gemini_image_disabled"]:
         return False
@@ -1145,8 +1787,6 @@ def _call_zerogpu_image(prompt: str, neg_prompt: str, seed: int, out_path: Path)
                         break
                     else:
                         with _STATE_LOCK:
-                            if not _RUNTIME_STATE["zerogpu_exhausted"]:
-                                print("   ⏸️ انتهت حصة كل التوكنات السبعة مؤقتاً — التبديل إلى البدائل.", flush=True)
                             _RUNTIME_STATE["zerogpu_exhausted"] = True
                         return False
                 print(f"   ⚠️ ZeroGPU ({space_id}): {str(e)[:90]}", flush=True)
@@ -1210,13 +1850,10 @@ def _get_photoreal_horde_models() -> list[str]:
                             break
     except Exception:
         pass
-
     if not chosen:
         chosen = ["Juggernaut XL", "RealVisXL", "AlbedoBase XL (SDXL)"]
-
     with _STATE_LOCK:
         _RUNTIME_STATE["horde_models"] = chosen
-    print(f"🎨 نماذج AI Horde الواقعية المتاحة: {chosen}", flush=True)
     return chosen
 
 
@@ -1225,35 +1862,17 @@ def _record_horde_failure():
         _RUNTIME_STATE["horde_failures"] += 1
         if _RUNTIME_STATE["horde_failures"] >= 2 and not _RUNTIME_STATE["horde_disabled"]:
             _RUNTIME_STATE["horde_disabled"] = True
-            print("   ⏭️ إيقاف طوابير AI Horde البطيئة والاعتماد على Pixabay + 3D العميق.", flush=True)
 
 
 def _call_ai_horde_image(prompt: str, neg_prompt: str, seed: int, out_path: Path) -> bool:
     if _RUNTIME_STATE["horde_disabled"]:
         return False
-
     api_key = os.getenv("AI_HORDE_API_KEY", "").strip() or "0000000000"
-    headers = {
-        "apikey": api_key,
-        "Client-Agent": "MallakAlMarifa:4.1:3d-engine",
-        "Content-Type": "application/json",
-    }
-    models = _get_photoreal_horde_models()
+    headers = {"apikey": api_key, "Client-Agent": "MalakAlMarifa:4.1:3d-engine", "Content-Type": "application/json"}
     payload = {
         "prompt": f"{prompt} ### {neg_prompt}",
-        "params": {
-            "sampler_name": "k_euler_a",
-            "width": 576,
-            "height": 1024,
-            "steps": 18,
-            "cfg_scale": 6.5,
-            "seed": str(seed),
-            "n": 1,
-        },
-        "nsfw": False,
-        "censor_nsfw": True,
-        "r2": True,
-        "models": models,
+        "params": {"sampler_name": "k_euler_a", "width": 576, "height": 1024, "steps": 18, "cfg_scale": 6.5, "seed": str(seed), "n": 1},
+        "nsfw": False, "censor_nsfw": True, "r2": True, "models": _get_photoreal_horde_models(),
     }
     try:
         r = requests.post("https://aihorde.net/api/v2/generate/async", headers=headers, json=payload, timeout=20)
@@ -1264,35 +1883,30 @@ def _call_ai_horde_image(prompt: str, neg_prompt: str, seed: int, out_path: Path
         if not job_id:
             _record_horde_failure()
             return False
-
-        deadline = time.time() + 75
+        deadline = time.time() + 70
         while time.time() < deadline:
             time.sleep(4)
             chk = requests.get(f"https://aihorde.net/api/v2/generate/check/{job_id}", headers=headers, timeout=15)
             if chk.status_code != 200:
                 continue
             cdata = chk.json()
-            if cdata.get("faulted"):
-                _record_horde_failure()
-                return False
-            if cdata.get("wait_time", 0) > 120 and not cdata.get("done"):
+            if cdata.get("faulted") or (cdata.get("wait_time", 0) > 120 and not cdata.get("done")):
                 _record_horde_failure()
                 return False
             if cdata.get("done"):
                 st = requests.get(f"https://aihorde.net/api/v2/generate/status/{job_id}", headers=headers, timeout=20)
-                if st.status_code == 200:
-                    gens = st.json().get("generations") or []
-                    if gens and gens[0].get("img"):
-                        img_resp = requests.get(gens[0]["img"], timeout=30)
-                        if img_resp.status_code == 200 and len(img_resp.content) > 5000:
-                            tmp = out_path.with_suffix(f".horde_{threading.get_ident()}.webp")
-                            tmp.write_bytes(img_resp.content)
-                            ok = _normalize_generated_image(tmp, out_path, 720, 1280)
-                            tmp.unlink(missing_ok=True)
-                            if ok:
-                                with _STATE_LOCK:
-                                    _RUNTIME_STATE["horde_failures"] = 0
-                                return True
+                gens = st.json().get("generations") or [] if st.status_code == 200 else []
+                if gens and gens[0].get("img"):
+                    img_resp = requests.get(gens[0]["img"], timeout=30)
+                    if img_resp.status_code == 200 and len(img_resp.content) > 5000:
+                        tmp = out_path.with_suffix(f".horde_{threading.get_ident()}.webp")
+                        tmp.write_bytes(img_resp.content)
+                        ok = _normalize_generated_image(tmp, out_path, 720, 1280)
+                        tmp.unlink(missing_ok=True)
+                        if ok:
+                            with _STATE_LOCK:
+                                _RUNTIME_STATE["horde_failures"] = 0
+                            return True
                 _record_horde_failure()
                 return False
         _record_horde_failure()
@@ -1301,15 +1915,58 @@ def _call_ai_horde_image(prompt: str, neg_prompt: str, seed: int, out_path: Path
     return False
 
 
-def _extract_video_preview(vid_path: Path, preview_jpg: Path) -> bool:
+def _prescreen_stock_thumbs(candidates: list[dict], brief: str) -> list[dict]:
+    if len(candidates) < 2:
+        return candidates
+    batch = [c for c in candidates if c.get("thumb")][:8]
+    if len(batch) < 2:
+        return candidates
+
+    def _dl_t(it: dict):
+        try:
+            r = requests.get(it["thumb"], headers=UA_HEADER, timeout=7)
+            return (it, r.content) if (r.status_code == 200 and len(r.content) > 1500) else (it, None)
+        except Exception:
+            return it, None
+
+    with ThreadPoolExecutor(max_workers=5) as ex:
+        valid = [(it, raw) for it, raw in ex.map(_dl_t, batch) if raw]
+    if len(valid) < 2:
+        return candidates
+
     try:
-        subprocess.run(
-            ["ffmpeg", "-y", "-loglevel", "error", "-ss", "0.5", "-i", str(vid_path), "-frames:v", "1", "-q:v", "3", str(preview_jpg)],
-            check=True, capture_output=True, timeout=20,
+        cols = 3 if len(valid) >= 3 else 2
+        sheet = Image.new("RGB", (cols * 240, math.ceil(len(valid) / cols) * 240), (15, 15, 15))
+        draw = ImageDraw.Draw(sheet)
+        try:
+            font = ImageFont.load_default(size=26)
+        except Exception:
+            font = ImageFont.load_default()
+        for idx, (_, raw_b) in enumerate(valid):
+            with Image.open(io.BytesIO(raw_b)) as im:
+                rgb = im.convert("RGB")
+                rgb.thumbnail((240, 240), Image.Resampling.BILINEAR)
+                x0, y0 = (idx % cols) * 240, (idx // cols) * 240
+                sheet.paste(rgb, (x0 + (240 - rgb.width) // 2, y0 + (240 - rgb.height) // 2))
+                draw.rectangle([x0 + 5, y0 + 5, x0 + 38, y0 + 36], fill=(0, 0, 0))
+                draw.text((x0 + 13, y0 + 7), str(idx + 1), fill=(255, 220, 90), font=font)
+        buf = io.BytesIO()
+        sheet.save(buf, "JPEG", quality=76)
+        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        res = _call_gemini_json(
+            [
+                {"inline_data": {"mime_type": "image/jpeg", "data": b64}},
+                {"text": f"Pre-screen {len(valid)} numbered stock thumbnails for: ({brief[:180]}). REJECT fireworks, stage doors, campfires, modern buildings/cars, uncovered women, books/text. Keep ONLY fitting numbers. JSON: {{\"approved\": [1, 3]}}"},
+            ],
+            timeout=22, max_tokens=256,
         )
-        return preview_jpg.exists() and preview_jpg.stat().st_size > 4000
+        if isinstance(res, dict) and isinstance(res.get("approved"), list):
+            kept = [valid[int(x) - 1][0] for x in res["approved"] if str(x).isdigit() and 1 <= int(x) <= len(valid)]
+            print(f"   ⚡ [فرز المصغرات] قُبل {len(kept)} من {len(valid)} قبل التحميل.", flush=True)
+            return kept + [c for c in candidates if not c.get("thumb")]
     except Exception:
-        return False
+        pass
+    return candidates
 
 
 def _fallback_stock_media(
@@ -1321,90 +1978,181 @@ def _fallback_stock_media(
     out_img_path: Path,
     out_vid_path: Path,
     used_urls: set,
+    shot: dict,
 ) -> Path | None:
     safe_q = query if (is_safe_query(query, allow_ordinary_humans=allow_humans) and not _FORBIDDEN_STOCK_RE.search(query)) else "misty mountain sunrise"
+    sfx_prof = shot.get("sfx_type", "none")
+    draw_tag = shot.get("draw_tag", f"stock_{int(time.time())}")
+    kw_ar = shot.get("keywords_ar", narration_ar[:60])
+
+    pexels_key = (os.getenv("PEXELS_API_KEY") or os.getenv("PEXELS_KEY") or "").strip()
+    if pexels_key:
+        try:
+            r = requests.get(
+                "https://api.pexels.com/videos/search",
+                headers={"Authorization": pexels_key},
+                params={"query": safe_q, "orientation": "portrait", "per_page": 10, "page": 1},
+                timeout=12,
+            )
+            if r.status_code == 200:
+                cands = []
+                for v in r.json().get("videos", []):
+                    sid = f"pexels:{v.get('id')}"
+                    if sid in _RUNTIME_STATE["bank_stock_ids"] or float(v.get("duration") or 0) < 4.0:
+                        continue
+                    vurl = v.get("url", "")
+                    if _FORBIDDEN_STOCK_RE.search(vurl) or not is_safe_tag(vurl, allow_ordinary_humans=allow_humans):
+                        continue
+                    fs = sorted(
+                        [f for f in (v.get("video_files") or []) if max(int(f.get("width") or 0), int(f.get("height") or 0)) >= 720],
+                        key=lambda x: abs(int(x.get("height") or 0) - 1280),
+                    )
+                    if fs and (u := fs[0].get("link")) and u not in used_urls:
+                        pics = v.get("video_pictures") or []
+                        cands.append({"sid": sid, "url": u, "thumb": (pics[len(pics) // 2].get("picture") if pics else None) or v.get("image") or ""})
+                for c in _prescreen_stock_thumbs(cands, expected_scene):
+                    with _STATE_LOCK:
+                        if c["url"] in used_urls:
+                            continue
+                        used_urls.add(c["url"])
+                    tmp_vid = out_vid_path.with_suffix(f".pxl_{threading.get_ident()}.mp4")
+                    try:
+                        resp = requests.get(c["url"], headers=UA_HEADER, timeout=35, stream=True)
+                        if resp.status_code == 200:
+                            with open(tmp_vid, "wb") as f:
+                                for ch in resp.iter_content(32768):
+                                    f.write(ch)
+                            if tmp_vid.exists() and tmp_vid.stat().st_size > 50000:
+                                clip_5s = out_vid_path.with_suffix(f".pxl5_{threading.get_ident()}.mp4")
+                                subprocess.run(
+                                    [
+                                        "ffmpeg", "-y", "-loglevel", "error", "-ss", "0.5", "-i", str(tmp_vid), "-t", "5.0",
+                                        "-vf", f"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps={CINEMA_FPS},format=yuv420p,setsar=1",
+                                        "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", str(clip_5s),
+                                    ],
+                                    check=True, capture_output=True, timeout=60,
+                                )
+                                tmp_vid.unlink(missing_ok=True)
+                                frames = _extract_video_frames(clip_5s, max_frames=4)
+                                bad = False
+                                if frames:
+                                    if _frames_have_burned_text(frames) or ((not allow_humans) and _frames_have_human(frames)):
+                                        bad = True
+                                    else:
+                                        ok_v, _ = _vision_guard_check(frames[len(frames) // 2], allow_humans, allow_animals, expected_scene, narration_ar)
+                                        bad = not ok_v
+                                    shutil.rmtree(frames[0].parent, ignore_errors=True)
+                                if not bad:
+                                    shutil.move(str(clip_5s), str(out_vid_path))
+                                    _RUNTIME_STATE["bank_stock_ids"].add(c["sid"])
+                                    _store_clip_to_bank(out_vid_path, draw_tag, "stock", sfx_prof, "stock:pexels_hd", stock_id=c["sid"], keywords_ar=kw_ar)
+                                    return out_vid_path
+                                clip_5s.unlink(missing_ok=True)
+                    except Exception:
+                        pass
+                    tmp_vid.unlink(missing_ok=True)
+        except Exception:
+            pass
 
     if PIXABAY_KEY:
         try:
             r = requests.get(
                 "https://pixabay.com/api/videos/",
-                params={"key": PIXABAY_KEY, "q": safe_q, "video_type": "film", "safesearch": "true", "per_page": 25, "min_width": 720},
+                params={"key": PIXABAY_KEY, "q": safe_q, "video_type": "film", "safesearch": "true", "per_page": 20, "min_width": 720},
                 timeout=15,
             )
             if r.status_code == 200:
                 hits = r.json().get("hits", [])
                 random.shuffle(hits)
-                for h in hits[:8]:
+                cands = []
+                for h in hits:
+                    sid = f"pixabay:{h.get('id')}"
                     tags = h.get("tags", "")
-                    if _FORBIDDEN_STOCK_RE.search(tags) or not is_safe_tag(tags, allow_ordinary_humans=allow_humans):
+                    if sid in _RUNTIME_STATE["bank_stock_ids"] or _FORBIDDEN_STOCK_RE.search(tags) or not is_safe_tag(tags, allow_ordinary_humans=allow_humans):
                         continue
                     vids = h.get("videos", {})
-                    u = vids.get("medium", {}).get("url") or vids.get("large", {}).get("url") or vids.get("small", {}).get("url")
+                    med = vids.get("medium") or {}
+                    lrg = vids.get("large") or {}
+                    cv_d = med if med.get("url") else lrg
+                    u = cv_d.get("url")
+                    if u and u not in used_urls:
+                        cands.append({"sid": sid, "url": u, "thumb": cv_d.get("thumbnail") or (vids.get("tiny") or {}).get("thumbnail") or ""})
+                for c in _prescreen_stock_thumbs(cands, expected_scene):
                     with _STATE_LOCK:
-                        if not u or u in used_urls:
+                        if c["url"] in used_urls:
                             continue
-                        used_urls.add(u)
-                    tmp_vid = out_vid_path.with_suffix(f".dl_{threading.get_ident()}.mp4")
-                    resp = requests.get(u, timeout=45, stream=True)
-                    if resp.status_code == 200 and "video" in resp.headers.get("Content-Type", "").lower():
-                        with open(tmp_vid, "wb") as f:
-                            for ch in resp.iter_content(16384):
-                                f.write(ch)
-                        if tmp_vid.exists() and tmp_vid.stat().st_size > 40000:
-                            prev_jpg = out_img_path.with_suffix(f".prev_{threading.get_ident()}.jpg")
-                            if _extract_video_preview(tmp_vid, prev_jpg):
-                                ok, reason = _vision_guard_check(prev_jpg, allow_humans, allow_animals, expected_scene, narration_ar)
-                                prev_jpg.unlink(missing_ok=True)
-                                if ok:
-                                    shutil.move(str(tmp_vid), str(out_vid_path))
+                        used_urls.add(c["url"])
+                    tmp_vid = out_vid_path.with_suffix(f".pb_{threading.get_ident()}.mp4")
+                    try:
+                        resp = requests.get(c["url"], timeout=35, stream=True)
+                        if resp.status_code == 200 and "video" in resp.headers.get("Content-Type", "").lower():
+                            with open(tmp_vid, "wb") as f:
+                                for ch in resp.iter_content(32768):
+                                    f.write(ch)
+                            if tmp_vid.exists() and tmp_vid.stat().st_size > 40000:
+                                clip_5s = out_vid_path.with_suffix(f".pb5_{threading.get_ident()}.mp4")
+                                subprocess.run(
+                                    [
+                                        "ffmpeg", "-y", "-loglevel", "error", "-ss", "0.5", "-i", str(tmp_vid), "-t", "5.0",
+                                        "-vf", f"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps={CINEMA_FPS},format=yuv420p,setsar=1",
+                                        "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", str(clip_5s),
+                                    ],
+                                    check=True, capture_output=True, timeout=60,
+                                )
+                                tmp_vid.unlink(missing_ok=True)
+                                frames = _extract_video_frames(clip_5s, max_frames=4)
+                                bad = False
+                                if frames:
+                                    if _frames_have_burned_text(frames) or ((not allow_humans) and _frames_have_human(frames)):
+                                        bad = True
+                                    else:
+                                        ok_v, _ = _vision_guard_check(frames[len(frames) // 2], allow_humans, allow_animals, expected_scene, narration_ar)
+                                        bad = not ok_v
+                                    shutil.rmtree(frames[0].parent, ignore_errors=True)
+                                if not bad:
+                                    shutil.move(str(clip_5s), str(out_vid_path))
+                                    _RUNTIME_STATE["bank_stock_ids"].add(c["sid"])
+                                    _store_clip_to_bank(out_vid_path, draw_tag, "stock", sfx_prof, "stock:pixabay_hd", stock_id=c["sid"], keywords_ar=kw_ar)
                                     return out_vid_path
-                                print(f"   🛡️ رفض فيديو Pixabay: {reason}", flush=True)
-                        tmp_vid.unlink(missing_ok=True)
+                                clip_5s.unlink(missing_ok=True)
+                    except Exception:
+                        pass
+                    tmp_vid.unlink(missing_ok=True)
         except Exception:
             pass
 
-    candidates: list[str] = []
     if PIXABAY_KEY:
         try:
             r = requests.get(
                 "https://pixabay.com/api/",
-                params={"key": PIXABAY_KEY, "q": safe_q, "image_type": "photo", "safesearch": "true", "per_page": 25, "min_width": 720},
+                params={"key": PIXABAY_KEY, "q": safe_q, "image_type": "photo", "safesearch": "true", "per_page": 20, "min_width": 720},
                 timeout=15,
             )
             if r.status_code == 200:
                 hits = r.json().get("hits", [])
                 random.shuffle(hits)
-                for h in hits:
+                for h in hits[:6]:
                     tags = h.get("tags", "")
                     if _FORBIDDEN_STOCK_RE.search(tags) or not is_safe_tag(tags, allow_ordinary_humans=allow_humans):
                         continue
                     u = h.get("largeImageURL") or h.get("webformatURL")
                     with _STATE_LOCK:
-                        if u and u not in used_urls:
-                            candidates.append(u)
-                            if len(candidates) >= 3:
-                                break
+                        if not u or u in used_urls:
+                            continue
+                        used_urls.add(u)
+                    resp = requests.get(u, headers=UA_HEADER, timeout=25)
+                    if resp.status_code == 200 and len(resp.content) > 12000:
+                        tmp = out_img_path.with_suffix(f".st_{threading.get_ident()}.raw")
+                        tmp.write_bytes(resp.content)
+                        if _normalize_generated_image(tmp, out_img_path, 720, 1280):
+                            tmp.unlink(missing_ok=True)
+                            ok, _ = _vision_guard_check(out_img_path, allow_humans, allow_animals, expected_scene, narration_ar)
+                            if ok:
+                                return out_img_path
+                            out_img_path.unlink(missing_ok=True)
+                        tmp.unlink(missing_ok=True)
         except Exception:
             pass
-
-    for u in candidates:
-        try:
-            with _STATE_LOCK:
-                used_urls.add(u)
-            resp = requests.get(u, headers={"User-Agent": "MallakAlMarifa/4.0"}, timeout=25)
-            if resp.status_code == 200 and len(resp.content) > 12000:
-                tmp = out_img_path.with_suffix(f".stock_{threading.get_ident()}.raw")
-                tmp.write_bytes(resp.content)
-                if _normalize_generated_image(tmp, out_img_path, 720, 1280):
-                    tmp.unlink(missing_ok=True)
-                    ok, reason = _vision_guard_check(out_img_path, allow_humans, allow_animals, expected_scene, narration_ar)
-                    if ok:
-                        return out_img_path
-                    print(f"   🛡️ رفض صورة Pixabay: {reason}", flush=True)
-                    out_img_path.unlink(missing_ok=True)
-                tmp.unlink(missing_ok=True)
-        except Exception:
-            continue
     return None
 
 
@@ -1413,6 +2161,8 @@ def _make_atmospheric_fallback(out_path: Path, mood: str, seed: int):
     W, H = 720, 1280
     if mood == "cosmic_awe":
         c1, c2 = np.array([34, 18, 10]), np.array([75, 48, 22])
+    elif mood == "wrath_torment":
+        c1, c2 = np.array([18, 14, 58]), np.array([28, 30, 110])
     elif mood == "storm_trial":
         c1, c2 = np.array([28, 24, 15]), np.array([68, 58, 40])
     else:
@@ -1441,23 +2191,75 @@ def _normalize_generated_image(src_path: Path, dst_path: Path, W: int, H: int) -
         return False
 
 
+def _save_ai_drawn_image_as_bank_clip(img_path: Path, shot: dict, shot_id: str, work_dir: Path):
+    if telegram_bank is None or os.getenv("SKIP_TELEGRAM_BANK", "0") == "1":
+        return
+    if not os.getenv("TELEGRAM_BOT_TOKEN") or not (os.getenv("TELEGRAM_BANK_CHAT_ID") or os.getenv("TELEGRAM_CHAT_ID")):
+        return
+    bank_mp4 = work_dir / f"bank_up_{shot_id}.mp4"
+    try:
+        if HAS_FX8D and render_8d_animation_clip is not None:
+            seed_val = int(hashlib.md5(shot_id.encode("utf-8")).hexdigest()[:8], 16) % 99999
+            render_8d_animation_clip(
+                img_path=img_path,
+                out_mp4=bank_mp4,
+                duration=5.0,
+                W=720,
+                H=1280,
+                fps=CINEMA_FPS,
+                mood=shot.get("mood", "ancient_civilization"),
+                particles="none",
+                move=shot.get("camera_move", "dolly_in"),
+                is_notebook=False,
+                seed=seed_val,
+            )
+        else:
+            subprocess.run(
+                [
+                    "ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-t", "5.0", "-i", str(img_path),
+                    "-vf", f"scale=1080:1920,zoompan=z='min(zoom+0.0012,1.12)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={CINEMA_FPS*5}:s=720x1280:fps={CINEMA_FPS},format=yuv420p",
+                    "-t", "5.0", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-an", str(bank_mp4),
+                ],
+                check=True, capture_output=True, timeout=60,
+            )
+        if bank_mp4.exists() and bank_mp4.stat().st_size > 20000:
+            _store_clip_to_bank(
+                bank_mp4,
+                shot.get("draw_tag") or f"story_{shot_id}",
+                origin="ai_drawn",
+                sfx_profile=shot.get("sfx_type", "none"),
+                source="ai_drawn:3d",
+                keywords_ar=shot.get("keywords_ar", shot.get("narration_ar", "")[:60]),
+            )
+    except Exception:
+        pass
+    finally:
+        bank_mp4.unlink(missing_ok=True)
+
+
 def generate_and_guard_shot(
     shot: dict,
     episode_anchor: str,
     shot_id: str,
     work_dir: Path,
     used_urls: set,
-) -> Path:
+) -> tuple[Path, bool]:
+    """يعيد (مسار_الميديا, هل_جاء_من_المخزن_أو_الرسم)."""
     cache_vid = _cache_root() / f"keyclip_{shot_id}.mp4"
     cache_img = _cache_root() / f"keyframe_{shot_id}.jpg"
     if _share_enabled():
-        if cache_vid.exists() and cache_vid.stat().st_size > 40000:
-            return cache_vid
+        if cache_vid.exists() and cache_vid.stat().st_size > 35000:
+            return cache_vid, True
         if cache_img.exists() and cache_img.stat().st_size > 15000:
-            return cache_img
+            return cache_img, True
 
     out_img = cache_img if _share_enabled() else (work_dir / f"keyframe_{shot_id}.jpg")
     out_vid = cache_vid if _share_enabled() else (work_dir / f"keyclip_{shot_id}.mp4")
+
+    # 1) فحص مخزن تلجرام أولاً: الشرائح اليدوية والمرسومة سابقاً فقط (manual / ai_drawn) — وليس stock!
+    bank_hit, bank_src = _pull_from_bank_by_origins(shot, ("manual", "ai_drawn"), out_vid)
+    if bank_hit:
+        return bank_hit, True
 
     allow_humans = bool(shot.get("allow_humans", False))
     allow_animals = bool(shot.get("allow_animals", False))
@@ -1474,46 +2276,84 @@ def generate_and_guard_shot(
         neg_prompt = NO_HUMANS_ADDON + neg_prompt
 
     base_seed = int(hashlib.md5(shot_id.encode("utf-8")).hexdigest()[:8], 16) % 2147483000
+    max_ai_draws = max(0, int(os.getenv("MAX_AI_DRAWS_PER_EP", "16")))
+    can_draw = (os.getenv("AI_DRAW_FIRST", "1") == "1") and (_RUNTIME_STATE["ai_draws_count"] < max_ai_draws)
 
-    for attempt in range(2):
-        seed = base_seed + attempt * 7919
-        tighten = ", pure physical environment without people" if (attempt > 0 and not allow_humans) else ""
-        full_prompt = f"{expected_scene}, {mood_desc}, {episode_anchor}, {style_suffix}{tighten}"
+    # 2) الرسم بالذكاء الاصطناعي أولاً عند عدم وجود رسم مطابق بالمخزن
+    if can_draw:
+        full_prompt = f"{expected_scene}, {mood_desc}, {episode_anchor}, {style_suffix}"
+        if _call_deapi_video(full_prompt, base_seed, out_vid):
+            frames = _extract_video_frames(out_vid, max_frames=4)
+            bad = False
+            if frames:
+                if _frames_have_burned_text(frames) or ((not allow_humans) and _frames_have_human(frames)):
+                    bad = True
+                else:
+                    ok_v, _ = _vision_guard_check(frames[len(frames) // 2], allow_humans, allow_animals, expected_scene, narration_ar)
+                    bad = not ok_v
+                shutil.rmtree(frames[0].parent, ignore_errors=True)
+            if not bad:
+                with _STATE_LOCK:
+                    _RUNTIME_STATE["ai_draws_count"] += 1
+                _store_clip_to_bank(
+                    out_vid,
+                    shot.get("draw_tag") or f"story_{shot_id}",
+                    origin="ai_drawn",
+                    sfx_profile=shot.get("sfx_type", "none"),
+                    source="deapi_ltx25",
+                    keywords_ar=shot.get("keywords_ar", narration_ar[:60]),
+                )
+                return out_vid, True
+            out_vid.unlink(missing_ok=True)
 
-        generated = (
-            _call_gemini_image(full_prompt, out_img)
-            or _call_zerogpu_image(full_prompt, neg_prompt, seed, out_img)
-            or _call_hf_inference_image(full_prompt, neg_prompt, out_img)
-            or _call_ai_horde_image(full_prompt, neg_prompt, seed, out_img)
-        )
-        if generated:
-            ok, reason = _vision_guard_check(
-                out_img,
-                allow_humans=allow_humans,
-                allow_animals=allow_animals,
-                expected_scene=expected_scene,
-                narration_ar=narration_ar,
+        for attempt in range(2):
+            seed = base_seed + attempt * 7919
+            tighten = ", pure physical environment without people" if (attempt > 0 and not allow_humans) else ""
+            p_draw = f"{expected_scene}, {mood_desc}, {episode_anchor}, {style_suffix}{tighten}"
+
+            generated = (
+                _call_gemini_image(p_draw, out_img)
+                or _call_zerogpu_image(p_draw, neg_prompt, seed, out_img)
+                or _call_hf_inference_image(p_draw, neg_prompt, out_img)
+                or _call_ai_horde_image(p_draw, neg_prompt, seed, out_img)
             )
-            if ok:
-                return out_img
-            print(f"   🛡️ Vision Guard رفض {shot_id} (محاولة {attempt+1}): {reason}", flush=True)
-            out_img.unlink(missing_ok=True)
+            if generated:
+                ok, reason = _vision_guard_check(
+                    out_img,
+                    allow_humans=allow_humans,
+                    allow_animals=allow_animals,
+                    expected_scene=expected_scene,
+                    narration_ar=narration_ar,
+                )
+                if ok and not _frames_have_burned_text([out_img]):
+                    with _STATE_LOCK:
+                        _RUNTIME_STATE["ai_draws_count"] += 1
+                    _save_ai_drawn_image_as_bank_clip(out_img, shot, shot_id, work_dir)
+                    return out_img, True
+                print(f"   🛡️ Vision Guard رفض رسم {shot_id} (محاولة {attempt+1}): {reason}", flush=True)
+                out_img.unlink(missing_ok=True)
 
-        stock_res = _fallback_stock_media(
-            shot.get("fallback_query", "desert dunes sunset"),
-            allow_humans=allow_humans,
-            allow_animals=allow_animals,
-            expected_scene=expected_scene,
-            narration_ar=narration_ar,
-            out_img_path=out_img,
-            out_vid_path=out_vid,
-            used_urls=used_urls,
-        )
-        if stock_res:
-            return stock_res
+    # 3) عند النقص/تعذر الرسم فقط: مخزن تلجرام (stock) ثم البحث الخارجي (Pexels / Pixabay)
+    bank_stock, _ = _pull_from_bank_by_origins(shot, ("stock",), out_vid)
+    if bank_stock:
+        return bank_stock, False
+
+    stock_res = _fallback_stock_media(
+        shot.get("fallback_query", "desert dunes sunset"),
+        allow_humans=allow_humans,
+        allow_animals=allow_animals,
+        expected_scene=expected_scene,
+        narration_ar=narration_ar,
+        out_img_path=out_img,
+        out_vid_path=out_vid,
+        used_urls=used_urls,
+        shot=shot,
+    )
+    if stock_res:
+        return stock_res, False
 
     _make_atmospheric_fallback(out_img, mood, base_seed)
-    return out_img
+    return out_img, False
 
 
 def try_upgrade_hero_i2v(
@@ -1578,7 +2418,7 @@ def try_upgrade_hero_i2v(
                         check=True, capture_output=True, timeout=90,
                     )
                     if out_mp4.exists() and out_mp4.stat().st_size > 20000:
-                        print(f"   🎞️ تمت ترقية لقطة الذروة {shot_id} إلى فيديو AI حقيقي عبر {space_id}", flush=True)
+                        print(f"   🎞️ تمت ترقية لقطة الذروة {shot_id} إلى فيديو AI متحرك عبر {space_id}", flush=True)
                         return out_mp4
             except Exception as e:
                 msg = str(e).lower()
@@ -1594,18 +2434,6 @@ def try_upgrade_hero_i2v(
             finally:
                 ex.shutdown(wait=False, cancel_futures=True)
     return None
-
-
-def _get_vid_dur(path: Path) -> float:
-    try:
-        r = subprocess.run(
-            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
-             "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
-            capture_output=True, text=True, timeout=15,
-        )
-        return float(r.stdout.strip() or 0)
-    except Exception:
-        return 0.0
 
 
 def prepare_and_render_episode_chunks(
@@ -1634,17 +2462,17 @@ def prepare_and_render_episode_chunks(
                 shot_id = f"{plan_key}_{seg_idx}_{c_idx}_{s_idx}"
                 jobs.append((seg_idx, c_idx, s_idx, sh, shot_id, is_quran))
 
-    print(f"🎨 توليد وفحص {len(jobs)} لقطة 3D من وحي القصة بالتوازي...", flush=True)
+    print(f"🎨 تجهيز {len(jobs)} لقطة متزامنة (الأولوية: رسومات المخزن -> الرسم بالذكاء -> البدائل)...", flush=True)
     shot_assets: dict[tuple[int, int, int], dict] = {}
     hero_candidates: list[tuple[int, int, int, float]] = []
 
     def _run_shot_job(job):
         seg_idx, c_idx, s_idx, sh, shot_id, is_quran = job
-        media_path = generate_and_guard_shot(sh, ep_anchor, shot_id, work_dir, used_urls)
-        return seg_idx, c_idx, s_idx, sh, shot_id, is_quran, media_path
+        media_path, from_draw_or_bank = generate_and_guard_shot(sh, ep_anchor, shot_id, work_dir, used_urls)
+        return seg_idx, c_idx, s_idx, sh, shot_id, is_quran, media_path, from_draw_or_bank
 
-    with ThreadPoolExecutor(max_workers=4) as pool_ex:
-        for seg_idx, c_idx, s_idx, sh, shot_id, is_quran, media_path in pool_ex.map(_run_shot_job, jobs):
+    with ThreadPoolExecutor(max_workers=3) as pool_ex:
+        for seg_idx, c_idx, s_idx, sh, shot_id, is_quran, media_path, _ in pool_ex.map(_run_shot_job, jobs):
             shot_assets[(seg_idx, c_idx, s_idx)] = {
                 "shot": sh,
                 "shot_id": shot_id,
@@ -1681,27 +2509,18 @@ def prepare_and_render_episode_chunks(
             if not shots:
                 continue
 
-            target_dur = max(c_dur, 32.0) if (is_quran and _share_enabled()) else c_dur
-            cache_chunk_mp4 = _cache_root() / f"chunk_bg_{plan_key}_{seg_idx}_{c_idx}_{W}x{H}.mp4"
+            # عند وجود خلط قراء بين النسخ، نعتمد بصمة المدد الفرعية لضمان التزامن الدقيق مع كل نسخة
+            dur_sig = "_".join(f"{float(s['duration']):.2f}" for s in shots)
+            cache_chunk_mp4 = _cache_root() / f"chunk_bg_{plan_key}_{seg_idx}_{c_idx}_{hashlib.md5(dur_sig.encode()).hexdigest()[:6]}_{W}x{H}.mp4"
 
-            if _share_enabled() and cache_chunk_mp4.exists():
-                existing_dur = _get_vid_dur(cache_chunk_mp4)
-                if existing_dur >= c_dur - 0.05:
-                    if abs(existing_dur - c_dur) <= 0.06:
-                        chunk_bg_map[(seg_idx, c_idx)] = cache_chunk_mp4
-                    else:
-                        trimmed = work_dir / f"trim_bg_{seg_idx}_{c_idx}.mp4"
-                        subprocess.run(
-                            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(cache_chunk_mp4), "-t", f"{c_dur:.3f}", "-c:v", "copy", str(trimmed)],
-                            check=True, capture_output=True, timeout=60,
-                        )
-                        chunk_bg_map[(seg_idx, c_idx)] = trimmed
-                    continue
+            if _share_enabled() and cache_chunk_mp4.exists() and abs(_get_vid_dur(cache_chunk_mp4) - c_dur) <= 0.08:
+                chunk_bg_map[(seg_idx, c_idx)] = cache_chunk_mp4
+                continue
 
-            shots_scaled = _normalize_shot_durations([dict(s) for s in shots], target_dur)
+            shots_scaled = _normalize_shot_durations([dict(s) for s in shots], c_dur, chunk.get("text", ""))
             n = len(shots_scaled)
             min_slot = min(s["duration"] for s in shots_scaled)
-            fade_dur = min(0.40, min_slot * 0.35) if n > 1 else 0.0
+            fade_dur = min(0.38, min_slot * 0.30) if n > 1 else 0.0
 
             sub_clips: list[Path] = []
             for s_idx, sh in enumerate(shots_scaled):
@@ -1775,127 +2594,387 @@ def prepare_and_render_episode_chunks(
                         *inputs,
                         "-filter_complex", ";".join(filters),
                         "-map", "[vout]",
-                        "-t", f"{target_dur:.3f}",
+                        "-t", f"{c_dur:.3f}",
                         "-c:v", "libx264", "-preset", "veryfast", "-crf", "22",
                         "-pix_fmt", "yuv420p", "-an", str(final_chunk_bg),
                     ],
                     check=True, capture_output=True, timeout=180,
                 )
 
-            if target_dur > c_dur + 0.05:
-                trimmed = work_dir / f"trim_bg_{seg_idx}_{c_idx}.mp4"
-                subprocess.run(
-                    ["ffmpeg", "-y", "-loglevel", "error", "-i", str(final_chunk_bg), "-t", f"{c_dur:.3f}", "-c:v", "copy", str(trimmed)],
-                    check=True, capture_output=True, timeout=60,
-                )
-                chunk_bg_map[(seg_idx, c_idx)] = trimmed
-            else:
-                chunk_bg_map[(seg_idx, c_idx)] = final_chunk_bg
+            chunk_bg_map[(seg_idx, c_idx)] = final_chunk_bg
 
     return chunk_bg_map
 
 
-def _gen_natural_noise_texture(kind: str, n_samples: int, sr: int = 24000, seed: int = 7) -> np.ndarray:
-    rng = np.random.default_rng(seed)
-    white = rng.standard_normal(n_samples).astype(np.float32)
-    freqs = np.fft.rfftfreq(n_samples, d=1.0 / sr)
-    spec = np.fft.rfft(white)
+# ==============================================================================
+# 🔊 نظام المؤثرات الصوتية الطبيعية الحقيقية المتزامنة (Freesound + Wikimedia)
+# ==============================================================================
 
-    if kind == "rain_thunder":
-        filt = np.exp(-((freqs - 1200.0) / 1400.0) ** 2) + 0.35 * np.exp(-(freqs / 160.0) ** 2)
-        env = 0.78 + 0.22 * np.sin(2 * np.pi * np.linspace(0, n_samples / sr, n_samples) * 0.17)
-    elif kind == "stream_water":
-        filt = np.exp(-((freqs - 950.0) / 750.0) ** 2) + 0.30 * np.exp(-((freqs - 2600.0) / 1100.0) ** 2)
-        t = np.linspace(0, n_samples / sr, n_samples, dtype=np.float32)
-        env = 0.72 + 0.18 * np.sin(2 * np.pi * t * 0.31) + 0.10 * np.sin(2 * np.pi * t * 0.83)
-    elif kind == "ocean":
-        filt = 1.0 / np.maximum(1.0, (freqs / 140.0) ** 1.1)
-        t = np.linspace(0, n_samples / sr, n_samples, dtype=np.float32)
-        env = 0.45 + 0.55 * (0.5 + 0.5 * np.sin(2 * np.pi * t * 0.14)) ** 1.6
-    elif kind == "embers":
-        filt = 1.0 / np.maximum(1.0, (freqs / 280.0) ** 0.9)
-        crackles = (rng.random(n_samples) > 0.9985).astype(np.float32) * rng.uniform(0.3, 0.9, n_samples)
-        base = np.fft.irfft(spec * filt, n=n_samples).astype(np.float32)
-        base = base / max(1e-5, float(np.max(np.abs(base))))
-        return np.clip(base * 0.55 + crackles * 0.45, -1.0, 1.0).astype(np.float32)
-    else:
-        filt = np.exp(-((freqs - 260.0) / 240.0) ** 2) + 0.25 * np.exp(-(freqs / 90.0) ** 2)
-        t = np.linspace(0, n_samples / sr, n_samples, dtype=np.float32)
-        env = 0.62 + 0.38 * np.sin(2 * np.pi * t * 0.11 + 0.7)
+def _dl_audio_file(url: str, dest: Path, timeout: int = 16, min_bytes: int = 15000, max_bytes: int = 4_500_000) -> bool:
+    try:
+        t0, total = time.time(), 0
+        r = requests.get(url, headers=UA_HEADER, timeout=(6, min(14, timeout)), stream=True)
+        if r.status_code != 200:
+            return False
+        with open(dest, "wb") as f:
+            for ch in r.iter_content(65536):
+                if (time.time() - t0) > timeout:
+                    return False
+                total += len(ch)
+                if total > max_bytes:
+                    return False
+                f.write(ch)
+        return dest.exists() and dest.stat().st_size >= min_bytes
+    except Exception:
+        return False
 
-    shaped = np.fft.irfft(spec * filt, n=n_samples).astype(np.float32)
-    shaped *= env.astype(np.float32)
-    peak = float(np.max(np.abs(shaped)))
-    if peak > 1e-6:
-        shaped /= peak
-    return shaped
+
+def _measure_audio_stats(path: Path, af: str = "anull", max_sec: int = 60) -> tuple[float, float]:
+    try:
+        r = subprocess.run(
+            ["ffmpeg", "-v", "info", "-i", str(path), "-t", str(max_sec), "-af", f"{af},volumedetect", "-f", "null", "-"],
+            capture_output=True, text=True, timeout=20,
+        )
+        m1 = re.search(r"mean_volume:\s*([-\d.]+)\s*dB", r.stderr or "")
+        m2 = re.search(r"max_volume:\s*([-\d.]+)\s*dB", r.stderr or "")
+        return (float(m1.group(1)) if m1 else -99.0, float(m2.group(1)) if m2 else -99.0)
+    except Exception:
+        return -99.0, -99.0
+
+
+def _measure_band_db(path: Path, af: str, max_sec: int = 25) -> float:
+    return _measure_audio_stats(path, af, max_sec)[0]
+
+
+def _passes_spectral_audit(path: Path) -> bool:
+    mean_db, max_db = _measure_audio_stats(path, "anull", 15)
+    mid_db = _measure_band_db(path, "highpass=f=220,lowpass=f=2600", 15)
+    return mean_db > -50.0 and max_db < -0.15 and mid_db > -44.0 and (max_db - mean_db) >= 4.2
+
+
+def _local_halal_audio_audit(path: Path, sfx_profile: str) -> bool:
+    low_db = _measure_band_db(path, "lowpass=f=320")
+    mid_db = _measure_band_db(path, "highpass=f=220,lowpass=f=2600")
+    high_db = _measure_band_db(path, "highpass=f=2800")
+    if max(low_db, mid_db, high_db) < -50.0 or mid_db < -40.0:
+        return False
+    if sfx_profile in ("volcano", "earthquake", "thunder"):
+        return low_db > -38.0 and (mid_db > -42.0 or low_db >= mid_db - 6.0)
+    if sfx_profile == "hellfire":
+        return low_db > -42.0 and mid_db > -40.0 and high_db > -52.0
+    if sfx_profile in ("rain", "water_spring", "waterfall", "flood", "wind"):
+        return mid_db > -40.0 and high_db > -54.0
+    return True
+
+
+def _meta_audio_ok(blob: str, prof: dict) -> bool:
+    low = (blob or "").lower()
+    if any(re.search(rf"\b{re.escape(bw)}\b", low) for bw in BAD_AUDIO_GLOBAL):
+        return False
+    if any(re.search(rf"\b{re.escape(fw)}\b", low) for fw in prof.get("forbidden", set())):
+        return False
+    req = prof.get("required", set())
+    return not req or any(re.search(rf"\b{re.escape(rw)}\b", low) for rw in req)
+
+
+def _gemini_audio_pure(audio_path: Path, sfx_profile: str, visual_brief: str) -> tuple[bool, bool]:
+    if sfx_profile not in SFX_PROFILES:
+        return False, False
+    prof = SFX_PROFILES[sfx_profile]
+    tmp_mp3 = audio_path.with_suffix(".gchk.mp3")
+    try:
+        subprocess.run(
+            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(audio_path), "-t", "8", "-ac", "1", "-ar", "22050", "-c:a", "libmp3lame", "-b:a", "64k", str(tmp_mp3)],
+            check=True, capture_output=True, timeout=20,
+        )
+        if not tmp_mp3.exists() or tmp_mp3.stat().st_size < 3000:
+            return False, True
+        b64 = base64.b64encode(tmp_mp3.read_bytes()).decode("ascii")
+        res = _call_gemini_json(
+            [
+                {"text": (
+                    f"Audit this audio strictly as a clean outdoor nature field recording for '{sfx_profile}' ({visual_brief[:120]}).\n"
+                    f"RULES: has_music=true if music/instrument/singing/chime/bell/drum; has_speech=true if voice/speech; "
+                    f"is_artificial_or_ai=true if synth/sine-wave/test-tone/AI/noise-gen/harsh clipping/studio; "
+                    f"has_traffic_or_indoor=true if cars/city/tap/sink/indoor; matches_scene=true ONLY if clean real outdoor nature matching '{sfx_profile}'.\n"
+                    'JSON: {"has_music": true, "has_speech": false, "is_artificial_or_ai": true, "has_traffic_or_indoor": false, "has_birds": false, "has_water": false, "has_fire": false, "matches_scene": false, "heard": "short"}'
+                )},
+                {"inline_data": {"mime_type": "audio/mpeg", "data": b64}},
+            ],
+            timeout=24, max_tokens=256,
+        )
+        if not isinstance(res, dict):
+            return False, False
+        if (
+            res.get("has_music") is not False
+            or res.get("has_speech") is not False
+            or res.get("is_artificial_or_ai") is not False
+            or res.get("has_traffic_or_indoor") is not False
+            or res.get("matches_scene") is not True
+        ):
+            print(f"   🚫🎵 رُفض صوت ({sfx_profile}): {res.get('heard', res)}", flush=True)
+            return False, True
+        if (
+            (not prof["allow_birds"] and res.get("has_birds") is not False)
+            or (not prof["allow_water"] and res.get("has_water") is not False)
+            or (not prof["allow_fire"] and res.get("has_fire") is not False)
+        ):
+            print(f"   🚫🔊 رُفض صوت متداخل ({sfx_profile}): {res.get('heard', '')}", flush=True)
+            return False, True
+        print(f"   ✅🔊 صوت طبيعي نقي ({sfx_profile}): {res.get('heard', '')}", flush=True)
+        return True, True
+    except Exception:
+        return False, False
+    finally:
+        tmp_mp3.unlink(missing_ok=True)
+
+
+def _fetch_sfx_sample(
+    sfx_profile: str,
+    visual_brief: str,
+    work_dir: Path,
+    sfx_cache_dir: Path,
+    _visited: set[str] | None = None,
+) -> Path | None:
+    if not sfx_profile or sfx_profile == "none" or sfx_profile not in SFX_PROFILES:
+        return None
+    cached_wav = sfx_cache_dir / f"sfx_verified_{sfx_profile}.wav"
+    if cached_wav.exists() and cached_wav.stat().st_size > 20000:
+        return cached_wav
+
+    visited = set(_visited or set()) | {sfx_profile}
+    prof = SFX_PROFILES[sfx_profile]
+    paf = prof.get("post_af", "anull")
+    sfx_t0, checked, local_backup = time.time(), 0, None
+    norm_af = (
+        f"silenceremove=start_periods=1:start_silence=0.05:start_threshold=-36dB,"
+        f"areverse,silenceremove=start_periods=1:start_silence=0.10:start_threshold=-38dB,areverse,"
+        f"{paf},aresample=24000,aformat=channel_layouts=mono,loudnorm=I=-18:TP=-2.5:LRA=9"
+    )
+    print(f"   🔊 جاري جلب صوت طبيعي نقي ({sfx_profile})...", flush=True)
+
+    fs_key = (os.getenv("FREESOUND_API_KEY") or _CFG_FREESOUND_KEY or "").strip()
+    if fs_key and prof.get("queries"):
+        for q in prof["queries"]:
+            if checked >= 8 or (time.time() - sfx_t0) > 32:
+                break
+            try:
+                r = requests.get(
+                    "https://freesound.org/apiv2/search/text/",
+                    params={"query": q, "filter": "duration:[4 TO 180]", "sort": "downloads_desc", "fields": "id,name,previews,tags,description", "page_size": 35, "token": fs_key},
+                    timeout=12,
+                )
+                for s in (r.json().get("results") or [] if r.status_code == 200 else []):
+                    if checked >= 8 or (time.time() - sfx_t0) > 32:
+                        break
+                    blob = f"{s.get('name', '')} {s.get('description', '')} {' '.join(s.get('tags') or [])}"
+                    pv = (s.get("previews") or {}).get("preview-hq-mp3", "")
+                    if pv and _meta_audio_ok(blob, prof):
+                        checked += 1
+                        rm = work_dir / f"fs_{sfx_profile}_{s['id']}.mp3"
+                        cw = work_dir / f"sfx_{sfx_profile}_tmp.wav"
+                        if _dl_audio_file(pv, rm) and _get_vid_dur(rm) >= 3.5 and _passes_spectral_audit(rm):
+                            ok_p, gem_ok = _gemini_audio_pure(rm, sfx_profile, visual_brief)
+                            if ok_p or (not gem_ok and _local_halal_audio_audit(rm, sfx_profile)):
+                                subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(rm), "-af", norm_af, str(cw)], check=True, capture_output=True, timeout=25)
+                                rm.unlink(missing_ok=True)
+                                if cw.exists() and cw.stat().st_size > 20000 and _get_vid_dur(cw) >= 3.0 and _measure_band_db(cw, "highpass=f=220,lowpass=f=2600") > -34.0:
+                                    if ok_p:
+                                        shutil.copy2(cw, cached_wav)
+                                        print(f"   ✅🔊 مؤثر Freesound موثق ({sfx_profile} id={s['id']})", flush=True)
+                                        return cached_wav
+                                    local_backup = cw
+                        rm.unlink(missing_ok=True)
+            except Exception:
+                continue
+
+    if (time.time() - sfx_t0) <= 38 and (prof.get("wiki_cats") or prof.get("wiki_queries")):
+        cands = []
+        for cat in prof.get("wiki_cats", []):
+            try:
+                r = requests.get(
+                    "https://commons.wikimedia.org/w/api.php",
+                    headers=UA_HEADER,
+                    params={"action": "query", "generator": "categorymembers", "gcmtitle": cat, "gcmtype": "file", "gcmlimit": "20", "prop": "imageinfo|categories", "iiprop": "url|mime|size", "cllimit": "30", "format": "json"},
+                    timeout=10,
+                )
+                for pg in ((r.json().get("query") or {}).get("pages", {}).values() if r.status_code == 200 else []):
+                    ii = (pg.get("imageinfo") or [{}])[0]
+                    cats_t = " ".join(str(c.get("title") or "") for c in (pg.get("categories") or []))
+                    mime = str(ii.get("mime") or "").lower()
+                    if _meta_audio_ok(f"{pg.get('title', '')} {cats_t}", prof) and (mime.startswith("audio/") or "ogg" in mime) and 25_000 <= int(ii.get("size") or 0) <= 4_500_000:
+                        cands.append((ii["url"], pg.get("title", "")))
+            except Exception:
+                pass
+        if len(cands) < 3:
+            for wq in prof.get("wiki_queries", [])[:2]:
+                try:
+                    r = requests.get(
+                        "https://commons.wikimedia.org/w/api.php",
+                        headers=UA_HEADER,
+                        params={"action": "query", "generator": "search", "gsrsearch": f"{wq} filetype:audio", "gsrnamespace": "6", "gsrlimit": "15", "prop": "imageinfo|categories", "iiprop": "url|mime|size", "cllimit": "20", "format": "json"},
+                        timeout=10,
+                    )
+                    for pg in ((r.json().get("query") or {}).get("pages", {}).values() if r.status_code == 200 else []):
+                        ii = (pg.get("imageinfo") or [{}])[0]
+                        cats_t = " ".join(str(c.get("title") or "") for c in (pg.get("categories") or []))
+                        mime = str(ii.get("mime") or "").lower()
+                        if _meta_audio_ok(f"{pg.get('title', '')} {cats_t}", prof) and (mime.startswith("audio/") or "ogg" in mime) and 25_000 <= int(ii.get("size") or 0) <= 4_500_000:
+                            cands.append((ii["url"], pg.get("title", "")))
+                except Exception:
+                    pass
+        cands = list(dict.fromkeys(cands))
+        random.shuffle(cands)
+        for idx, (url, wtitle) in enumerate(cands[:4]):
+            if (time.time() - sfx_t0) > 44:
+                break
+            ra = work_dir / f"wk_{sfx_profile}_{idx}"
+            cw = work_dir / f"sfx_{sfx_profile}_wk.wav"
+            try:
+                if _dl_audio_file(url, ra) and _get_vid_dur(ra) >= 3.5 and _passes_spectral_audit(ra):
+                    ok_p, gem_ok = _gemini_audio_pure(ra, sfx_profile, visual_brief)
+                    if ok_p or (not gem_ok and _local_halal_audio_audit(ra, sfx_profile)):
+                        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(ra), "-af", norm_af, str(cw)], check=True, capture_output=True, timeout=30)
+                        ra.unlink(missing_ok=True)
+                        if cw.exists() and cw.stat().st_size > 20000 and _get_vid_dur(cw) >= 3.0 and _measure_band_db(cw, "highpass=f=220,lowpass=f=2600") > -34.0:
+                            if ok_p:
+                                shutil.copy2(cw, cached_wav)
+                                print(f"   ✅🔊 مؤثر Wikimedia موثق ({sfx_profile} {wtitle[:36]})", flush=True)
+                                return cached_wav
+                            local_backup = local_backup or cw
+            except Exception:
+                pass
+            ra.unlink(missing_ok=True)
+
+    if local_backup and local_backup.exists():
+        shutil.copy2(local_backup, cached_wav)
+        print(f"   ✅🔊 قُبل مؤثر طبيعي بالتدقيق المحلي ({sfx_profile})", flush=True)
+        return cached_wav
+
+    if len(visited) <= 2:
+        for fb_sfx in SFX_FALLBACK_CHAIN.get(sfx_profile, []):
+            if fb_sfx not in visited:
+                fb_wav = _fetch_sfx_sample(fb_sfx, visual_brief, work_dir, sfx_cache_dir, visited)
+                if fb_wav and fb_wav.exists():
+                    shutil.copy2(fb_wav, cached_wav)
+                    return cached_wav
+    return None
+
+
+def _render_seamless_sfx_span(smp: Path, dur: float, gain: float, out_wav: Path):
+    d_smp = max(0.5, _get_vid_dur(smp) or 4.0)
+    fade_io = f"afade=t=in:st=0:d=0.30:curve=hsin,afade=t=out:st={max(0.0, dur - 0.35):.3f}:d=0.35:curve=hsin"
+    if d_smp >= dur + 0.10:
+        subprocess.run(
+            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(smp), "-t", f"{dur:.3f}", "-af", f"volume={gain:.2f},{fade_io},aresample=24000,aformat=channel_layouts=mono", str(out_wav)],
+            check=True, capture_output=True, timeout=30,
+        )
+        return
+    cf = min(0.45, max(0.15, d_smp * 0.15))
+    reps = min(14, max(2, math.ceil((dur + 0.8) / max(0.8, d_smp - cf))))
+    in_args = [a for _ in range(reps) for a in ("-i", str(smp))]
+    fc_parts, prev = [], "[0:a]"
+    for k in range(1, reps):
+        nxt = f"[cf{k}]" if k < reps - 1 else "[joined]"
+        fc_parts.append(f"{prev}[{k}:a]acrossfade=d={cf:.2f}:c1=tri:c2=tri{nxt};")
+        prev = f"[cf{k}]"
+    fc_parts.append(f"[joined]atrim=0:{dur:.3f},asetpts=PTS-STARTPTS,volume={gain:.2f},{fade_io},aresample=24000,aformat=channel_layouts=mono[out]")
+    subprocess.run(
+        ["ffmpeg", "-y", "-loglevel", "error", *in_args, "-filter_complex", "".join(fc_parts), "-map", "[out]", str(out_wav)],
+        check=True, capture_output=True, timeout=45,
+    )
 
 
 def build_halal_ambient_mix(meta: dict, plan: dict, voice_audio_path: str, work_dir: Path) -> str:
-    if np is None:
+    if os.getenv("ENABLE_HALAL_SFX", "1") != "1":
         return voice_audio_path
     try:
-        sr = 24000
         total_dur = _get_vid_dur(Path(voice_audio_path))
         if total_dur <= 1.0:
             return voice_audio_path
-        n_total = int(math.ceil(total_dur * sr))
-        ambient = np.zeros(n_total, dtype=np.float32)
 
-        cursor = 0.0
-        fade_len = int(0.42 * sr)
+        enable_quran_sfx = os.getenv("ENABLE_QURAN_SFX", "1") == "1"
+        sfx_cache_dir = _cache_root() / f"sfx_{plan['plan_key']}"
+        sfx_cache_dir.mkdir(parents=True, exist_ok=True)
 
+        # بناء الخط الزمني باللقطة الفرعية (sub_idx) ليتزامن المؤثر تماماً مع انتقال المشاهد
+        spans: list[dict] = []
         for seg_idx, seg in enumerate(meta.get("segments", [])):
             stype = seg.get("type", "")
+            is_card = stype in ("cta", "outro", "hadith", "fiqh", "adhkar", "dua")
             is_quran = (stype == "quran")
             for c_idx, chunk in enumerate(seg.get("chunks", [])):
                 c_dur = float(chunk.get("duration", 0))
                 if c_dur <= 0:
                     continue
-                i0 = max(0, min(n_total, int(round(cursor * sr))))
-                i1 = max(i0, min(n_total, int(round((cursor + c_dur) * sr))))
-                cursor += c_dur
-
-                if is_quran or (i1 - i0) < int(0.3 * sr):
-                    continue
-
                 shots = plan["chunks"].get(f"{seg_idx}_{c_idx}", [])
-                sfx_kind = (shots[0].get("sfx_type") if shots else "desert_breeze") or "desert_breeze"
-                if sfx_kind == "none":
-                    continue
+                if not shots:
+                    shots = [{"duration": c_dur, "sfx_type": "none", "prompt_en": ""}]
+                for sh in shots:
+                    sd = float(sh.get("duration", c_dur / len(shots)))
+                    if is_card or (is_quran and not enable_quran_sfx):
+                        ap = "none"
+                    else:
+                        ap = _normalize_sfx_profile(str(sh.get("sfx_type") or "none"), sh.get("mood", ""))
+                    vol = 0.20 if is_quran else 0.14
+                    if spans and spans[-1]["ap"] == ap and abs(spans[-1]["vol"] - vol) < 0.01:
+                        spans[-1]["dur"] += sd
+                    else:
+                        spans.append({"ap": ap, "dur": sd, "vol": vol, "brief": str(sh.get("prompt_en", ""))[:120]})
 
-                tex = _gen_natural_noise_texture(sfx_kind, i1 - i0, sr=sr, seed=seg_idx * 101 + c_idx)
-                win = np.ones(i1 - i0, dtype=np.float32)
-                fl = min(fade_len, (i1 - i0) // 3)
-                if fl > 0:
-                    win[:fl] = np.linspace(0.0, 1.0, fl, dtype=np.float32)
-                    win[-fl:] = np.linspace(1.0, 0.0, fl, dtype=np.float32)
-                ambient[i0:i1] += tex * win * 0.048
+        if not spans:
+            return voice_audio_path
 
-        sfx_wav = work_dir / "halal_ambient.wav"
-        pcm = np.clip(ambient * 32767.0, -32768, 32767).astype(np.int16)
-        import wave
-        with wave.open(str(sfx_wav), "wb") as wf:
-            wf.setnchannels(1)
-            wf.setsampwidth(2)
-            wf.setframerate(sr)
-            wf.writeframes(pcm.tobytes())
+        # ضبط المجموع بالمللي ثانية مع الصوت الكلي
+        diff_t = total_dur - sum(sp["dur"] for sp in spans)
+        if spans:
+            spans[-1]["dur"] = max(0.3, spans[-1]["dur"] + diff_t)
 
-        mixed_wav = work_dir / "voice_plus_ambient.wav"
+        wavs: list[Path] = []
+        active_spans = 0
+        with _SFX_LOCK:
+            for i, sp in enumerate(spans):
+                dur, ap, vol = sp["dur"], sp["ap"], sp["vol"]
+                out_w = work_dir / f"sfx_span_{i}.wav"
+                smp = _fetch_sfx_sample(ap, sp["brief"], work_dir, sfx_cache_dir) if ap != "none" else None
+                if smp and smp.exists():
+                    active_spans += 1
+                    gain = SFX_PROFILES[ap].get("gain", 1.0) * vol
+                    _render_seamless_sfx_span(smp, dur, gain, out_w)
+                else:
+                    subprocess.run(
+                        ["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"anullsrc=r=24000:cl=mono:d={dur:.3f}", str(out_w)],
+                        check=True, capture_output=True, timeout=20,
+                    )
+                wavs.append(out_w)
+
+        if active_spans == 0:
+            print("   🔇 لا توجد مشاهد بصوت نشط — الحفاظ على الصوت الصافي.", flush=True)
+            return voice_audio_path
+
+        full_sfx = work_dir / "halal_natural_sfx_full.wav"
+        concat_txt = work_dir / "sfx_concat.txt"
+        concat_txt.write_text("\n".join(f"file '{w.resolve()}'" for w in wavs), encoding="utf-8")
         subprocess.run(
-            [
-                "ffmpeg", "-y", "-loglevel", "error",
-                "-i", str(voice_audio_path),
-                "-i", str(sfx_wav),
-                "-filter_complex", "[0:a][1:a]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[aout]",
-                "-map", "[aout]",
-                "-ar", str(sr), "-ac", "1", "-c:a", "pcm_s16le",
-                str(mixed_wav),
-            ],
+            ["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(concat_txt), "-t", f"{total_dur:.3f}", "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(full_sfx)],
+            check=True, capture_output=True, timeout=60,
+        )
+
+        mixed_wav = work_dir / "voice_plus_natural_sfx.wav"
+        # تفريغ تردد 2000Hz من المؤثرات حتى يبقى صوت الراوي والقارئ واضحاً تماماً حتى مع ضغط 36k AAC
+        fc = (
+            "[0:a]loudnorm=I=-16:TP=-2.0:LRA=11,aresample=24000,aformat=channel_layouts=mono[v];"
+            "[1:a]highpass=f=100,lowpass=f=5200,equalizer=f=2000:t=q:w=1.2:g=-3.5,aresample=24000,aformat=channel_layouts=mono[s];"
+            "[v][s]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[aout]"
+        )
+        subprocess.run(
+            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(voice_audio_path), "-i", str(full_sfx), "-filter_complex", fc, "-map", "[aout]", "-t", f"{total_dur:.3f}", "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(mixed_wav)],
             check=True, capture_output=True, timeout=120,
         )
-        if mixed_wav.exists() and mixed_wav.stat().st_size > 10000:
+        if mixed_wav.exists() and mixed_wav.stat().st_size > 15000:
+            print(f"   🔊✅ تم مزج المؤثرات الطبيعية الحقيقية بنجاح ({active_spans}/{len(spans)} مقطعاً نشطاً).", flush=True)
             return str(mixed_wav)
     except Exception as e:
-        print(f"   ⚠️ تعذر خلط المؤثر الطبيعي (سيبقى الصوت الصافي): {str(e)[:80]}", flush=True)
+        print(f"   ⚠️ تعذر خلط المؤثر الطبيعي (سيبقى الصوت الصافي): {str(e)[:90]}", flush=True)
     return voice_audio_path
+```
