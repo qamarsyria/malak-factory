@@ -1,6 +1,6 @@
 """
-story_video.py — المرحلة 5: بناء الفيديو الطولي 720×1280 (صفر صور ثابتة + صفر نساء + تزامن كامل)
-- يضبط معدل الإطارات (15 FPS) وسقف الضغط (-maxrate 165k + صوت 36k) بحيث لا يتجاوز فيديو الـ 3 دقائق ~3-4.4 MB.
+story_video.py — المرحلة 5: بناء الفيديو الطولي 720×1280 (24 FPS + جودة سينمائية عالية + تزامن كامل)
+- يعمل بمعدل 24 FPS وسقف جودة 900k + صوت 64k 44.1kHz لتفاصيل فائقة وحجم ~18-24 MB (ضمن حد تيليغرام 48 MB).
 - يحقن نصوص القرآن الحقيقية (العثماني للعرض + نسخة مبسطة للتخطيط البصري) ويدعم الآيات المتصلة المدمجة معاً.
 - يعرض الترجمة الإنكليزية الدقيقة نصاً على الشاشة لجميع الفقرات باستثناء القرآن الكريم.
 - يحفظ الرسم العثماني (AmiriQuran) واسم القناة (مَلَاكُ المَعْرِفَةِ).
@@ -63,24 +63,24 @@ DIMENSIONS = {
     "social": {"w": 720, "h": 1280},
 }
 
-VIDEO_FPS = 15
+VIDEO_FPS = 24
 
 ENCODE_ARGS = [
     "-c:v", "libx264",
     "-preset", "veryfast",
-    "-crf", "22",
+    "-crf", "20",
     "-pix_fmt", "yuv420p",
 ]
 
 FINAL_ENCODE_ARGS = [
     "-c:v", "libx264",
-    "-preset", "slow",
-    "-crf", "28",
-    "-maxrate", "165k",
-    "-bufsize", "330k",
+    "-preset", "medium",
+    "-crf", "22",
+    "-maxrate", "900k",
+    "-bufsize", "1800k",
     "-profile:v", "high",
     "-level:v", "4.0",
-    "-g", str(VIDEO_FPS * 10),
+    "-g", str(VIDEO_FPS * 8),
     "-bf", "4",
     "-refs", "5",
     "-aq-mode", "3",
@@ -533,7 +533,7 @@ def _make_animated_fallback_video(path: Path, W: int, H: int, duration: float = 
         subprocess.run(
             [
                 "ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-t", f"{max(5.0, duration):.2f}", "-i", str(tmp_jpg),
-                "-vf", f"scale={W*2}:{H*2},zoompan=z='min(zoom+0.002,1.16)':x='iw/2-(iw/zoom/2)+sin(on/16)*18':y='ih/2-(ih/zoom/2)+cos(on/18)*18':d={max(75, int(duration * VIDEO_FPS))}:s={W}x{H}:fps={VIDEO_FPS},format=yuv420p",
+                "-vf", f"scale={W*2}:{H*2},zoompan=z='min(zoom+0.002,1.16)':x='iw/2-(iw/zoom/2)+sin(on/24)*18':y='ih/2-(ih/zoom/2)+cos(on/26)*18':d={max(120, int(duration * VIDEO_FPS))}:s={W}x{H}:fps={VIDEO_FPS},format=yuv420p",
                 *ENCODE_ARGS, str(path),
             ],
             check=True, capture_output=True, timeout=90,
@@ -1085,7 +1085,7 @@ def prep_background(bg_file: str, duration: float, W: int, H: int, out_path: Pat
     vf = (
         f"scale={W}:{H}:force_original_aspect_ratio=increase,"
         f"crop={W}:{H},fps={VIDEO_FPS},"
-        f"eq=brightness=-0.06:contrast=1.06,"
+        f"eq=brightness=-0.05:contrast=1.06,"
         f"format=yuv420p,setsar=1"
     )
     subprocess.run(
@@ -1110,7 +1110,22 @@ def prepare_scene_backgrounds(meta: dict, work_dir: Path, W: int, H: int, skip_t
     return scenes, scene_bg_map
 
 
-def build_video(meta: dict, audio_path: str, output_mp4: str, W: int, H: int, work_dir: Path, show_reciter: bool = True):
+def build_video(
+    meta: dict,
+    audio_path: str,
+    output_mp4: str = "",
+    W: int = 720,
+    H: int = 1280,
+    work_dir: Path | None = None,
+    show_reciter: bool = True,
+    output_path: str = "",
+):
+    target_mp4 = output_mp4 or output_path
+    if not target_mp4:
+        raise ValueError("❌ لم يُحدد مسار الفيديو النهائي")
+    if work_dir is None:
+        work_dir = Path(tempfile.mkdtemp(prefix="ep_vid_"))
+
     load_ayahs()
     meta = _hydrate_quran_texts(meta)
     segments = meta["segments"]
@@ -1139,7 +1154,7 @@ def build_video(meta: dict, audio_path: str, output_mp4: str, W: int, H: int, wo
     final_audio_input = audio_path
 
     if use_cinema:
-        print("🎥 تفعيل مخرج الواقعية السينمائية (أولوية رسومات المخزن -> الرسم كفيديو AI -> المؤثرات الحقيقية)", flush=True)
+        print("🎥 تفعيل مخرج الواقعية السينمائية (24 FPS | رسومات المخزن -> الرسم AI + I2V -> المؤثرات الحقيقية)", flush=True)
         cinema_meta = meta
         if card_mode:
             cinema_meta = {
@@ -1274,7 +1289,7 @@ def build_video(meta: dict, audio_path: str, output_mp4: str, W: int, H: int, wo
     concat_file = work_dir / f"concat_{W}x{H}.txt"
     concat_file.write_text("\n".join(concat_lines), encoding="utf-8")
 
-    Path(output_mp4).parent.mkdir(parents=True, exist_ok=True)
+    Path(target_mp4).parent.mkdir(parents=True, exist_ok=True)
     res_final = subprocess.run(
         [
             "ffmpeg", "-y", "-loglevel", "error",
@@ -1282,17 +1297,17 @@ def build_video(meta: dict, audio_path: str, output_mp4: str, W: int, H: int, wo
             "-i", final_audio_input,
             "-map", "0:v", "-map", "1:a",
             *FINAL_ENCODE_ARGS,
-            "-c:a", "aac", "-ac", "1", "-ar", "24000", "-b:a", "36k",
+            "-c:a", "aac", "-ac", "1", "-ar", "44100", "-b:a", "64k",
             "-movflags", "+faststart",
             "-shortest",
-            output_mp4,
+            target_mp4,
         ],
         capture_output=True, text=True,
     )
     if res_final.returncode != 0:
         raise RuntimeError(f"❌ فشل المونتاج النهائي: {res_final.stderr[-400:]}")
-    size_mb = Path(output_mp4).stat().st_size / 1024 / 1024
-    print(f"✅ {Path(output_mp4).name}: {size_mb:.1f} MB | {audio_dur/60:.1f} دقيقة", flush=True)
+    size_mb = Path(target_mp4).stat().st_size / 1024 / 1024
+    print(f"✅ {Path(target_mp4).name}: {size_mb:.1f} MB | {audio_dur/60:.1f} دقيقة", flush=True)
 
 
 def main():
@@ -1313,7 +1328,7 @@ def main():
         build_video(
             meta=meta,
             audio_path=audio_path,
-            output_path=output_path,
+            output_mp4=output_path,
             W=dims["w"],
             H=dims["h"],
             work_dir=work_dir,
