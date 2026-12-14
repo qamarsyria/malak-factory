@@ -536,6 +536,229 @@
         "source": "stock:pixabay_hd",
         "origin": "stock"
       }
+    ],
+    "story_creation_angel_threshold_to_hereafter": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA5RrHybRztpEWI09zNZAtp9GDj8TvQACaSEAAjSy-FDm8QJ3b_c4SD0E",
+        "msg_id": 916,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADaSEAAjSy-FA",
+        "md5": "061379a2dc271d959caf0762b10cd5e2",
+        "stock_id": "pixabay:204006",
+        "audio_profile": "wind",
+        "vhash": "7f6007c0c0e0f276",
+        "keywords_ar": "آخرة، انتقال، سماء، مهابة"
+      }
+    ],
+    "story_creation_angel_solitary_dunes": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA5VrHye1W33eSVAWqdzjCLMBsNIPRwACaiEAAjSy-FBRWB5AB4BtIz0E",
+        "msg_id": 917,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADaiEAAjSy-FA",
+        "md5": "705832ddc78a291d387d047b617952dd",
+        "stock_id": "pixabay:26085",
+        "audio_profile": "flood",
+        "vhash": "0f0f0f0f0f0f0f23",
+        "keywords_ar": "صحراء، سكون، رياح"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA5xrHy_rDiJOVGZMj5p9-JRjw5DaHgACciEAAjSy-FAc6z2qdZTAsj0E",
+        "msg_id": 924,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADciEAAjSy-FA",
+        "md5": "3e85980766443c7a370f455bc886c6c7",
+        "stock_id": "pixabay:16139",
+        "audio_profile": "flood",
+        "vhash": "03cb027f07000000",
+        "keywords_ar": "صحراء، سكون، رياح"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA6FrHzP2Wve3Q-F9qDrUBPW0TnMT1AACdyEAAjSy-FC5MWCb9tX_sT0E",
+        "msg_id": 929,
+        "duration": 9.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "file_unique_id": "AgADdyEAAjSy-FA",
+        "md5": "6a9c4a22960ecef8b897852de9568ca3",
+        "audio_profile": "flood",
+        "vhash": "313d9f1f39070700",
+        "keywords_ar": "صحراء، سكون، رياح"
+      }
+    ],
+    "story_creation_angel_vast_horizon": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA5ZrHyjsIX4mujDjeGUtbEKKq7WuPQACayEAAjSy-FCZ5lkTBYuGaj0E",
+        "msg_id": 918,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADayEAAjSy-FA",
+        "md5": "3f2ff7a8fdd3f7cc840f3d253d94a76f",
+        "stock_id": "pixabay:190332",
+        "audio_profile": "wind",
+        "vhash": "7f7fc361e0f81f1d",
+        "keywords_ar": "أفق، فضاء، رياح"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA51rHzEiQr-A2pPHrPo0gqk_Ga48CAACcyEAAjSy-FDWL6zRRyRzED0E",
+        "msg_id": 925,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADcyEAAjSy-FA",
+        "md5": "53836455d3378b62d4ed44f16ef8aa07",
+        "stock_id": "pixabay:8451",
+        "audio_profile": "wind",
+        "vhash": "07977c3970817f3c",
+        "keywords_ar": "أفق، فضاء، رياح"
+      }
+    ],
+    "story_creation_angel_quran_hafithin": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA5drHymLD_uUhNKwOzHSDnVS8gvM8QACbCEAAjSy-FCl2tYR-lLZBz0E",
+        "msg_id": 919,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADbCEAAjSy-FA",
+        "md5": "da72aa5c0fccb1dd0ffff3c6494148a4",
+        "stock_id": "pixabay:25082",
+        "audio_profile": "wind",
+        "vhash": "1f2e41080e0c060b",
+        "keywords_ar": "حفظة، سماء، نور"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA55rHzFaEt4P-EEigJuYDetnCpAhEAACdCEAAjSy-FDeOPQWXygqmz0E",
+        "msg_id": 926,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADdCEAAjSy-FA",
+        "md5": "14f59b8867e068e2c45854538fa075ed",
+        "stock_id": "pixabay:186588",
+        "audio_profile": "wind",
+        "vhash": "df0726444c0d0107",
+        "keywords_ar": "حفظة، سماء، نور"
+      }
+    ],
+    "story_creation_angel_day_night_cycle": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA5hrHypS6e2TU2X9eF6ifaH3zcJhaQACbSEAAjSy-FD71jMY3kfm7D0E",
+        "msg_id": 920,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADbSEAAjSy-FA",
+        "md5": "1e74dfeed67bd49c8c2f1b9359a6e025",
+        "stock_id": "pixabay:1844",
+        "audio_profile": "wind",
+        "vhash": "bfdf5fdfffff7333",
+        "keywords_ar": "تعاقب، ليل، نهار"
+      }
+    ],
+    "story_creation_angel_heavenly_succession": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA5lrHyrgyXzQS6jQbYmzaylVlQLUwAACbiEAAjSy-FAuwLgJtMp8Rj0E",
+        "msg_id": 921,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADbiEAAjSy-FA",
+        "md5": "8de98031391300ecfee531053536b36a",
+        "stock_id": "pixabay:50",
+        "audio_profile": "wind",
+        "vhash": "0f07030101000005",
+        "keywords_ar": "ملائكة، تعاقب، فضاء"
+      }
+    ],
+    "story_creation_angel_ascent_to_heaven": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA5prHyvixGOQGam1olZe46mlAncAAU0AAnAhAAI0svhQiASx6cII5Bs9BA",
+        "msg_id": 922,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADcCEAAjSy-FA",
+        "md5": "ecf752b864aa2176c4cc8aac2418c93e",
+        "stock_id": "pixabay:3186",
+        "audio_profile": "water_spring",
+        "vhash": "e3e7d649e781c9c0",
+        "keywords_ar": "سماء، صعود، سحاب"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA59rHzJGNX7gHg3T-iS1PQsccXrm9gACdSEAAjSy-FCXf9XS7WxJ9D0E",
+        "msg_id": 927,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADdSEAAjSy-FA",
+        "md5": "7c3818661ff15c5cc89ab33c9918234b",
+        "stock_id": "pixabay:221180",
+        "audio_profile": "water_spring",
+        "vhash": "000203830f034030",
+        "keywords_ar": "سماء، صعود، سحاب"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA6JrHzZ13-06iEHeTM9Q0a40DsJWugACeCEAAjSy-FDFMGtNNnxX4D0E",
+        "msg_id": 930,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADeCEAAjSy-FA",
+        "md5": "966fcc78b046c80329b4ed73b2bf175e",
+        "stock_id": "pixabay:16163",
+        "audio_profile": "water_spring",
+        "vhash": "fef9fff3f3c302f0",
+        "keywords_ar": "سماء، صعود، سحاب"
+      }
+    ],
+    "story_creation_angel_ascending_celestial_hues": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA5trHy2OuS-5nwNsvvyh7UUpmjMjvgACcSEAAjSy-FCbW0KU4v9xvj0E",
+        "msg_id": 923,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADcSEAAjSy-FA",
+        "md5": "e46b7bcb6548691f1a75a6f2847ce64c",
+        "stock_id": "pixabay:328740",
+        "audio_profile": "wind",
+        "vhash": "07007cb71f73f003",
+        "keywords_ar": "سماء، سحاب، رفعة، نور"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA6BrHzMx0lqgC5cF0Z67GjfC8xb2ZwACdiEAAjSy-FB_cMOGcDbT2D0E",
+        "msg_id": 928,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADdiEAAjSy-FA",
+        "md5": "0e85c59db4e2254930e8e0d199a85aa1",
+        "stock_id": "pixabay:325636",
+        "audio_profile": "wind",
+        "vhash": "c80042792b2d3dfe",
+        "keywords_ar": "سماء، سحاب، رفعة، نور"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA6NrHzdM52A1vvFn50dcI2hXGMGbqAACeSEAAjSy-FChB_ZicgxBRD0E",
+        "msg_id": 931,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADeSEAAjSy-FA",
+        "md5": "63fd90c406369b234a4b7cf831184db3",
+        "stock_id": "pixabay:59291",
+        "audio_profile": "wind",
+        "vhash": "3f3f3f3f3fffff7f",
+        "keywords_ar": "سماء، سحاب، رفعة، نور"
+      }
     ]
   },
   "last_update_id": 268979117,
