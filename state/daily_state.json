@@ -1,7 +1,7 @@
 {
-  "run_count": 26,
+  "run_count": 27,
   "adhkar_slot_idx": 3,
-  "last_cta_idx": 16,
+  "last_cta_idx": 8,
   "used_ids": {
     "fiqh": [
       "binbaz-17232",
@@ -17,7 +17,8 @@
       "henc-5852",
       "henc-65966",
       "henc-10551",
-      "henc-6760"
+      "henc-6760",
+      "henc-3079"
     ],
     "quran": [
       "ayah-018-005",
