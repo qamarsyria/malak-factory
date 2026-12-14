@@ -8,11 +8,12 @@ VIDEO_W = 720
 VIDEO_H = 1280
 VIDEO_FPS = 24
 VIDEO_DURATION_MAX = 1200
+SHORTS_SAFE_MAX_DURATION = 170  # حد أمان ليوتيوب شورتس (أقل من 3 دقائق)
 FONT_PATH = ""
 FONT_SIZE = 70
 TEXT_COLOR = "white"
 TEXT_STROKE = "black"
-TEXT_STROKE_W = 3
+TEXT_STROKE_W = 4               # أوضح على شاشات الموبايل
 ACCENT_COLOR = "#FFD700"
 
 # ============================================================
@@ -25,7 +26,7 @@ GEMINI_VOICE_FEMALE = "Kore"
 AZURE_SPEECH_KEY = os.getenv("AZURE_SPEECH_KEY", "")
 AZURE_SPEECH_REGION = os.getenv("AZURE_SPEECH_REGION", "eastus")
 AZURE_VOICE = "ar-SA-HamedNeural"
-AZURE_RATE = "-7%"
+AZURE_RATE = "+0%"              # سرعة طبيعية تمنع ملل المشاهد
 
 PIPER_MODEL = "/tmp/piper/ar_JO-kareem-medium.onnx"
 PIPER_CONFIG = "/tmp/piper/ar_JO-kareem-medium.onnx.json"
@@ -33,9 +34,9 @@ PIPER_LENGTH_SCALE = 1.0
 
 TTS_VOICE = GEMINI_VOICE
 TTS_VOICE_FEMALE = GEMINI_VOICE_FEMALE
-TTS_RATE = "-7%"
+TTS_RATE = "+0%"                # متزامن مع السرعة الطبيعية
 TTS_VOLUME = "+0%"
-TTS_DELAY_BETWEEN_SEGMENTS = 3
+TTS_DELAY_BETWEEN_SEGMENTS = 1  # ثانية واحدة بدل 3 ثواني صمت
 
 TARGET_SAMPLE_RATE = "24000"
 TARGET_CHANNELS = "1"
@@ -68,8 +69,8 @@ VOICE_MAP = {
 PIXABAY_KEY = os.getenv("PIXABAY_API_KEY", "")
 PIXABAY_QUERY = "mosque,islamic,nature,sky,clouds,desert,stars"
 BG_FALLBACK = "assets/bg/default.jpg"
-BG_OVERLAY_OPACITY = 0.45
-KEN_BURNS_ZOOM = 1.05
+BG_OVERLAY_OPACITY = 0.55       # تباين أفضل لإبراز النص
+KEN_BURNS_ZOOM = 1.08           # حركة بصرية أوضح لشد الانتباه
 
 BACKGROUNDS_DIR = "assets/backgrounds"
 BG_IMAGES_DIR = "assets/backgrounds/images"
@@ -160,9 +161,30 @@ SCENE_MAP = {
 }
 
 # ============================================================
-# الهاشتاجات
+# الهاشتاجات والـ SEO
 # ============================================================
 HASHTAGS = "#إسلاميات #قرآن #حديث #قصص_الأنبياء #فقه_مبسط #دين #تذكير #ملاك_المعرفة"
+
+HASHTAGS_MAP = {
+    "hadith": "#حديث #أحاديث_صحيحة #رسول_الله #تذكير",
+    "faq":    "#فقه_مبسط #فتاوى #حكم_شرعي #إسلاميات",
+    "riyad":  "#رياض_الصالحين #وصايا_نبوية #مواعظ #تذكير",
+    "ruqyah": "#الرقية_الشرعية #آيات_السكينة #قرآن #راحة_نفسية",
+    "story":  "#قصص_الأنبياء #قصص_القرآن #عبر #إسلاميات",
+}
+
+SEO_FALLBACK_TITLES = {
+    "hadith": "حديث نبوي يريح القلب ويزيل الهم | وصايا الرسول ﷺ",
+    "faq":    "مسألة فقهية مهمة يغفل عنها الكثيرون | فقه مبسط",
+    "riyad":  "وصية عظيمة من كتاب رياض الصالحين | تأملها",
+    "ruqyah": "الرقية الشرعية للعين والحسد والضيق | آيات السكينة",
+    "story":  "قصة مؤثرة وعبرة عظيمة من قصص الأنبياء",
+}
+
+SEO_DESCRIPTION_CTA = (
+    "شارك المقطع مع من تحب لعلّه يكون صدقة جارية لك 🤍\n"
+    "لا تنسَ الصلاة على النبي ﷺ في التعليقات."
+)
 
 # ============================================================
 # تيليجرام / فيسبوك / يوتيوب
