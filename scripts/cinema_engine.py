@@ -3,8 +3,8 @@ cinema_engine.py — محرك الواقعية السينمائية (فيديو 
 الترتيب الصارم لكل لقطة:
 1) مخزن تلجرام: الشرائح اليدوية والمرسومة سابقاً فقط (manual / ai_drawn) المطابقة للطلب.
 2) الرسم بالذكاء الاصطناعي كفيديو متحرك حقيقي (deAPI LTX2.5 أو Keyframe + I2V Wan2.2/LTX) + تخزينه فوراً كـ ai_drawn.
-3) عند تعذر الرسم فقط: مخزن تلجرام (stock) ثم فيديوهات Pexels / Pixabay الحقيقية فقط (بدون أي صور ثابتة).
-4) المؤثرات الصوتية: تسجيلات طبيعية حقيقية (Freesound / Wikimedia) مفحوصة طيفياً وبـ Gemini Audio ومتزامنة مع كل لقطة.
+3) عند تعذر الرسم أو I2V: مخزن تلجرام (stock) ثم فيديوهات Pexels / Pixabay الحقيقية فقط (بدون أي صور ثابتة).
+4) المؤثرات الصوتية: تسجيلات طبيعية حقيقية (Freesound / Wikimedia) خفيفة ومتزامنة فقط مع اللقطات المتحركة.
 """
 
 from __future__ import annotations
@@ -212,7 +212,7 @@ SFX_PROFILES: dict[str, dict] = {
         "wiki_cats": ["Category:Sounds of burning", "Category:Sounds of fire"],
         "wiki_queries": ["wildfire", "forest fire", "fire crackling", "burning fire"],
         "post_af": "highpass=f=85,lowpass=f=6400",
-        "allow_birds": False, "allow_water": False, "allow_fire": True, "gain": 1.00,
+        "allow_birds": False, "allow_water": False, "allow_fire": True, "gain": 0.95,
     },
     "volcano": {
         "queries": ["volcano eruption", "lava rumble", "volcano magma", "deep rumble fire"],
@@ -221,7 +221,7 @@ SFX_PROFILES: dict[str, dict] = {
         "wiki_cats": ["Category:Sounds of volcanoes", "Category:Sounds of fire"],
         "wiki_queries": ["volcano", "lava", "eruption", "deep rumble"],
         "post_af": "highpass=f=85,lowpass=f=5000",
-        "allow_birds": False, "allow_water": False, "allow_fire": True, "gain": 1.05,
+        "allow_birds": False, "allow_water": False, "allow_fire": True, "gain": 0.95,
     },
     "earthquake": {
         "queries": ["rockslide rocks", "avalanche landslide", "falling rocks", "earthquake rumble", "deep ground rumble"],
@@ -230,7 +230,7 @@ SFX_PROFILES: dict[str, dict] = {
         "wiki_cats": ["Category:Sounds of avalanches", "Category:Audio files of thunder"],
         "wiki_queries": ["rockslide", "landslide", "earthquake", "avalanche"],
         "post_af": "highpass=f=85,lowpass=f=4800",
-        "allow_birds": False, "allow_water": False, "allow_fire": False, "gain": 1.05,
+        "allow_birds": False, "allow_water": False, "allow_fire": False, "gain": 0.95,
     },
     "thunder": {
         "queries": ["thunderclap thunder", "thunderstorm rain", "thunder rumble", "lightning thunder"],
@@ -239,7 +239,7 @@ SFX_PROFILES: dict[str, dict] = {
         "wiki_cats": ["Category:Audio files of thunder"],
         "wiki_queries": ["thunderclap", "thunderstorm", "thunder"],
         "post_af": "highpass=f=85,lowpass=f=5400",
-        "allow_birds": False, "allow_water": True, "allow_fire": False, "gain": 1.02,
+        "allow_birds": False, "allow_water": True, "allow_fire": False, "gain": 0.95,
     },
     "rain": {
         "queries": ["rain forest trees", "rain on leaves", "heavy rain outdoor", "pouring rain nature"],
@@ -248,7 +248,7 @@ SFX_PROFILES: dict[str, dict] = {
         "wiki_cats": ["Category:Sounds of rain"],
         "wiki_queries": ["heavy rain", "rainfall", "rain"],
         "post_af": "highpass=f=110,lowpass=f=5800",
-        "allow_birds": True, "allow_water": True, "allow_fire": False, "gain": 0.95,
+        "allow_birds": True, "allow_water": True, "allow_fire": False, "gain": 0.90,
     },
     "wind": {
         "queries": ["howling wind", "desert wind blowing", "strong wind outdoor", "wind gust nature", "wind blowing trees"],
@@ -256,8 +256,8 @@ SFX_PROFILES: dict[str, dict] = {
         "forbidden": {"bird", "birds", "chirp", "water", "rain", "door", "chime"},
         "wiki_cats": ["Category:Recordings of wind"],
         "wiki_queries": ["wind blowing", "howling wind", "gale wind", "desert wind"],
-        "post_af": "highpass=f=75,lowpass=f=4800",
-        "allow_birds": False, "allow_water": False, "allow_fire": False, "gain": 1.12,
+        "post_af": "highpass=f=85,lowpass=f=4600",
+        "allow_birds": False, "allow_water": False, "allow_fire": False, "gain": 0.95,
     },
     "flood": {
         "queries": ["stormy ocean waves", "crashing sea waves", "roaring ocean surf", "raging flood river"],
@@ -266,7 +266,7 @@ SFX_PROFILES: dict[str, dict] = {
         "wiki_cats": ["Category:Sounds of waves", "Category:Audio files of ocean waves"],
         "wiki_queries": ["ocean waves", "crashing waves", "sea surf"],
         "post_af": "highpass=f=90,lowpass=f=5400",
-        "allow_birds": False, "allow_water": True, "allow_fire": False, "gain": 0.98,
+        "allow_birds": False, "allow_water": True, "allow_fire": False, "gain": 0.90,
     },
     "water_spring": {
         "queries": ["flowing brook stream", "mountain creek water", "gentle river stream", "natural water spring"],
@@ -275,7 +275,7 @@ SFX_PROFILES: dict[str, dict] = {
         "wiki_cats": ["Category:Sounds of rivers and streams"],
         "wiki_queries": ["stream water", "mountain brook", "flowing river"],
         "post_af": "highpass=f=120,lowpass=f=5200",
-        "allow_birds": True, "allow_water": True, "allow_fire": False, "gain": 0.95,
+        "allow_birds": True, "allow_water": True, "allow_fire": False, "gain": 0.90,
     },
     "waterfall": {
         "queries": ["waterfall nature", "waterfall cascade", "flowing waterfall"],
@@ -284,7 +284,7 @@ SFX_PROFILES: dict[str, dict] = {
         "wiki_cats": ["Category:Audio files of waterfalls"],
         "wiki_queries": ["waterfall"],
         "post_af": "highpass=f=100,lowpass=f=5200",
-        "allow_birds": True, "allow_water": True, "allow_fire": False, "gain": 0.95,
+        "allow_birds": True, "allow_water": True, "allow_fire": False, "gain": 0.90,
     },
     "birds": {
         "queries": ["birds flock flying", "wild birds nature", "songbirds outdoor"],
@@ -293,7 +293,7 @@ SFX_PROFILES: dict[str, dict] = {
         "wiki_cats": ["Category:Sounds of birds"],
         "wiki_queries": ["birds singing", "wild birds"],
         "post_af": "anull",
-        "allow_birds": True, "allow_water": True, "allow_fire": False, "gain": 0.90,
+        "allow_birds": True, "allow_water": True, "allow_fire": False, "gain": 0.85,
     },
 }
 
@@ -341,9 +341,18 @@ _DEFAULT_I2V_SPACES = [
     ).split(",") if s.strip()
 ]
 
+_GENERIC_BACKUP_STOCK_QUERIES = [
+    "misty mountains clouds sunrise",
+    "desert dunes sunset",
+    "flowing river forest mist",
+    "night sky stars mountains",
+]
+
 _RUNTIME_STATE = {
     "hf_checked": False,
     "zerogpu_exhausted": False,
+    "i2v_disabled": False,
+    "i2v_consecutive_fails": 0,
     "hf_inference_disabled": False,
     "gemini_image_disabled": False,
     "deapi_disabled": False,
@@ -1715,7 +1724,11 @@ def _build_gradio_kwargs(space_id: str, prompt: str, neg_prompt: str, seed: int,
     if not named:
         return None, None
 
-    ep_name = next((c for c in ("/generate", "/infer", "/predict", "/generate_image", "/image_to_video") if c in named), next(iter(named.keys())))
+    if image_file is not None:
+        ep_candidates = ("/generate_video", "/image_to_video", "/generate", "/infer", "/predict")
+    else:
+        ep_candidates = ("/generate", "/infer", "/predict", "/generate_image")
+    ep_name = next((c for c in ep_candidates if c in named), next(iter(named.keys())))
     params = named[ep_name].get("parameters", [])
     kwargs = {}
     for p in params:
@@ -1723,7 +1736,7 @@ def _build_gradio_kwargs(space_id: str, prompt: str, neg_prompt: str, seed: int,
         pdefault = p.get("parameter_default")
         if pname in ("gallery_images", "gallery"):
             continue
-        if image_file is not None and pname in ("image", "input_image", "img", "first_frame", "start_image", "input_img"):
+        if image_file is not None and pname in ("image", "input_image", "img", "first_frame", "start_image", "input_img", "last_image", "end_image"):
             kwargs[p["parameter_name"]] = gradio_handle_file(str(image_file))
         elif pname in ("prompt", "positive_prompt", "caption"):
             kwargs[p["parameter_name"]] = prompt
@@ -1738,9 +1751,12 @@ def _build_gradio_kwargs(space_id: str, prompt: str, neg_prompt: str, seed: int,
         elif pname == "height":
             kwargs[p["parameter_name"]] = int(h)
         elif pname in ("num_inference_steps", "steps"):
-            kwargs[p["parameter_name"]] = 4 if "schnell" in sl else 8
-        elif pname in ("guidance_scale", "guidance"):
-            kwargs[p["parameter_name"]] = 0.0 if ("schnell" in sl or "z-image" in sl) else 3.5
+            kwargs[p["parameter_name"]] = (pdefault if (image_file is not None and pdefault is not None) else (6 if image_file is not None else (4 if "schnell" in sl else 8)))
+        elif pname in ("guidance_scale", "guidance", "guidance_scale_2"):
+            if image_file is not None and pdefault is not None:
+                kwargs[p["parameter_name"]] = pdefault
+            else:
+                kwargs[p["parameter_name"]] = 0.0 if ("schnell" in sl or "z-image" in sl) else 3.5
         elif pname == "resolution":
             enum_vals = (p.get("type") or {}).get("enum") or []
             chosen_res = next((ev for ev in enum_vals if "720x1280" in str(ev) or "9:16" in str(ev)), None)
@@ -1748,7 +1764,7 @@ def _build_gradio_kwargs(space_id: str, prompt: str, neg_prompt: str, seed: int,
         elif pname == "aspect_ratio":
             kwargs[p["parameter_name"]] = "9:16"
         elif pname in ("duration", "duration_seconds") and image_file is not None:
-            kwargs[p["parameter_name"]] = 4
+            kwargs[p["parameter_name"]] = pdefault if pdefault is not None else 4
         elif pname == "mode" and image_file is not None:
             kwargs[p["parameter_name"]] = "image-to-video"
         elif "parameter_default" in p and p.get("parameter_has_default", True):
@@ -1867,7 +1883,7 @@ def _call_zerogpu_image(prompt: str, neg_prompt: str, seed: int, out_path: Path)
         return False
 
     tok_candidates = _get_hf_tokens_pool() + [None]
-    for tok in tok_candidates:
+    for tok in tok_candidates[:3]:
         for space_id in _DEFAULT_IMAGE_SPACES:
             if space_id in _RUNTIME_STATE["bad_spaces"]:
                 continue
@@ -2091,152 +2107,156 @@ def _fallback_stock_media(
     shot: dict,
 ) -> Path | None:
     """يجلب مقاطع فيديو حقيقية فقط (Pexels / Pixabay Video) — ممنوع جلب أي صور ثابتة."""
-    safe_q = query if (is_safe_query(query, allow_ordinary_humans=allow_humans) and not _FORBIDDEN_STOCK_RE.search(query)) else "misty mountain sunrise"
+    primary_q = query if (is_safe_query(query, allow_ordinary_humans=allow_humans) and not _FORBIDDEN_STOCK_RE.search(query)) else "misty mountain sunrise"
+    search_queries = [primary_q] + [q for q in _GENERIC_BACKUP_STOCK_QUERIES if q != primary_q]
+
     sfx_prof = shot.get("sfx_type", "none")
     draw_tag = shot.get("draw_tag", f"stock_{int(time.time())}")
     kw_ar = shot.get("keywords_ar", narration_ar[:60])
 
     pexels_key = (os.getenv("PEXELS_API_KEY") or os.getenv("PEXELS_KEY") or "").strip()
-    if pexels_key:
-        try:
-            r = requests.get(
-                "https://api.pexels.com/videos/search",
-                headers={"Authorization": pexels_key},
-                params={"query": safe_q, "orientation": "portrait", "per_page": 10, "page": 1},
-                timeout=12,
-            )
-            if r.status_code == 200:
-                cands = []
-                for v in r.json().get("videos", []):
-                    sid = f"pexels:{v.get('id')}"
-                    if sid in _RUNTIME_STATE["bank_stock_ids"] or float(v.get("duration") or 0) < 4.0:
-                        continue
-                    vurl = v.get("url", "")
-                    if _FORBIDDEN_STOCK_RE.search(vurl) or not is_safe_tag(vurl, allow_ordinary_humans=False):
-                        continue
-                    fs = sorted(
-                        [f for f in (v.get("video_files") or []) if max(int(f.get("width") or 0), int(f.get("height") or 0)) >= 720],
-                        key=lambda x: abs(int(x.get("height") or 0) - 1280),
-                    )
-                    if fs and (u := fs[0].get("link")) and u not in used_urls:
-                        pics = v.get("video_pictures") or []
-                        cands.append({"sid": sid, "url": u, "thumb": (pics[len(pics) // 2].get("picture") if pics else None) or v.get("image") or ""})
-                for c in _prescreen_stock_thumbs(cands, expected_scene):
-                    with _STATE_LOCK:
-                        if c["url"] in used_urls:
-                            continue
-                        used_urls.add(c["url"])
-                    tmp_vid = out_vid_path.with_suffix(f".pxl_{threading.get_ident()}.mp4")
-                    try:
-                        resp = requests.get(c["url"], headers=UA_HEADER, timeout=35, stream=True)
-                        if resp.status_code == 200:
-                            with open(tmp_vid, "wb") as f:
-                                for ch in resp.iter_content(32768):
-                                    f.write(ch)
-                            if tmp_vid.exists() and tmp_vid.stat().st_size > 50000:
-                                clip_5s = out_vid_path.with_suffix(f".pxl5_{threading.get_ident()}.mp4")
-                                subprocess.run(
-                                    [
-                                        "ffmpeg", "-y", "-loglevel", "error", "-ss", "0.5", "-i", str(tmp_vid), "-t", "5.0",
-                                        "-vf", f"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps={CINEMA_FPS},format=yuv420p,setsar=1",
-                                        "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", str(clip_5s),
-                                    ],
-                                    check=True, capture_output=True, timeout=60,
-                                )
-                                tmp_vid.unlink(missing_ok=True)
-                                if not _verify_video_motion(clip_5s):
-                                    clip_5s.unlink(missing_ok=True)
-                                    continue
-                                frames = _extract_video_frames(clip_5s, max_frames=4)
-                                bad = False
-                                if frames:
-                                    if _frames_have_burned_text(frames) or ((not allow_humans) and _frames_have_human(frames)):
-                                        bad = True
-                                    else:
-                                        ok_v, _ = _vision_guard_check(frames[len(frames) // 2], allow_humans, allow_animals, expected_scene, narration_ar, require_gemini=True)
-                                        bad = not ok_v
-                                    shutil.rmtree(frames[0].parent, ignore_errors=True)
-                                if not bad:
-                                    shutil.move(str(clip_5s), str(out_vid_path))
-                                    _RUNTIME_STATE["bank_stock_ids"].add(c["sid"])
-                                    _store_clip_to_bank(out_vid_path, draw_tag, "stock", sfx_prof, "stock:pexels_hd", stock_id=c["sid"], keywords_ar=kw_ar)
-                                    return out_vid_path
-                                clip_5s.unlink(missing_ok=True)
-                    except Exception:
-                        pass
-                    tmp_vid.unlink(missing_ok=True)
-        except Exception:
-            pass
 
-    if PIXABAY_KEY:
-        try:
-            r = requests.get(
-                "https://pixabay.com/api/videos/",
-                params={"key": PIXABAY_KEY, "q": safe_q, "video_type": "film", "safesearch": "true", "per_page": 20, "min_width": 720},
-                timeout=15,
-            )
-            if r.status_code == 200:
-                hits = r.json().get("hits", [])
-                random.shuffle(hits)
-                cands = []
-                for h in hits:
-                    sid = f"pixabay:{h.get('id')}"
-                    tags = h.get("tags", "")
-                    if sid in _RUNTIME_STATE["bank_stock_ids"] or _FORBIDDEN_STOCK_RE.search(tags) or not is_safe_tag(tags, allow_ordinary_humans=False):
-                        continue
-                    vids = h.get("videos", {})
-                    med = vids.get("medium") or {}
-                    lrg = vids.get("large") or {}
-                    cv_d = med if med.get("url") else lrg
-                    u = cv_d.get("url")
-                    if u and u not in used_urls:
-                        cands.append({"sid": sid, "url": u, "thumb": cv_d.get("thumbnail") or (vids.get("tiny") or {}).get("thumbnail") or ""})
-                for c in _prescreen_stock_thumbs(cands, expected_scene):
-                    with _STATE_LOCK:
-                        if c["url"] in used_urls:
+    for safe_q in search_queries[:3]:
+        if pexels_key:
+            try:
+                r = requests.get(
+                    "https://api.pexels.com/videos/search",
+                    headers={"Authorization": pexels_key},
+                    params={"query": safe_q, "orientation": "portrait", "per_page": 10, "page": 1},
+                    timeout=12,
+                )
+                if r.status_code == 200:
+                    cands = []
+                    for v in r.json().get("videos", []):
+                        sid = f"pexels:{v.get('id')}"
+                        if sid in _RUNTIME_STATE["bank_stock_ids"] or float(v.get("duration") or 0) < 4.0:
                             continue
-                        used_urls.add(c["url"])
-                    tmp_vid = out_vid_path.with_suffix(f".pb_{threading.get_ident()}.mp4")
-                    try:
-                        resp = requests.get(c["url"], timeout=35, stream=True)
-                        if resp.status_code == 200 and "video" in resp.headers.get("Content-Type", "").lower():
-                            with open(tmp_vid, "wb") as f:
-                                for ch in resp.iter_content(32768):
-                                    f.write(ch)
-                            if tmp_vid.exists() and tmp_vid.stat().st_size > 40000:
-                                clip_5s = out_vid_path.with_suffix(f".pb5_{threading.get_ident()}.mp4")
-                                subprocess.run(
-                                    [
-                                        "ffmpeg", "-y", "-loglevel", "error", "-ss", "0.5", "-i", str(tmp_vid), "-t", "5.0",
-                                        "-vf", f"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps={CINEMA_FPS},format=yuv420p,setsar=1",
-                                        "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", str(clip_5s),
-                                    ],
-                                    check=True, capture_output=True, timeout=60,
-                                )
-                                tmp_vid.unlink(missing_ok=True)
-                                if not _verify_video_motion(clip_5s):
+                        vurl = v.get("url", "")
+                        if _FORBIDDEN_STOCK_RE.search(vurl) or not is_safe_tag(vurl, allow_ordinary_humans=False):
+                            continue
+                        fs = sorted(
+                            [f for f in (v.get("video_files") or []) if max(int(f.get("width") or 0), int(f.get("height") or 0)) >= 720],
+                            key=lambda x: abs(int(x.get("height") or 0) - 1280),
+                        )
+                        if fs and (u := fs[0].get("link")) and u not in used_urls:
+                            pics = v.get("video_pictures") or []
+                            cands.append({"sid": sid, "url": u, "thumb": (pics[len(pics) // 2].get("picture") if pics else None) or v.get("image") or ""})
+                    for c in _prescreen_stock_thumbs(cands, expected_scene):
+                        with _STATE_LOCK:
+                            if c["url"] in used_urls:
+                                continue
+                            used_urls.add(c["url"])
+                        tmp_vid = out_vid_path.with_suffix(f".pxl_{threading.get_ident()}.mp4")
+                        try:
+                            resp = requests.get(c["url"], headers=UA_HEADER, timeout=35, stream=True)
+                            if resp.status_code == 200:
+                                with open(tmp_vid, "wb") as f:
+                                    for ch in resp.iter_content(32768):
+                                        f.write(ch)
+                                if tmp_vid.exists() and tmp_vid.stat().st_size > 50000:
+                                    clip_5s = out_vid_path.with_suffix(f".pxl5_{threading.get_ident()}.mp4")
+                                    subprocess.run(
+                                        [
+                                            "ffmpeg", "-y", "-loglevel", "error", "-ss", "0.5", "-i", str(tmp_vid), "-t", "5.0",
+                                            "-vf", f"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps={CINEMA_FPS},format=yuv420p,setsar=1",
+                                            "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", str(clip_5s),
+                                        ],
+                                        check=True, capture_output=True, timeout=60,
+                                    )
+                                    tmp_vid.unlink(missing_ok=True)
+                                    if not _verify_video_motion(clip_5s):
+                                        clip_5s.unlink(missing_ok=True)
+                                        continue
+                                    frames = _extract_video_frames(clip_5s, max_frames=4)
+                                    bad = False
+                                    if frames:
+                                        if _frames_have_burned_text(frames) or ((not allow_humans) and _frames_have_human(frames)):
+                                            bad = True
+                                        else:
+                                            ok_v, _ = _vision_guard_check(frames[len(frames) // 2], allow_humans, allow_animals, expected_scene, narration_ar, require_gemini=True)
+                                            bad = not ok_v
+                                        shutil.rmtree(frames[0].parent, ignore_errors=True)
+                                    if not bad:
+                                        shutil.move(str(clip_5s), str(out_vid_path))
+                                        _RUNTIME_STATE["bank_stock_ids"].add(c["sid"])
+                                        _store_clip_to_bank(out_vid_path, draw_tag, "stock", sfx_prof, "stock:pexels_hd", stock_id=c["sid"], keywords_ar=kw_ar)
+                                        return out_vid_path
                                     clip_5s.unlink(missing_ok=True)
-                                    continue
-                                frames = _extract_video_frames(clip_5s, max_frames=4)
-                                bad = False
-                                if frames:
-                                    if _frames_have_burned_text(frames) or ((not allow_humans) and _frames_have_human(frames)):
-                                        bad = True
-                                    else:
-                                        ok_v, _ = _vision_guard_check(frames[len(frames) // 2], allow_humans, allow_animals, expected_scene, narration_ar, require_gemini=True)
-                                        bad = not ok_v
-                                    shutil.rmtree(frames[0].parent, ignore_errors=True)
-                                if not bad:
-                                    shutil.move(str(clip_5s), str(out_vid_path))
-                                    _RUNTIME_STATE["bank_stock_ids"].add(c["sid"])
-                                    _store_clip_to_bank(out_vid_path, draw_tag, "stock", sfx_prof, "stock:pixabay_hd", stock_id=c["sid"], keywords_ar=kw_ar)
-                                    return out_vid_path
-                                clip_5s.unlink(missing_ok=True)
-                    except Exception:
-                        pass
-                    tmp_vid.unlink(missing_ok=True)
-        except Exception:
-            pass
+                        except Exception:
+                            pass
+                        tmp_vid.unlink(missing_ok=True)
+            except Exception:
+                pass
+
+        if PIXABAY_KEY:
+            try:
+                r = requests.get(
+                    "https://pixabay.com/api/videos/",
+                    params={"key": PIXABAY_KEY, "q": safe_q, "video_type": "film", "safesearch": "true", "per_page": 20, "min_width": 720},
+                    timeout=15,
+                )
+                if r.status_code == 200:
+                    hits = r.json().get("hits", [])
+                    random.shuffle(hits)
+                    cands = []
+                    for h in hits:
+                        sid = f"pixabay:{h.get('id')}"
+                        tags = h.get("tags", "")
+                        if sid in _RUNTIME_STATE["bank_stock_ids"] or _FORBIDDEN_STOCK_RE.search(tags) or not is_safe_tag(tags, allow_ordinary_humans=False):
+                            continue
+                        vids = h.get("videos", {})
+                        med = vids.get("medium") or {}
+                        lrg = vids.get("large") or {}
+                        cv_d = med if med.get("url") else lrg
+                        u = cv_d.get("url")
+                        if u and u not in used_urls:
+                            cands.append({"sid": sid, "url": u, "thumb": cv_d.get("thumbnail") or (vids.get("tiny") or {}).get("thumbnail") or ""})
+                    for c in _prescreen_stock_thumbs(cands, expected_scene):
+                        with _STATE_LOCK:
+                            if c["url"] in used_urls:
+                                continue
+                            used_urls.add(c["url"])
+                        tmp_vid = out_vid_path.with_suffix(f".pb_{threading.get_ident()}.mp4")
+                        try:
+                            resp = requests.get(c["url"], timeout=35, stream=True)
+                            if resp.status_code == 200 and "video" in resp.headers.get("Content-Type", "").lower():
+                                with open(tmp_vid, "wb") as f:
+                                    for ch in resp.iter_content(32768):
+                                        f.write(ch)
+                                if tmp_vid.exists() and tmp_vid.stat().st_size > 40000:
+                                    clip_5s = out_vid_path.with_suffix(f".pb5_{threading.get_ident()}.mp4")
+                                    subprocess.run(
+                                        [
+                                            "ffmpeg", "-y", "-loglevel", "error", "-ss", "0.5", "-i", str(tmp_vid), "-t", "5.0",
+                                            "-vf", f"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps={CINEMA_FPS},format=yuv420p,setsar=1",
+                                            "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", str(clip_5s),
+                                        ],
+                                        check=True, capture_output=True, timeout=60,
+                                    )
+                                    tmp_vid.unlink(missing_ok=True)
+                                    if not _verify_video_motion(clip_5s):
+                                        clip_5s.unlink(missing_ok=True)
+                                        continue
+                                    frames = _extract_video_frames(clip_5s, max_frames=4)
+                                    bad = False
+                                    if frames:
+                                        if _frames_have_burned_text(frames) or ((not allow_humans) and _frames_have_human(frames)):
+                                            bad = True
+                                        else:
+                                            ok_v, _ = _vision_guard_check(frames[len(frames) // 2], allow_humans, allow_animals, expected_scene, narration_ar, require_gemini=True)
+                                            bad = not ok_v
+                                        shutil.rmtree(frames[0].parent, ignore_errors=True)
+                                    if not bad:
+                                        shutil.move(str(clip_5s), str(out_vid_path))
+                                        _RUNTIME_STATE["bank_stock_ids"].add(c["sid"])
+                                        _store_clip_to_bank(out_vid_path, draw_tag, "stock", sfx_prof, "stock:pixabay_hd", stock_id=c["sid"], keywords_ar=kw_ar)
+                                        return out_vid_path
+                                    clip_5s.unlink(missing_ok=True)
+                        except Exception:
+                            pass
+                        tmp_vid.unlink(missing_ok=True)
+            except Exception:
+                pass
 
     return None
 
@@ -2308,7 +2328,7 @@ def generate_and_guard_shot(
     out_img = cache_img if _share_enabled() else (work_dir / f"keyframe_{shot_id}.jpg")
     out_vid = cache_vid if _share_enabled() else (work_dir / f"keyclip_{shot_id}.mp4")
 
-    # 1) فحص مخزن تلجرام أولاً: الشرائح اليدوية والمرسومة سابقاً فقط (manual / ai_drawn) — وليس stock!
+    # 1) فحص مخزن تلجرام أولاً: الشرائح اليدوية والمرسومة سابقاً فقط (manual / ai_drawn)
     bank_hit, _ = _pull_from_bank_by_origins(shot, ("manual", "ai_drawn"), out_vid)
     if bank_hit:
         return bank_hit, False
@@ -2419,7 +2439,12 @@ def try_upgrade_hero_i2v(
 ) -> Path | None:
     if media_path.suffix.lower() == ".mp4":
         return media_path
-    if os.getenv("ENABLE_HERO_I2V", "1") != "1" or not _ensure_gradio_available() or _RUNTIME_STATE["zerogpu_exhausted"]:
+    if (
+        os.getenv("ENABLE_HERO_I2V", "1") != "1"
+        or not _ensure_gradio_available()
+        or _RUNTIME_STATE["zerogpu_exhausted"]
+        or _RUNTIME_STATE["i2v_disabled"]
+    ):
         return None
 
     cached_i2v = _cache_root() / f"hero_i2v_{shot_id}_{W}x{H}.mp4"
@@ -2437,9 +2462,16 @@ def try_upgrade_hero_i2v(
     if not shot.get("allow_humans"):
         neg = NO_HUMANS_ADDON + neg
 
-    tok_candidates = _get_hf_tokens_pool() + [None]
+    tok_candidates = _get_hf_tokens_pool()[:2] + [None]
+    attempts_for_shot = 0
+    max_attempts_per_shot = 3
+
     for tok in tok_candidates:
+        if attempts_for_shot >= max_attempts_per_shot or _RUNTIME_STATE["i2v_disabled"]:
+            break
         for space_id in _DEFAULT_I2V_SPACES:
+            if attempts_for_shot >= max_attempts_per_shot or _RUNTIME_STATE["i2v_disabled"]:
+                break
             if space_id in _RUNTIME_STATE["bad_spaces"]:
                 continue
             client = _get_gradio_client(space_id, tok)
@@ -2447,14 +2479,18 @@ def try_upgrade_hero_i2v(
                 continue
             ep_name, kwargs = _build_gradio_kwargs(space_id, motion_prompt, neg, 42, W, H, image_file=media_path)
             if not ep_name:
+                with _STATE_LOCK:
+                    _RUNTIME_STATE["bad_spaces"].add(space_id)
                 continue
+
+            attempts_for_shot += 1
 
             def _invoke(cl=client, kw=kwargs, ep=ep_name):
                 return cl.predict(**kw, api_name=ep)
 
             ex = ThreadPoolExecutor(max_workers=1)
             try:
-                res = ex.submit(_invoke).result(timeout=95)
+                res = ex.submit(_invoke).result(timeout=75)
                 vid = _extract_media_path(res, work_dir, f"raw_i2v_{shot_id}")
                 if vid and vid.exists() and vid.stat().st_size > 25000:
                     vf = (
@@ -2470,6 +2506,8 @@ def try_upgrade_hero_i2v(
                         check=True, capture_output=True, timeout=90,
                     )
                     if out_mp4.exists() and out_mp4.stat().st_size > 20000 and _verify_video_motion(out_mp4):
+                        with _STATE_LOCK:
+                            _RUNTIME_STATE["i2v_consecutive_fails"] = 0
                         print(f"   🎞️✅ تحوّلت الرسمة {shot_id} إلى فيديو AI متحرك عبر {space_id}", flush=True)
                         _store_clip_to_bank(
                             out_mp4,
@@ -2481,6 +2519,12 @@ def try_upgrade_hero_i2v(
                         )
                         return out_mp4
                     out_mp4.unlink(missing_ok=True)
+                else:
+                    print(f"   ⚠️ I2V لم يُرجع فيديو ({space_id} -> {ep_name})", flush=True)
+                    with _STATE_LOCK:
+                        _RUNTIME_STATE["bad_spaces"].add(space_id)
+            except FuturesTimeoutError:
+                print(f"   ⏱️ I2V timeout ({space_id})", flush=True)
             except Exception as e:
                 msg = str(e).lower()
                 if any(k in msg for k in ("401", "403", "unauthorized", "zerogpu", "quota", "runs limit", "exceeded", "too many requests")):
@@ -2490,10 +2534,17 @@ def try_upgrade_hero_i2v(
                     else:
                         _RUNTIME_STATE["zerogpu_exhausted"] = True
                         return None
+                print(f"   ⚠️ I2V فشل ({space_id}): {str(e)[:90]}", flush=True)
                 with _STATE_LOCK:
                     _RUNTIME_STATE["bad_spaces"].add(space_id)
             finally:
                 ex.shutdown(wait=False, cancel_futures=True)
+
+    with _STATE_LOCK:
+        _RUNTIME_STATE["i2v_consecutive_fails"] += 1
+        if _RUNTIME_STATE["i2v_consecutive_fails"] >= 4:
+            _RUNTIME_STATE["i2v_disabled"] = True
+            print("   ⏭️ إيقاف محاولات I2V مؤقتاً بعد تعذر عدة لقطات والتحول لفيديوهات Pexels/Pixabay الحقيقية.", flush=True)
     return None
 
 
@@ -2534,30 +2585,38 @@ def prepare_and_render_episode_chunks(
 
     with ThreadPoolExecutor(max_workers=3) as pool_ex:
         for seg_idx, c_idx, s_idx, sh, shot_id, is_quran, media_path, needs_i2v in pool_ex.map(_run_shot_job, jobs):
+            is_mp4 = media_path.suffix.lower() == ".mp4"
             shot_assets[(seg_idx, c_idx, s_idx)] = {
                 "shot": sh,
                 "shot_id": shot_id,
                 "media_path": media_path,
                 "is_quran": is_quran,
-                "i2v_path": media_path if media_path.suffix.lower() == ".mp4" else None,
+                "i2v_path": media_path if is_mp4 else None,
+                "has_real_motion": is_mp4 and ("keyclip_" in media_path.name or is_mp4),
             }
-            if media_path.suffix.lower() != ".mp4" and needs_i2v:
+            if not is_mp4 and needs_i2v:
                 i2v_candidates.append((seg_idx, c_idx, s_idx, float(sh["duration"])))
 
     max_i2v = max(2, int(os.getenv("MAX_HERO_I2V_SHOTS", "16")))
+    max_i2v_sec = max(120, int(os.getenv("MAX_I2V_EPISODE_SEC", "360")))
+    i2v_t0 = time.time()
     upgraded = 0
+
     for seg_idx, c_idx, s_idx, sdur in i2v_candidates:
-        if upgraded >= max_i2v:
-            break
         asset = shot_assets[(seg_idx, c_idx, s_idx)]
-        vid_path = try_upgrade_hero_i2v(
-            asset["media_path"], asset["shot"], asset["shot_id"], sdur + 0.5, W, H, work_dir
-        )
+        vid_path = None
+        if upgraded < max_i2v and (time.time() - i2v_t0) < max_i2v_sec and not _RUNTIME_STATE["i2v_disabled"]:
+            vid_path = try_upgrade_hero_i2v(
+                asset["media_path"], asset["shot"], asset["shot_id"], sdur + 0.5, W, H, work_dir
+            )
         if vid_path:
             asset["i2v_path"] = vid_path
+            asset["has_real_motion"] = True
             upgraded += 1
         else:
-            fallback_v = _fallback_stock_media(
+            # بدلاً من ترك صورة ثابتة: نبحث عن فيديو حقيقي متحرك من المخزن أو Pexels/Pixabay
+            fb_bank, _ = _pull_from_bank_by_origins(asset["shot"], ("stock",), work_dir / f"i2v_bk_{asset['shot_id']}.mp4")
+            fallback_v = fb_bank or _fallback_stock_media(
                 asset["shot"].get("fallback_query", "desert dunes sunset"),
                 allow_humans=bool(asset["shot"].get("allow_humans", False)),
                 allow_animals=bool(asset["shot"].get("allow_animals", False)),
@@ -2569,6 +2628,12 @@ def prepare_and_render_episode_chunks(
             )
             if fallback_v:
                 asset["i2v_path"] = fallback_v
+                asset["has_real_motion"] = True
+            else:
+                asset["has_real_motion"] = False
+
+    for asset in shot_assets.values():
+        asset["shot"]["_has_real_motion"] = bool(asset.get("has_real_motion", False))
 
     chunk_bg_map: dict[tuple[int, int], Path] = {}
 
@@ -2583,9 +2648,16 @@ def prepare_and_render_episode_chunks(
 
             dur_sig = "_".join(f"{float(s['duration']):.2f}" for s in shots)
             cache_chunk_mp4 = _cache_root() / f"chunk_bg_{plan_key}_{seg_idx}_{c_idx}_{hashlib.md5(dur_sig.encode()).hexdigest()[:6]}_{W}x{H}.mp4"
+            nomotion_flag = cache_chunk_mp4.with_suffix(".nomotion")
 
             if _share_enabled() and cache_chunk_mp4.exists() and abs(_get_vid_dur(cache_chunk_mp4) - c_dur) <= 0.08:
                 chunk_bg_map[(seg_idx, c_idx)] = cache_chunk_mp4
+                if nomotion_flag.exists():
+                    for sh in shots:
+                        sh["_has_real_motion"] = False
+                else:
+                    for sh in shots:
+                        sh["_has_real_motion"] = True
                 continue
 
             anchor_txt = chunk.get("_plain_ar") or chunk.get("text", "")
@@ -2595,8 +2667,11 @@ def prepare_and_render_episode_chunks(
             fade_dur = min(0.38, min_slot * 0.30) if n > 1 else 0.0
 
             sub_clips: list[Path] = []
+            chunk_has_motion = True
             for s_idx, sh in enumerate(shots_scaled):
                 asset = shot_assets[(seg_idx, c_idx, s_idx)]
+                if not asset.get("has_real_motion", False):
+                    chunk_has_motion = False
                 slot_dur = float(sh["duration"])
                 render_dur = slot_dur + (fade_dur if s_idx < n - 1 else 0.0)
                 sub_mp4 = work_dir / f"sub_{seg_idx}_{c_idx}_{s_idx}.mp4"
@@ -2664,6 +2739,12 @@ def prepare_and_render_episode_chunks(
                     ],
                     check=True, capture_output=True, timeout=180,
                 )
+
+            if _share_enabled() and not chunk_has_motion:
+                try:
+                    nomotion_flag.write_text("1", encoding="utf-8")
+                except Exception:
+                    pass
 
             chunk_bg_map[(seg_idx, c_idx)] = final_chunk_bg
 
@@ -2802,19 +2883,19 @@ def _fetch_sfx_sample(
 ) -> Path | None:
     if not sfx_profile or sfx_profile == "none" or sfx_profile not in SFX_PROFILES:
         return None
-    cached_wav = sfx_cache_dir / f"sfx_verified_{sfx_profile}.wav"
+    cached_wav = sfx_cache_dir / f"sfx_verified_v2_{sfx_profile}.wav"
     if cached_wav.exists() and cached_wav.stat().st_size > 20000:
         return cached_wav
 
     visited = set(_visited or set()) | {sfx_profile}
     prof = SFX_PROFILES[sfx_profile]
     paf = prof.get("post_af", "anull")
-    min_mid_db = -46.0 if sfx_profile in ("wind", "thunder", "volcano", "earthquake") else -38.0
+    min_mid_db = -48.0 if sfx_profile in ("wind", "thunder", "volcano", "earthquake") else -42.0
     sfx_t0, checked, local_backup = time.time(), 0, None
     norm_af = (
         f"silenceremove=start_periods=1:start_silence=0.05:start_threshold=-36dB,"
         f"areverse,silenceremove=start_periods=1:start_silence=0.10:start_threshold=-38dB,areverse,"
-        f"{paf},aresample=24000,aformat=channel_layouts=mono,loudnorm=I=-18:TP=-2.5:LRA=9"
+        f"{paf},aresample=24000,aformat=channel_layouts=mono,loudnorm=I=-22:TP=-3.0:LRA=9"
     )
     print(f"   🔊 جاري جلب صوت طبيعي نقي ({sfx_profile})...", flush=True)
 
@@ -2973,14 +3054,15 @@ def build_halal_ambient_mix(meta: dict, plan: dict, voice_audio_path: str, work_
                     continue
                 shots = plan["chunks"].get(f"{seg_idx}_{c_idx}", [])
                 if not shots:
-                    shots = [{"duration": c_dur, "sfx_type": "none", "prompt_en": ""}]
+                    shots = [{"duration": c_dur, "sfx_type": "none", "prompt_en": "", "_has_real_motion": False}]
                 for sh in shots:
                     sd = float(sh.get("duration", c_dur / len(shots)))
-                    if is_card or (is_quran and not enable_quran_sfx):
+                    has_motion = bool(sh.get("_has_real_motion", True))
+                    if is_card or (is_quran and not enable_quran_sfx) or (not has_motion):
                         ap = "none"
                     else:
                         ap = _normalize_sfx_profile(str(sh.get("sfx_type") or "none"), sh.get("mood", ""))
-                    vol = 0.25 if is_quran else 0.20
+                    vol = 0.12 if is_quran else 0.09
                     if spans and spans[-1]["ap"] == ap and abs(spans[-1]["vol"] - vol) < 0.01 and (spans[-1]["dur"] + sd) <= 28.0:
                         spans[-1]["dur"] += sd
                     else:
@@ -3026,7 +3108,7 @@ def build_halal_ambient_mix(meta: dict, plan: dict, voice_audio_path: str, work_
         mixed_wav = work_dir / "voice_plus_natural_sfx.wav"
         fc = (
             "[0:a]loudnorm=I=-16:TP=-2.0:LRA=11,aresample=24000,aformat=channel_layouts=mono[v];"
-            "[1:a]highpass=f=100,lowpass=f=5200,equalizer=f=2000:t=q:w=1.2:g=-3.5,aresample=24000,aformat=channel_layouts=mono[s];"
+            "[1:a]highpass=f=100,lowpass=f=4800,equalizer=f=2000:t=q:w=1.2:g=-4.5,aresample=24000,aformat=channel_layouts=mono[s];"
             "[v][s]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[aout]"
         )
         subprocess.run(
@@ -3034,7 +3116,7 @@ def build_halal_ambient_mix(meta: dict, plan: dict, voice_audio_path: str, work_
             check=True, capture_output=True, timeout=120,
         )
         if mixed_wav.exists() and mixed_wav.stat().st_size > 15000:
-            print(f"   🔊✅ تم مزج المؤثرات الطبيعية الحقيقية بنجاح ({active_spans}/{len(spans)} مقطعاً نشطاً).", flush=True)
+            print(f"   🔊✅ تم مزج المؤثرات الطبيعية الخفيفة بنجاح ({active_spans}/{len(spans)} مقطعاً نشطاً).", flush=True)
             return str(mixed_wav)
     except Exception as e:
         print(f"   ⚠️ تعذر خلط المؤثر الطبيعي (سيبقى الصوت الصافي): {str(e)[:90]}", flush=True)
