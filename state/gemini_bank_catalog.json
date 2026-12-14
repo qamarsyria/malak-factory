@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "tag": "islamic_q_s28_a78_sub1",
+      "scope": "shared",
+      "kind": "world",
+      "strict_islamic": false,
+      "allow_disbelievers_torment": false,
+      "is_wrath": false,
+      "prefer_ai": true,
+      "audio_profile": "none",
+      "keywords_ar": "سماء ليلية نجوم",
+      "prompt_en": "Photorealistic cinematic IMAX 9:16, silent majestic starry cosmos, deep space, absolute silence, divine grandeur, no living beings, no text. Dramatic terrifying lighting revealing foreground and background cleanly (never pitch-black), zero books, zero text, zero fireworks, zero palace doors.",
+      "motion_prompt_en": "Slow gentle cosmic drift",
+      "requested_for": "surah_28_ayah_78"
+    },
+    {
+      "tag": "islamic_q_s28_a78_sub2",
+      "scope": "shared",
+      "kind": "world",
+      "strict_islamic": false,
+      "allow_disbelievers_torment": false,
+      "is_wrath": false,
+      "prefer_ai": true,
+      "audio_profile": "none",
+      "keywords_ar": "صحراء قديمة جبال",
+      "prompt_en": "Photorealistic cinematic IMAX 9:16, ancient desolate desert landscape, sweeping old dunes, timeless silence, epic historical scale, no people, no text. Dramatic terrifying lighting revealing foreground and background cleanly (never pitch-black), zero books, zero text, zero fireworks, zero palace doors.",
+      "motion_prompt_en": "Slow wind blowing over ancient sands",
+      "requested_for": "surah_28_ayah_78"
+    }
+  ]
+}
