@@ -1,9 +1,9 @@
 """
-cinema_engine.py — محرك الواقعية السينمائية (تفسير السعدي+الميسر+ابن كثير | تزامن صوتي فعلي | حارس رباعي بعد التحريك | 24 FPS)
+cinema_engine.py — محرك الواقعية السينمائية (تفسير السعدي+الميسر+ابن كثير | تزامن صوتي فعلي | حارس رباعي | تسريع متوازٍ | 24 FPS)
 الترتيب الصارم لكل لقطة:
 1) مخزن تلجرام: الشرائح اليدوية والمرسومة سابقاً فقط (manual / ai_drawn) المفحوصة على 4 إطارات.
-2) الرسم بالذكاء الاصطناعي بأسلوب معزول لمزاج اللقطة + تحريك I2V + فحص الشبكة الرباعية بعد التحريك قبل القبول والحفظ.
-3) عند تعذر الرسم أو I2V: مخزن تلجرام (stock) ثم فيديوهات Pexels / Pixabay الحقيقية فقط.
+2) الرسم بالذكاء الاصطناعي بأسلوب معزول لمزاج اللقطة + تحريك I2V متوازٍ + فحص الشبكة الرباعية بعد التحريك.
+3) عند تعذر الرسم أو I2V: مخزن تلجرام (stock) ثم فيديوهات Pexels / Pixabay الحقيقية فقط بالتوازي.
 4) المؤثرات الصوتية: تسجيلات طبيعية حقيقية خفيفة متزامنة بالثانية مع كل شريحة متحركة.
 """
 
@@ -468,7 +468,6 @@ def _infer_matching_sfx(c_text: str, planned_sfx: str, mood: str, prompt_en: str
     p_low = (prompt_en or "").lower()
     sfx = _normalize_sfx_profile(planned_sfx, mood)
 
-    # منع صوت الشلال على لقطة نهر هادئ لا تحتوي شلالاً
     if sfx == "waterfall" and "waterfall" not in p_low and "cascade" not in p_low:
         sfx = "water_spring"
     if mood == "wrath_torment" and sfx in ("water_spring", "waterfall", "birds", "rain"):
@@ -715,10 +714,6 @@ def _call_gemini_json(parts: list[dict], timeout: int = 45, max_tokens: int = 40
     return None
 
 
-# ==============================================================================
-# 📚 جلب التفاسير المعتمدة (السعدي + الميسر + ابن كثير) + الآيات المحيطة
-# ==============================================================================
-
 def _get_surah_simple_list(surah: int) -> list[str]:
     if surah in _SURAH_SIMPLE_MEM:
         return _SURAH_SIMPLE_MEM[surah]
@@ -795,7 +790,6 @@ def _fetch_ayah_tafsirs_and_context(surah: int, ayah_list: list[int]) -> dict:
             if r2.status_code == 200:
                 raw_ik = ((r2.json().get("tafsir") or {}).get("text") or "").strip()
                 clean_ik = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", raw_ik)).strip()
-                # إزالة الأسانيد الطويلة للتركيز على المعنى
                 clean_ik = re.sub(r"(?:حدثنا|أخبرنا|عن\s+[^\s]+){2,}", "", clean_ik).strip()
                 if clean_ik:
                     kathir_parts.append(clean_ik[:450])
@@ -1059,7 +1053,6 @@ def _vision_guard_video_grid(
     narration_ar: str,
     mood: str = "",
 ) -> tuple[bool, str]:
-    """يفحص 4 لقطات من الفيديو في شبكة واحدة بعد التحريك لمنع هلوسة الأجنحة أو الوجوه أو الخلط غير المنطقي."""
     global _LAST_VISION_TS
     if not frames:
         return False, "no_frames"
@@ -1298,14 +1291,12 @@ def _store_clip_to_bank(
 
 
 def _target_shots_for_duration(c_dur: float, is_quran: bool) -> int:
-    # كل شريحة بحدود 4-5.5 ثانية كي لا تتكرر اللقطة بشكل ممل داخل المقطع
-    if c_dur < 7.2:
+    # توازن مثالي: شرائح بطول 5-6.5 ثوانٍ دون إكثار يبطئ البناء
+    if c_dur < 8.5:
         return 1
-    if c_dur < 12.2:
+    if c_dur < 15.0:
         return 2
-    if c_dur < 17.5:
-        return 3
-    return 4
+    return 3
 
 
 def _normalize_shot_durations(shots: list[dict], total_dur: float, raw_text: str = "") -> list[dict]:
@@ -1313,7 +1304,6 @@ def _normalize_shot_durations(shots: list[dict], total_dur: float, raw_text: str
         return shots
     n = len(shots)
 
-    # 1) إذا كانت التوقيتات الفعلية من الصوت محفوظة مسبقاً نستخدمها مباشرة
     has_audio_ts = (n > 1 and all(isinstance(s.get("_audio_dur"), (int, float)) and s["_audio_dur"] > 0.5 for s in shots))
     if has_audio_ts:
         raw_durs = [float(s["_audio_dur"]) for s in shots]
@@ -1438,7 +1428,7 @@ def _fallback_shots_for_chunk(c_text: str, c_dur: float, stype: str, seg_idx: in
         fb_q = "turquoise alpine lake mountains"
         sfx = "none" if stype in ("summary", "teaser") else "wind"
 
-    shot_types = ("wide", "medium", "closeup", "wide")
+    shot_types = ("wide", "medium", "closeup")
     shots = []
     for i in range(n_shots):
         env = base_envs[i % len(base_envs)]
@@ -1531,7 +1521,6 @@ def _measure_spoken_anchors_with_gemini(
     work_dir: Path,
     cache_key: str,
 ) -> list[float] | None:
-    """يستخرج التوقيت الحقيقي بالثانية لنطق كلمات الانتقال داخل المقطع الصوتي عبر Gemini Audio."""
     if len(shots) <= 1 or c_dur < 3.0 or not os.path.exists(audio_path):
         return None
     anchors = [str(s.get("anchor_phrase") or "").strip() for s in shots[1:]]
@@ -1660,7 +1649,6 @@ def plan_episode_shots(meta: dict, audio_path: str | None = None) -> dict:
 
     bank_catalog_txt = "\n".join(bank_catalog_lines) or "(لا توجد رسومات سابقة حالياً)"
 
-    # تقسيم إلى دفعات من 6 مقاطع لتسع التفاسير الكاملة دون بتر JSON
     batches = [pending_items[i:i + 6] for i in range(0, len(pending_items), 6)]
     for batch in batches:
         batch_desc = json.dumps(batch, ensure_ascii=False, indent=2)
@@ -1714,7 +1702,7 @@ def plan_episode_shots(meta: dict, audio_path: str | None = None) -> dict:
           "draw_tag": "story_{re.sub(r'[^a-z0-9_]', '_', story_id)[:14]}_...",
           "keywords_ar": "صحراء، جبال، صخور",
           "allow_humans": false,
-          "duration": 4.8,
+          "duration": 5.0,
           "prompt_en": "realistic grounded moving documentary shot...",
           "fallback_query": "desert basalt rock"
         }}
@@ -1753,7 +1741,6 @@ def plan_episode_shots(meta: dict, audio_path: str | None = None) -> dict:
                     "shots": _fallback_shots_for_chunk(item["text"], item["duration"], item["type"], item["seg_idx"], item["c_idx"], story_id)
                 }
 
-    # التزامن الصوتي الفعلي بالثانية عبر Gemini Audio للمقاطع متعددة اللقطات
     final_chunks: dict[str, list[dict]] = {}
     audio_cursor = 0.0
     sync_work = Path(tempfile.mkdtemp(prefix="aud_sync_")) if audio_path else None
@@ -2411,10 +2398,10 @@ def _call_ai_horde_image(prompt: str, neg_prompt: str, seed: int, out_path: Path
 
 
 def _prescreen_stock_thumbs(candidates: list[dict], brief: str) -> list[dict]:
-    if len(candidates) < 2:
+    if len(candidates) < 3:
         return candidates
     batch = [c for c in candidates if c.get("thumb")][:8]
-    if len(batch) < 2:
+    if len(batch) < 3:
         return candidates
 
     def _dl_t(it: dict):
@@ -2485,7 +2472,7 @@ def _fallback_stock_media(
 
     pexels_key = (os.getenv("PEXELS_API_KEY") or os.getenv("PEXELS_KEY") or "").strip()
 
-    for safe_q in search_queries[:3]:
+    for safe_q in search_queries[:2]:
         if pexels_key:
             try:
                 r = requests.get(
@@ -2561,7 +2548,7 @@ def _fallback_stock_media(
             try:
                 r = requests.get(
                     "https://pixabay.com/api/videos/",
-                    params={"key": PIXABAY_KEY, "q": safe_q, "video_type": "film", "safesearch": "true", "per_page": 20, "min_width": 720},
+                    params={"key": PIXABAY_KEY, "q": safe_q, "video_type": "film", "safesearch": "true", "per_page": 14, "min_width": 720},
                     timeout=15,
                 )
                 if r.status_code == 200:
@@ -2580,7 +2567,7 @@ def _fallback_stock_media(
                         u = cv_d.get("url")
                         if u and u not in used_urls:
                             cands.append({"sid": sid, "url": u, "thumb": cv_d.get("thumbnail") or (vids.get("tiny") or {}).get("thumbnail") or ""})
-                    for c in _prescreen_stock_thumbs(cands, expected_scene):
+                    for c in _prescreen_stock_thumbs(cands, expected_scene)[:4]:
                         with _STATE_LOCK:
                             if c["url"] in used_urls:
                                 continue
@@ -2695,7 +2682,6 @@ def generate_and_guard_shot(
     out_img = cache_img if _share_enabled() else (work_dir / f"keyframe_{shot_id}.jpg")
     out_vid = cache_vid if _share_enabled() else (work_dir / f"keyclip_{shot_id}.mp4")
 
-    # 1) فحص مخزن تلجرام أولاً: الشرائح اليدوية والمرسومة سابقاً فقط (manual / ai_drawn)
     bank_hit, _ = _pull_from_bank_by_origins(shot, ("manual", "ai_drawn"), out_vid)
     if bank_hit:
         return bank_hit, False
@@ -2707,7 +2693,6 @@ def generate_and_guard_shot(
     narration_ar = str(shot.get("narration_ar", ""))
     expected_scene = str(shot.get("prompt_en", ""))
 
-    # عزل الأسلوب والسلبيات تماماً حسب المزاج حتى لا تختلط نار بماء
     style_suffix = CINEMATIC_HUMAN_STYLE if allow_humans else STYLE_BY_MOOD.get(mood, STYLE_BY_MOOD["ancient_civilization"])
     neg_prompt = NEGATIVE_BY_MOOD.get(mood, "") + BASE_NEGATIVE
     if not allow_animals:
@@ -2720,7 +2705,6 @@ def generate_and_guard_shot(
     with _STATE_LOCK:
         can_draw = (os.getenv("AI_DRAW_FIRST", "1") == "1") and (_RUNTIME_STATE["ai_draws_count"] < max_ai_draws)
 
-    # 2) الرسم بالذكاء الاصطناعي أولاً
     if can_draw:
         full_prompt = f"{expected_scene}, {mood_desc}, {style_suffix}"
         if _call_deapi_video(full_prompt, base_seed, out_vid) and _verify_video_motion(out_vid):
@@ -2776,7 +2760,6 @@ def generate_and_guard_shot(
                 print(f"   🛡️ Vision Guard رفض رسم {shot_id} (محاولة {attempt+1}): {reason}", flush=True)
                 out_img.unlink(missing_ok=True)
 
-    # 3) عند النقص/تعذر الرسم فقط: مخزن تلجرام (stock) ثم فيديوهات Pexels / Pixabay الحقيقية فقط
     bank_stock, _ = _pull_from_bank_by_origins(shot, ("stock",), out_vid)
     if bank_stock:
         return bank_stock, False
@@ -2839,7 +2822,7 @@ def try_upgrade_hero_i2v(
 
     tok_candidates = _get_hf_tokens_pool()[:3] + [None]
     attempts_for_shot = 0
-    max_attempts_per_shot = 4
+    max_attempts_per_shot = 3
 
     for tok in tok_candidates:
         if attempts_for_shot >= max_attempts_per_shot or _RUNTIME_STATE["i2v_disabled"]:
@@ -2881,7 +2864,6 @@ def try_upgrade_hero_i2v(
                         check=True, capture_output=True, timeout=90,
                     )
                     if out_mp4.exists() and out_mp4.stat().st_size > 20000 and _verify_video_motion(out_mp4):
-                        # الحارس الرباعي: يفحص 4 إطارات من الفيديو المتحرك بعد خروجه لمنع هلوسة الأجنحة أو الوحوش
                         frames = _extract_video_frames(out_mp4, max_frames=4)
                         grid_ok = True
                         grid_reason = "ok"
@@ -3034,38 +3016,59 @@ def prepare_and_render_episode_chunks(
                 i2v_candidates.append((seg_idx, c_idx, s_idx, float(sh["duration"])))
 
     max_i2v = max(2, int(os.getenv("MAX_HERO_I2V_SHOTS", "16")))
-    max_i2v_sec = max(120, int(os.getenv("MAX_I2V_EPISODE_SEC", "420")))
+    max_i2v_sec = max(120, int(os.getenv("MAX_I2V_EPISODE_SEC", "360")))
     i2v_t0 = time.time()
-    upgraded = 0
 
-    for seg_idx, c_idx, s_idx, sdur in i2v_candidates:
+    i2v_batch = i2v_candidates[:max_i2v]
+    stock_fb_batch = list(i2v_candidates[max_i2v:])
+
+    def _run_i2v_job(cand):
+        seg_idx, c_idx, s_idx, sdur = cand
+        if (time.time() - i2v_t0) >= max_i2v_sec or _RUNTIME_STATE["i2v_disabled"]:
+            return cand, None
         asset = shot_assets[(seg_idx, c_idx, s_idx)]
-        vid_path = None
-        if upgraded < max_i2v and (time.time() - i2v_t0) < max_i2v_sec and not _RUNTIME_STATE["i2v_disabled"]:
-            vid_path = try_upgrade_hero_i2v(
-                asset["media_path"], asset["shot"], asset["shot_id"], sdur + 0.5, W, H, work_dir
-            )
-        if vid_path:
-            asset["i2v_path"] = vid_path
-            asset["has_real_motion"] = True
-            upgraded += 1
-        else:
-            fb_bank, _ = _pull_from_bank_by_origins(asset["shot"], ("stock",), work_dir / f"i2v_bk_{asset['shot_id']}.mp4")
-            fallback_v = fb_bank or _fallback_stock_media(
-                asset["shot"].get("fallback_query", "desert dunes sunset"),
-                allow_humans=bool(asset["shot"].get("allow_humans", False)),
-                allow_animals=bool(asset["shot"].get("allow_animals", False)),
-                expected_scene=str(asset["shot"].get("prompt_en", "")),
-                narration_ar=str(asset["shot"].get("narration_ar", "")),
-                out_vid_path=work_dir / f"i2v_fb_{asset['shot_id']}.mp4",
-                used_urls=used_urls,
-                shot=asset["shot"],
-            )
-            if fallback_v:
-                asset["i2v_path"] = fallback_v
-                asset["has_real_motion"] = True
-            else:
-                asset["has_real_motion"] = False
+        vid_p = try_upgrade_hero_i2v(
+            asset["media_path"], asset["shot"], asset["shot_id"], sdur + 0.5, W, H, work_dir
+        )
+        return cand, vid_p
+
+    if i2v_batch:
+        with ThreadPoolExecutor(max_workers=2) as i2v_ex:
+            for cand, vid_p in i2v_ex.map(_run_i2v_job, i2v_batch):
+                seg_idx, c_idx, s_idx, _ = cand
+                asset = shot_assets[(seg_idx, c_idx, s_idx)]
+                if vid_p:
+                    asset["i2v_path"] = vid_p
+                    asset["has_real_motion"] = True
+                else:
+                    stock_fb_batch.append(cand)
+
+    def _run_stock_fb_job(cand):
+        seg_idx, c_idx, s_idx, _ = cand
+        asset = shot_assets[(seg_idx, c_idx, s_idx)]
+        fb_bank, _ = _pull_from_bank_by_origins(asset["shot"], ("stock",), work_dir / f"i2v_bk_{asset['shot_id']}.mp4")
+        fallback_v = fb_bank or _fallback_stock_media(
+            asset["shot"].get("fallback_query", "desert dunes sunset"),
+            allow_humans=bool(asset["shot"].get("allow_humans", False)),
+            allow_animals=bool(asset["shot"].get("allow_animals", False)),
+            expected_scene=str(asset["shot"].get("prompt_en", "")),
+            narration_ar=str(asset["shot"].get("narration_ar", "")),
+            out_vid_path=work_dir / f"i2v_fb_{asset['shot_id']}.mp4",
+            used_urls=used_urls,
+            shot=asset["shot"],
+        )
+        return cand, fallback_v
+
+    if stock_fb_batch:
+        with ThreadPoolExecutor(max_workers=3) as fb_ex:
+            for cand, fallback_v in fb_ex.map(_run_stock_fb_job, stock_fb_batch):
+                seg_idx, c_idx, s_idx, _ = cand
+                asset = shot_assets[(seg_idx, c_idx, s_idx)]
+                if fallback_v:
+                    asset["i2v_path"] = fallback_v
+                    asset["has_real_motion"] = True
+                else:
+                    asset["has_real_motion"] = False
 
     for asset in shot_assets.values():
         asset["shot"]["_has_real_motion"] = bool(asset.get("has_real_motion", False))
