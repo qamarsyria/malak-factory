@@ -1,6 +1,6 @@
 """
 apply_rvc_to_quran.py — تطبيق البصمات الصوتية على آيات القرآن فقط في حلقات القصص
-- النسب المضبوطة: 65% القارئ الأصلي + 30% بصمة clean.pth + 5% بصمة ملك (malak.pth / rough.pth) عند pitch = -6.
+- النسب المضبوطة: 65% القارئ الأصلي + 30% بصمة clean.pth (pitch=-6) + 5% بصمة ملك malak.pth (pitch=+6).
 - يحمّل محرك RVC (HuBERT + RMVPE) مرة واحدة في الذاكرة لتسريع المعالجة وتفادي Timeout.
 - يُبقي فقرات السرد (Gemini) كما هي بدون RVC للحفاظ على نقائها.
 - يضيف صدى المسجد الهادئ ويحدّث مدد _meta.json لتبقى الترجمة والرسم العثماني متطابقة تماماً مع الصوت.
@@ -27,6 +27,7 @@ MALAK_VOICE_RATIO = max(0.0, min(1.0, float(os.getenv("RVC_MALAK_RATIO", "0.05")
 ORIG_VOICE_RATIO = max(0.0, round(1.0 - CLEAN_VOICE_RATIO - MALAK_VOICE_RATIO, 4))
 RVC_TEMPO_SLOW = max(0.65, min(1.0, float(os.getenv("RVC_TEMPO_SLOW", "0.75"))))
 DEFAULT_PITCH_SPEC = os.getenv("RVC_MY_PITCH", "-6").strip()
+DEFAULT_MALAK_PITCH_SPEC = os.getenv("RVC_MALAK_PITCH", "6").strip()
 
 _RVC_ENGINE = {
     "loaded": False,
@@ -62,15 +63,11 @@ def _ensure_rvc_assets():
 
 
 def _resolve_malak_model() -> tuple[str, str, str] | None:
-    """يبحث عن ملف بصمة ملك (malak.pth أو rough.pth المحمّلة في الـ Workflow)."""
-    candidates = [
-        ("malak.pth", "assets/weights/malak.pth", "malak.index"),
-        ("rough.pth", "assets/weights/rough.pth", "rough.index"),
-    ]
-    for fname, rel_w, idx_rel in candidates:
-        if (RVC_DIR / rel_w).exists():
-            idx = idx_rel if (RVC_DIR / idx_rel).exists() else ""
-            return fname, rel_w, idx
+    """يبحث عن ملف بصمة ملك (malak.pth + malak.index) المحمّل من المستودع أو GitHub Releases."""
+    rel_w = "assets/weights/malak.pth"
+    if (RVC_DIR / rel_w).exists():
+        idx = "malak.index" if (RVC_DIR / "malak.index").exists() else ""
+        return "malak.pth", rel_w, idx
     return None
 
 
@@ -204,10 +201,10 @@ def run_rvc_fast(
     run_rvc_cli(in_wav, out_wav, model_rel, index_rel, pitch, protect, index_rate, rms_mix)
 
 
-def _parse_my_pitch(raw_spec: str, audio_for_f0: Path) -> int:
-    s = (raw_spec or "-6").strip().lower()
+def _parse_my_pitch(raw_spec: str, audio_for_f0: Path, default_val: int = -6) -> int:
+    s = (raw_spec or str(default_val)).strip().lower()
     if s == "auto":
-        auto_pitch = -6
+        auto_pitch = default_val
         try:
             import librosa
             import numpy as np
@@ -217,10 +214,10 @@ def _parse_my_pitch(raw_spec: str, audio_for_f0: Path) -> int:
             if len(f0_voiced) > 0:
                 input_hz = float(np.median(f0_voiced))
                 auto_pitch = round(12 * math.log2(125.0 / input_hz))
-                print(f"   🎯 تحليل طبقة الصوت لبصمتي: {input_hz:.1f} Hz | Auto={auto_pitch}", flush=True)
+                print(f"   🎯 تحليل طبقة الصوت: {input_hz:.1f} Hz | Auto={auto_pitch}", flush=True)
         except Exception as e:
-            print(f"   ⚠️ تعذر التحليل التلقائي ({e}) — استخدام -6", flush=True)
-        return max(-8, min(4, auto_pitch))
+            print(f"   ⚠️ تعذر التحليل التلقائي ({e}) — استخدام {default_val}", flush=True)
+        return max(-8, min(8, auto_pitch))
 
     val = int(re.sub(r"[^0-9\-+]", "", s))
     return max(-12, min(12, val))
@@ -254,7 +251,12 @@ def _sync_tempo_filter(orig_dur: float, track_dur: float) -> str:
     return ""
 
 
-def convert_ayah_with_clean(in_48k: Path, out_wav: Path, pitch_spec: str = "-6"):
+def convert_ayah_with_clean(
+    in_48k: Path,
+    out_wav: Path,
+    pitch_spec: str = "-6",
+    malak_pitch_spec: str = "6",
+):
     clean_w = RVC_DIR / "assets" / "weights" / "clean.pth"
     if not clean_w.exists():
         raise RuntimeError(f"❌ ملف البصمة clean.pth غير موجود في: {clean_w}")
@@ -292,28 +294,29 @@ def convert_ayah_with_clean(in_48k: Path, out_wav: Path, pitch_spec: str = "-6")
         check=True, capture_output=True,
     )
 
-    final_pitch = _parse_my_pitch(pitch_spec, pre_cleaned)
+    clean_pitch = _parse_my_pitch(pitch_spec, pre_cleaned, default_val=-6)
+    malak_pitch = _parse_my_pitch(malak_pitch_spec, pre_cleaned, default_val=6)
 
     if malak_info is not None:
-        m_fname, m_rel, m_idx = malak_info
         print(
-            f"   🎙️ تحويل الآية (pitch={final_pitch} | الأصلي={int(ORIG_VOICE_RATIO*100)}% "
-            f"+ clean={int(CLEAN_VOICE_RATIO*100)}% + ملك({m_fname})={int(MALAK_VOICE_RATIO*100)}%)...",
+            f"   🎙️ تحويل الآية (الأصلي={int(ORIG_VOICE_RATIO*100)}% "
+            f"+ clean={int(CLEAN_VOICE_RATIO*100)}% [pitch={clean_pitch}] "
+            f"+ ملك={int(MALAK_VOICE_RATIO*100)}% [pitch={malak_pitch}])...",
             flush=True,
         )
     else:
         eff_orig = round(1.0 - CLEAN_VOICE_RATIO, 4)
         print(
-            f"   🎙️ تحويل الآية ببصمة clean.pth (pitch={final_pitch} | الأصلي={int(eff_orig*100)}% "
-            f"+ clean={int(CLEAN_VOICE_RATIO*100)}%) [لم يُعثر على بصمة ملك]...",
+            f"   🎙️ تحويل الآية ببصمة clean.pth (الأصلي={int(eff_orig*100)}% "
+            f"+ clean={int(CLEAN_VOICE_RATIO*100)}% [pitch={clean_pitch}]) [⚠️ malak.pth غير موجودة]...",
             flush=True,
         )
 
-    # 1) البصمة الأولى: clean.pth (30%)
+    # 1) البصمة الأولى: clean.pth (30%, pitch=-6)
     run_rvc_fast(
         pre_cleaned, clean_raw,
         "clean.pth", "assets/weights/clean.pth", clean_idx,
-        final_pitch, 0.38, 0.80, 0.25,
+        clean_pitch, 0.38, 0.80, 0.25,
     )
     _postprocess_rvc_track(clean_raw, dry_clean, tempo_fast)
 
@@ -329,13 +332,13 @@ def convert_ayah_with_clean(in_48k: Path, out_wav: Path, pitch_spec: str = "-6")
     orig_dur = get_dur(orig_clean)
     clean_align = _sync_tempo_filter(orig_dur, get_dur(dry_clean))
 
-    # 3) بصمة ملك (5%) إن توفرت + المزج النهائي
+    # 3) بصمة ملك (5%, pitch=+6) إن توفرت + المزج النهائي
     if malak_info is not None:
         m_fname, m_rel, m_idx = malak_info
         run_rvc_fast(
             pre_cleaned, malak_raw,
             m_fname, m_rel, m_idx,
-            final_pitch, 0.38, 0.75, 0.25,
+            malak_pitch, 0.38, 0.75, 0.25,
         )
         _postprocess_rvc_track(malak_raw, dry_malak, tempo_fast)
         malak_align = _sync_tempo_filter(orig_dur, get_dur(dry_malak))
@@ -414,6 +417,7 @@ def apply_rvc_to_episode(in_mp3: str, meta_json: str, out_mp3: str):
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
     segments = meta.get("segments", [])
     pitch_spec = DEFAULT_PITCH_SPEC
+    malak_pitch_spec = DEFAULT_MALAK_PITCH_SPEC
 
     work = Path(tempfile.mkdtemp(prefix="rvc_ep_"))
     try:
@@ -473,7 +477,11 @@ def apply_rvc_to_episode(in_mp3: str, meta_json: str, out_mp3: str):
 
                 if seg.get("type") == "quran" and get_dur(slice_wav) >= 0.35:
                     conv_wav = work / f"rvc_{seg_idx}_{c_idx}.wav"
-                    convert_ayah_with_clean(slice_wav, conv_wav, pitch_spec=pitch_spec)
+                    convert_ayah_with_clean(
+                        slice_wav, conv_wav,
+                        pitch_spec=pitch_spec,
+                        malak_pitch_spec=malak_pitch_spec,
+                    )
                     wav_parts.extend([conv_wav, gap_wav])
                     chunk["duration"] = round(get_dur(conv_wav) + GAP_SEC, 3)
                     converted_count += 1
@@ -507,8 +515,9 @@ def apply_rvc_to_episode(in_mp3: str, meta_json: str, out_mp3: str):
         meta["total_duration"] = get_dur(out_path)
         meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
         print(
-            f"✅ تم تطبيق البصمتين (الأصلي {int(ORIG_VOICE_RATIO*100)}% + clean {int(CLEAN_VOICE_RATIO*100)}% "
-            f"+ ملك {int(MALAK_VOICE_RATIO*100)}% | pitch={pitch_spec}) "
+            f"✅ تم تطبيق البصمتين (الأصلي {int(ORIG_VOICE_RATIO*100)}% "
+            f"+ clean {int(CLEAN_VOICE_RATIO*100)}% [pitch={pitch_spec}] "
+            f"+ ملك {int(MALAK_VOICE_RATIO*100)}% [pitch={malak_pitch_spec}]) "
             f"على {converted_count} آية: {out_path.name} ({meta['total_duration']/60:.1f} دقيقة)",
             flush=True,
         )
