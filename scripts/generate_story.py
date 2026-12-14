@@ -1,7 +1,8 @@
 """
 generate_story.py — المرحلة 3: تقسيم الأحداث وتوليد الحلقات بأسلوب سردي حي ومبسّط
 - يقرأ audited/events/ بالترتيب الزمني الدقيق.
-- يبني كل حلقة بنمط: [فقرة سرد حيّة مبسّطة تشرح المعاني والألفاظ الصعبة ← الآية المؤكدة لها مباشرة].
+- يفتتح الحلقة بمقدمة احترافية وقورة ومشوّقة مستخلصة من مضمون الحلقة وآياتها (intro).
+- يبني كل حلقة بنمط: [مقدمة من مضمون الحلقة ← فقرة سرد حيّة مبسّطة تشرح المعاني والألفاظ الصعبة ← الآية المؤكدة لها مباشرة].
 - يجمع بين الدقة العلمية والتعظيم الشرعي وبين اللغة العربية البسيطة الواضحة للجميع.
 - يضبط اسم القناة (مَلَاكُ المَعْرِفَةِ) بفتح الميم وبدون شدة على اللام.
 """
@@ -86,12 +87,12 @@ THEOLOGICAL_DIGNITY_RULES = """🛡️ ضوابط التعظيم والتنزي�
 - اجعل لغة السرد والخلاصة والتشويق تأملية وقورة تُعظّم الخالق وتُبرز سعة علمه وقدرته وضآلة المخلوقين أمام عظمته سبحانه."""
 
 OPENING_STYLES = [
-    "الدخول فوراً في قلب الحدث بسؤال مثير يوقظ الفضول (مثل: تخيل لو... أو هل خطر ببالك يوماً كيف...؟)، دون أي ترحيب تقليدي.",
-    "البدء بكشف معنى كلمة قرآنية عميقة أو تفصيلة مدهشة في الحدث لا ينتبه لها أغلب الناس، بلغة بسيطة جداً ومباشرة.",
-    "التقاط مشهد حسّي حي في أول ثانية يجذب الأذن فوراً قبل التوسع بالتفاصيل.",
-    "تصحيح فكرة خاطئة أو سطحية يتداولها بعض الناس حول هذا الموقف، ثم بيان الحقيقة الموثقة بأسلوب دافئ ومبسط.",
-    "مخاطبة مشاعر الإنسان اليوم وتفكيره، والربط المباشر بين الحكمة في هذه القصة وبين هموم حياتنا اليومية.",
-    "إظهار التدرّج العجيب في سنن الله وأحداث القصة بربط لطيف وسلس يفهمه الجميع من أول مرة.",
+    "الدخول فوراً في قلب الحدث بسؤال تأملي وقور يوقظ القلب والفكر (مثل: هل تأملت يوماً كيف...؟)، دون أي ترحيب تقليدي.",
+    "البدء بإبراز حقيقة قرآنية عظيمة أو تفصيلة دقيقة من صميم الحلقة تشدّ السمع وتُشعر المستمع بعظمة الله وحكمته.",
+    "التقاط مشهد مهيب من أحداث الحلقة يضع المستمع في قلب التأمل والخشوع قبل الدخول في التفاصيل.",
+    "تصحيح تصور سطحي شائع حول هذا الموضوع بأسلوب رصين وهادئ، ثم التشويق لبيان الحق الموثق من القرآن والسنة.",
+    "مخاطبة قلب الإنسان وعقله بربط الحكمة الجليلة في هذه الحلقة بتدبّرنا وإيماننا اليوم.",
+    "تمهيد مهيب يبرز سنن الله في الخلق أو في الأمم بأسلوب سلس ووقور يمهد بسلاسة لأحداث الحلقة.",
 ]
 
 _CLICHE_OPENINGS = (
@@ -227,7 +228,7 @@ def get_recent_openings(story_id: str, current_ep_num: int, sstate: dict | None 
             try:
                 data = json.loads(p.read_text(encoding="utf-8"))
                 for seg in data.get("segments", []):
-                    if seg.get("type") == "narration" and seg.get("text"):
+                    if seg.get("type") in ("intro", "narration") and seg.get("text"):
                         words = seg["text"].strip().split()[:18]
                         if words:
                             op = " ".join(words)
@@ -869,6 +870,70 @@ def _build_retry_feedback(issues: list[str], ayahs_ep: list) -> str:
     )
 
 
+def generate_intro(
+    story: dict,
+    ep_title: str,
+    ayahs_ep: list,
+    segments: list,
+    opening_style: str,
+    recent_openings: list[str],
+) -> str:
+    """يبني مقدمة احترافية دينية وقورة ومشوّقة مستخلصة من مضمون الحلقة وآياتها فقط."""
+    story_title = story["title"]
+    narration_excerpt = " ".join(s.get("text", "") for s in segments if s.get("type") == "narration")[:2500]
+    first_narr_start = next((s.get("text", "")[:180] for s in segments if s.get("type") == "narration" and s.get("text")), "")
+    ayahs_summary = "\n".join(f"- [{a['ref']}] {a['text']}" for a in ayahs_ep[:6]) if ayahs_ep else "(لا توجد آيات)"
+    recent_block = ""
+    if recent_openings:
+        recent_block = "ممنوع تكرار هذه البدايات السابقة:\n" + "\n".join(f"* {op}" for op in recent_openings[:4])
+
+    for attempt in range(2):
+        extra_warn = (
+            "\n⚠️ تحذير: المحاولة السابقة خالفت قواعد التعظيم أو الاقتباس أو التشابه؛ التزم بالتنزيه التام وبأسلوب وقور جديد!"
+            if attempt > 0 else ""
+        )
+        prompt = f"""أنت إمام وداعية سلفي ومذيع وثائقيات إسلامية وقور.
+المهمة: اكتب **مقدمة احترافية وقورة ومشوّقة** لافتتاح هذه الحلقة، مستخلصة **حصراً من مضمون الحلقة الحقيقي وآياتها** (وليس كلاماً عاماً أو عشوائياً).
+
+السلسلة: {story_title}
+عنوان الحلقة: {ep_title}
+الآيات الواردة في الحلقة:
+{ayahs_summary}
+
+مضمون السرد في الحلقة:
+{narration_excerpt}
+
+بداية أول فقرة سرد بعد المقدمة (تجنب تكرار نفس جملتها حرفياً ومهد لها بسلاسة):
+{first_narr_start}
+
+أسلوب الافتتاح المطلوب: {opening_style}
+{recent_block}
+
+{THEOLOGICAL_DIGNITY_RULES}
+{get_llm_forbidden_rules()}
+{extra_warn}
+
+القواعد الصارمة للمقدمة:
+1. الطابع ديني وقور يليق بكلام الله وسننه، ومشوّق يثير فضول القلب والعقل للتأمل في **المعنى المحدد لهذه الحلقة فقط** (من خلال جملتين إلى أربع جمل بحدود 35–65 كلمة).
+2. ممنوع التحيات والكليشيهات ("أهلاً بكم"، "مرحباً"، "السلام عليكم"، "في هذه الحلقة"، "نقف اليوم").
+3. ممنوع اقتباس الآية القرآنية حرفياً داخل المقدمة (لأن الآيات ستُتلى بعد قليل) — بل أشر للمعنى والحكمة بأسلوب بليغ واضح.
+4. عربية فصيحة سلسة مضبوطة المعنى لـ TTS (بلا أرقام رقمية ولا كلمات إنجليزية)، مع ضبط اسم القناة إن ذُكر: «مَلَاكُ المَعْرِفَةِ».
+أعد نص المقدمة فقط."""
+
+        res = call_llm(prompt, is_json=False, timeout=45, max_tokens=2048, minimal_thinking=True, temperature=0.38)
+        intro = clean_narration(res) if isinstance(res, str) else ""
+        if len(intro.split()) < 15:
+            continue
+        norm_intro = _norm_ar(intro)
+        if any(norm_intro.startswith(_norm_ar(cl)) for cl in _CLICHE_OPENINGS):
+            continue
+        if "﴿" in (res or "") or check_theological_and_context_safety(intro, story):
+            continue
+        return intro
+
+    return ""
+
+
 def generate_summary(story, ep_title, segments):
     story_title = story["title"]
     narration_text = " ".join(s.get("text", "") for s in segments if s.get("type") == "narration")[:6000]
@@ -1108,8 +1173,13 @@ def main(clear_latest: bool = True, _visited: set | None = None):
         )
         sys.exit(1)
 
+    ep_short_title = script.get("title", ev_title)
+
+    print("   🎙️ مقدمة وقورة من مضمون الحلقة...")
+    intro = generate_intro(story, ep_short_title, ayahs_ep, script["segments"], opening_style, recent_openings)
+
     print("   📝 خلاصة...")
-    summary = generate_summary(story, ev_title, script["segments"])
+    summary = generate_summary(story, ep_short_title, script["segments"])
 
     next_sub = sub_idx + 1
     if next_sub < len(episodes_in_event):
@@ -1121,9 +1191,12 @@ def main(clear_latest: bool = True, _visited: set | None = None):
         next_ep_title = None
 
     print("   📢 تشويق...")
-    teaser = generate_teaser(story, ev_title, summary, next_ep_title)
+    teaser = generate_teaser(story, ep_short_title, summary, next_ep_title)
 
-    segments = script["segments"]
+    segments = []
+    if intro:
+        segments.append({"type": "intro", "text": intro})
+    segments.extend(script["segments"])
     if summary:
         segments.append({"type": "summary", "text": summary, "visual": "sunrise sky"})
     if teaser:
@@ -1138,11 +1211,11 @@ def main(clear_latest: bool = True, _visited: set | None = None):
     segments.append({"type": "cta", "text": outro["text"], "visual": "mosque architecture"})
 
     for s in segments:
-        if s.get("type") in ("narration", "summary", "teaser", "cta"):
+        if s.get("type") in ("intro", "narration", "summary", "teaser", "cta"):
             s["text"] = clean_narration(s["text"])
 
     first_opening = next(
-        (" ".join(s["text"].split()[:18]) for s in segments if s.get("type") == "narration" and s.get("text")),
+        (" ".join(s["text"].split()[:18]) for s in segments if s.get("type") in ("intro", "narration") and s.get("text")),
         "",
     )
     if first_opening:
@@ -1155,7 +1228,7 @@ def main(clear_latest: bool = True, _visited: set | None = None):
         "global_episode_number": global_ep_num,
         "story_id": story_id,
         "story_title": story["title"],
-        "title": f"{story['title']} — الحلقة {ep_num} — {script.get('title', ev_title)}",
+        "title": f"{story['title']} — الحلقة {ep_num} — {ep_short_title}",
         "segments": segments,
     }
 
@@ -1166,13 +1239,13 @@ def main(clear_latest: bool = True, _visited: set | None = None):
         f"### 🎬 الحلقة #{ep_num} (العامة #{global_ep_num}): `{ep_code}`\n"
         f"- **القصة:** {story['title']} (`{story_id}`)\n"
         f"- **الحدث:** `{ev_dir.name}` (`{ev_idx + 1}/{len(ev_dirs)}`) | الجزء `{sub_idx + 1}/{len(episodes_in_event)}`\n"
-        f"- **العنوان:** {script.get('title', ev_title)}"
+        f"- **العنوان:** {ep_short_title}"
     )
 
     notify_telegram(
         f"✍️ حلقة جاهزة للبناء: #{ep_num} (العامة #{global_ep_num})\n"
         f"📖 {story['title']} — {ep_code}\n"
-        f"📌 {ev_dir.name}: {script.get('title', ev_title)}",
+        f"📌 {ev_dir.name}: {ep_short_title}",
         level="info",
     )
     print(f"\n🎉 اكتملت الحلقة {ep_num} (العامة #{global_ep_num}): {output_path.name}")
