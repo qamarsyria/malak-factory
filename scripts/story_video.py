@@ -1,7 +1,7 @@
 """
 story_video.py — المرحلة 5: بناء الفيديو الطولي 720×1280 (صفر صور ثابتة + صفر نساء + تزامن كامل)
 - يضبط معدل الإطارات (15 FPS) وسقف الضغط (-maxrate 165k + صوت 36k) بحيث لا يتجاوز فيديو الـ 3 دقائق ~3-4.4 MB.
-- يحقن نصوص القرآن الحقيقية (العثماني للعرض + نسخة مبسطة للتخطيط البصري) قبل التخطيط لضمان التطابق الحرفي وتزامن المشاهد والمؤثرات الصوتية.
+- يحقن نصوص القرآن الحقيقية (العثماني للعرض + نسخة مبسطة للتخطيط البصري) ويدعم الآيات المتصلة المدمجة معاً.
 - يعرض الترجمة الإنكليزية الدقيقة نصاً على الشاشة لجميع الفقرات باستثناء القرآن الكريم.
 - يحفظ الرسم العثماني (AmiriQuran) واسم القناة (مَلَاكُ المَعْرِفَةِ).
 """
@@ -99,6 +99,10 @@ _FORBIDDEN_VIDEO_TAGS_RE = re.compile(
 )
 
 
+def _to_ar_digits(n: int) -> str:
+    return str(n).translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"))
+
+
 def load_ayahs():
     global AYAH_LOOKUP, SURAH_NAME_LOOKUP
     if AYAH_LOOKUP or not AYAH_LIBRARY.exists():
@@ -190,7 +194,7 @@ def get_ayah_text_safe(surah: int, ayah: int) -> str:
 
 
 def _hydrate_quran_texts(meta: dict) -> dict:
-    """يحقن نصوص القرآن الحقيقية في الشرائح قبل التخطيط البصري لضمان التطابق الحرفي."""
+    """يحقن نصوص القرآن الحقيقية (سواء آية مفردة أو آيات مدمجة بنفس واحد) قبل التخطيط البصري."""
     hydrated_segs = []
     for seg in meta.get("segments", []):
         stype = seg.get("type", "")
@@ -202,25 +206,44 @@ def _hydrate_quran_texts(meta: dict) -> dict:
         new_chunks = []
         for c_idx, chunk_data in enumerate(seg.get("chunks", [])):
             surah = int(chunk_data.get("surah") or seg.get("surah") or 0)
-            a_num = int(
-                chunk_data.get("ayah")
-                or (ayahs[c_idx] if c_idx < len(ayahs) else (ayahs[0] if len(ayahs) == 1 else 0))
-            )
+            a_list = [int(x) for x in (chunk_data.get("ayah_numbers") or []) if str(x).isdigit()]
+            if not a_list:
+                single_a = int(
+                    chunk_data.get("ayah")
+                    or (ayahs[c_idx] if c_idx < len(ayahs) else (ayahs[0] if len(ayahs) == 1 else 0))
+                )
+                if single_a:
+                    a_list = [single_a]
+
             sname = (
                 chunk_data.get("surah_name")
                 or seg.get("surah_name")
                 or SURAH_NAME_LOOKUP.get(surah, "")
             ).replace("سورة ", "").strip()
 
-            real_text = get_ayah_text_safe(surah, a_num) if (surah and a_num) else ""
-            display_ref = ""
-            if real_text:
-                display_ref = f"[ سورة {sname} : {a_num} ]" if sname else f"[ {surah}:{a_num} ]"
+            ayah_texts = []
+            for a_num in a_list:
+                t = get_ayah_text_safe(surah, a_num) if (surah and a_num) else ""
+                if t:
+                    ayah_texts.append((a_num, t))
 
             ch_copy = dict(chunk_data)
-            if real_text:
+            if ayah_texts:
+                if len(ayah_texts) == 1:
+                    a0, real_text = ayah_texts[0]
+                    display_ref = f"[ سورة {sname} : {a0} ]" if sname else f"[ {surah}:{a0} ]"
+                else:
+                    parts = [
+                        (f"{t} ({_to_ar_digits(a)})" if idx < len(ayah_texts) - 1 else t)
+                        for idx, (a, t) in enumerate(ayah_texts)
+                    ]
+                    real_text = " ".join(parts)
+                    a_range = f"{ayah_texts[0][0]}-{ayah_texts[-1][0]}"
+                    display_ref = f"[ سورة {sname} : {a_range} ]" if sname else f"[ {surah}:{a_range} ]"
+
                 ch_copy["text"] = real_text
-                plain_q = re.sub(r"[\u0610-\u061A\u0640\u064B-\u065F\u0670\u06D6-\u06ED۞۩]", "", real_text)
+                plain_joined = " ".join(t for _, t in ayah_texts)
+                plain_q = re.sub(r"[\u0610-\u061A\u0640\u064B-\u065F\u0670\u06D6-\u06ED۞۩]", "", plain_joined)
                 ch_copy["_plain_ar"] = re.sub(r"\s+", " ", plain_q.replace("ٱ", "ا")).strip()
                 ch_copy["_display_ref"] = display_ref
             new_chunks.append(ch_copy)
@@ -1290,7 +1313,7 @@ def main():
         build_video(
             meta=meta,
             audio_path=audio_path,
-            output_mp4=output_path,
+            output_path=output_path,
             W=dims["w"],
             H=dims["h"],
             work_dir=work_dir,
