@@ -1,9 +1,9 @@
 """
-apply_rvc_to_quran.py — تطبيق بصمة الصوت (clean.pth v4.0) على آيات القرآن فقط في حلقات القصص
-- يقرأ: <yt_audio.mp3> <yt_meta.json> <out_yt_rvc.mp3>
+apply_rvc_to_quran.py — تطبيق البصمات الصوتية على آيات القرآن فقط في حلقات القصص
+- النسب المضبوطة: 65% القارئ الأصلي + 30% بصمة clean.pth + 5% بصمة ملك (malak.pth / rough.pth) عند pitch = -6.
+- يحمّل محرك RVC (HuBERT + RMVPE) مرة واحدة في الذاكرة لتسريع المعالجة وتفادي Timeout.
 - يُبقي فقرات السرد (Gemini) كما هي بدون RVC للحفاظ على نقائها.
-- يمزج الصوت الأصلي (55%) مع بصمة clean.pth (45%) مع هندسة الوضوح وصدى المسجد الهادئ،
-  ويحدّث مدد _meta.json لتبقى الترجمة والرسم العثماني متطابقة تماماً مع الصوت.
+- يضيف صدى المسجد الهادئ ويحدّث مدد _meta.json لتبقى الترجمة والرسم العثماني متطابقة تماماً مع الصوت.
 """
 
 import json
@@ -22,8 +22,19 @@ RVC_DIR = _REPO_ROOT / "rvc"
 TARGET_SR = 48000
 GAP_SEC = 0.20
 
-ORIG_VOICE_RATIO = 0.55  # نسبة صوت القارئ الأصلي (55%)
-RVC_VOICE_RATIO = 0.45   # نسبة صوت البصمة RVC (45%)
+CLEAN_VOICE_RATIO = max(0.0, min(1.0, float(os.getenv("RVC_CLEAN_RATIO", "0.30"))))
+MALAK_VOICE_RATIO = max(0.0, min(1.0, float(os.getenv("RVC_MALAK_RATIO", "0.05"))))
+ORIG_VOICE_RATIO = max(0.0, round(1.0 - CLEAN_VOICE_RATIO - MALAK_VOICE_RATIO, 4))
+RVC_TEMPO_SLOW = max(0.65, min(1.0, float(os.getenv("RVC_TEMPO_SLOW", "0.75"))))
+DEFAULT_PITCH_SPEC = os.getenv("RVC_MY_PITCH", "-6").strip()
+
+_RVC_ENGINE = {
+    "loaded": False,
+    "failed": False,
+    "vc": None,
+    "sf": None,
+    "current_model": None,
+}
 
 
 def get_dur(path: Path) -> float:
@@ -38,6 +49,80 @@ def get_dur(path: Path) -> float:
         return round(float(r.stdout.strip()), 3)
     except Exception:
         return 0.0
+
+
+def _ensure_rvc_assets():
+    rmvpe_src = RVC_DIR / "assets" / "rmvpe" / "rmvpe.pt"
+    rmvpe_root = RVC_DIR / "rmvpe.pt"
+    if rmvpe_src.exists() and not rmvpe_root.exists():
+        try:
+            rmvpe_root.symlink_to(rmvpe_src)
+        except Exception:
+            shutil.copy2(rmvpe_src, rmvpe_root)
+
+
+def _resolve_malak_model() -> tuple[str, str, str] | None:
+    """يبحث عن ملف بصمة ملك (malak.pth أو rough.pth المحمّلة في الـ Workflow)."""
+    candidates = [
+        ("malak.pth", "assets/weights/malak.pth", "malak.index"),
+        ("rough.pth", "assets/weights/rough.pth", "rough.index"),
+    ]
+    for fname, rel_w, idx_rel in candidates:
+        if (RVC_DIR / rel_w).exists():
+            idx = idx_rel if (RVC_DIR / idx_rel).exists() else ""
+            return fname, rel_w, idx
+    return None
+
+
+def _get_inprocess_rvc(model_filename: str):
+    if _RVC_ENGINE["failed"]:
+        return None, None
+
+    try:
+        import soundfile as sf
+        if not _RVC_ENGINE["loaded"]:
+            _ensure_rvc_assets()
+            os.environ["weight_root"] = str(RVC_DIR / "assets" / "weights")
+            os.environ["index_root"] = str(RVC_DIR)
+            os.environ["rmvpe_root"] = str(RVC_DIR / "assets" / "rmvpe")
+            os.environ.setdefault("TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD", "1")
+
+            if str(RVC_DIR) not in sys.path:
+                sys.path.insert(0, str(RVC_DIR))
+
+            orig_cwd = os.getcwd()
+            orig_argv = sys.argv[:]
+            try:
+                os.chdir(str(RVC_DIR))
+                sys.argv = ["rvc"]
+                from configs.config import Config
+                from infer.modules.vc.modules import VC
+                cfg = Config()
+                vc = VC(cfg)
+            finally:
+                sys.argv = orig_argv
+                os.chdir(orig_cwd)
+
+            _RVC_ENGINE["vc"] = vc
+            _RVC_ENGINE["sf"] = sf
+            _RVC_ENGINE["loaded"] = True
+            print("   ⚡ تم تهيئة محرك RVC (HuBERT + RMVPE) في الذاكرة.", flush=True)
+
+        vc = _RVC_ENGINE["vc"]
+        if _RVC_ENGINE.get("current_model") != model_filename:
+            orig_cwd = os.getcwd()
+            try:
+                os.chdir(str(RVC_DIR))
+                vc.get_vc(model_filename)
+            finally:
+                os.chdir(orig_cwd)
+            _RVC_ENGINE["current_model"] = model_filename
+
+        return vc, _RVC_ENGINE["sf"]
+    except Exception as e:
+        print(f"   ⚠️ تعذر التحميل المباشر لـ RVC ({str(e)[:120]}) — استخدام CLI الاحتياطي.", flush=True)
+        _RVC_ENGINE["failed"] = True
+        return None, None
 
 
 def run_rvc_cli(
@@ -74,10 +159,55 @@ def run_rvc_cli(
         raise RuntimeError(f"❌ فشل RVC ({model_rel}): {res.stderr[-500:]}")
 
 
+def run_rvc_fast(
+    in_wav: Path,
+    out_wav: Path,
+    model_filename: str,
+    model_rel: str,
+    index_rel: str,
+    pitch: int,
+    protect: float,
+    index_rate: float,
+    rms_mix: float,
+):
+    vc, sf = _get_inprocess_rvc(model_filename)
+    if vc is not None and sf is not None:
+        idx_abs = str((RVC_DIR / index_rel).resolve()) if index_rel else ""
+        orig_cwd = os.getcwd()
+        try:
+            os.chdir(str(RVC_DIR))
+            _, tgt_opt = vc.vc_single(
+                0,
+                str(in_wav.resolve()),
+                int(pitch),
+                None,
+                "rmvpe",
+                idx_abs,
+                idx_abs,
+                float(index_rate),
+                3,
+                0,
+                float(rms_mix),
+                float(protect),
+            )
+            if isinstance(tgt_opt, (tuple, list)) and len(tgt_opt) == 2 and tgt_opt[1] is not None:
+                tgt_sr, audio_opt = tgt_opt
+                sf.write(str(out_wav.resolve()), audio_opt, int(tgt_sr))
+                if out_wav.exists() and out_wav.stat().st_size >= 1000:
+                    return
+        except Exception as e:
+            print(f"   ⚠️ تعذر استدعاء vc_single ({model_filename}: {str(e)[:100]}) — التبديل إلى CLI.", flush=True)
+            _RVC_ENGINE["failed"] = True
+        finally:
+            os.chdir(orig_cwd)
+
+    run_rvc_cli(in_wav, out_wav, model_rel, index_rel, pitch, protect, index_rate, rms_mix)
+
+
 def _parse_my_pitch(raw_spec: str, audio_for_f0: Path) -> int:
-    s = (raw_spec or "-4").strip().lower()
+    s = (raw_spec or "-6").strip().lower()
     if s == "auto":
-        auto_pitch = -4
+        auto_pitch = -6
         try:
             import librosa
             import numpy as np
@@ -89,54 +219,16 @@ def _parse_my_pitch(raw_spec: str, audio_for_f0: Path) -> int:
                 auto_pitch = round(12 * math.log2(125.0 / input_hz))
                 print(f"   🎯 تحليل طبقة الصوت لبصمتي: {input_hz:.1f} Hz | Auto={auto_pitch}", flush=True)
         except Exception as e:
-            print(f"   ⚠️ تعذر التحليل التلقائي ({e}) — استخدام -4", flush=True)
-        return max(-7, min(5, auto_pitch))
+            print(f"   ⚠️ تعذر التحليل التلقائي ({e}) — استخدام -6", flush=True)
+        return max(-8, min(4, auto_pitch))
 
     val = int(re.sub(r"[^0-9\-+]", "", s))
     return max(-12, min(12, val))
 
 
-def convert_ayah_with_clean(in_48k: Path, out_wav: Path, pitch_spec: str = "-4"):
-    clean_w = RVC_DIR / "assets" / "weights" / "clean.pth"
-    if not clean_w.exists():
-        raise RuntimeError(f"❌ ملف بصمتي clean.pth غير موجود في: {clean_w}")
-
-    idx_arg = "clean.index" if (RVC_DIR / "clean.index").exists() else ""
-    trimmed_in = out_wav.with_name(out_wav.stem + "_trim.wav")
-    pre_cleaned = out_wav.with_name(out_wav.stem + "_pre.wav")
-    rvc_raw = out_wav.with_name(out_wav.stem + "_raw.wav")
-    dry_clean = out_wav.with_name(out_wav.stem + "_dry.wav")
-    orig_clean = out_wav.with_name(out_wav.stem + "_orig.wav")
-    mixed_dry = out_wav.with_name(out_wav.stem + "_mix.wav")
-
-    # إزالة الصمت الخلفي قبل المعالجة حتى لا يتمدد مع التبطيء أو الصدى
-    subprocess.run(
-        [
-            "ffmpeg", "-y", "-i", str(in_48k),
-            "-af", "areverse,silenceremove=start_periods=1:start_duration=0:start_threshold=-46dB,areverse",
-            "-ar", str(TARGET_SR), "-ac", "1", "-c:a", "pcm_s16le", str(trimmed_in),
-        ],
-        check=True, capture_output=True,
-    )
-    src_for_rvc = trimmed_in if get_dur(trimmed_in) >= 0.25 else in_48k
-
-    tempo_slow = 0.75
-    tempo_fast = 1.0 / tempo_slow
-    pre_af = f"highpass=f=60,lowpass=f=15500,afftdn=nr=2:nf=-50,atempo={tempo_slow}"
-    subprocess.run(
-        [
-            "ffmpeg", "-y", "-i", str(src_for_rvc), "-af", pre_af,
-            "-ar", str(TARGET_SR), "-ac", "1", "-c:a", "pcm_s16le", str(pre_cleaned),
-        ],
-        check=True, capture_output=True,
-    )
-
-    final_pitch = _parse_my_pitch(pitch_spec, pre_cleaned)
-    print(f"   🎙️ تحويل الآية ببصمة clean.pth (pitch={final_pitch} | RVC={int(RVC_VOICE_RATIO*100)}% / Orig={int(ORIG_VOICE_RATIO*100)}%)...", flush=True)
-    run_rvc_cli(pre_cleaned, rvc_raw, "assets/weights/clean.pth", idx_arg, final_pitch, 0.38, 0.80, 0.25)
-
+def _postprocess_rvc_track(raw_wav: Path, dry_out: Path, tempo_fast: float):
     clarity_chain = (
-        f"atempo={tempo_fast},"
+        f"atempo={tempo_fast:.6f},"
         "highpass=f=75,lowpass=f=14500,afftdn=nf=-30,"
         "equalizer=f=240:t=q:w=1.5:g=-3.0,"
         "equalizer=f=1500:t=q:w=1.5:g=2.0,"
@@ -147,13 +239,85 @@ def convert_ayah_with_clean(in_48k: Path, out_wav: Path, pitch_spec: str = "-4")
     )
     subprocess.run(
         [
-            "ffmpeg", "-y", "-i", str(rvc_raw), "-af", clarity_chain,
-            "-ar", str(TARGET_SR), "-ac", "1", "-c:a", "pcm_s16le", str(dry_clean),
+            "ffmpeg", "-y", "-i", str(raw_wav), "-af", clarity_chain,
+            "-ar", str(TARGET_SR), "-ac", "1", "-c:a", "pcm_s16le", str(dry_out),
         ],
         check=True, capture_output=True,
     )
 
-    # تجهيز الصوت الأصلي بنفس مستوى الصوت (-16 LUFS) لضمان دقة نسبة 55% / 45%
+
+def _sync_tempo_filter(orig_dur: float, track_dur: float) -> str:
+    if orig_dur > 0 and track_dur > 0 and abs(track_dur - orig_dur) > 0.01:
+        sync_tempo = track_dur / orig_dur
+        if 0.90 <= sync_tempo <= 1.10:
+            return f"atempo={sync_tempo:.6f},"
+    return ""
+
+
+def convert_ayah_with_clean(in_48k: Path, out_wav: Path, pitch_spec: str = "-6"):
+    clean_w = RVC_DIR / "assets" / "weights" / "clean.pth"
+    if not clean_w.exists():
+        raise RuntimeError(f"❌ ملف البصمة clean.pth غير موجود في: {clean_w}")
+
+    clean_idx = "clean.index" if (RVC_DIR / "clean.index").exists() else ""
+    malak_info = _resolve_malak_model() if MALAK_VOICE_RATIO > 0 else None
+
+    trimmed_in = out_wav.with_name(out_wav.stem + "_trim.wav")
+    pre_cleaned = out_wav.with_name(out_wav.stem + "_pre.wav")
+    clean_raw = out_wav.with_name(out_wav.stem + "_clean_raw.wav")
+    dry_clean = out_wav.with_name(out_wav.stem + "_clean_dry.wav")
+    malak_raw = out_wav.with_name(out_wav.stem + "_malak_raw.wav")
+    dry_malak = out_wav.with_name(out_wav.stem + "_malak_dry.wav")
+    orig_clean = out_wav.with_name(out_wav.stem + "_orig.wav")
+    mixed_dry = out_wav.with_name(out_wav.stem + "_mix.wav")
+
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-i", str(in_48k),
+            "-af", "areverse,silenceremove=start_periods=1:start_duration=0:start_threshold=-46dB,areverse",
+            "-ar", str(TARGET_SR), "-ac", "1", "-c:a", "pcm_s16le", str(trimmed_in),
+        ],
+        check=True, capture_output=True,
+    )
+    src_for_rvc = trimmed_in if get_dur(trimmed_in) >= 0.25 else in_48k
+
+    tempo_slow = RVC_TEMPO_SLOW
+    tempo_fast = 1.0 / tempo_slow
+    pre_af = f"highpass=f=60,lowpass=f=15500,afftdn=nr=2:nf=-50,atempo={tempo_slow:.4f}"
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-i", str(src_for_rvc), "-af", pre_af,
+            "-ar", str(TARGET_SR), "-ac", "1", "-c:a", "pcm_s16le", str(pre_cleaned),
+        ],
+        check=True, capture_output=True,
+    )
+
+    final_pitch = _parse_my_pitch(pitch_spec, pre_cleaned)
+
+    if malak_info is not None:
+        m_fname, m_rel, m_idx = malak_info
+        print(
+            f"   🎙️ تحويل الآية (pitch={final_pitch} | الأصلي={int(ORIG_VOICE_RATIO*100)}% "
+            f"+ clean={int(CLEAN_VOICE_RATIO*100)}% + ملك({m_fname})={int(MALAK_VOICE_RATIO*100)}%)...",
+            flush=True,
+        )
+    else:
+        eff_orig = round(1.0 - CLEAN_VOICE_RATIO, 4)
+        print(
+            f"   🎙️ تحويل الآية ببصمة clean.pth (pitch={final_pitch} | الأصلي={int(eff_orig*100)}% "
+            f"+ clean={int(CLEAN_VOICE_RATIO*100)}%) [لم يُعثر على بصمة ملك]...",
+            flush=True,
+        )
+
+    # 1) البصمة الأولى: clean.pth (30%)
+    run_rvc_fast(
+        pre_cleaned, clean_raw,
+        "clean.pth", "assets/weights/clean.pth", clean_idx,
+        final_pitch, 0.38, 0.80, 0.25,
+    )
+    _postprocess_rvc_track(clean_raw, dry_clean, tempo_fast)
+
+    # 2) تجهيز الصوت الأصلي (65%) بنفس مستوى الصوت (-16 LUFS)
     subprocess.run(
         [
             "ffmpeg", "-y", "-i", str(src_for_rvc),
@@ -162,32 +326,54 @@ def convert_ayah_with_clean(in_48k: Path, out_wav: Path, pitch_spec: str = "-4")
         ],
         check=True, capture_output=True,
     )
-
-    # مزامنة المدة بدقة ثم مزج 55% صوت القارئ الأصلي + 45% صوت البصمة RVC
     orig_dur = get_dur(orig_clean)
-    rvc_dur = get_dur(dry_clean)
-    rvc_align = ""
-    if orig_dur > 0 and rvc_dur > 0 and abs(rvc_dur - orig_dur) > 0.01:
-        sync_tempo = rvc_dur / orig_dur
-        if 0.90 <= sync_tempo <= 1.10:
-            rvc_align = f"atempo={sync_tempo:.6f},"
+    clean_align = _sync_tempo_filter(orig_dur, get_dur(dry_clean))
 
-    filter_complex = (
-        f"[0:a]aresample={TARGET_SR}[orig];"
-        f"[1:a]{rvc_align}aresample={TARGET_SR}[rvc];"
-        f"[orig][rvc]amix=inputs=2:duration=first:weights={ORIG_VOICE_RATIO} {RVC_VOICE_RATIO}:normalize=0,"
-        f"alimiter=limit=0.95[mix]"
-    )
-    subprocess.run(
-        [
-            "ffmpeg", "-y", "-i", str(orig_clean), "-i", str(dry_clean),
-            "-filter_complex", filter_complex, "-map", "[mix]",
-            "-ar", str(TARGET_SR), "-ac", "1", "-c:a", "pcm_s16le", str(mixed_dry),
-        ],
-        check=True, capture_output=True,
-    )
+    # 3) بصمة ملك (5%) إن توفرت + المزج النهائي
+    if malak_info is not None:
+        m_fname, m_rel, m_idx = malak_info
+        run_rvc_fast(
+            pre_cleaned, malak_raw,
+            m_fname, m_rel, m_idx,
+            final_pitch, 0.38, 0.75, 0.25,
+        )
+        _postprocess_rvc_track(malak_raw, dry_malak, tempo_fast)
+        malak_align = _sync_tempo_filter(orig_dur, get_dur(dry_malak))
 
-    # صدى مسجد هادئ ومتزن للمزيج النهائي للآية
+        filter_complex = (
+            f"[0:a]aresample={TARGET_SR}[orig];"
+            f"[1:a]{clean_align}aresample={TARGET_SR}[rvc_clean];"
+            f"[2:a]{malak_align}aresample={TARGET_SR}[rvc_malak];"
+            f"[orig][rvc_clean][rvc_malak]amix=inputs=3:duration=first:"
+            f"weights={ORIG_VOICE_RATIO} {CLEAN_VOICE_RATIO} {MALAK_VOICE_RATIO}:normalize=0,"
+            f"alimiter=limit=0.95[mix]"
+        )
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-i", str(orig_clean), "-i", str(dry_clean), "-i", str(dry_malak),
+                "-filter_complex", filter_complex, "-map", "[mix]",
+                "-ar", str(TARGET_SR), "-ac", "1", "-c:a", "pcm_s16le", str(mixed_dry),
+            ],
+            check=True, capture_output=True,
+        )
+    else:
+        eff_orig = round(1.0 - CLEAN_VOICE_RATIO, 4)
+        filter_complex = (
+            f"[0:a]aresample={TARGET_SR}[orig];"
+            f"[1:a]{clean_align}aresample={TARGET_SR}[rvc_clean];"
+            f"[orig][rvc_clean]amix=inputs=2:duration=first:weights={eff_orig} {CLEAN_VOICE_RATIO}:normalize=0,"
+            f"alimiter=limit=0.95[mix]"
+        )
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-i", str(orig_clean), "-i", str(dry_clean),
+                "-filter_complex", filter_complex, "-map", "[mix]",
+                "-ar", str(TARGET_SR), "-ac", "1", "-c:a", "pcm_s16le", str(mixed_dry),
+            ],
+            check=True, capture_output=True,
+        )
+
+    # 4) صدى مسجد هادئ ومتزن للمزيج النهائي للآية
     dry_dur = get_dur(mixed_dry)
     echoed_tmp = out_wav.with_name(out_wav.stem + "_echo.wav")
     af_echo = (
@@ -216,9 +402,9 @@ def convert_ayah_with_clean(in_48k: Path, out_wav: Path, pitch_spec: str = "-4")
 
 
 def apply_rvc_to_episode(in_mp3: str, meta_json: str, out_mp3: str):
-    in_path = Path(in_mp3)
-    meta_path = Path(meta_json)
-    out_path = Path(out_mp3)
+    in_path = Path(in_mp3).resolve()
+    meta_path = Path(meta_json).resolve()
+    out_path = Path(out_mp3).resolve()
 
     if not in_path.exists():
         raise RuntimeError(f"❌ ملف الصوت غير موجود: {in_path}")
@@ -227,11 +413,10 @@ def apply_rvc_to_episode(in_mp3: str, meta_json: str, out_mp3: str):
 
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
     segments = meta.get("segments", [])
-    pitch_spec = os.getenv("RVC_MY_PITCH", "-4").strip()
+    pitch_spec = DEFAULT_PITCH_SPEC
 
     work = Path(tempfile.mkdtemp(prefix="rvc_ep_"))
     try:
-        # فك ترميز الملف مرة واحدة إلى WAV 48kHz لتفادي أي انحراف زمني بين المقاطع
         master_wav = work / "master_48k.wav"
         subprocess.run(
             [
@@ -321,7 +506,12 @@ def apply_rvc_to_episode(in_mp3: str, meta_json: str, out_mp3: str):
 
         meta["total_duration"] = get_dur(out_path)
         meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
-        print(f"✅ تم تطبيق بصمة clean.pth (45% RVC + 55% أصلي | pitch={pitch_spec}) على {converted_count} آية: {out_path.name} ({meta['total_duration']/60:.1f} دقيقة)", flush=True)
+        print(
+            f"✅ تم تطبيق البصمتين (الأصلي {int(ORIG_VOICE_RATIO*100)}% + clean {int(CLEAN_VOICE_RATIO*100)}% "
+            f"+ ملك {int(MALAK_VOICE_RATIO*100)}% | pitch={pitch_spec}) "
+            f"على {converted_count} آية: {out_path.name} ({meta['total_duration']/60:.1f} دقيقة)",
+            flush=True,
+        )
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
