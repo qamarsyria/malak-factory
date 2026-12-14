@@ -1,9 +1,9 @@
 """
-cinema_engine.py — محرك الواقعية السينمائية (فيديو متحرك حقيقي 100% + صفر صور ثابتة + صفر نساء)
+cinema_engine.py — محرك الواقعية السينمائية (24 FPS + رسم Gemini/FLUX-dev/Z-Image + تحريك I2V سلس + صفر نساء)
 الترتيب الصارم لكل لقطة:
 1) مخزن تلجرام: الشرائح اليدوية والمرسومة سابقاً فقط (manual / ai_drawn) المطابقة للطلب.
-2) الرسم بالذكاء الاصطناعي كفيديو متحرك حقيقي (deAPI LTX2.5 أو Keyframe + I2V Wan2.2/LTX) + تخزينه فوراً كـ ai_drawn.
-3) عند تعذر الرسم أو I2V: مخزن تلجرام (stock) ثم فيديوهات Pexels / Pixabay الحقيقية فقط (بدون أي صور ثابتة).
+2) الرسم بالذكاء الاصطناعي بأعلى جودة مجانية (deAPI أو Gemini Image / Z-Image-Turbo / FLUX.1-dev + تحريك I2V Wan2.2/LTX).
+3) عند تعذر الرسم أو I2V: مخزن تلجرام (stock) ثم فيديوهات Pexels / Pixabay الحقيقية فقط (بدون صور ثابتة).
 4) المؤثرات الصوتية: تسجيلات طبيعية حقيقية (Freesound / Wikimedia) خفيفة ومتزامنة فقط مع اللقطات المتحركة.
 """
 
@@ -79,7 +79,7 @@ except Exception:
     HAS_FX8D = False
 
 CINEMA_AVAILABLE = HAS_CV2 and (np is not None)
-CINEMA_FPS = max(12, int(os.getenv("CINEMA_FPS", "15")))
+CINEMA_FPS = max(12, int(os.getenv("CINEMA_FPS", "24")))
 UA_HEADER = {"User-Agent": "MalakAlMarifa/15.0 (https://github.com/qamarsyria/malak-factory)"}
 
 _STATE_LOCK = threading.Lock()
@@ -90,15 +90,17 @@ _SFX_LOCK = threading.Lock()
 _LAST_VISION_TS = 0.0
 
 PHOTOREAL_NATURE_STYLE = (
-    "breathtaking luminous 3D stylized paradise and hyper-realistic cinema fusion, Unreal Engine 5 octane render, "
-    "vibrant golden hour volumetric sunbeams, lush natural colors, deep atmospheric depth, "
-    "vertical 9:16 portrait framing, 8k ultra detailed, no text, no watermark, no border, no decorative bokeh, no people"
+    "masterpiece luminous 3D nature and hyper-realistic cinema fusion, Unreal Engine 5.4 path-traced lighting, "
+    "deep emerald and obsidian shadows contrasted with warm golden hour volumetric sunbeams, "
+    "crystal clear shimmering water reflections and gentle ripples, lush micro-detailed foliage, "
+    "atmospheric dawn mist, rich cinematic color grading, vertical 9:16 portrait framing, 8k ultra detailed, "
+    "no text, no watermark, no border, no people"
 )
 
 CINEMATIC_HUMAN_STYLE = (
     "hyper-realistic historical epic cinema photography with luminous golden hour volumetric lighting, "
     "ordinary pre-modern Middle Eastern men in modest historical wool and linen robes and turbans, "
-    "dramatic natural candlelight or golden sunlight, expressive realistic storytelling, "
+    "dramatic natural candlelight or golden sunlight, deep cinematic contrast, expressive realistic storytelling, "
     "vertical 9:16 portrait framing, 8k realistic film still, no text, no watermark, strictly zero women"
 )
 
@@ -107,7 +109,7 @@ BASE_NEGATIVE = (
     "watercolor filter, cheap illustration, deformed hands, extra limbs, distorted face, "
     "modern car, airplane, skyscraper, electricity pole, neon sign, wristwatch, modern clothing, suit, jeans, "
     "gift ribbon, text, words, letters, watermark, logo, signature, border, book, notebook, diary, "
-    "bokeh lights, fairy lights, string lights, christmas lights, party lights, disco, sparklers, fireworks, "
+    "fairy lights, string lights, christmas lights, party lights, disco, sparklers, fireworks, "
     "glowing halo around head, angelic wings, idol statue, sculpture, church, cross, crucifix, "
     "bell tower, cathedral, nudity, revealing clothes, bikini, woman, women, female, girl, girls, lady, ladies, "
     "hijab, niqab, abaya, burqa, bride, mother, sister, daughter, actress"
@@ -330,14 +332,14 @@ XFADE_TYPES = ("fade", "dissolve", "smoothleft", "smoothright")
 _DEFAULT_IMAGE_SPACES = [
     s.strip() for s in os.getenv(
         "HF_IMAGE_SPACES",
-        "black-forest-labs/FLUX.1-schnell,Tongyi-MAI/Z-Image-Turbo",
+        "Tongyi-MAI/Z-Image-Turbo,black-forest-labs/FLUX.1-dev,black-forest-labs/FLUX.1-schnell",
     ).split(",") if s.strip()
 ]
 
 _DEFAULT_I2V_SPACES = [
     s.strip() for s in os.getenv(
         "HF_I2V_SPACES",
-        "zerogpu-aoti/wan2-2-fp8da-aoti-faster,r3gm/wan2-2-fp8da-aoti-preview,Lightricks/LTX-2-3,multimodalart/wan2-1-fast,Wan-AI/Wan2.2-I2V-A14B,Lightricks/LTX-Video",
+        "zerogpu-aoti/wan2-2-fp8da-aoti-faster,r3gm/wan2-2-fp8da-aoti-preview,Lightricks/LTX-2-3,alexnasa/ltx-2-TURBO,multimodalart/wan2-1-fast",
     ).split(",") if s.strip()
 ]
 
@@ -1066,13 +1068,13 @@ Story Excerpt:
 Rules:
 - Choose ONE coherent historical/natural world matching the story.
 - List 3-5 concrete physical story props/settings from the narrative (never women, never books/notebooks).
-- Define a consistent lighting/color anchor.
+- Define a consistent rich cinematic lighting/color anchor (e.g. deep emerald-teal shadows with luminous warm golden hour sunbeams and crystal reflections).
 
 Return ONLY JSON:
 {{
   "story_world": "15-word description of the main unified setting and historical era",
   "story_props": ["prop 1", "prop 2", "prop 3"],
-  "episode_anchor": "12-word consistent cinematic color grading and lighting anchor"
+  "episode_anchor": "14-word consistent cinematic color grading and luminous volumetric lighting anchor"
 }}"""
     res = _call_gemini_json([{"text": prompt}], timeout=30, max_tokens=512)
     if res and res.get("story_world"):
@@ -1080,12 +1082,12 @@ Return ONLY JSON:
             "story_world": re.sub(r"[^\x20-\x7E]", " ", str(res.get("story_world", ""))).strip(),
             "story_props": [re.sub(r"[^\x20-\x7E]", " ", str(p)).strip() for p in (res.get("story_props") or [])[:5]],
             "episode_anchor": re.sub(r"[^\x20-\x7E]", " ", str(res.get("episode_anchor", ""))).strip()
-            or "warm golden hour natural light and authentic filmic realism",
+            or "deep emerald shadows with warm golden hour volumetric sunbeams and rich realism",
         }
     return {
-        "story_world": "ancient Middle Eastern stone villages, desert dunes, and sunlit valleys",
+        "story_world": "ancient Middle Eastern stone villages, desert dunes, and sunlit emerald valleys",
         "story_props": ["brass lantern", "aged stone arch", "carved wooden doorway"],
-        "episode_anchor": "warm golden hour natural light and deep natural realism",
+        "episode_anchor": "deep emerald shadows with warm golden hour volumetric sunbeams and rich realism",
     }
 
 
@@ -1158,8 +1160,8 @@ def _fallback_shots_for_chunk(c_text: str, c_dur: float, stype: str, bible: dict
     elif any(w in t for w in ("قلم", "لوح", "مقادير", "غيب", "نجوم", "كواكب", "سماوات", "عرش", "كرسي")) or story_id.startswith("creation-"):
         mood = "cosmic_awe"
         base_envs = [
-            "vast starry milky way galaxy swirling above dark jagged desert mountain peaks at night",
-            "serene deep night cosmos with golden light shafts through dark nebulae above mountain silhouettes",
+            "vast starry milky way galaxy swirling above dark jagged desert mountain peaks reflected in a calm midnight oasis",
+            "serene deep night cosmos with luminous golden light shafts breaking through dark nebulae above mountain silhouettes",
         ]
         fb_q, sfx = "milky way night sky mountains", "none"
     elif any(w in t for w in ("ريح", "رياح", "عاصف", "عاصفه", "صرصر", "اعصار", "هبوب", "ذاريات")):
@@ -1281,10 +1283,10 @@ def _enforce_shot_safety(shot: dict, c_text: str, stype: str, seg_idx: int = 0, 
             prompt,
             flags=re.IGNORECASE,
         )
-        prompt += ", environmental storytelling POV, uninhabited physical setting, zero people, zero women, zero faces, zero wings, zero books, zero decorative bokeh"
+        prompt += ", environmental storytelling POV, uninhabited physical setting, zero people, zero women, zero faces, zero wings, zero books, zero party lights"
     else:
         prompt = re.sub(r"\b(?:woman|women|female|girl|girls|lady|ladies|wife|mother|daughter|niqab|hijab|abaya|bride)\b", "man", prompt, flags=re.IGNORECASE)
-        prompt += ", ordinary historical Middle Eastern men in modest ancient robes and turbans, strictly zero women, zero halos, zero wings, zero modern clothes, zero books, zero decorative bokeh"
+        prompt += ", ordinary historical Middle Eastern men in modest ancient robes and turbans, strictly zero women, zero halos, zero wings, zero modern clothes, zero books, zero party lights"
 
     if not shot["allow_animals"]:
         prompt = re.sub(
@@ -1327,7 +1329,7 @@ def plan_episode_shots(meta: dict) -> dict:
     bank_catalog_lines = _get_bank_drawn_catalog_summary()
 
     sig_parts = [f"{s.get('type')}:{len(s.get('chunks', []))}" for s in segments]
-    plan_key = hashlib.md5(f"v10_vid_{story_id}:{ep_title}:{'|'.join(sig_parts)}".encode("utf-8")).hexdigest()[:10]
+    plan_key = hashlib.md5(f"v11_hq_{story_id}:{ep_title}:{'|'.join(sig_parts)}".encode("utf-8")).hexdigest()[:10]
     shared_plan_file = _cache_root() / f"cinema_plan_{plan_key}.json"
 
     cached_chunks_plan: dict[str, dict] = {}
@@ -1345,7 +1347,7 @@ def plan_episode_shots(meta: dict) -> dict:
         bible = _build_story_visual_bible(ep_title, segments)
         print(f"📖 Story Visual Bible: {bible.get('story_world', '')[:75]}...", flush=True)
 
-    episode_anchor = bible.get("episode_anchor", "warm golden hour natural light and deep natural realism")
+    episode_anchor = bible.get("episode_anchor", "deep emerald shadows with warm golden hour volumetric sunbeams and rich realism")
 
     pending_batches = []
     current_batch = []
@@ -1402,9 +1404,9 @@ STRICT RULES:
 2. SHARIA & MOTION RULES:
    - STRICTLY ZERO WOMEN IN ANY SCENE (not even covered/niqab/hijab — NEVER include women or girls anywhere).
    - WHEN "allow_ordinary_men" IS true: ordinary historical MEN ONLY in modest robes/turbans (ZERO women, ZERO halos, ZERO wings, ZERO books/notebooks, ZERO party/bokeh/fairy lights).
-   - WHEN "allow_ordinary_men" IS false (Quran, Creation/Ghayb, Prophets, Companions, Angels, Women mentions): ZERO humans, ZERO faces, ZERO silhouettes! Use dynamic physical environments, flowing water, drifting clouds, stormy waves, or cosmos.
+   - WHEN "allow_ordinary_men" IS false (Quran, Creation/Ghayb, Prophets, Companions, Angels, Women mentions): ZERO humans, ZERO faces, ZERO silhouettes! Use dynamic luminous physical nature: shimmering water reflections, mist drifting through valleys, volumetric golden rays, stormy waves, desert sandstorms, or cosmic nebulae.
    - ANIMALS: Only if "allow_animals" is true.
-   - DYNAMIC MOTION: Describe active motion in every `prompt_en` (flowing rivers, drifting storm clouds, billowing sand, flickering wildfire, rushing waves, moving cosmos) so every shot renders as living video, never a static photo.
+   - CINEMATIC QUALITY & MOTION: Write vivid visual prompts with clear lighting contrast (deep shadows + golden sunbeams or moonlit water reflections) and continuous motion (rippling water, drifting mist, swirling sand, flowing clouds).
 3. HALAL NATURAL SFX (`sfx_type`): Match the EXACT meaning of the verse/slide! Use `wind` for wind/sandstorm/desert breeze, `rain` for rain, `thunder` for thunder/lightning, `flood` for ocean/waves/ship, `water_spring`/`waterfall` for rivers/springs/gardens, `hellfire`/`volcano`/`earthquake` for torment/destruction. Choose ONLY from: `hellfire|volcano|earthquake|thunder|rain|wind|flood|water_spring|waterfall|birds|none`.
 4. `draw_tag`: concise snake_case tag (`story_{re.sub(r'[^a-z0-9_]', '_', story_id)[:14]}_...`) and `keywords_ar` (2-4 Arabic words).
 
@@ -1427,7 +1429,7 @@ Return ONLY valid JSON:
         "allow_humans": true,
         "is_hero_climax": true,
         "duration": 7.5,
-        "prompt_en": "dynamic moving cinematic shot inside {bible.get('story_world')}...",
+        "prompt_en": "luminous dynamic cinematic shot inside {bible.get('story_world')}...",
         "fallback_query": "desert caravan sunset"
       }}
     ]
@@ -1532,7 +1534,7 @@ Rejection rules:
 1. {human_rule}
 2. {animal_rule}
 3. Reject if ANY woman, female, girl, veiled woman, hijab, or niqab appears.
-4. Reject if it looks like cheap 2D vector clipart, pop-art comic, kids cartoon, gift ribbon, decorative bokeh lights, fairy/string lights, party bulbs, fireworks, party sparks, or smeared watercolor filter.
+4. Reject if it looks like cheap 2D vector clipart, pop-art comic, kids cartoon, gift ribbon, artificial fairy/string/christmas/party lights, fireworks, or smeared watercolor filter. (NOTE: Natural volumetric sunbeams, moonlight rays, and shimmering water reflections ARE GOOD and allowed.)
 5. Reject crosses, churches, statues, idols, books/notebooks/scrolls with writing, gibberish text, watermarks, modern vehicles, or severe glitches.
 6. Reject if mostly pitch-black solid frame or completely off-topic from the intended story scene.
 
@@ -1704,7 +1706,7 @@ def _build_gradio_kwargs(space_id: str, prompt: str, neg_prompt: str, seed: int,
             "prompt": prompt,
             "resolution": "720x1280 ( 9:16 )",
             "seed": int(seed),
-            "steps": 8,
+            "steps": 9,
             "shift": 3.0,
             "random_seed": False,
         }
@@ -1727,9 +1729,14 @@ def _build_gradio_kwargs(space_id: str, prompt: str, neg_prompt: str, seed: int,
     if image_file is not None:
         ep_candidates = ("/generate_video", "/image_to_video", "/generate", "/infer", "/predict")
     else:
-        ep_candidates = ("/generate", "/infer", "/predict", "/generate_image")
+        ep_candidates = ("/infer", "/generate", "/predict", "/generate_image")
     ep_name = next((c for c in ep_candidates if c in named), next(iter(named.keys())))
     params = named[ep_name].get("parameters", [])
+
+    # أبعاد متوافقة مع مضاعفات 32 (576x1024) لنماذج الفيديو مثل LTX-2-3
+    req_w = 576 if image_file is not None else int(w)
+    req_h = 1024 if image_file is not None else int(h)
+
     kwargs = {}
     for p in params:
         pname = (p.get("parameter_name") or "").lower()
@@ -1747,11 +1754,18 @@ def _build_gradio_kwargs(space_id: str, prompt: str, neg_prompt: str, seed: int,
         elif pname in ("randomize_seed", "random_seed"):
             kwargs[p["parameter_name"]] = False
         elif pname == "width":
-            kwargs[p["parameter_name"]] = int(w)
+            kwargs[p["parameter_name"]] = req_w
         elif pname == "height":
-            kwargs[p["parameter_name"]] = int(h)
+            kwargs[p["parameter_name"]] = req_h
         elif pname in ("num_inference_steps", "steps"):
-            kwargs[p["parameter_name"]] = (pdefault if (image_file is not None and pdefault is not None) else (6 if image_file is not None else (4 if "schnell" in sl else 8)))
+            if image_file is not None:
+                kwargs[p["parameter_name"]] = pdefault if pdefault is not None else 6
+            elif "flux.1-dev" in sl:
+                kwargs[p["parameter_name"]] = 24
+            elif "schnell" in sl:
+                kwargs[p["parameter_name"]] = 4
+            else:
+                kwargs[p["parameter_name"]] = 12
         elif pname in ("guidance_scale", "guidance", "guidance_scale_2"):
             if image_file is not None and pdefault is not None:
                 kwargs[p["parameter_name"]] = pdefault
@@ -1821,7 +1835,7 @@ def _call_deapi_video(prompt: str, seed: int, out_mp4: Path) -> bool:
                             [
                                 "ffmpeg", "-y", "-loglevel", "error", "-i", str(tmp),
                                 "-vf", f"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps={CINEMA_FPS},format=yuv420p,setsar=1",
-                                "-t", "5.0", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", str(out_mp4),
+                                "-t", "5.0", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", str(out_mp4),
                             ],
                             check=True, capture_output=True, timeout=90,
                         )
@@ -1838,22 +1852,46 @@ def _call_deapi_video(prompt: str, seed: int, out_mp4: Path) -> bool:
 def _call_gemini_image(prompt: str, out_path: Path) -> bool:
     if _RUNTIME_STATE["gemini_image_disabled"]:
         return False
+
+    try:
+        from gemini_tts_pool import get_pool
+        pool = get_pool()
+    except Exception:
+        pool = None
+
     raw_keys = os.environ.get("GEMINI_API_KEYS", "") or os.environ.get("GEMINI_API_KEY", "")
-    keys = [k.strip() for k in re.split(r"[\s,;]+", raw_keys.strip()) if len(k.strip()) > 20]
-    if not keys:
+    fallback_keys = [k.strip() for k in re.split(r"[\s,;]+", raw_keys.strip()) if len(k.strip()) > 20]
+    if not pool and not fallback_keys:
         _RUNTIME_STATE["gemini_image_disabled"] = True
         return False
 
-    for model_id in ("gemini-3.1-flash-image-preview", "gemini-3.1-flash-image"):
-        for k in keys[:2]:
+    image_models = (
+        "gemini-3.1-flash-image",
+        "gemini-2.5-flash-image",
+        "gemini-3.1-flash-lite-image",
+        "gemini-3.1-flash-image-preview",
+    )
+
+    for model_id in image_models:
+        img_cfg = {"aspectRatio": "9:16"}
+        if "3.1" in model_id or "3-pro" in model_id:
+            img_cfg["imageSize"] = "1K"
+
+        tried = 0
+        dead_skips = 0
+        max_tries = 5
+        while tried < max_tries:
+            key = pool.get_current() if pool else (fallback_keys[tried % len(fallback_keys)])
+            if not key:
+                break
             try:
                 r = requests.post(
-                    f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent?key={k}",
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent?key={key}",
                     json={
                         "contents": [{"parts": [{"text": prompt}]}],
                         "generationConfig": {
                             "responseModalities": ["IMAGE", "TEXT"],
-                            "imageConfig": {"aspectRatio": "9:16"},
+                            "imageConfig": img_cfg,
                         },
                     },
                     timeout=45,
@@ -1868,12 +1906,33 @@ def _call_gemini_image(prompt: str, out_path: Path) -> bool:
                             ok = _normalize_generated_image(tmp, out_path, 720, 1280)
                             tmp.unlink(missing_ok=True)
                             if ok:
+                                if pool:
+                                    _advance_pool(pool)
                                 return True
-                elif r.status_code in (403, 429):
-                    _RUNTIME_STATE["gemini_image_disabled"] = True
-                    return False
+                    break
+                elif r.status_code == 401 or (r.status_code == 403 and "api key" in r.text.lower()):
+                    if pool:
+                        pool.mark_dead(f"Image HTTP {r.status_code}")
+                    dead_skips += 1
+                    if dead_skips >= 15:
+                        break
+                    continue
+                elif r.status_code == 429:
+                    if pool:
+                        pool.mark_failed(45)
+                    tried += 1
+                    continue
+                elif r.status_code in (400, 404):
+                    break
+                else:
+                    tried += 1
+                    if pool:
+                        _advance_pool(pool)
             except Exception:
-                continue
+                tried += 1
+                if pool:
+                    _advance_pool(pool)
+
     _RUNTIME_STATE["gemini_image_disabled"] = True
     return False
 
@@ -1882,8 +1941,8 @@ def _call_zerogpu_image(prompt: str, neg_prompt: str, seed: int, out_path: Path)
     if not _ensure_gradio_available() or _RUNTIME_STATE["zerogpu_exhausted"]:
         return False
 
-    tok_candidates = _get_hf_tokens_pool() + [None]
-    for tok in tok_candidates[:3]:
+    tok_candidates = _get_hf_tokens_pool()[:4] + [None]
+    for tok in tok_candidates:
         for space_id in _DEFAULT_IMAGE_SPACES:
             if space_id in _RUNTIME_STATE["bad_spaces"]:
                 continue
@@ -1900,7 +1959,7 @@ def _call_zerogpu_image(prompt: str, neg_prompt: str, seed: int, out_path: Path)
 
             ex = ThreadPoolExecutor(max_workers=1)
             try:
-                res = ex.submit(_invoke).result(timeout=65)
+                res = ex.submit(_invoke).result(timeout=75)
                 media = _extract_media_path(res, out_path.parent, out_path.stem)
                 if media and _normalize_generated_image(media, out_path, 720, 1280):
                     return True
@@ -1998,7 +2057,7 @@ def _call_ai_horde_image(prompt: str, neg_prompt: str, seed: int, out_path: Path
     headers = {"apikey": api_key, "Client-Agent": "MalakAlMarifa:4.1:3d-engine", "Content-Type": "application/json"}
     payload = {
         "prompt": f"{prompt} ### {neg_prompt}",
-        "params": {"sampler_name": "k_euler_a", "width": 576, "height": 1024, "steps": 18, "cfg_scale": 6.5, "seed": str(seed), "n": 1},
+        "params": {"sampler_name": "k_euler_a", "width": 576, "height": 1024, "steps": 22, "cfg_scale": 6.5, "seed": str(seed), "n": 1},
         "nsfw": False, "censor_nsfw": True, "r2": True, "models": _get_photoreal_horde_models(),
     }
     try:
@@ -2083,7 +2142,7 @@ def _prescreen_stock_thumbs(candidates: list[dict], brief: str) -> list[dict]:
         res = _call_gemini_json(
             [
                 {"inline_data": {"mime_type": "image/jpeg", "data": b64}},
-                {"text": f"Pre-screen {len(valid)} numbered stock thumbnails for: ({brief[:180]}). REJECT ANY women/girls/hijab/niqab, bokeh/fairy/decorative lights, fireworks, stage doors, campfires, modern buildings/cars, books/text. Keep ONLY fitting numbers. JSON: {{\"approved\": [1, 3]}}"},
+                {"text": f"Pre-screen {len(valid)} numbered stock thumbnails for: ({brief[:180]}). REJECT ANY women/girls/hijab/niqab, party/fairy lights, fireworks, stage doors, campfires, modern buildings/cars, books/text. Keep ONLY fitting numbers. JSON: {{\"approved\": [1, 3]}}"},
             ],
             timeout=22, max_tokens=256,
         )
@@ -2159,7 +2218,7 @@ def _fallback_stock_media(
                                         [
                                             "ffmpeg", "-y", "-loglevel", "error", "-ss", "0.5", "-i", str(tmp_vid), "-t", "5.0",
                                             "-vf", f"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps={CINEMA_FPS},format=yuv420p,setsar=1",
-                                            "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", str(clip_5s),
+                                            "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", str(clip_5s),
                                         ],
                                         check=True, capture_output=True, timeout=60,
                                     )
@@ -2229,7 +2288,7 @@ def _fallback_stock_media(
                                         [
                                             "ffmpeg", "-y", "-loglevel", "error", "-ss", "0.5", "-i", str(tmp_vid), "-t", "5.0",
                                             "-vf", f"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps={CINEMA_FPS},format=yuv420p,setsar=1",
-                                            "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", str(clip_5s),
+                                            "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", str(clip_5s),
                                         ],
                                         check=True, capture_output=True, timeout=60,
                                     )
@@ -2287,8 +2346,8 @@ def _make_animated_atmospheric_video(out_mp4: Path, mood: str, seed: int):
         subprocess.run(
             [
                 "ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-t", "5.0", "-i", str(tmp_jpg),
-                "-vf", f"scale=1080:1920,zoompan=z='min(zoom+0.0022,1.18)':x='iw/2-(iw/zoom/2)+sin(on/18)*18':y='ih/2-(ih/zoom/2)+cos(on/20)*18':d={CINEMA_FPS*5}:s=720x1280:fps={CINEMA_FPS},format=yuv420p",
-                "-t", "5.0", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-an", str(out_mp4),
+                "-vf", f"scale=1080:1920,zoompan=z='min(zoom+0.0022,1.18)':x='iw/2-(iw/zoom/2)+sin(on/24)*18':y='ih/2-(ih/zoom/2)+cos(on/26)*18':d={CINEMA_FPS*5}:s=720x1280:fps={CINEMA_FPS},format=yuv420p",
+                "-t", "5.0", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-an", str(out_mp4),
             ],
             check=True, capture_output=True, timeout=60,
         )
@@ -2303,7 +2362,7 @@ def _normalize_generated_image(src_path: Path, dst_path: Path, W: int, H: int) -
             if min(im.size) < 320:
                 return False
             im = ImageOps.fit(im, (W, H), method=Image.Resampling.LANCZOS)
-            im.save(dst_path, "JPEG", quality=93)
+            im.save(dst_path, "JPEG", quality=94)
         return dst_path.exists() and dst_path.stat().st_size > 15000
     except Exception:
         return False
@@ -2352,7 +2411,7 @@ def generate_and_guard_shot(
     with _STATE_LOCK:
         can_draw = (os.getenv("AI_DRAW_FIRST", "1") == "1") and (_RUNTIME_STATE["ai_draws_count"] < max_ai_draws)
 
-    # 2) الرسم بالذكاء الاصطناعي أولاً (فيديو مباشر عبر deAPI أو صورة مفتاحية لترقيتها عبر I2V)
+    # 2) الرسم بالذكاء الاصطناعي أولاً (فيديو مباشر عبر deAPI أو صورة مفتاحية فائقة لترقيتها عبر I2V)
     if can_draw:
         full_prompt = f"{expected_scene}, {mood_desc}, {episode_anchor}, {style_suffix}"
         if _call_deapi_video(full_prompt, base_seed, out_vid) and _verify_video_motion(out_vid):
@@ -2453,8 +2512,8 @@ def try_upgrade_hero_i2v(
 
     out_mp4 = cached_i2v if _share_enabled() else (work_dir / f"hero_i2v_{shot_id}.mp4")
     motion_prompt = (
-        f"smooth continuous cinematic video motion, flowing clouds, gentle water ripples, wind movement, "
-        f"{shot['prompt_en']}, photorealistic cinema, zero women"
+        f"smooth continuous fluid cinematic video motion, gentle water ripples, swaying foliage, drifting mist and sunbeams, "
+        f"{shot['prompt_en']}, photorealistic cinema, 24fps smooth motion, zero women"
     )
     neg = BASE_NEGATIVE
     if not shot.get("allow_animals"):
@@ -2462,9 +2521,9 @@ def try_upgrade_hero_i2v(
     if not shot.get("allow_humans"):
         neg = NO_HUMANS_ADDON + neg
 
-    tok_candidates = _get_hf_tokens_pool()[:2] + [None]
+    tok_candidates = _get_hf_tokens_pool()[:3] + [None]
     attempts_for_shot = 0
-    max_attempts_per_shot = 3
+    max_attempts_per_shot = 4
 
     for tok in tok_candidates:
         if attempts_for_shot >= max_attempts_per_shot or _RUNTIME_STATE["i2v_disabled"]:
@@ -2490,18 +2549,18 @@ def try_upgrade_hero_i2v(
 
             ex = ThreadPoolExecutor(max_workers=1)
             try:
-                res = ex.submit(_invoke).result(timeout=75)
+                res = ex.submit(_invoke).result(timeout=85)
                 vid = _extract_media_path(res, work_dir, f"raw_i2v_{shot_id}")
                 if vid and vid.exists() and vid.stat().st_size > 25000:
                     vf = (
                         f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
-                        f"fps={CINEMA_FPS},eq=contrast=1.06:saturation=1.08,vignette=PI/6,format=yuv420p,setsar=1"
+                        f"fps={CINEMA_FPS},eq=contrast=1.07:saturation=1.12,vignette=PI/6,format=yuv420p,setsar=1"
                     )
                     subprocess.run(
                         [
                             "ffmpeg", "-y", "-stream_loop", "-1", "-i", str(vid),
                             "-t", f"{max(5.0, target_dur):.3f}", "-vf", vf,
-                            "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-an", str(out_mp4),
+                            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-an", str(out_mp4),
                         ],
                         check=True, capture_output=True, timeout=90,
                     )
@@ -2542,10 +2601,54 @@ def try_upgrade_hero_i2v(
 
     with _STATE_LOCK:
         _RUNTIME_STATE["i2v_consecutive_fails"] += 1
-        if _RUNTIME_STATE["i2v_consecutive_fails"] >= 4:
+        if _RUNTIME_STATE["i2v_consecutive_fails"] >= 5:
             _RUNTIME_STATE["i2v_disabled"] = True
             print("   ⏭️ إيقاف محاولات I2V مؤقتاً بعد تعذر عدة لقطات والتحول لفيديوهات Pexels/Pixabay الحقيقية.", flush=True)
     return None
+
+
+def _render_seamless_video_subclip(src_vid: Path, out_mp4: Path, render_dur: float, W: int, H: int):
+    """يمدّد المقطع القصير بسلاسة الذهاب والإياب (Ping-Pong) بدل القفز المفاجئ عند نهاية التكرار."""
+    vf_base = (
+        f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
+        f"fps={CINEMA_FPS},eq=contrast=1.07:saturation=1.12,vignette=PI/6,format=yuv420p,setsar=1"
+    )
+    vid_dur = _get_vid_dur(src_vid)
+    if 0.8 <= vid_dur < (render_dur - 0.15):
+        pp_mp4 = out_mp4.with_suffix(".pp.mp4")
+        try:
+            subprocess.run(
+                [
+                    "ffmpeg", "-y", "-loglevel", "error", "-i", str(src_vid),
+                    "-filter_complex", "[0:v]split[f][b];[b]reverse[r];[f][r]concat=n=2:v=1:a=0[v]",
+                    "-map", "[v]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-an", str(pp_mp4),
+                ],
+                check=True, capture_output=True, timeout=60,
+            )
+            if pp_mp4.exists() and pp_mp4.stat().st_size > 15000:
+                subprocess.run(
+                    [
+                        "ffmpeg", "-y", "-loglevel", "error",
+                        "-stream_loop", "-1", "-i", str(pp_mp4),
+                        "-t", f"{render_dur:.3f}", "-vf", vf_base,
+                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-an", str(out_mp4),
+                    ],
+                    check=True, capture_output=True, timeout=90,
+                )
+                pp_mp4.unlink(missing_ok=True)
+                return
+        except Exception:
+            pp_mp4.unlink(missing_ok=True)
+
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-loglevel", "error",
+            "-stream_loop", "-1", "-i", str(src_vid),
+            "-t", f"{render_dur:.3f}", "-vf", vf_base,
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-an", str(out_mp4),
+        ],
+        check=True, capture_output=True, timeout=90,
+    )
 
 
 def prepare_and_render_episode_chunks(
@@ -2574,7 +2677,7 @@ def prepare_and_render_episode_chunks(
                 shot_id = f"{plan_key}_{seg_idx}_{c_idx}_{s_idx}"
                 jobs.append((seg_idx, c_idx, s_idx, sh, shot_id, is_quran))
 
-    print(f"🎨 تجهيز {len(jobs)} لقطة فيديو متحركة متزامنة (رسومات المخزن -> الرسم كفيديو AI -> بدائل الفيديو)...", flush=True)
+    print(f"🎨 تجهيز {len(jobs)} لقطة فيديو متحركة متزامنة (24 FPS | رسومات المخزن -> الرسم AI + I2V -> بدائل الفيديو)...", flush=True)
     shot_assets: dict[tuple[int, int, int], dict] = {}
     i2v_candidates: list[tuple[int, int, int, float]] = []
 
@@ -2592,13 +2695,13 @@ def prepare_and_render_episode_chunks(
                 "media_path": media_path,
                 "is_quran": is_quran,
                 "i2v_path": media_path if is_mp4 else None,
-                "has_real_motion": is_mp4 and ("keyclip_" in media_path.name or is_mp4),
+                "has_real_motion": is_mp4,
             }
             if not is_mp4 and needs_i2v:
                 i2v_candidates.append((seg_idx, c_idx, s_idx, float(sh["duration"])))
 
     max_i2v = max(2, int(os.getenv("MAX_HERO_I2V_SHOTS", "16")))
-    max_i2v_sec = max(120, int(os.getenv("MAX_I2V_EPISODE_SEC", "360")))
+    max_i2v_sec = max(120, int(os.getenv("MAX_I2V_EPISODE_SEC", "420")))
     i2v_t0 = time.time()
     upgraded = 0
 
@@ -2614,7 +2717,6 @@ def prepare_and_render_episode_chunks(
             asset["has_real_motion"] = True
             upgraded += 1
         else:
-            # بدلاً من ترك صورة ثابتة: نبحث عن فيديو حقيقي متحرك من المخزن أو Pexels/Pixabay
             fb_bank, _ = _pull_from_bank_by_origins(asset["shot"], ("stock",), work_dir / f"i2v_bk_{asset['shot_id']}.mp4")
             fallback_v = fb_bank or _fallback_stock_media(
                 asset["shot"].get("fallback_query", "desert dunes sunset"),
@@ -2677,19 +2779,7 @@ def prepare_and_render_episode_chunks(
                 sub_mp4 = work_dir / f"sub_{seg_idx}_{c_idx}_{s_idx}.mp4"
 
                 if asset["i2v_path"]:
-                    vf = (
-                        f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
-                        f"fps={CINEMA_FPS},eq=contrast=1.06:saturation=1.08,vignette=PI/6,format=yuv420p,setsar=1"
-                    )
-                    subprocess.run(
-                        [
-                            "ffmpeg", "-y", "-loglevel", "error",
-                            "-stream_loop", "-1", "-i", str(asset["i2v_path"]),
-                            "-t", f"{render_dur:.3f}", "-vf", vf,
-                            "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-an", str(sub_mp4),
-                        ],
-                        check=True, capture_output=True, timeout=90,
-                    )
+                    _render_seamless_video_subclip(asset["i2v_path"], sub_mp4, render_dur, W, H)
                 elif HAS_FX8D and render_8d_animation_clip is not None:
                     seed_val = int(hashlib.md5(asset["shot_id"].encode("utf-8")).hexdigest()[:8], 16) % 99999
                     render_8d_animation_clip(
@@ -2734,7 +2824,7 @@ def prepare_and_render_episode_chunks(
                         "-filter_complex", ";".join(filters),
                         "-map", "[vout]",
                         "-t", f"{c_dur:.3f}",
-                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "22",
+                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
                         "-pix_fmt", "yuv420p", "-an", str(final_chunk_bg),
                     ],
                     check=True, capture_output=True, timeout=180,
