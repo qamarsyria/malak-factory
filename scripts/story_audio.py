@@ -5,6 +5,7 @@ story_audio.py — المرحلة 4: بناء الصوت + الترجمة الن
 - يولّد ترجمة إنكليزية نصية دقيقة لكل شريحة غير قرآنية (text_en) لتظهر على الشاشة فقط دون نطق صوتي.
 - يستثني نصوص القرآن الكريم (type == "quran") من الترجمة تماماً.
 - يختار قارئ القرآن عشوائياً بين (الدوسري، المعيقلي، القطامي، الحصري)، مع تخصيص الدوسري لآيات الغضب والتهديد والوعيد.
+- يفحص نهايات ملفات الآيات: إذا وصل القارئ آيتين بنفس واحد بدون وقف يدمجهما معاً دون بتر، وإذا بُترت نهاية الآية الأخيرة ينتقل لقارئ يقف وقفاً سليماً.
 """
 
 import os
@@ -16,6 +17,8 @@ import tempfile
 import shutil
 import re
 import time
+import math
+import array
 import hashlib
 import asyncio
 import random
@@ -118,7 +121,6 @@ RECITER_LIST_REAL = [
     RECITER_HUSARY,
 ]
 
-# للحفاظ على التوافق إن استُدعيت من خارج الملف
 RECITER_YT = RECITER_HUSARY
 RECITER_LIST_SOCIAL = RECITER_LIST_REAL
 
@@ -722,31 +724,206 @@ def download_human_ayah(surah: int, ayah: int, reciter_id: str, out_path: Path) 
     return False
 
 
-def _download_with_reciter_fallback(
+def _has_clean_waqf(raw_audio: Path) -> bool:
+    """
+    يفحص نهاية ملف الآية الأصلي قبل أي قص أو معالجة:
+    - إذا انتهى الصوت بهدوء/تلاشي طبيعي للوقف (Waqf) يعيد True.
+    - إذا بُتر الملف في ذروة الصوت لأن القارئ وصلها بالآية التالية بنفس واحد (Wasl) يعيد False.
+    """
+    try:
+        r = subprocess.run(
+            [
+                "ffmpeg", "-v", "error", "-i", str(raw_audio),
+                "-f", "s16le", "-acodec", "pcm_s16le", "-ar", "16000", "-ac", "1", "-",
+            ],
+            capture_output=True, timeout=15,
+        )
+        if r.returncode != 0 or len(r.stdout) < 4000:
+            return True
+        samples = array.array("h")
+        samples.frombytes(r.stdout)
+        n = len(samples)
+        if n < 2400:
+            return True
+
+        def _rms_db(seq) -> float:
+            if not seq:
+                return -90.0
+            mean_sq = sum(x * x for x in seq) / len(seq)
+            if mean_sq <= 1.0:
+                return -90.0
+            return 20.0 * math.log10(math.sqrt(mean_sq) / 32768.0)
+
+        # قياس مستوى الصوت النشط للآية (متجاهلاً الأجزاء الصامتة)
+        win = 400  # 25ms
+        active_dbs = []
+        for i in range(0, n - win, win):
+            db = _rms_db(samples[i:i + win])
+            if db > -48.0:
+                active_dbs.append(db)
+        if not active_dbs:
+            return True
+        active_mean_db = sum(active_dbs) / len(active_dbs)
+
+        last_50ms_db = _rms_db(samples[-800:])
+        last_120ms_db = _rms_db(samples[-1920:])
+
+        # الوقف السليم يظهر فيه سكون/تلاشي واضح في آخر 50-120ms
+        if last_50ms_db <= -38.0:
+            return True
+        if last_120ms_db <= -35.0 and last_50ms_db <= (active_mean_db - 10.0):
+            return True
+        if last_50ms_db <= -31.0 and last_50ms_db <= (active_mean_db - 13.0):
+            return True
+        return False
+    except Exception:
+        return True
+
+
+def _download_raw_ayah_with_variants(
     surah: int,
     ayah: int,
-    preferred_reciter: dict,
+    cand_reciter: dict,
     ep_cache: Path,
     prefix: str,
-) -> tuple[dict, Path, Path]:
-    """يحمّل الآية بصوت القارئ المحدد، مع احتياطي لنسخة 64kbps للمعيقلي أو بقية القراء الأربعة."""
+) -> tuple[dict, Path] | None:
+    variants = [cand_reciter]
+    if cand_reciter["id"] == "MaherAlMuaiqly128kbps":
+        variants.append({"id": "Maher_AlMuaiqly_64kbps", "name": cand_reciter["name"]})
+
+    for v in variants:
+        raw_mp3 = ep_cache / f"{prefix}_{v['id']}_{surah}_{ayah}.mp3"
+        if download_human_ayah(surah, ayah, v["id"], raw_mp3):
+            return v, raw_mp3
+    return None
+
+
+def _build_seamless_merged_wav(raw_mp3_list: list[Path], out_norm_wav: Path, work: Path):
+    """يدمج آيتين أو أكثر وصلهما القارئ بنفس واحد دون ترك أي فراغ أو قطع بينهما."""
+    if out_norm_wav.exists() and out_norm_wav.stat().st_size > 1000:
+        return
+    inner_wavs: list[Path] = []
+    for idx, mp3 in enumerate(raw_mp3_list):
+        dw = work / f"merge_part_{out_norm_wav.stem}_{idx}.wav"
+        # نحذف فقط الصمت الرقمي/الزائد عند حدود التوصيل (< -52dB) كي يبقى النَفَس متصلاً بسلاسة
+        af_parts = []
+        if idx > 0:
+            af_parts.append("silenceremove=start_periods=1:start_duration=0:start_threshold=-52dB")
+        if idx < len(raw_mp3_list) - 1:
+            af_parts.append("areverse,silenceremove=start_periods=1:start_duration=0:start_threshold=-52dB,areverse")
+        af_str = ",".join(af_parts) if af_parts else "anull"
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-loglevel", "error", "-i", str(mp3),
+                "-af", af_str, "-ar", TARGET_SR, "-ac", "1", "-c:a", "pcm_s16le", str(dw),
+            ],
+            check=True, capture_output=True, timeout=60,
+        )
+        inner_wavs.append(dw)
+
+    concat_txt = work / f"merge_{out_norm_wav.stem}.txt"
+    concat_txt.write_text("\n".join(f"file '{p.resolve()}'" for p in inner_wavs), encoding="utf-8")
+    merged_raw = work / f"merged_raw_{out_norm_wav.stem}.wav"
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(concat_txt),
+            "-ar", TARGET_SR, "-ac", "1", "-c:a", "pcm_s16le", str(merged_raw),
+        ],
+        check=True, capture_output=True, timeout=90,
+    )
+    normalize_wav(str(merged_raw), str(out_norm_wav), gentle_loudnorm=True, volume_mult=RECITER_VOLUME_MULT)
+
+
+def _prepare_clean_quran_groups(
+    surah: int,
+    ayahs: list[int],
+    preferred_reciter: dict,
+    ep_cache: Path,
+    work: Path,
+    prefix: str,
+) -> tuple[dict, list[tuple[list[int], Path]]]:
+    """
+    يجهّز مجموعات الآيات للقارئ المختار:
+    - إذا بُترت نهاية الآية الأخيرة عند القارئ (وصلها بما بعد المقطع)، ننتقل أولاً لقارئ يقف وقفاً سليماً (مثل الحصري).
+    - إذا وصل القارئ آيتين متتاليتين داخل نفس المقطع بدون وقف، ندمجهما في نفسٍ واحد متصل.
+    """
     candidates = [preferred_reciter]
-    if preferred_reciter["id"] == "MaherAlMuaiqly128kbps":
-        candidates.append({"id": "Maher_AlMuaiqly_64kbps", "name": preferred_reciter["name"]})
+    if RECITER_HUSARY["id"] != preferred_reciter["id"]:
+        candidates.append(RECITER_HUSARY)
     for r in RECITER_LIST_REAL:
-        if r["id"] != preferred_reciter["id"]:
+        if r["id"] not in {c["id"] for c in candidates}:
             candidates.append(r)
 
-    for cand in candidates:
-        raw_mp3 = ep_cache / f"{prefix}_{cand['id']}_{surah}_{ayah}.mp3"
-        norm_wav = ep_cache / f"{prefix}_{cand['id']}_{surah}_{ayah}_norm.wav"
-        if norm_wav.exists() and norm_wav.stat().st_size > 1000:
-            return cand, raw_mp3, norm_wav
-        if download_human_ayah(surah, ayah, cand["id"], raw_mp3):
-            normalize_wav(str(raw_mp3), str(norm_wav), gentle_loudnorm=True, volume_mult=RECITER_VOLUME_MULT)
-            return cand, raw_mp3, norm_wav
+    chosen_data = None
+    best_partial = None
 
-    raise RuntimeError(f"❌ فشل تحميل آية {surah}:{ayah} من جميع القراء")
+    for cand in candidates:
+        raw_files: list[Path] = []
+        used_var = cand
+        all_ok = True
+        for a in ayahs:
+            dl = _download_raw_ayah_with_variants(surah, a, cand, ep_cache, prefix)
+            if not dl:
+                all_ok = False
+                break
+            used_var, mp3_p = dl
+            raw_files.append(mp3_p)
+        if not all_ok or not raw_files:
+            continue
+
+        waqf_flags = [_has_clean_waqf(p) for p in raw_files]
+        if best_partial is None:
+            best_partial = (used_var, raw_files, waqf_flags)
+
+        # الأهم: أن تنتهي الآية الأخيرة في المقطع بوقف سليم حتى لا تُبتر نهاية المقطع
+        if waqf_flags[-1]:
+            chosen_data = (used_var, raw_files, waqf_flags)
+            break
+        else:
+            print(
+                f"   ⚠️ القارئ ({used_var['name']}) وصل نهاية الآية {surah}:{ayahs[-1]} بدون وقف — تجربة قارئ آخر للوقف السليم...",
+                flush=True,
+            )
+
+    if chosen_data is None:
+        if best_partial is None:
+            raise RuntimeError(f"❌ فشل تحميل آيات {surah}:{ayahs} من جميع القراء")
+        chosen_data = best_partial
+
+    used_rec, raw_files, waqf_flags = chosen_data
+
+    # تجميع الآيات المتصلة (Wasl) داخل نفس المقطع
+    groups_raw: list[tuple[list[int], list[Path]]] = []
+    cur_a = [ayahs[0]]
+    cur_f = [raw_files[0]]
+    for i in range(len(ayahs) - 1):
+        if not waqf_flags[i]:
+            cur_a.append(ayahs[i + 1])
+            cur_f.append(raw_files[i + 1])
+        else:
+            groups_raw.append((cur_a, cur_f))
+            cur_a = [ayahs[i + 1]]
+            cur_f = [raw_files[i + 1]]
+    groups_raw.append((cur_a, cur_f))
+
+    groups_wav: list[tuple[list[int], Path]] = []
+    for g_ayahs, g_mp3s in groups_raw:
+        if len(g_mp3s) == 1:
+            norm_wav = ep_cache / f"{prefix}_{used_rec['id']}_{surah}_{g_ayahs[0]}_norm.wav"
+            if not norm_wav.exists() or norm_wav.stat().st_size < 1000:
+                normalize_wav(str(g_mp3s[0]), str(norm_wav), gentle_loudnorm=True, volume_mult=RECITER_VOLUME_MULT)
+            groups_wav.append((g_ayahs, norm_wav))
+        else:
+            sig = "_".join(map(str, g_ayahs))
+            merged_wav = ep_cache / f"{prefix}_{used_rec['id']}_{surah}_{sig}_merged_norm.wav"
+            print(
+                f"   🔗 دمج الآيات المتصلة بنفس واحد ({used_rec['name']}): {surah}:{g_ayahs} بدون قطع",
+                flush=True,
+            )
+            _build_seamless_merged_wav(g_mp3s, merged_wav, work)
+            groups_wav.append((g_ayahs, merged_wav))
+
+    return used_rec, groups_wav
 
 
 def get_dur(p) -> float:
@@ -880,6 +1057,7 @@ def _build_gemini_quran_chunks(
         q_chunks.append({
             "surah": s,
             "ayah": a,
+            "ayah_numbers": [a],
             "surah_name": sname,
             "reciter": "",
             "text": f"{display} - آية {a}",
@@ -902,24 +1080,27 @@ def _build_gemini_quran_chunks(
 
 def _build_human_quran_chunks(
     idx: int, s: int, ayahs: list[int], sname: str, display: str,
-    chosen_reciter: dict, ep_cache: Path, silence_path: Path, wav_out: list[Path],
+    chosen_reciter: dict, ep_cache: Path, work: Path, silence_path: Path, wav_out: list[Path],
+    prefix: str = "yt",
 ) -> dict | None:
-    yt_chunks = []
-    for a in ayahs:
-        used_reciter, _raw_mp3, norm_wav = _download_with_reciter_fallback(
-            s, a, chosen_reciter, ep_cache, prefix="yt"
-        )
+    used_reciter, groups_wav = _prepare_clean_quran_groups(
+        s, ayahs, chosen_reciter, ep_cache, work, prefix=prefix
+    )
+    chunks_out = []
+    for g_ayahs, norm_wav in groups_wav:
         wav_out.extend([norm_wav, silence_path])
-        yt_chunks.append({
+        label = f"{display} - آية {g_ayahs[0]}" if len(g_ayahs) == 1 else f"{display} - آيات {g_ayahs[0]}-{g_ayahs[-1]}"
+        chunks_out.append({
             "surah": s,
-            "ayah": a,
+            "ayah": g_ayahs[0],
+            "ayah_numbers": g_ayahs,
             "surah_name": sname,
             "reciter": used_reciter["name"],
-            "text": f"{display} - آية {a}",
+            "text": label,
             "text_en": "",
             "duration": round(get_dur(norm_wav) + SILENCE_DUR, 3),
         })
-    if not yt_chunks:
+    if not chunks_out:
         return None
     return {
         "index": idx,
@@ -928,8 +1109,8 @@ def _build_human_quran_chunks(
         "surah_name": sname,
         "ayah_numbers": ayahs,
         "display": display,
-        "reciter": chosen_reciter["name"],
-        "chunks": yt_chunks,
+        "reciter": used_reciter["name"],
+        "chunks": chunks_out,
     }
 
 
@@ -1086,7 +1267,7 @@ def build_episode_audio(
                         print(f"   🎙️ آيات اليوتيوب {s}:{ayahs} ({tone_label}) → {chosen_reciter['name']}", flush=True)
                         entry = _build_human_quran_chunks(
                             idx, s, ayahs, sname, display,
-                            chosen_reciter, ep_cache, silence_path, yt_wavs,
+                            chosen_reciter, ep_cache, work, silence_path, yt_wavs, prefix="yt",
                         )
                     if entry:
                         yt_meta.append(entry)
@@ -1098,32 +1279,12 @@ def build_episode_audio(
 
                 if build_social:
                     print(f"   🎙️ آيات السوشيال {s}:{ayahs} ({tone_label}) → {chosen_reciter['name']}", flush=True)
-                    social_chunks = []
-                    for a in ayahs:
-                        used_reciter, _raw_mp3, norm_wav = _download_with_reciter_fallback(
-                            s, a, chosen_reciter, ep_cache, prefix="soc"
-                        )
-                        social_wavs.extend([norm_wav, silence_path])
-                        social_chunks.append({
-                            "surah": s,
-                            "ayah": a,
-                            "surah_name": sname,
-                            "reciter": used_reciter["name"],
-                            "text": f"{display} - آية {a}",
-                            "text_en": "",
-                            "duration": round(get_dur(norm_wav) + SILENCE_DUR, 3),
-                        })
-                    if social_chunks:
-                        social_meta.append({
-                            "index": idx,
-                            "type": "quran",
-                            "surah": s,
-                            "surah_name": sname,
-                            "ayah_numbers": ayahs,
-                            "display": display,
-                            "reciter": chosen_reciter["name"],
-                            "chunks": social_chunks,
-                        })
+                    s_entry = _build_human_quran_chunks(
+                        idx, s, ayahs, sname, display,
+                        chosen_reciter, ep_cache, work, silence_path, social_wavs, prefix="soc",
+                    )
+                    if s_entry:
+                        social_meta.append(s_entry)
 
         def _save_track(wavs, mp3_out, meta_list, tag):
             if not wavs:
