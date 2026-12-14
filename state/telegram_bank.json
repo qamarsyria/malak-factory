@@ -895,6 +895,284 @@
         "audio_profile": "none",
         "vhash": "0f0f0f0f0f07070f"
       }
+    ],
+    "story_creation_jinn_cosmic_terrestrial_creation": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA7NrH58pwCZidReYDD_qFpUWyV3fmgAC8yEAAjSy-FC9Vk221WTGhz0E",
+        "msg_id": 947,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgAD8yEAAjSy-FA",
+        "md5": "b6001ec1cae767caa139b7896c229ae7",
+        "stock_id": "pixabay:59446",
+        "audio_profile": "flood",
+        "vhash": "0e1a0374e0cc077f",
+        "keywords_ar": "عظمة الخلق، سماء بركانية، أفق قديم"
+      }
+    ],
+    "story_creation_jinn_primordial_earth": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA7RrH59VRAABH5j8LgP67TIxyGI6FhkAAvQhAAI0svhQ8I7tl5Rld0E9BA",
+        "msg_id": 948,
+        "duration": 9.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "file_unique_id": "AgAD9CEAAjSy-FA",
+        "md5": "27bdca2cb75629b30f636763bb40a26a",
+        "audio_profile": "wind",
+        "vhash": "1f0f0f0f8f0d0f87",
+        "keywords_ar": "أرض قديمة، فوهات بركانية، سماء عاصفة"
+      }
+    ],
+    "story_creation_jinn_molten_fissure": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA7VrH599dOxbdH15lrEF1nZsGQwCfAAC9SEAAjSy-FCogVPTfdxS2j0E",
+        "msg_id": 949,
+        "duration": 8.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "file_unique_id": "AgAD9SEAAjSy-FA",
+        "md5": "425043cf8d1a063d55b693dd9fe11866",
+        "audio_profile": "hellfire",
+        "vhash": "0303070f0f0f0f4c",
+        "keywords_ar": "شق ناري، حمم بركانية، صخور سوداء"
+      }
+    ],
+    "story_creation_jinn_samum_fire_vortex": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA7ZrH5-kA6tjO0OZ3w0asEPl7SIrGgAC9iEAAjSy-FAqEeS9CUYL_T0E",
+        "msg_id": 950,
+        "duration": 7.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "file_unique_id": "AgAD9iEAAjSy-FA",
+        "md5": "129169f1c9a5d6db86f01fa708739db1",
+        "audio_profile": "hellfire",
+        "vhash": "d8c8c94d0e0f0f0f",
+        "keywords_ar": "نار السموم، لهب خالص، حرارة شديدة"
+      }
+    ],
+    "story_creation_jinn_micro_fissure_glow": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA7drH5_UgVlYQVTi_rSsSXB7jlxNtgAC9yEAAjSy-FDI7CT_i_vuWz0E",
+        "msg_id": 951,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "file_unique_id": "AgAD9yEAAjSy-FA",
+        "md5": "0a15a2536af07e1772e4c8fe6da849d1",
+        "audio_profile": "wind",
+        "vhash": "8081830f1f8f470e",
+        "keywords_ar": "توهج حراري، مسام الحجر، أشعة دقيقة"
+      }
+    ],
+    "story_creation_jinn_quran_samum_pillar": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA7hrH5_-qoCRRWS9RHsr-OBzzg5dcAAC-CEAAjSy-FCVZruYGDmvqj0E",
+        "msg_id": 952,
+        "duration": 10.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "file_unique_id": "AgAD-CEAAjSy-FA",
+        "md5": "9c9ac3e1bd98e3ae1c28f8c164afb809",
+        "audio_profile": "hellfire",
+        "vhash": "0f0f0f0f0f0f0f0f",
+        "keywords_ar": "نار السموم، خلق الجان، صخور بركانية"
+      }
+    ],
+    "story_creation_jinn_marij_crest": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA7lrH6Ald_iyP3lMPgcpTEwpd9IhogAC-SEAAjSy-FDMzOPQcb7owj0E",
+        "msg_id": 953,
+        "duration": 7.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "file_unique_id": "AgAD-SEAAjSy-FA",
+        "md5": "89a1ea016bfbdd4e9f1268f99486da4e",
+        "audio_profile": "hellfire",
+        "vhash": "91c363070f0f0f0e",
+        "keywords_ar": "مارج النار، أطراف اللهب، اشتعال نقي"
+      }
+    ],
+    "story_creation_jinn_flame_tongue_intermix": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA7prH6BOKrvoOUEbb0cHPAi6In8zQQAC-yEAAjSy-FBeM4g4oNea5z0E",
+        "msg_id": 954,
+        "duration": 8.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "file_unique_id": "AgAD-yEAAjSy-FA",
+        "md5": "828a673a75454fc0e080016755c7c0fb",
+        "audio_profile": "hellfire",
+        "vhash": "0d0f0f8e0c0f0f0f",
+        "keywords_ar": "لهب متداخل، ألسنة النار، نقاء الحرارة"
+      }
+    ],
+    "story_creation_jinn_swirling_crest_flame": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA7trH6B2xgsFawv02WFjnTcaAAGLNQ8AAvwhAAI0svhQ5maeHXTeeiY9BA",
+        "msg_id": 955,
+        "duration": 8.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "file_unique_id": "AgAD_CEAAjSy-FA",
+        "md5": "62c3e52abf576afc47d2965206519c2c",
+        "audio_profile": "flood",
+        "vhash": "1e0f0f9696324817",
+        "keywords_ar": "قمة اللهب، اشتعال صلب، تمازج ناري"
+      }
+    ],
+    "story_creation_jinn_quran_marij_wide": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA7xrH6CfaRdu3_a5xn4hYONVWteszgAC_iEAAjSy-FBekbgq_xrBZD0E",
+        "msg_id": 956,
+        "duration": 8.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "file_unique_id": "AgAD_iEAAjSy-FA",
+        "md5": "6fabc536b1e6d7c9aac19aa35c0e831d",
+        "audio_profile": "hellfire",
+        "vhash": "1f070f0f0f0e0f8e",
+        "keywords_ar": "مارج من نار، قدرة الخالق، جبال بركانية"
+      }
+    ],
+    "story_creation_jinn_marij_pure_radiance": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA71rH6DHejoXNiWkE3DW025VAeEVCgAC_yEAAjSy-FDOMSKOFEKyTj0E",
+        "msg_id": 957,
+        "duration": 7.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "file_unique_id": "AgAD_yEAAjSy-FA",
+        "md5": "6393beac963174180b50b13649c63502",
+        "audio_profile": "hellfire",
+        "vhash": "1e1e1f1e04262606",
+        "keywords_ar": "مارج، لهب خالص، شعلة مضيئة"
+      }
+    ],
+    "story_creation_jinn_elements_fire_clay_light": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA75rH6D0iRctUDvGFG3iP-pYiw2HdgACASIAAjSy-FBqSHShPgdp9T0E",
+        "msg_id": 958,
+        "duration": 5.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "file_unique_id": "AgADASIAAjSy-FA",
+        "md5": "4baafdedbd7eb48b890a82956aef53d1",
+        "audio_profile": "hellfire",
+        "vhash": "2707470f0f0f1f0e",
+        "keywords_ar": "عناصر الخلق، نار ونور وطين، تأمل كوني"
+      }
+    ],
+    "story_creation_jinn_serene_cosmic_glory": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA79rH6FCB9EPVRQ-U9Utyuh7BYyhzwACBCIAAjSy-FBZKTc6E3TpVT0E",
+        "msg_id": 959,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADBCIAAjSy-FA",
+        "md5": "6800f39d2470b6a769ebdaf6dfa3f1a5",
+        "stock_id": "pixabay:169951",
+        "audio_profile": "hellfire",
+        "vhash": "dfeff7bfbe2012ca",
+        "keywords_ar": "مجرة، صحراء، سكون، تأمل الخالق"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA8JrH6WyfbFz5CIC2Q99-GKddbRdrwACCyIAAjSy-FBVECjjDDCqBj0E",
+        "msg_id": 962,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "file_unique_id": "AgADCyIAAjSy-FA",
+        "md5": "afc47dc4949185acfa30f536a3ada078",
+        "audio_profile": "hellfire",
+        "vhash": "3e1f0f0f0f0f0f0f",
+        "keywords_ar": "مجرة، صحراء، سكون، تأمل الخالق"
+      }
+    ],
+    "story_creation_jinn_mysterious_fire_plains": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA8BrH6I-N-0Bv5sJgBwyNelfEkWCNgACBSIAAjSy-FA64bqrBdFpOz0E",
+        "msg_id": 960,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADBSIAAjSy-FA",
+        "md5": "02af2a56d3575f6d47dbd22afebeb301",
+        "stock_id": "pixabay:211700",
+        "audio_profile": "volcano",
+        "vhash": "7e3f1f0f03000004",
+        "keywords_ar": "نار، حجر، دخان، عالم خفي"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA8VrH6Yp1PcJ1DUhvhqFZqLk01tmYAACECIAAjSy-FCkZ6EHMjnwDT0E",
+        "msg_id": 965,
+        "duration": 7.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "file_unique_id": "AgADECIAAjSy-FA",
+        "md5": "3e2d81e0999bef2b0f4fa7a2870613c7",
+        "audio_profile": "volcano",
+        "vhash": "8d0f0f0f0f0f0f2d",
+        "keywords_ar": "نار، حجر، دخان، عالم خفي"
+      }
+    ],
+    "story_creation_jinn_divine_power_horizon": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA8FrH6KrBy0EAkfwOHdqWAr44lbs3gACBiIAAjSy-FBi6TPbVTEBDD0E",
+        "msg_id": 961,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADBiIAAjSy-FA",
+        "md5": "508a88d2aa51b5ee0bc3004e28f1f0ec",
+        "stock_id": "pixabay:9",
+        "audio_profile": "thunder",
+        "vhash": "0f0d0e0f0fcfcc0c",
+        "keywords_ar": "قدرة، أفق، عاصفة، بركان"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA8ZrH6ZPXMdiPx3dZxEZLYfeE7icnAACESIAAjSy-FCOECdcbWjjRD0E",
+        "msg_id": 966,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "file_unique_id": "AgADESIAAjSy-FA",
+        "md5": "b22679b8c57f9fcad37561e8a2d37248",
+        "audio_profile": "thunder",
+        "vhash": "0f070f0f0f890d0f",
+        "keywords_ar": "قدرة، أفق، عاصفة، بركان"
+      }
+    ],
+    "story_creation_jinn_peaceful_dawn_crags": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA8NrH6XZxbwc78R9LnmJExz1aJM2oAACDSIAAjSy-FDk1kULLSXfkj0E",
+        "msg_id": 963,
+        "duration": 8.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "file_unique_id": "AgADDSIAAjSy-FA",
+        "md5": "85fe6206ed9b6cea305ed1bb8909791b",
+        "audio_profile": "flood",
+        "vhash": "0e0707070f07071f",
+        "keywords_ar": "فجر، جبال، سكينة، أذكار"
+      }
+    ],
+    "story_creation_jinn_divine_light_protection": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACA8RrH6YCiBXA--8WGDH-auKgYkMppAACDyIAAjSy-FDX6nHJnOMr6z0E",
+        "msg_id": 964,
+        "duration": 8.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "file_unique_id": "AgADDyIAAjSy-FA",
+        "md5": "a8ac6eb0b314d62d19a25220d1e83edb",
+        "audio_profile": "flood",
+        "vhash": "171d0f0f0f0f0f0f",
+        "keywords_ar": "نور، حفظ، سماء، سكون"
+      }
     ]
   },
   "last_update_id": 268979117,
