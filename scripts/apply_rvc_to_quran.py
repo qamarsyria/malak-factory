@@ -1,11 +1,12 @@
 """
 apply_rvc_to_quran.py — تطبيق البصمات الصوتية على آيات القرآن فقط في حلقات القصص
 - النسب المضبوطة: 65% القارئ الأصلي + 30% بصمة clean.pth (pitch=-6) + 5% بصمة ملك malak.pth (pitch=+6).
-- يحمّل محرك RVC (infer.vc.modules.VC / infer.modules.vc.modules) مرة واحدة في الذاكرة لكل موديل لتفادي Timeout.
+- يحمّل محرك RVC (infer.vc.modules.VC / infer.modules.vc.modules) مرة واحدة في الذاكرة ويستدعي vc_single بالمعاملات الفعلية.
 - يُبقي فقرات السرد (Gemini) كما هي بدون RVC للحفاظ على نقائها.
 - يضيف صدى المسجد الهادئ ويحدّث مدد _meta.json لتبقى الترجمة والرسم العثماني متطابقة تماماً مع الصوت.
 """
 
+import inspect
 import json
 import math
 import os
@@ -109,7 +110,7 @@ def _get_inprocess_rvc(model_filename: str):
             _RVC_ENGINE["cfg"] = cfg
             _RVC_ENGINE["VC_cls"] = VC
             _RVC_ENGINE["sf"] = sf
-            print("   ⚡ تم تحميل مكتبة RVC (infer.vc.modules) بنجاح.", flush=True)
+            print("   ⚡ تم تحميل مكتبة RVC بنجاح.", flush=True)
 
         orig_cwd = os.getcwd()
         try:
@@ -176,30 +177,41 @@ def run_rvc_fast(
     vc, sf = _get_inprocess_rvc(model_filename)
     if vc is not None and sf is not None:
         idx_abs = str((RVC_DIR / index_rel).resolve()) if index_rel else ""
+        sig = inspect.signature(vc.vc_single)
+        all_vals = {
+            "sid": 0,
+            "input_audio_path": str(in_wav.resolve()),
+            "input_audio": str(in_wav.resolve()),
+            "audio_path": str(in_wav.resolve()),
+            "f0_up_key": int(pitch),
+            "pitch": int(pitch),
+            "f0_file": None,
+            "f0_method": "rmvpe",
+            "file_index": idx_abs,
+            "file_index2": idx_abs,
+            "index_rate": float(index_rate),
+            "filter_radius": 3,
+            "resample_sr": 0,
+            "tgt_sr": 0,
+            "rms_mix_rate": float(rms_mix),
+            "protect": float(protect),
+        }
+        call_kw = {k: all_vals[k] for k in sig.parameters if k in all_vals}
+
         orig_cwd = os.getcwd()
         try:
             os.chdir(str(RVC_DIR))
-            _, tgt_opt = vc.vc_single(
-                0,
-                str(in_wav.resolve()),
-                int(pitch),
-                None,
-                "rmvpe",
-                idx_abs,
-                idx_abs,
-                float(index_rate),
-                3,
-                0,
-                float(rms_mix),
-                float(protect),
-            )
+            _, tgt_opt = vc.vc_single(**call_kw)
             if isinstance(tgt_opt, (tuple, list)) and len(tgt_opt) == 2 and tgt_opt[1] is not None:
                 tgt_sr, audio_opt = tgt_opt
                 sf.write(str(out_wav.resolve()), audio_opt, int(tgt_sr))
                 if out_wav.exists() and out_wav.stat().st_size >= 1000:
                     return
         except Exception as e:
-            print(f"   ⚠️ تعذر استدعاء vc_single ({model_filename}: {str(e)[:120]}) — التبديل إلى CLI.", flush=True)
+            print(
+                f"   ⚠️ تعذر استدعاء vc_single ({model_filename} | params={list(sig.parameters.keys())}: {str(e)[:120]}) — التبديل إلى CLI.",
+                flush=True,
+            )
             _RVC_ENGINE["failed"] = True
         finally:
             os.chdir(orig_cwd)
@@ -318,7 +330,6 @@ def convert_ayah_with_clean(
             flush=True,
         )
 
-    # 1) البصمة الأولى: clean.pth (30%, pitch=-6)
     run_rvc_fast(
         pre_cleaned, clean_raw,
         "clean.pth", "assets/weights/clean.pth", clean_idx,
@@ -326,7 +337,6 @@ def convert_ayah_with_clean(
     )
     _postprocess_rvc_track(clean_raw, dry_clean, tempo_fast)
 
-    # 2) تجهيز الصوت الأصلي (65%) بنفس مستوى الصوت (-16 LUFS)
     subprocess.run(
         [
             "ffmpeg", "-y", "-i", str(src_for_rvc),
@@ -338,7 +348,6 @@ def convert_ayah_with_clean(
     orig_dur = get_dur(orig_clean)
     clean_align = _sync_tempo_filter(orig_dur, get_dur(dry_clean))
 
-    # 3) بصمة ملك (5%, pitch=+6) إن توفرت + المزج النهائي
     if malak_info is not None:
         m_fname, m_rel, m_idx = malak_info
         run_rvc_fast(
@@ -382,7 +391,6 @@ def convert_ayah_with_clean(
             check=True, capture_output=True,
         )
 
-    # 4) صدى مسجد هادئ ومتزن للمزيج النهائي للآية
     dry_dur = get_dur(mixed_dry)
     echoed_tmp = out_wav.with_name(out_wav.stem + "_echo.wav")
     af_echo = (
