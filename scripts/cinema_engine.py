@@ -1,10 +1,10 @@
 """
-cinema_engine.py — محرك الواقعية السينمائية (24 FPS + رسم Gemini/FLUX-dev/Z-Image + تحريك I2V سلس + صفر نساء)
+cinema_engine.py — محرك الواقعية السينمائية (تفسير السعدي+الميسر+ابن كثير | تزامن صوتي فعلي | حارس رباعي بعد التحريك | 24 FPS)
 الترتيب الصارم لكل لقطة:
-1) مخزن تلجرام: الشرائح اليدوية والمرسومة سابقاً فقط (manual / ai_drawn) المطابقة للطلب.
-2) الرسم بالذكاء الاصطناعي بأعلى جودة مجانية (deAPI أو Gemini Image / Z-Image-Turbo / FLUX.1-dev + تحريك I2V Wan2.2/LTX).
-3) عند تعذر الرسم أو I2V: مخزن تلجرام (stock) ثم فيديوهات Pexels / Pixabay الحقيقية فقط (بدون صور ثابتة).
-4) المؤثرات الصوتية: تسجيلات طبيعية حقيقية (Freesound / Wikimedia) خفيفة ومتزامنة فقط مع اللقطات المتحركة.
+1) مخزن تلجرام: الشرائح اليدوية والمرسومة سابقاً فقط (manual / ai_drawn) المفحوصة على 4 إطارات.
+2) الرسم بالذكاء الاصطناعي بأسلوب معزول لمزاج اللقطة + تحريك I2V + فحص الشبكة الرباعية بعد التحريك قبل القبول والحفظ.
+3) عند تعذر الرسم أو I2V: مخزن تلجرام (stock) ثم فيديوهات Pexels / Pixabay الحقيقية فقط.
+4) المؤثرات الصوتية: تسجيلات طبيعية حقيقية خفيفة متزامنة بالثانية مع كل شريحة متحركة.
 """
 
 from __future__ import annotations
@@ -89,13 +89,53 @@ _BANK_LOCK = threading.Lock()
 _SFX_LOCK = threading.Lock()
 _LAST_VISION_TS = 0.0
 
-PHOTOREAL_NATURE_STYLE = (
-    "masterpiece luminous 3D nature and hyper-realistic cinema fusion, Unreal Engine 5.4 path-traced lighting, "
-    "deep emerald and obsidian shadows contrasted with warm golden hour volumetric sunbeams, "
-    "crystal clear shimmering water reflections and gentle ripples, lush micro-detailed foliage, "
-    "atmospheric dawn mist, rich cinematic color grading, vertical 9:16 portrait framing, 8k ultra detailed, "
-    "no text, no watermark, no border, no people"
-)
+STYLE_BY_MOOD = {
+    "serenity_quran": (
+        "masterpiece luminous 3D nature and hyper-realistic cinema fusion, Unreal Engine 5.4 path-traced lighting, "
+        "deep emerald shadows contrasted with warm golden hour volumetric sunbeams, crystal clear water reflections, "
+        "lush foliage, atmospheric dawn mist, vertical 9:16 portrait framing, 8k ultra detailed, no text, no people, no fire"
+    ),
+    "sacred_heritage": (
+        "masterpiece luminous 3D nature and hyper-realistic cinema fusion, Unreal Engine 5.4 path-traced lighting, "
+        "warm golden dawn sunbeams through lush valleys and calm crystal water, atmospheric morning mist, "
+        "vertical 9:16 portrait framing, 8k ultra detailed, no text, no people, no fire"
+    ),
+    "cosmic_awe": (
+        "hyper-realistic deep space documentary cinema photography, vast luminous Milky Way starry sky and subtle cosmic dust "
+        "above serene dark mountain peaks or quiet desert horizon, crisp natural depth, "
+        "vertical 9:16 portrait framing, 8k ultra detailed, no text, no explosions, no fireballs, no people"
+    ),
+    "ancient_civilization": (
+        "hyper-realistic historical documentary cinema photography, sunlit desert sandstone canyons and ancient carved stone valleys, "
+        "warm golden hour directional sunlight, gentle drifting desert sand, "
+        "vertical 9:16 portrait framing, 8k ultra detailed, no text, no lush jungle waterfalls"
+    ),
+    "storm_trial": (
+        "hyper-realistic dramatic documentary cinema photography, towering dark thunderclouds, wind-swept desert dunes or stormy ocean swells, "
+        "authentic natural storm lighting, vertical 9:16 portrait framing, 8k ultra detailed, no text, no fantasy monsters, no people"
+    ),
+    "wrath_torment": (
+        "hyper-realistic volcanic geology documentary photography, barren dark basalt cliffs and distant glowing magma cracks beneath heavy ash smoke, "
+        "scorching dry desert heat haze, crimson underground glow, vertical 9:16 portrait framing, 8k ultra detailed, "
+        "strictly no water, no waterfall, no river, no green foliage, no wings, no creatures, no mushroom explosion, no people"
+    ),
+}
+
+MOTION_BY_MOOD = {
+    "serenity_quran": "smooth continuous fluid cinematic video motion, gentle water ripples, swaying green leaves, drifting golden mist and sunbeams, 24fps",
+    "sacred_heritage": "smooth continuous fluid cinematic video motion, gentle water flow, soft drifting dawn mist, warm light rays, 24fps",
+    "cosmic_awe": "slow majestic camera drift beneath slowly rotating starry Milky Way night sky, subtle drifting cosmic mist, 24fps",
+    "ancient_civilization": "smooth documentary camera glide, wind blowing fine sand across sunlit sandstone canyons, realistic daylight, 24fps",
+    "storm_trial": "dramatic rolling storm clouds, surging ocean waves or sweeping desert wind, natural atmospheric motion, 24fps",
+    "wrath_torment": "realistic slow volcanic heat shimmer, gently drifting dark ash smoke and glowing lava embers over barren black basalt rock, strictly no water, no wings, no faces, 24fps",
+}
+
+NEGATIVE_BY_MOOD = {
+    "wrath_torment": "water, waterfall, lake, river, pond, stream, green leaves, foliage, forest, plants, mushroom cloud, nuclear explosion, wings, feathers, monster, demon, skull, eyes, face in smoke, ",
+    "cosmic_awe": "mushroom cloud, nuclear explosion, fireball, wings, demon, monster, face in clouds, water splash, ",
+    "serenity_quran": "fire, flames, lava, magma, explosion, volcano, smoke, ash, ",
+    "sacred_heritage": "fire, flames, lava, magma, explosion, volcano, smoke, ash, ",
+}
 
 CINEMATIC_HUMAN_STYLE = (
     "hyper-realistic historical epic cinema photography with luminous golden hour volumetric lighting, "
@@ -110,14 +150,15 @@ BASE_NEGATIVE = (
     "modern car, airplane, skyscraper, electricity pole, neon sign, wristwatch, modern clothing, suit, jeans, "
     "gift ribbon, text, words, letters, watermark, logo, signature, border, book, notebook, diary, "
     "fairy lights, string lights, christmas lights, party lights, disco, sparklers, fireworks, "
-    "glowing halo around head, angelic wings, idol statue, sculpture, church, cross, crucifix, "
+    "glowing halo around head, angelic wings, wings, feathers, demon, monster, skull, eyes in smoke, "
+    "mushroom cloud, nuclear explosion, idol statue, sculpture, church, cross, crucifix, "
     "bell tower, cathedral, nudity, revealing clothes, bikini, woman, women, female, girl, girls, lady, ladies, "
     "hijab, niqab, abaya, burqa, bride, mother, sister, daughter, actress"
 )
 
 NO_ANIMALS_ADDON = (
     "animal, animals, wildlife, giraffe, ram, sheep, goat, cow, horse, camel, deer, wolf, "
-    "dog, bird, eagle, fish, snake, butterfly, insect, creature, monster, "
+    "dog, bird, eagle, fish, snake, butterfly, insect, creature, monster, wings, "
 )
 
 NO_HUMANS_ADDON = (
@@ -136,6 +177,13 @@ _FORBIDDEN_STOCK_RE = re.compile(
     re.IGNORECASE,
 )
 
+_FORBIDDEN_PROMPT_WORDS_RE = re.compile(
+    r"\b(?:colorful|rainbow|wool|invisible|static|vortex|mushroom\s*cloud|nuclear\s*explosion|"
+    r"energy\s*beam|magic|magical|wings?|feathers?|angels?|cherubs?|demons?|monsters?|skulls?|"
+    r"prophet|messenger|companions?)\b",
+    re.IGNORECASE,
+)
+
 _FORBIDDEN_HUMAN_ENTITIES_RE = re.compile(
     r"(?:^|[^\u0621-\u064A])(?:و|ف|ب|ل|ك)?(?:ال)?(?:"
     r"الله|جل جلاله|سبحانه|رب العالمين|ربي|ربنا|الرحمن|الخالق|"
@@ -149,7 +197,7 @@ _FORBIDDEN_HUMAN_ENTITIES_RE = re.compile(
     r"طلحة|الزبير|عبد الرحمن بن عوف|سعد بن أبي وقاص|سعيد بن زيد|أبو عبيدة|ابو عبيدة|"
     r"بلال|خالد بن الوليد|سلمان الفارسي|عمار بن ياسر|حمزة|العباس|الحسن|الحسين|"
     r"أنس بن مالك|أبو هريرة|ابو هريرة|ابن عباس|ابن مسعود|معاذ بن جبل|أبي بن كعب|"
-    r"أم المؤمنين|أمهات المؤمنين|مريم|آسية|اسيه|خديجة|عائشة|فاطمة|حفصة|زينب|"
+    r"عشرة مبشرين|مبشرين بالجنة|أم المؤمنين|أمهات المؤمنين|مريم|آسية|اسيه|خديجة|عائشة|فاطمة|حفصة|زينب|"
     r"هاجر|سارة|أم سلمة|صفية|جويرية|ميمونة|سودة|رملة|سمية|أسماء|خولة|"
     r"امرأة|المرأة|نساء|النساء|زوجة|زوجته|والدة|والدته|أمه|أمهات|ابنة|ابنته|بنت|فتاة|أخت|أخته|مؤمنة|مسلمة"
     r")(?=$|[^\u0621-\u064A])"
@@ -157,7 +205,7 @@ _FORBIDDEN_HUMAN_ENTITIES_RE = re.compile(
 
 _FORBIDDEN_GHAYB_RE = re.compile(
     r"(?:^|[^\u0621-\u064A])(?:و|ف|ب|ل|ك)?(?:ال)?(?:"
-    r"عرش|كرسي|لوح|مقادير|سدرة|منتهى|سماوات|أفلاك|قيامة|حساب|صراط|ميزان|برزخ|جنة|جنات|فردوس|جهنم|جحيم|نار|سعير|خلق"
+    r"عرش|كرسي|لوح|مقادير|سدرة|منتهى|سماوات|أفلاك|قيامة|حساب|صراط|ميزان|برزخ|جنة|جنات|فردوس|جهنم|جحيم|نار|سعير|خلق|جن|جان|إبليس|شياطين|شيطان"
     r")(?=$|[^\u0621-\u064A])"
 )
 
@@ -184,15 +232,15 @@ MOOD_PALETTES = {
         "default_sfx": "thunder",
     },
     "serenity_quran": {
-        "desc": "tranquil deep emerald mountain lake, cascading turquoise waterfalls and soft golden dawn mist, serene sacred stillness",
+        "desc": "tranquil deep emerald mountain lake, crystal river and soft golden dawn mist, serene sacred stillness",
         "default_sfx": "water_spring",
     },
     "sacred_heritage": {
-        "desc": "peaceful sunlit paradise valley, crystal mountain waterfall, warm dawn sunbeams through lush green foliage",
+        "desc": "peaceful sunlit paradise valley, crystal mountain stream, warm dawn sunbeams through lush green foliage",
         "default_sfx": "water_spring",
     },
     "wrath_torment": {
-        "desc": "terrifying roaring volcanic molten lava chasm, dark storm ash clouds and crimson heat glow, dramatic volumetric lighting",
+        "desc": "barren dark volcanic basalt wasteland with glowing magma fissures and heavy storm ash clouds, scorching heat haze",
         "default_sfx": "hellfire",
     },
 }
@@ -208,9 +256,9 @@ SFX_ALIASES = {
 
 SFX_PROFILES: dict[str, dict] = {
     "hellfire": {
-        "queries": ["wildfire roaring flames", "forest fire blazing", "raging fire inferno", "fire crackling roar"],
+        "queries": ["wildfire flames no speech", "forest fire blazing", "raging fire inferno", "fire crackling roar"],
         "required": {"fire", "flame", "flames", "inferno", "wildfire", "blaze", "burning", "roar", "crackling"},
-        "forbidden": {"bird", "birds", "chirp", "water", "river", "stream", "rain", "ocean", "sea", "wave", "waves", "waterfall", "candle", "match", "lighter", "stove", "bbq", "grill", "pan", "firework", "fireworks"},
+        "forbidden": {"bird", "birds", "chirp", "water", "river", "stream", "rain", "ocean", "sea", "wave", "waves", "waterfall", "candle", "match", "lighter", "stove", "bbq", "grill", "pan", "firework", "fireworks", "people", "talking", "crowd"},
         "wiki_cats": ["Category:Sounds of burning", "Category:Sounds of fire"],
         "wiki_queries": ["wildfire", "forest fire", "fire crackling", "burning fire"],
         "post_af": "highpass=f=85,lowpass=f=6400",
@@ -253,9 +301,9 @@ SFX_PROFILES: dict[str, dict] = {
         "allow_birds": True, "allow_water": True, "allow_fire": False, "gain": 0.90,
     },
     "wind": {
-        "queries": ["howling wind", "desert wind blowing", "strong wind outdoor", "wind gust nature", "wind blowing trees"],
+        "queries": ["natural wind field recording", "desert wind ambient", "strong wind outdoor", "wind gust nature", "wind blowing trees"],
         "required": {"wind", "gale", "howl", "howling", "breeze", "hurricane", "tornado", "blizzard", "sandstorm", "gust", "storm"},
-        "forbidden": {"bird", "birds", "chirp", "water", "rain", "door", "chime"},
+        "forbidden": {"bird", "birds", "chirp", "water", "rain", "door", "chime", "synth", "drone"},
         "wiki_cats": ["Category:Recordings of wind"],
         "wiki_queries": ["wind blowing", "howling wind", "gale wind", "desert wind"],
         "post_af": "highpass=f=85,lowpass=f=4600",
@@ -350,6 +398,9 @@ _GENERIC_BACKUP_STOCK_QUERIES = [
     "night sky stars mountains",
 ]
 
+_SURAH_SIMPLE_MEM: dict[int, list[str]] = {}
+_SAADI_SURAH_MEM: dict[int, dict[int, str]] = {}
+
 _RUNTIME_STATE = {
     "hf_checked": False,
     "zerogpu_exhausted": False,
@@ -383,7 +434,6 @@ def _norm_ar(text: str) -> str:
 
 
 def _ar_skeleton(text: str) -> str:
-    """هيكل مقارن يتجاوز اختلاف الألف الخنجرية العثمانية مثل (السموت / السماوات)."""
     t = _norm_ar(text)
     t = re.sub(r"[^\u0621-\u064A\s]", "", t)
     words = [w[0] + w[1:].replace("ا", "") if len(w) > 2 else w for w in t.split()]
@@ -391,7 +441,6 @@ def _ar_skeleton(text: str) -> str:
 
 
 def _find_anchor_pos(raw_text: str, anchor_phrase: str) -> float:
-    """يعيد نسبة موضع بداية جملة الانتقال (0.0 .. 1.0) بدقة حتى مع الرسم العثماني."""
     if not raw_text or not anchor_phrase:
         return -1.0
     nf = _norm_ar(raw_text)
@@ -414,29 +463,33 @@ def _find_anchor_pos(raw_text: str, anchor_phrase: str) -> float:
     return -1.0
 
 
-def _infer_matching_sfx(c_text: str, planned_sfx: str, mood: str) -> str:
-    """يضمن مطابقة المؤثر الصوتي (خصوصاً الرياح والماء والنار والرعد) لكلمات الشريحة ومعناها."""
+def _infer_matching_sfx(c_text: str, planned_sfx: str, mood: str, prompt_en: str = "") -> str:
     norm = _norm_ar(c_text)
+    p_low = (prompt_en or "").lower()
+    sfx = _normalize_sfx_profile(planned_sfx, mood)
+
+    # منع صوت الشلال على لقطة نهر هادئ لا تحتوي شلالاً
+    if sfx == "waterfall" and "waterfall" not in p_low and "cascade" not in p_low:
+        sfx = "water_spring"
+    if mood == "wrath_torment" and sfx in ("water_spring", "waterfall", "birds", "rain"):
+        sfx = "hellfire" if "lava" in p_low or "magma" in p_low or "fire" in p_low else "wind"
+
     if not norm:
-        return _normalize_sfx_profile(planned_sfx, mood)
+        return sfx
 
     if any(w in norm for w in ("نار", "جهنم", "جحيم", "سعير", "حريق", "لهب", "شواظ")):
-        return "hellfire"
-    if any(w in norm for w in ("زلزل", "زلزلت", "رجفه", "صيحه", "دكا", "خسف")):
-        return "earthquake"
+        if sfx in ("none", "wind", "water_spring", "waterfall"):
+            return "hellfire"
+    if any(w in norm for w in ("زلزل", "زلزلت", "رجفه", "صيحه", "دكا", "خسف", "عهن")):
+        if sfx in ("none",):
+            return "earthquake"
     if any(w in norm for w in ("رعد", "برق", "صاعقه", "صواعق")):
-        return "thunder"
-    if any(w in norm for w in ("مطر", "امطار", "غيث", "وابل", "صيب", "ودق")):
-        return "rain"
+        if sfx in ("none", "wind"):
+            return "thunder"
     if any(w in norm for w in ("ريح", "رياح", "عاصف", "عواصف", "صرصر", "ذاريات", "مرسلات", "هبوب", "اعصار")):
-        return "wind"
-    if any(w in norm for w in ("بحر", "يم", "موج", "طوفان", "سفينه", "فلك", "غرق")):
-        return "flood"
-    if any(w in norm for w in ("شلال", "شلالات")):
-        return "waterfall"
-    if any(w in norm for w in ("نهر", "انهار", "عيون", "ينبوع", "ماء", "سيل", "جدول")):
-        return "water_spring"
-    return _normalize_sfx_profile(planned_sfx, mood)
+        if sfx in ("none",):
+            return "wind"
+    return sfx
 
 
 def _file_md5(path: Path) -> str:
@@ -560,7 +613,7 @@ def _get_gemini_pool_and_models():
             if clean_m and clean_m not in seen:
                 seen.add(clean_m)
                 models.append(clean_m)
-        for fb in ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite"):
+        for fb in ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite"):
             if fb not in seen:
                 seen.add(fb)
                 models.append(fb)
@@ -601,7 +654,7 @@ def _call_gemini_json(parts: list[dict], timeout: int = 45, max_tokens: int = 40
                     "responseMimeType": "application/json",
                 }
                 if use_temperature:
-                    gen_cfg["temperature"] = 0.20
+                    gen_cfg["temperature"] = 0.15
                 if use_thinking:
                     tc = _thinking_cfg(model)
                     if tc:
@@ -660,6 +713,107 @@ def _call_gemini_json(parts: list[dict], timeout: int = 45, max_tokens: int = 40
                 tries += 1
                 _advance_pool(pool)
     return None
+
+
+# ==============================================================================
+# 📚 جلب التفاسير المعتمدة (السعدي + الميسر + ابن كثير) + الآيات المحيطة
+# ==============================================================================
+
+def _get_surah_simple_list(surah: int) -> list[str]:
+    if surah in _SURAH_SIMPLE_MEM:
+        return _SURAH_SIMPLE_MEM[surah]
+    try:
+        r = requests.get(f"https://api.alquran.cloud/v1/surah/{surah}/quran-simple-clean", timeout=12)
+        if r.status_code == 200:
+            ays = [(x.get("text") or "").strip() for x in (r.json().get("data") or {}).get("ayahs", [])]
+            if ays:
+                _SURAH_SIMPLE_MEM[surah] = ays
+                return ays
+    except Exception:
+        pass
+    return []
+
+
+def _get_saadi_surah_map(surah: int) -> dict[int, str]:
+    if surah in _SAADI_SURAH_MEM:
+        return _SAADI_SURAH_MEM[surah]
+    urls = (
+        f"https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@main/tafsir/ar-tafseer-al-saddi/{surah}.json",
+        f"https://raw.githubusercontent.com/spa5k/tafsir_api/main/tafsir/ar-tafseer-al-saddi/{surah}.json",
+    )
+    for url in urls:
+        try:
+            r = requests.get(url, timeout=12)
+            if r.status_code == 200:
+                mp = {}
+                for row in (r.json().get("ayahs") or []):
+                    an = int(row.get("ayah") or 0)
+                    tx = (row.get("text") or "").strip()
+                    if an and tx:
+                        mp[an] = tx
+                if mp:
+                    _SAADI_SURAH_MEM[surah] = mp
+                    return mp
+        except Exception:
+            continue
+    return {}
+
+
+def _fetch_ayah_tafsirs_and_context(surah: int, ayah_list: list[int]) -> dict:
+    if not surah or not ayah_list:
+        return {}
+    tdir = _cache_root() / "tafsir_cache"
+    tdir.mkdir(parents=True, exist_ok=True)
+    sig = f"{surah}_{ayah_list[0]}_{ayah_list[-1]}"
+    cfile = tdir / f"tafsir_{sig}.json"
+    if cfile.exists():
+        try:
+            return json.loads(cfile.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+
+    surah_ays = _get_surah_simple_list(surah)
+    saadi_map = _get_saadi_surah_map(surah)
+
+    prev_txt = surah_ays[ayah_list[0] - 2] if (surah_ays and ayah_list[0] >= 2 and (ayah_list[0] - 2) < len(surah_ays)) else ""
+    next_txt = surah_ays[ayah_list[-1]] if (surah_ays and ayah_list[-1] < len(surah_ays)) else ""
+
+    saadi_parts, muyassar_parts, kathir_parts = [], [], []
+    for a in ayah_list[:3]:
+        if a in saadi_map:
+            saadi_parts.append(saadi_map[a][:450])
+        try:
+            r = requests.get(f"https://api.alquran.cloud/v1/ayah/{surah}:{a}/ar.muyassar", timeout=10)
+            if r.status_code == 200:
+                m_txt = ((r.json().get("data") or {}).get("text") or "").strip()
+                if m_txt:
+                    muyassar_parts.append(m_txt[:350])
+        except Exception:
+            pass
+        try:
+            r2 = requests.get(f"https://api.quran.com/api/v4/tafsirs/14/by_ayah/{surah}:{a}", timeout=10)
+            if r2.status_code == 200:
+                raw_ik = ((r2.json().get("tafsir") or {}).get("text") or "").strip()
+                clean_ik = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", raw_ik)).strip()
+                # إزالة الأسانيد الطويلة للتركيز على المعنى
+                clean_ik = re.sub(r"(?:حدثنا|أخبرنا|عن\s+[^\s]+){2,}", "", clean_ik).strip()
+                if clean_ik:
+                    kathir_parts.append(clean_ik[:450])
+        except Exception:
+            pass
+
+    out = {
+        "context_before": prev_txt,
+        "context_after": next_txt,
+        "tafsir_saadi": " | ".join(saadi_parts)[:900],
+        "tafsir_muyassar": " | ".join(muyassar_parts)[:700],
+        "tafsir_ibn_kathir": " | ".join(kathir_parts)[:700],
+    }
+    try:
+        cfile.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        pass
+    return out
 
 
 def _auto_tag_manual_bridge(video_path: Path, raw_cap: str = "") -> dict | None:
@@ -792,7 +946,7 @@ def _tag_matches_shot(tag: str, mood: str, narration_ar: str, allow_humans: bool
 def _extract_video_frames(video_path: Path, max_frames: int = 4) -> list[Path]:
     fdir = Path(tempfile.mkdtemp(prefix=f"frm_{video_path.stem[:12]}_"))
     dur = max(0.8, _get_vid_dur(video_path) or 4.0)
-    fracs = (0.12, 0.36, 0.62, 0.86)[:max_frames]
+    fracs = (0.14, 0.39, 0.64, 0.88)[:max_frames]
     frames: list[Path] = []
     for i, fr in enumerate(fracs):
         fp = fdir / f"f_{i:02d}.jpg"
@@ -814,7 +968,6 @@ def _extract_video_frames(video_path: Path, max_frames: int = 4) -> list[Path]:
 
 
 def _verify_video_motion(mp4_path: Path) -> bool:
-    """يتحقق من وجود حركة فعلية حقيقية في ملف الفيديو حتى لا يمر أي إطار ثابت متجمد."""
     if np is None or not mp4_path.exists():
         return True
     frames = _extract_video_frames(mp4_path, max_frames=4)
@@ -896,6 +1049,101 @@ def _frames_have_burned_text(frames: list[Path]) -> bool:
     except Exception:
         pass
     return False
+
+
+def _vision_guard_video_grid(
+    frames: list[Path],
+    allow_humans: bool,
+    allow_animals: bool,
+    expected_scene: str,
+    narration_ar: str,
+    mood: str = "",
+) -> tuple[bool, str]:
+    """يفحص 4 لقطات من الفيديو في شبكة واحدة بعد التحريك لمنع هلوسة الأجنحة أو الوجوه أو الخلط غير المنطقي."""
+    global _LAST_VISION_TS
+    if not frames:
+        return False, "no_frames"
+    if len(frames) == 1:
+        return _vision_guard_check(frames[0], allow_humans, allow_animals, expected_scene, narration_ar, require_gemini=True)
+
+    try:
+        grid = Image.new("RGB", (540, 960), (0, 0, 0))
+        for i, p in enumerate(frames[:4]):
+            with Image.open(p) as im:
+                rgb = ImageOps.exif_transpose(im).convert("RGB").resize((270, 480), Image.Resampling.BILINEAR)
+                grid.paste(rgb, ((i % 2) * 270, (i // 2) * 480))
+        buf = io.BytesIO()
+        grid.save(buf, format="JPEG", quality=82)
+        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+    except Exception as e:
+        return False, f"grid_fail: {e}"
+
+    human_rule = (
+        "Ordinary historical MEN ONLY in modest robes/turbans ARE ALLOWED. "
+        "STRICTLY REJECT ANY women/girls (even veiled/hijab/niqab), glowing halos, wings, prophets, or modern clothes."
+        if allow_humans
+        else "ZERO humans, faces, hands, silhouettes, crowds, women, angels, or winged/humanoid figures allowed in ANY of the 4 panels."
+    )
+    animal_rule = (
+        "Natural animals relevant to the story are allowed if realistic."
+        if allow_animals
+        else "ZERO animals, birds, wings, feathers, or creatures allowed in ANY panel."
+    )
+
+    guard_prompt = f"""Inspect ALL 4 sequential panels (2x2 grid) of this animated video clip strictly for Sharia compliance, hallucinations, and physical realism.
+Intended scene ({mood}): "{expected_scene[:200]}"
+Arabic text context: "{narration_ar[:180]}"
+
+STRICT REJECTION RULES across ALL 4 panels:
+1. {human_rule}
+2. {animal_rule}
+3. Reject if ANY woman/girl/hijab/niqab appears in ANY panel.
+4. Reject if ANY frame hallucinates wings, monster/demon faces, glowing eyes in smoke/fire/clouds, mushroom explosion, or floating magical energy beams.
+5. Reject physically illogical mixtures (e.g. a fire pillar erupting inside a lush forest waterfall, or indoor/cartoon/clipart artifacts, or artificial party/fairy lights, or burned text/watermarks).
+6. Reject if any panel breaks visual logic or looks like random rainbow colors.
+
+Return ONLY JSON:
+{{
+  "has_wings_or_hallucinated_face": false,
+  "has_illogical_mix": false,
+  "has_women_or_forbidden_humans": false,
+  "has_unwanted_animals": false,
+  "has_text_or_cartoon": false,
+  "matches_scene": true,
+  "safe": true,
+  "reason": "short reason"
+}}"""
+
+    with _VISION_LOCK:
+        gap = 0.7 - (time.time() - _LAST_VISION_TS)
+        if gap > 0:
+            time.sleep(gap)
+        res = _call_gemini_json(
+            [
+                {"inline_data": {"mime_type": "image/jpeg", "data": b64}},
+                {"text": guard_prompt},
+            ],
+            timeout=28,
+            max_tokens=512,
+        )
+        _LAST_VISION_TS = time.time()
+
+    if res:
+        if (
+            res.get("has_wings_or_hallucinated_face")
+            or res.get("has_illogical_mix")
+            or res.get("has_women_or_forbidden_humans")
+            or res.get("has_unwanted_animals")
+            or res.get("has_text_or_cartoon")
+            or not res.get("matches_scene", True)
+            or not res.get("safe", True)
+        ):
+            return False, str(res.get("reason", "video_grid_rejected"))
+        return True, "ok"
+
+    if _frames_have_human(frames):
+        return False, "local_cv_detected_human"
+    return False, "gemini_unavailable_for_video_grid"
 
 
 def _pull_from_bank_by_origins(
@@ -981,13 +1229,13 @@ def _pull_from_bank_by_origins(
                 if _frames_have_burned_text(frames) or ((not allow_humans) and _frames_have_human(frames)):
                     bad = True
                 else:
-                    ok_v, reason = _vision_guard_check(
-                        frames[len(frames) // 2],
+                    ok_v, reason = _vision_guard_video_grid(
+                        frames,
                         allow_humans=allow_humans,
                         allow_animals=allow_animals,
                         expected_scene=expected_scene,
                         narration_ar=narration_ar,
-                        require_gemini=True,
+                        mood=mood,
                     )
                     if not ok_v:
                         bad = True
@@ -1049,73 +1297,36 @@ def _store_clip_to_bank(
             print(f"   ⚠️ تعذر حفظ #{clean_tag} بالمخزن: {str(e)[:80]}", flush=True)
 
 
-def _build_story_visual_bible(ep_title: str, segments: list) -> dict:
-    full_summary_parts = []
-    for seg in segments[:14]:
-        st = seg.get("type", "narration")
-        if st in ("cta", "outro"):
-            continue
-        txt = " ".join(((c.get("_plain_ar") or c.get("text") or "").strip()) for c in seg.get("chunks", []))
-        if txt:
-            full_summary_parts.append(f"[{st}] {txt[:240]}")
-    story_digest = "\n".join(full_summary_parts)[:2400]
-
-    prompt = f"""Analyze this Arabic Islamic story/episode and create a cohesive Story Visual Bible so all scenes feel like ONE continuous documentary film:
-Title: "{ep_title}"
-Story Excerpt:
-{story_digest}
-
-Rules:
-- Choose ONE coherent historical/natural world matching the story.
-- List 3-5 concrete physical story props/settings from the narrative (never women, never books/notebooks).
-- Define a consistent rich cinematic lighting/color anchor (e.g. deep emerald-teal shadows with luminous warm golden hour sunbeams and crystal reflections).
-
-Return ONLY JSON:
-{{
-  "story_world": "15-word description of the main unified setting and historical era",
-  "story_props": ["prop 1", "prop 2", "prop 3"],
-  "episode_anchor": "14-word consistent cinematic color grading and luminous volumetric lighting anchor"
-}}"""
-    res = _call_gemini_json([{"text": prompt}], timeout=30, max_tokens=512)
-    if res and res.get("story_world"):
-        return {
-            "story_world": re.sub(r"[^\x20-\x7E]", " ", str(res.get("story_world", ""))).strip(),
-            "story_props": [re.sub(r"[^\x20-\x7E]", " ", str(p)).strip() for p in (res.get("story_props") or [])[:5]],
-            "episode_anchor": re.sub(r"[^\x20-\x7E]", " ", str(res.get("episode_anchor", ""))).strip()
-            or "deep emerald shadows with warm golden hour volumetric sunbeams and rich realism",
-        }
-    return {
-        "story_world": "ancient Middle Eastern stone villages, desert dunes, and sunlit emerald valleys",
-        "story_props": ["brass lantern", "aged stone arch", "carved wooden doorway"],
-        "episode_anchor": "deep emerald shadows with warm golden hour volumetric sunbeams and rich realism",
-    }
-
-
 def _target_shots_for_duration(c_dur: float, is_quran: bool) -> int:
-    if is_quran:
-        return 3 if c_dur >= 24.0 else (2 if c_dur >= 12.0 else 1)
-    if c_dur < 8.5:
+    # كل شريحة بحدود 4-5.5 ثانية كي لا تتكرر اللقطة بشكل ممل داخل المقطع
+    if c_dur < 7.2:
         return 1
-    if c_dur < 16.0:
+    if c_dur < 12.2:
         return 2
-    return 3
+    if c_dur < 17.5:
+        return 3
+    return 4
 
 
 def _normalize_shot_durations(shots: list[dict], total_dur: float, raw_text: str = "") -> list[dict]:
     if not shots:
         return shots
     n = len(shots)
-    has_anchors = bool(raw_text and n > 1 and any(s.get("anchor_phrase") for s in shots[1:]))
-    if has_anchors:
+
+    # 1) إذا كانت التوقيتات الفعلية من الصوت محفوظة مسبقاً نستخدمها مباشرة
+    has_audio_ts = (n > 1 and all(isinstance(s.get("_audio_dur"), (int, float)) and s["_audio_dur"] > 0.5 for s in shots))
+    if has_audio_ts:
+        raw_durs = [float(s["_audio_dur"]) for s in shots]
+    elif raw_text and n > 1 and any(s.get("anchor_phrase") for s in shots[1:]):
         fracs = [0.0]
-        min_step = 0.16 if n >= 3 else 0.22
+        min_step = 0.14 if n >= 3 else 0.22
         for i in range(1, n):
             f = _find_anchor_pos(raw_text, str(shots[i].get("anchor_phrase") or ""))
             if f <= 0:
                 f = i / n
             fracs.append(max(fracs[-1] + min_step, min(1.0 - min_step * (n - i), f)))
         fracs.append(1.0)
-        raw_durs = [max(1.8, total_dur * (fracs[i + 1] - fracs[i])) for i in range(n)]
+        raw_durs = [max(1.5, total_dur * (fracs[i + 1] - fracs[i])) for i in range(n)]
     else:
         raw_durs = [max(0.8, float(s.get("duration") or (total_dur / n))) for s in shots]
 
@@ -1137,50 +1348,48 @@ def _normalize_shot_durations(shots: list[dict], total_dur: float, raw_text: str
     return shots
 
 
-def _fallback_shots_for_chunk(c_text: str, c_dur: float, stype: str, bible: dict, seg_idx: int = 0, c_idx: int = 0, story_id: str = "") -> list[dict]:
+def _fallback_shots_for_chunk(c_text: str, c_dur: float, stype: str, seg_idx: int = 0, c_idx: int = 0, story_id: str = "") -> list[dict]:
     is_quran = (stype == "quran")
     allow_h = _allows_ordinary_humans(c_text, stype, story_id)
     allow_anim = (not is_quran) and _detect_allowed_animals(c_text)
     n_shots = _target_shots_for_duration(c_dur, is_quran)
     t = _norm_ar(c_text or "")
-    world = bible.get("story_world", "ancient Middle Eastern sunlit stone village and mountains")
-    anchor = bible.get("episode_anchor", "luminous golden hour natural light")
 
     if stype in ("cta", "outro", "hadith", "fiqh", "adhkar", "dua"):
         mood = "sacred_heritage"
         base_envs = ["tranquil sunlit limestone courtyard with calm water reflection and warm golden dawn light"]
         fb_q, sfx = "sunrise mountain lake mist", "none"
-    elif any(w in t for w in ("جهنم", "نار", "جحيم", "سعير", "حميم", "عذاب")):
+    elif any(w in t for w in ("جهنم", "نار", "جحيم", "سعير", "حميم", "عذاب", "سموم", "مارج")):
         mood = "wrath_torment"
         base_envs = [
-            "colossal volcanic abyss with surging rivers of glowing crimson molten magma and dark ash smoke",
-            "cracking obsidian cliffs glowing with intense crimson firelight beneath stormy dark clouds",
+            "wide barren black volcanic basalt landscape with distant glowing magma fissures and heat haze shimmer, strictly no water",
+            "close-up of dark cracked obsidian volcanic rock radiating deep crimson thermal heat shimmer in dry air, strictly no water",
         ]
-        fb_q, sfx = "molten lava flowing", "hellfire"
+        fb_q, sfx = "volcanic magma rock", "hellfire"
     elif any(w in t for w in ("قلم", "لوح", "مقادير", "غيب", "نجوم", "كواكب", "سماوات", "عرش", "كرسي")) or story_id.startswith("creation-"):
         mood = "cosmic_awe"
         base_envs = [
-            "vast starry milky way galaxy swirling above dark jagged desert mountain peaks reflected in a calm midnight oasis",
-            "serene deep night cosmos with luminous golden light shafts breaking through dark nebulae above mountain silhouettes",
+            "vast starry milky way galaxy above dark jagged desert mountain peaks at night",
+            "serene deep night cosmos with soft golden light shafts above dark mountain silhouettes",
         ]
         fb_q, sfx = "milky way night sky mountains", "none"
     elif any(w in t for w in ("ريح", "رياح", "عاصف", "عاصفه", "صرصر", "اعصار", "هبوب", "ذاريات")):
         mood = "storm_trial"
         base_envs = [
             "dramatic desert sandstorm sweeping across rugged dunes under dark swirling clouds, blowing sand in motion",
-            "strong wind bending mountain trees and sweeping mist across rocky ridges under stormy sky",
+            "strong wind bending desert ridges and sweeping dust across canyon cliffs under stormy sky",
         ]
         fb_q, sfx = "desert wind sandstorm", "wind"
     elif any(w in t for w in ("سوق", "تاجر", "بيع", "شراء", "دراهم", "دينار", "تجاره", "صدقه", "فقير", "خبز", "طعام")):
         mood = "ancient_civilization"
         if allow_h:
             base_envs = [
-                f"cinematic historical scene in {world}, ordinary Middle Eastern men merchants in modest robes weighing grain on a brass scale in warm sunlight",
-                "close-up realistic shot of warm loaves of bread and clay bowls on a rustic wooden table",
+                "cinematic historical scene in sunlit ancient stone marketplace, ordinary Middle Eastern men merchants in modest robes weighing grain on brass scales",
+                "close-up realistic shot of warm loaves of bread and clay bowls on a rustic wooden table in sunlight",
             ]
         else:
             base_envs = [
-                "rustic ancient stone marketplace stalls with woven baskets of wheat and brass scales bathed in warm morning light, uninhabited",
+                "rustic ancient stone marketplace stalls with woven baskets of wheat and brass scales in morning sunlight, uninhabited",
                 "warm loaves of bread and clay pitcher on a weathered wooden table in soft morning sunlight",
             ]
         fb_q, sfx = "ancient stone market sunlight", "wind"
@@ -1189,7 +1398,7 @@ def _fallback_shots_for_chunk(c_text: str, c_dur: float, stype: str, bible: dict
         if allow_h:
             base_envs = [
                 "cinematic wide shot of ordinary weary desert travelers in modest cloaks walking across golden dunes at twilight",
-                "a woven desert tent under a deep starry night sky",
+                "traditional woven desert tent beneath starry desert night sky",
             ]
         else:
             base_envs = [
@@ -1197,18 +1406,11 @@ def _fallback_shots_for_chunk(c_text: str, c_dur: float, stype: str, bible: dict
                 "traditional woven desert tent beneath starry desert night sky",
             ]
         fb_q, sfx = "desert dunes sunset", "wind"
-    elif any(w in t for w in ("كهف", "غار", "سجن", "حجر", "باب", "بيت", "دار")):
-        mood = "storm_trial"
-        base_envs = [
-            "atmospheric ancient carved stone cave entrance with a gentle golden shaft of morning light inside",
-            "heavy aged wooden doorway of an old stone house opening slightly to warm amber dawn light",
-        ]
-        fb_q, sfx = "stone cave sunbeam", "wind"
     elif any(w in t for w in ("سفينه", "بحر", "موج", "طوفان", "عاصفه", "رعد", "برق")):
         mood = "storm_trial"
         base_envs = [
-            "historic bare wooden sailing ship bow cutting through dramatic dark ocean waves beneath storm clouds",
-            "turbulent ocean waves crashing against rugged coastal cliffs under storm clouds and lightning",
+            "dramatic dark ocean storm waves rising high beneath heavy thunderclouds",
+            "turbulent ocean waves crashing against rugged coastal cliffs under stormy sky",
         ]
         fb_q = "storm ocean waves"
         sfx = "thunder" if any(w in t for w in ("رعد", "برق")) else "flood"
@@ -1216,7 +1418,7 @@ def _fallback_shots_for_chunk(c_text: str, c_dur: float, stype: str, bible: dict
         mood = "serenity_quran"
         base_envs = [
             "tranquil emerald forest river flowing over mossy stones under golden dawn sunbeams, zero people",
-            "crystal mountain waterfall cascading into a clear turquoise valley pool surrounded by lush greenery",
+            "crystal mountain stream flowing gently through clear turquoise valley surrounded by lush greenery",
         ]
         fb_q = "emerald river forest"
         sfx = "rain" if any(w in t for w in ("مطر", "غيث")) else "water_spring"
@@ -1228,15 +1430,15 @@ def _fallback_shots_for_chunk(c_text: str, c_dur: float, stype: str, bible: dict
         ]
         fb_q, sfx = "islamic arch sunlight", "none"
     else:
-        mood = "serenity_quran" if is_quran else "sacred_heritage"
+        mood = "serenity_quran" if is_quran else "ancient_civilization"
         base_envs = [
-            f"cinematic establishing shot of {world} bathed in golden dawn mist",
+            "wide establishing shot of sunlit desert sandstone valleys and distant mountains bathed in golden dawn light",
             "misty emerald alpine mountains reflected in a calm turquoise lake under soft golden sunrise",
         ]
         fb_q = "turquoise alpine lake mountains"
-        sfx = "none" if stype in ("summary", "teaser") else "water_spring"
+        sfx = "none" if stype in ("summary", "teaser") else "wind"
 
-    shot_types = ("wide", "medium", "closeup")
+    shot_types = ("wide", "medium", "closeup", "wide")
     shots = []
     for i in range(n_shots):
         env = base_envs[i % len(base_envs)]
@@ -1248,7 +1450,7 @@ def _fallback_shots_for_chunk(c_text: str, c_dur: float, stype: str, bible: dict
             "shot_type": st,
             "camera_move": "dolly_in" if st == "closeup" else ("dolly_out" if st == "wide" else CAMERA_MOVES[(i + len(t)) % len(CAMERA_MOVES)]),
             "mood": mood,
-            "sfx_type": _infer_matching_sfx(c_text, sfx, mood),
+            "sfx_type": _infer_matching_sfx(c_text, sfx, mood, env),
             "bank_tags": [],
             "draw_tag": f"story_s{seg_idx}_c{c_idx}_sub{i}",
             "keywords_ar": (c_text or "")[:60],
@@ -1256,7 +1458,7 @@ def _fallback_shots_for_chunk(c_text: str, c_dur: float, stype: str, bible: dict
             "allow_animals": allow_anim,
             "is_hero_climax": True,
             "narration_ar": (c_text or "")[:220],
-            "prompt_en": f"{st} cinematic shot, {env}, {anchor}",
+            "prompt_en": f"{st} cinematic shot, {env}",
             "fallback_query": fb_q,
         })
     return _normalize_shot_durations(shots, c_dur, c_text)
@@ -1275,6 +1477,7 @@ def _enforce_shot_safety(shot: dict, c_text: str, stype: str, seg_idx: int = 0, 
     if len(prompt) < 15:
         prompt = "atmospheric ancient stone valley glowing softly in golden morning light"
     prompt = _FORBIDDEN_STOCK_RE.sub("ancient stone", prompt)
+    prompt = _FORBIDDEN_PROMPT_WORDS_RE.sub("natural rock", prompt)
 
     if not shot["allow_humans"]:
         prompt = re.sub(
@@ -1283,10 +1486,10 @@ def _enforce_shot_safety(shot: dict, c_text: str, stype: str, seg_idx: int = 0, 
             prompt,
             flags=re.IGNORECASE,
         )
-        prompt += ", environmental storytelling POV, uninhabited physical setting, zero people, zero women, zero faces, zero wings, zero books, zero party lights"
+        prompt += ", environmental storytelling POV, uninhabited physical setting, zero people, zero women, zero angels, zero faces, zero wings, zero books"
     else:
         prompt = re.sub(r"\b(?:woman|women|female|girl|girls|lady|ladies|wife|mother|daughter|niqab|hijab|abaya|bride)\b", "man", prompt, flags=re.IGNORECASE)
-        prompt += ", ordinary historical Middle Eastern men in modest ancient robes and turbans, strictly zero women, zero halos, zero wings, zero modern clothes, zero books, zero party lights"
+        prompt += ", ordinary historical Middle Eastern men in modest ancient robes and turbans, strictly zero women, zero halos, zero wings, zero prophets, zero companions, zero modern clothes, zero books"
 
     if not shot["allow_animals"]:
         prompt = re.sub(
@@ -1308,7 +1511,7 @@ def _enforce_shot_safety(shot: dict, c_text: str, stype: str, seg_idx: int = 0, 
     if shot.get("camera_move") not in CAMERA_MOVES:
         shot["camera_move"] = random.choice(CAMERA_MOVES)
     shot["particles"] = "none"
-    shot["sfx_type"] = _infer_matching_sfx(c_text, str(shot.get("sfx_type") or ""), shot["mood"])
+    shot["sfx_type"] = _infer_matching_sfx(c_text, str(shot.get("sfx_type") or ""), shot["mood"], shot["prompt_en"])
     if stype in ("cta", "outro", "hadith", "fiqh", "adhkar", "dua"):
         shot["sfx_type"] = "none"
     if not shot.get("draw_tag"):
@@ -1320,7 +1523,80 @@ def _enforce_shot_safety(shot: dict, c_text: str, stype: str, seg_idx: int = 0, 
     return shot
 
 
-def plan_episode_shots(meta: dict) -> dict:
+def _measure_spoken_anchors_with_gemini(
+    audio_path: str,
+    chunk_start: float,
+    c_dur: float,
+    shots: list[dict],
+    work_dir: Path,
+    cache_key: str,
+) -> list[float] | None:
+    """يستخرج التوقيت الحقيقي بالثانية لنطق كلمات الانتقال داخل المقطع الصوتي عبر Gemini Audio."""
+    if len(shots) <= 1 or c_dur < 3.0 or not os.path.exists(audio_path):
+        return None
+    anchors = [str(s.get("anchor_phrase") or "").strip() for s in shots[1:]]
+    if not any(anchors):
+        return None
+
+    ts_cache = _cache_root() / f"aud_sync_{cache_key}.json"
+    if ts_cache.exists():
+        try:
+            saved = json.loads(ts_cache.read_text(encoding="utf-8"))
+            if isinstance(saved, list) and len(saved) == len(shots):
+                return [float(x) for x in saved]
+        except Exception:
+            pass
+
+    slice_mp3 = work_dir / f"sync_{cache_key}.mp3"
+    try:
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-loglevel", "error",
+                "-ss", f"{max(0.0, chunk_start):.3f}", "-t", f"{c_dur:.3f}",
+                "-i", str(audio_path), "-ac", "1", "-ar", "22050", "-c:a", "libmp3lame", "-b:a", "48k", str(slice_mp3),
+            ],
+            check=True, capture_output=True, timeout=20,
+        )
+        if not slice_mp3.exists() or slice_mp3.stat().st_size < 1500:
+            return None
+
+        b64 = base64.b64encode(slice_mp3.read_bytes()).decode("ascii")
+        anchors_desc = "\n".join(f"[{i+1}] \"{a}\"" for i, a in enumerate(anchors))
+        prompt = (
+            f"Listen carefully to this {c_dur:.2f}-second Arabic speech/Quran recitation clip.\n"
+            f"Identify the EXACT timestamp in seconds (from 0.00 to {c_dur:.2f}) when the speaker BEGINS pronouncing each anchor phrase:\n"
+            f"{anchors_desc}\n"
+            f"Rules: timestamps must be strictly increasing, each between 1.2 and {max(1.5, c_dur - 1.2):.2f}.\n"
+            'Return ONLY JSON: {"starts_sec": [3.8, 8.4]}'
+        )
+        res = _call_gemini_json(
+            [{"inline_data": {"mime_type": "audio/mpeg", "data": b64}}, {"text": prompt}],
+            timeout=25,
+            max_tokens=256,
+        )
+        starts = (res or {}).get("starts_sec")
+        if isinstance(starts, list) and len(starts) == len(anchors):
+            pts = [0.0]
+            for st in starts:
+                v = float(st)
+                if v <= pts[-1] + 0.8 or v >= (c_dur - 0.8):
+                    return None
+                pts.append(v)
+            pts.append(c_dur)
+            durs = [round(pts[i + 1] - pts[i], 3) for i in range(len(shots))]
+            try:
+                ts_cache.write_text(json.dumps(durs), encoding="utf-8")
+            except Exception:
+                pass
+            return durs
+    except Exception:
+        pass
+    finally:
+        slice_mp3.unlink(missing_ok=True)
+    return None
+
+
+def plan_episode_shots(meta: dict, audio_path: str | None = None) -> dict:
     ep_title = meta.get("title", "")
     story_id = str(meta.get("story_id", ""))
     segments = meta.get("segments", [])
@@ -1329,28 +1605,21 @@ def plan_episode_shots(meta: dict) -> dict:
     bank_catalog_lines = _get_bank_drawn_catalog_summary()
 
     sig_parts = [f"{s.get('type')}:{len(s.get('chunks', []))}" for s in segments]
-    plan_key = hashlib.md5(f"v11_hq_{story_id}:{ep_title}:{'|'.join(sig_parts)}".encode("utf-8")).hexdigest()[:10]
+    plan_key = hashlib.md5(f"v12_deep_{story_id}:{ep_title}:{'|'.join(sig_parts)}".encode("utf-8")).hexdigest()[:10]
     shared_plan_file = _cache_root() / f"cinema_plan_{plan_key}.json"
 
     cached_chunks_plan: dict[str, dict] = {}
-    bible: dict | None = None
+    holistic_summary = ""
 
     if _share_enabled() and shared_plan_file.exists():
         try:
             saved = json.loads(shared_plan_file.read_text(encoding="utf-8"))
             cached_chunks_plan = saved.get("chunks", {})
-            bible = saved.get("bible")
+            holistic_summary = saved.get("holistic_summary", "")
         except Exception:
             cached_chunks_plan = {}
 
-    if not bible:
-        bible = _build_story_visual_bible(ep_title, segments)
-        print(f"📖 Story Visual Bible: {bible.get('story_world', '')[:75]}...", flush=True)
-
-    episode_anchor = bible.get("episode_anchor", "deep emerald shadows with warm golden hour volumetric sunbeams and rich realism")
-
-    pending_batches = []
-    current_batch = []
+    pending_items = []
     for seg_idx, seg in enumerate(segments):
         stype = seg.get("type", "narration")
         for c_idx, chunk in enumerate(seg.get("chunks", [])):
@@ -1363,7 +1632,17 @@ def plan_episode_shots(meta: dict) -> dict:
             c_text = (chunk.get("_plain_ar") or chunk.get("text") or "").strip()
             allow_h = _allows_ordinary_humans(c_text, stype, story_id)
             allow_anim = (stype != "quran") and _detect_allowed_animals(c_text)
-            current_batch.append({
+
+            tafsir_ctx = {}
+            if stype == "quran":
+                surah = int(chunk.get("surah") or seg.get("surah") or 0)
+                a_list = [int(x) for x in (chunk.get("ayah_numbers") or []) if str(x).isdigit()]
+                if not a_list and chunk.get("ayah"):
+                    a_list = [int(chunk["ayah"])]
+                if surah and a_list:
+                    tafsir_ctx = _fetch_ayah_tafsirs_and_context(surah, a_list)
+
+            pending_items.append({
                 "key": ckey,
                 "seg_idx": seg_idx,
                 "c_idx": c_idx,
@@ -1372,74 +1651,86 @@ def plan_episode_shots(meta: dict) -> dict:
                 "n_shots": _target_shots_for_duration(c_dur, stype == "quran"),
                 "allow_ordinary_men": allow_h,
                 "allow_animals": allow_anim,
-                "text": c_text[:450],
+                "text": c_text[:500],
+                **({"tafsir_and_context": tafsir_ctx} if tafsir_ctx else {}),
             })
-            if len(current_batch) >= 8:
-                pending_batches.append(current_batch)
-                current_batch = []
-    if current_batch:
-        pending_batches.append(current_batch)
 
-    if pending_batches:
-        print(f"🎬 AI Shot Director: تخطيط مشاهد فيديو متحركة متزامنة لـ {sum(len(b) for b in pending_batches)} مقطع...", flush=True)
+    if pending_items:
+        print(f"🎬 AI Deep Tafsir Director: فهم وتخطيط {len(pending_items)} شريحة (تفسير السعدي+الميسر+ابن كثير)...", flush=True)
 
-    props_str = ", ".join(bible.get("story_props", []))
     bank_catalog_txt = "\n".join(bank_catalog_lines) or "(لا توجد رسومات سابقة حالياً)"
 
-    for batch in pending_batches:
+    # تقسيم إلى دفعات من 6 مقاطع لتسع التفاسير الكاملة دون بتر JSON
+    batches = [pending_items[i:i + 6] for i in range(0, len(pending_items), 6)]
+    for batch in batches:
         batch_desc = json.dumps(batch, ensure_ascii=False, indent=2)
-        prompt = f"""You are an Elite Salafi-compliant Islamic Documentary Cinematographer for ("Malak Al-Ma'rifah").
-Episode: "{ep_title}" (Story ID: "{story_id}")
+        prompt = f"""أنت عالم تفسير سلفي ومخرج وثائقيات سينمائية محترف لقناة ("ملاك المعرفة").
+عنوان الحلقة: "{ep_title}" | معرف القصة: "{story_id}"
 
-STORY VISUAL BIBLE (KEEP ALL SHOTS INSIDE THIS UNIFIED WORLD):
-- Setting / World: {bible.get('story_world')}
-- Recurring Story Props: {props_str}
-- Lighting Anchor: {episode_anchor}
+المهمة: فهم كل فقرة أو آية بالرجوع أولاً إلى **تفسير السعدي والميسر وابن كثير والسياق (الآية السابقة واللاحقة)**، ثم بناء مشاهد بصرية واقعية متزامنة، وبأكثر من زاوية متميزة للمقطع الطويل حتى لا تتكرر اللقطة.
 
-EXISTING DRAWN/MANUAL BANK CATALOG (Priority 1 — pick matching `bank_tags` ONLY if visually & literally accurate for that exact moment, never pick `islamic_moon_splitting` unless moon splitting is literally mentioned):
+مخزون المقاطع المرسومة مسبقاً (أولوية 1 فقط إذا طابق المعنى حرفياً):
 {bank_catalog_txt}
 
-STRICT RULES:
-1. SYNC & SUB-SCENES: Output EXACTLY `n_shots` sequential sub-shots per chunk. For `n_shots > 1`, provide `anchor_phrase` = exact 2-4 consecutive Arabic words from the chunk's `text` where that sub-shot should start!
-2. SHARIA & MOTION RULES:
-   - STRICTLY ZERO WOMEN IN ANY SCENE (not even covered/niqab/hijab — NEVER include women or girls anywhere).
-   - WHEN "allow_ordinary_men" IS true: ordinary historical MEN ONLY in modest robes/turbans (ZERO women, ZERO halos, ZERO wings, ZERO books/notebooks, ZERO party/bokeh/fairy lights).
-   - WHEN "allow_ordinary_men" IS false (Quran, Creation/Ghayb, Prophets, Companions, Angels, Women mentions): ZERO humans, ZERO faces, ZERO silhouettes! Use dynamic luminous physical nature: shimmering water reflections, mist drifting through valleys, volumetric golden rays, stormy waves, desert sandstorms, or cosmic nebulae.
-   - ANIMALS: Only if "allow_animals" is true.
-   - CINEMATIC QUALITY & MOTION: Write vivid visual prompts with clear lighting contrast (deep shadows + golden sunbeams or moonlit water reflections) and continuous motion (rippling water, drifting mist, swirling sand, flowing clouds).
-3. HALAL NATURAL SFX (`sfx_type`): Match the EXACT meaning of the verse/slide! Use `wind` for wind/sandstorm/desert breeze, `rain` for rain, `thunder` for thunder/lightning, `flood` for ocean/waves/ship, `water_spring`/`waterfall` for rivers/springs/gardens, `hellfire`/`volcano`/`earthquake` for torment/destruction. Choose ONLY from: `hellfire|volcano|earthquake|thunder|rain|wind|flood|water_spring|waterfall|birds|none`.
-4. `draw_tag`: concise snake_case tag (`story_{re.sub(r'[^a-z0-9_]', '_', story_id)[:14]}_...`) and `keywords_ar` (2-4 Arabic words).
+القواعد الشرعية والإخراجية الصارمة (ممنوع مخالفتها):
+1. **المحرمات العقدية القطعية (صفر استثناء):**
+   - **ممنوع مطلقاً** تجسيد أو تمثيل: **الذات الإلهية**، **الملائكة**، **الأنبياء والرسل**، **الصحابة والمبشرين بالجنة**، و**النساء المؤمنات والنساء عموماً** (حتى لو بنقاب أو من الخلف!).
+   - عندما تكون `allow_ordinary_men = false`: ممنوع أي بشر أو وجوه أو أيدي أو أظلال أو أجنحة أو هالات! استخدم الطبيعة المادية المتوافقة فقط.
+   - عندما تكون `allow_ordinary_men = true`: رجال تاريخيون عاديون فقط في السرد الدنيوي غير التعبدي، بلباس محتشم.
 
-Input Chunks:
+2. **حظر الترجمة الحرفية للتشبيهات والغيبيات:**
+   - حلّل الكلمات الغريبة أولاً، ولا تترجم التشبيهات حرفياً أبداً!
+   - أمثلة: «كالعهن المنفوش» = تفتت صخور الجبال الطبيعية (داكنة، حمراء، رمادية) إلى غبار يذروه الريح (ممنوع `colorful` أو `wool`). «نار السموم» = أرض بازلتية سوداء قاحلة متشققة تشع حرارة شديدة وسراباً (ممنوع `invisible` وممنوع `water`). «كالفراش المبثوث» / «كطي السجل» = مشاهد كونية/أرضية رصينة (ممنوع الحشرات العشوائية أو الكتب/المخطوطات).
+   - ممنوع الخرافات والفانتازيا: لا تكتب `vortex`, `mushroom cloud`, `energy beam`, `magic`, `wings`, `eyes`, `demon`, `monster`.
+
+3. **استقلالية البيئات ومنع التناقض:**
+   - كل شريحة تعيش في بيئتها المستقلة تماماً (ممنوع وضع نار داخل شلال ماء، أو دمج بحر مع صحراء).
+
+4. **تنويع الزوايا للمقطع الطويل لمنع التكرار (`n_shots` لقطات):**
+   - أخرج بالضبط `n_shots` لقطات مختلفة الزاوية أو الموضع لنفس الفهم (مثلاً: لقطة واسعة ثم لقطة متوسطة ثم لقطة مقربة لنفس المشهد أو انتقالاً مع تطور المعنى).
+   - لكل لقطة بعد الأولى اكتب `anchor_phrase` = 2–4 كلمات عربية متتالية بالضبط من `text` تبدأ عندها تلك اللقطة.
+
+5. **المؤثر الصوتي المطابق (`sfx_type`):**
+   - اختر واحداً فقط يطابق اللقطة بدقة: `hellfire|volcano|earthquake|thunder|rain|wind|flood|water_spring|waterfall|birds|none` (النهر الهادئ = `water_spring` وليس `waterfall`).
+
+المدخلات:
 {batch_desc}
 
-Return ONLY valid JSON:
+أعد JSON فقط:
 {{
+  "holistic_understanding_ar": "ملخص المنهج الإخراجي للحلقة",
   "chunks": {{
-    "0_0": [
-      {{
-        "anchor_phrase": "أول 3 كلمات عند الانتقال",
-        "shot_type": "wide|medium|closeup",
-        "camera_move": "dolly_in|dolly_out|truck_left|truck_right|tilt_up",
-        "mood": "cosmic_awe|ancient_civilization|storm_trial|serenity_quran|sacred_heritage|wrath_torment",
-        "sfx_type": "hellfire|volcano|earthquake|thunder|rain|wind|flood|water_spring|waterfall|birds|none",
-        "bank_tags": [],
-        "draw_tag": "islamic_story_...",
-        "keywords_ar": "صحراء، جبال، قافلة",
-        "allow_humans": true,
-        "is_hero_climax": true,
-        "duration": 7.5,
-        "prompt_en": "luminous dynamic cinematic shot inside {bible.get('story_world')}...",
-        "fallback_query": "desert caravan sunset"
-      }}
-    ]
+    "0_0": {{
+      "glossary_ar": "شرح الكلمات الغريبة",
+      "aqeedah_and_simile_guard_ar": "تأكيد خلو المشهد من المحرمات والترجمة الحرفية",
+      "shots": [
+        {{
+          "anchor_phrase": "أول 3 كلمات عند الانتقال",
+          "shot_type": "wide|medium|closeup",
+          "camera_move": "dolly_in|dolly_out|truck_left|truck_right|tilt_up",
+          "mood": "cosmic_awe|ancient_civilization|storm_trial|serenity_quran|sacred_heritage|wrath_torment",
+          "sfx_type": "hellfire|volcano|earthquake|thunder|rain|wind|flood|water_spring|waterfall|birds|none",
+          "bank_tags": [],
+          "draw_tag": "story_{re.sub(r'[^a-z0-9_]', '_', story_id)[:14]}_...",
+          "keywords_ar": "صحراء، جبال، صخور",
+          "allow_humans": false,
+          "duration": 4.8,
+          "prompt_en": "realistic grounded moving documentary shot...",
+          "fallback_query": "desert basalt rock"
+        }}
+      ]
+    }}
   }}
 }}"""
-        res = _call_gemini_json([{"text": prompt}], timeout=55, max_tokens=6144)
+        res = _call_gemini_json([{"text": prompt}], timeout=65, max_tokens=6144)
         if res and isinstance(res.get("chunks"), dict):
+            if res.get("holistic_understanding_ar") and not holistic_summary:
+                holistic_summary = str(res["holistic_understanding_ar"])
+                print(f"🧠 فهم المخرج للحلقة: {holistic_summary[:120]}...", flush=True)
             for item in batch:
                 ck = item["key"]
-                planned_list = res["chunks"].get(ck)
+                ck_obj = res["chunks"].get(ck)
+                planned_list = ck_obj.get("shots") if isinstance(ck_obj, dict) else (ck_obj if isinstance(ck_obj, list) else None)
                 if isinstance(planned_list, list) and planned_list:
                     cleaned_list = []
                     for s_i, sh in enumerate(planned_list[:item["n_shots"]]):
@@ -1449,39 +1740,58 @@ Return ONLY valid JSON:
                         cleaned_list.append(_enforce_shot_safety(sh, item["text"], item["type"], item["seg_idx"], item["c_idx"], story_id))
                     if cleaned_list:
                         cached_chunks_plan[ck] = {
+                            "glossary_ar": (ck_obj.get("glossary_ar", "") if isinstance(ck_obj, dict) else ""),
                             "shots": _normalize_shot_durations(cleaned_list, item["duration"], item["text"]),
                         }
                         continue
                 cached_chunks_plan[ck] = {
-                    "shots": _fallback_shots_for_chunk(item["text"], item["duration"], item["type"], bible, item["seg_idx"], item["c_idx"], story_id)
+                    "shots": _fallback_shots_for_chunk(item["text"], item["duration"], item["type"], item["seg_idx"], item["c_idx"], story_id)
                 }
         else:
             for item in batch:
                 cached_chunks_plan[item["key"]] = {
-                    "shots": _fallback_shots_for_chunk(item["text"], item["duration"], item["type"], bible, item["seg_idx"], item["c_idx"], story_id)
+                    "shots": _fallback_shots_for_chunk(item["text"], item["duration"], item["type"], item["seg_idx"], item["c_idx"], story_id)
                 }
 
+    # التزامن الصوتي الفعلي بالثانية عبر Gemini Audio للمقاطع متعددة اللقطات
     final_chunks: dict[str, list[dict]] = {}
-    for seg_idx, seg in enumerate(segments):
-        stype = seg.get("type", "narration")
-        for c_idx, chunk in enumerate(seg.get("chunks", [])):
-            c_dur = float(chunk.get("duration", 0))
-            if c_dur <= 0:
-                continue
-            ck = f"{seg_idx}_{c_idx}"
-            c_text = chunk.get("_plain_ar") or chunk.get("text", "")
-            base_entry = cached_chunks_plan.get(ck)
-            if base_entry and base_entry.get("shots"):
-                shots_copy = [dict(s) for s in base_entry["shots"]]
-                shots_copy = [_enforce_shot_safety(s, c_text, stype, seg_idx, c_idx, story_id) for s in shots_copy]
+    audio_cursor = 0.0
+    sync_work = Path(tempfile.mkdtemp(prefix="aud_sync_")) if audio_path else None
+    aud_sig = hashlib.md5(f"{Path(audio_path).name}:{_get_vid_dur(Path(audio_path)):.2f}".encode()).hexdigest()[:8] if audio_path and os.path.exists(audio_path) else "noaud"
+
+    try:
+        for seg_idx, seg in enumerate(segments):
+            stype = seg.get("type", "narration")
+            for c_idx, chunk in enumerate(seg.get("chunks", [])):
+                c_dur = float(chunk.get("duration", 0))
+                if c_dur <= 0:
+                    continue
+                ck = f"{seg_idx}_{c_idx}"
+                c_text = chunk.get("_plain_ar") or chunk.get("text", "")
+                base_entry = cached_chunks_plan.get(ck)
+                if base_entry and base_entry.get("shots"):
+                    shots_copy = [_enforce_shot_safety(dict(s), c_text, stype, seg_idx, c_idx, story_id) for s in base_entry["shots"]]
+                else:
+                    shots_copy = _fallback_shots_for_chunk(c_text, c_dur, stype, seg_idx, c_idx, story_id)
+
+                if audio_path and sync_work and len(shots_copy) > 1:
+                    ts_durs = _measure_spoken_anchors_with_gemini(
+                        audio_path, audio_cursor, c_dur, shots_copy, sync_work, f"{plan_key}_{aud_sig}_{ck}"
+                    )
+                    if ts_durs and len(ts_durs) == len(shots_copy):
+                        for sh, d_real in zip(shots_copy, ts_durs):
+                            sh["_audio_dur"] = d_real
+
                 final_chunks[ck] = _normalize_shot_durations(shots_copy, c_dur, c_text)
-            else:
-                final_chunks[ck] = _fallback_shots_for_chunk(c_text, c_dur, stype, bible, seg_idx, c_idx, story_id)
+                audio_cursor += c_dur
+    finally:
+        if sync_work:
+            shutil.rmtree(sync_work, ignore_errors=True)
 
     if _share_enabled():
         try:
             shared_plan_file.write_text(
-                json.dumps({"bible": bible, "episode_anchor": episode_anchor, "chunks": cached_chunks_plan}, ensure_ascii=False, indent=2),
+                json.dumps({"holistic_summary": holistic_summary, "chunks": cached_chunks_plan}, ensure_ascii=False, indent=2),
                 encoding="utf-8",
             )
         except Exception:
@@ -1489,8 +1799,8 @@ Return ONLY valid JSON:
 
     return {
         "plan_key": plan_key,
-        "episode_anchor": episode_anchor,
-        "bible": bible,
+        "episode_anchor": "",
+        "holistic_summary": holistic_summary,
         "chunks": final_chunks,
     }
 
@@ -1515,28 +1825,28 @@ def _vision_guard_check(
         return False, f"unreadable_image: {e}"
 
     human_rule = (
-        "Ordinary historical MEN in modest ancient robes/turbans ARE ALLOWED. "
-        "STRICTLY REJECT ANY women/girls (even veiled/hijab/niqab), glowing halos around heads, angelic wings, prophets/sacred figures, statues/idols, or modern clothes."
+        "Ordinary historical MEN ONLY in modest ancient robes/turbans ARE ALLOWED. "
+        "STRICTLY REJECT ANY women/girls (even veiled/hijab/niqab), glowing halos, wings, prophets/companions, or modern clothes."
         if allow_humans
-        else "ZERO humans, faces, hands, silhouettes, crowds, women, or winged figures allowed."
+        else "ZERO humans, faces, hands, silhouettes, crowds, women, angels, or winged figures allowed."
     )
     animal_rule = (
         "Natural animals relevant to the story are allowed if realistic."
         if allow_animals
-        else "ZERO animals, birds, giraffes, sheep, goats, horses, fish, or insects allowed ANYWHERE."
+        else "ZERO animals, birds, wings, feathers, giraffes, sheep, goats, horses, fish, or insects allowed ANYWHERE."
     )
 
     guard_prompt = f"""Inspect this vertical frame strictly for realism, Islamic compliance, and story alignment.
 Intended scene: "{expected_scene[:200]}"
-Arabic narration snippet: "{narration_ar[:180]}"
+Arabic text context: "{narration_ar[:180]}"
 
 Rejection rules:
 1. {human_rule}
 2. {animal_rule}
 3. Reject if ANY woman, female, girl, veiled woman, hijab, or niqab appears.
-4. Reject if it looks like cheap 2D vector clipart, pop-art comic, kids cartoon, gift ribbon, artificial fairy/string/christmas/party lights, fireworks, or smeared watercolor filter. (NOTE: Natural volumetric sunbeams, moonlight rays, and shimmering water reflections ARE GOOD and allowed.)
-5. Reject crosses, churches, statues, idols, books/notebooks/scrolls with writing, gibberish text, watermarks, modern vehicles, or severe glitches.
-6. Reject if mostly pitch-black solid frame or completely off-topic from the intended story scene.
+4. Reject if it looks like cheap 2D vector clipart, kids cartoon, gift ribbon, artificial party/fairy lights, fireworks, mushroom explosion, wings, monster/eyes in smoke, or random neon rainbow colors.
+5. Reject physically illogical mixtures (e.g., fire erupting out of a forest waterfall), crosses, churches, statues, idols, books/scrolls, gibberish text, or watermarks.
+6. Reject if mostly pitch-black solid frame or off-topic.
 
 Return ONLY JSON:
 {{
@@ -1733,7 +2043,6 @@ def _build_gradio_kwargs(space_id: str, prompt: str, neg_prompt: str, seed: int,
     ep_name = next((c for c in ep_candidates if c in named), next(iter(named.keys())))
     params = named[ep_name].get("parameters", [])
 
-    # أبعاد متوافقة مع مضاعفات 32 (576x1024) لنماذج الفيديو مثل LTX-2-3
     req_w = 576 if image_file is not None else int(w)
     req_h = 1024 if image_file is not None else int(h)
 
@@ -1778,7 +2087,7 @@ def _build_gradio_kwargs(space_id: str, prompt: str, neg_prompt: str, seed: int,
         elif pname == "aspect_ratio":
             kwargs[p["parameter_name"]] = "9:16"
         elif pname in ("duration", "duration_seconds") and image_file is not None:
-            kwargs[p["parameter_name"]] = pdefault if pdefault is not None else 4
+            kwargs[p["parameter_name"]] = pdefault if pdefault is not None else 4.5
         elif pname == "mode" and image_file is not None:
             kwargs[p["parameter_name"]] = "image-to-video"
         elif "parameter_default" in p and p.get("parameter_has_default", True):
@@ -2169,6 +2478,7 @@ def _fallback_stock_media(
     primary_q = query if (is_safe_query(query, allow_ordinary_humans=allow_humans) and not _FORBIDDEN_STOCK_RE.search(query)) else "misty mountain sunrise"
     search_queries = [primary_q] + [q for q in _GENERIC_BACKUP_STOCK_QUERIES if q != primary_q]
 
+    mood = shot.get("mood", "")
     sfx_prof = shot.get("sfx_type", "none")
     draw_tag = shot.get("draw_tag", f"stock_{int(time.time())}")
     kw_ar = shot.get("keywords_ar", narration_ar[:60])
@@ -2232,7 +2542,7 @@ def _fallback_stock_media(
                                         if _frames_have_burned_text(frames) or ((not allow_humans) and _frames_have_human(frames)):
                                             bad = True
                                         else:
-                                            ok_v, _ = _vision_guard_check(frames[len(frames) // 2], allow_humans, allow_animals, expected_scene, narration_ar, require_gemini=True)
+                                            ok_v, _ = _vision_guard_video_grid(frames, allow_humans, allow_animals, expected_scene, narration_ar, mood=mood)
                                             bad = not ok_v
                                         shutil.rmtree(frames[0].parent, ignore_errors=True)
                                     if not bad:
@@ -2302,7 +2612,7 @@ def _fallback_stock_media(
                                         if _frames_have_burned_text(frames) or ((not allow_humans) and _frames_have_human(frames)):
                                             bad = True
                                         else:
-                                            ok_v, _ = _vision_guard_check(frames[len(frames) // 2], allow_humans, allow_animals, expected_scene, narration_ar, require_gemini=True)
+                                            ok_v, _ = _vision_guard_video_grid(frames, allow_humans, allow_animals, expected_scene, narration_ar, mood=mood)
                                             bad = not ok_v
                                         shutil.rmtree(frames[0].parent, ignore_errors=True)
                                     if not bad:
@@ -2321,7 +2631,6 @@ def _fallback_stock_media(
 
 
 def _make_animated_atmospheric_video(out_mp4: Path, mood: str, seed: int):
-    """بديل طوارئ متحرك كفيديو متموّج (وليس صورة ثابتة) عند تعذر كل المصادر."""
     tmp_jpg = out_mp4.with_suffix(".atm_tmp.jpg")
     rng = random.Random(seed)
     W, H = 720, 1280
@@ -2375,7 +2684,6 @@ def generate_and_guard_shot(
     work_dir: Path,
     used_urls: set,
 ) -> tuple[Path, bool]:
-    """يعيد (مسار_الميديا, هل_هو_رسم_مولّد_جديد_يحتاج_I2V)."""
     cache_vid = _cache_root() / f"keyclip_{shot_id}.mp4"
     cache_img = _cache_root() / f"keyframe_{shot_id}.jpg"
     if _share_enabled():
@@ -2399,8 +2707,9 @@ def generate_and_guard_shot(
     narration_ar = str(shot.get("narration_ar", ""))
     expected_scene = str(shot.get("prompt_en", ""))
 
-    style_suffix = CINEMATIC_HUMAN_STYLE if allow_humans else PHOTOREAL_NATURE_STYLE
-    neg_prompt = BASE_NEGATIVE
+    # عزل الأسلوب والسلبيات تماماً حسب المزاج حتى لا تختلط نار بماء
+    style_suffix = CINEMATIC_HUMAN_STYLE if allow_humans else STYLE_BY_MOOD.get(mood, STYLE_BY_MOOD["ancient_civilization"])
+    neg_prompt = NEGATIVE_BY_MOOD.get(mood, "") + BASE_NEGATIVE
     if not allow_animals:
         neg_prompt = NO_ANIMALS_ADDON + neg_prompt
     if not allow_humans:
@@ -2411,9 +2720,9 @@ def generate_and_guard_shot(
     with _STATE_LOCK:
         can_draw = (os.getenv("AI_DRAW_FIRST", "1") == "1") and (_RUNTIME_STATE["ai_draws_count"] < max_ai_draws)
 
-    # 2) الرسم بالذكاء الاصطناعي أولاً (فيديو مباشر عبر deAPI أو صورة مفتاحية فائقة لترقيتها عبر I2V)
+    # 2) الرسم بالذكاء الاصطناعي أولاً
     if can_draw:
-        full_prompt = f"{expected_scene}, {mood_desc}, {episode_anchor}, {style_suffix}"
+        full_prompt = f"{expected_scene}, {mood_desc}, {style_suffix}"
         if _call_deapi_video(full_prompt, base_seed, out_vid) and _verify_video_motion(out_vid):
             frames = _extract_video_frames(out_vid, max_frames=4)
             bad = False
@@ -2421,8 +2730,10 @@ def generate_and_guard_shot(
                 if _frames_have_burned_text(frames) or ((not allow_humans) and _frames_have_human(frames)):
                     bad = True
                 else:
-                    ok_v, _ = _vision_guard_check(frames[len(frames) // 2], allow_humans, allow_animals, expected_scene, narration_ar, require_gemini=True)
-                    bad = not ok_v
+                    ok_v, reason = _vision_guard_video_grid(frames, allow_humans, allow_animals, expected_scene, narration_ar, mood=mood)
+                    if not ok_v:
+                        bad = True
+                        print(f"   🛡️ Video Grid Guard رفض deAPI {shot_id}: {reason}", flush=True)
                 shutil.rmtree(frames[0].parent, ignore_errors=True)
             if not bad:
                 with _STATE_LOCK:
@@ -2441,7 +2752,7 @@ def generate_and_guard_shot(
         for attempt in range(2):
             seed = base_seed + attempt * 7919
             tighten = ", pure physical environment without people" if (attempt > 0 and not allow_humans) else ""
-            p_draw = f"{expected_scene}, {mood_desc}, {episode_anchor}, {style_suffix}{tighten}"
+            p_draw = f"{expected_scene}, {mood_desc}, {style_suffix}{tighten}"
 
             generated = (
                 _call_gemini_image(p_draw, out_img)
@@ -2510,15 +2821,20 @@ def try_upgrade_hero_i2v(
     if _share_enabled() and cached_i2v.exists() and cached_i2v.stat().st_size > 25000:
         return cached_i2v
 
+    mood = shot.get("mood", "ancient_civilization")
+    allow_humans = bool(shot.get("allow_humans", False))
+    allow_animals = bool(shot.get("allow_animals", False))
+    expected_scene = str(shot.get("prompt_en", ""))
+    narration_ar = str(shot.get("narration_ar", ""))
+
     out_mp4 = cached_i2v if _share_enabled() else (work_dir / f"hero_i2v_{shot_id}.mp4")
-    motion_prompt = (
-        f"smooth continuous fluid cinematic video motion, gentle water ripples, swaying foliage, drifting mist and sunbeams, "
-        f"{shot['prompt_en']}, photorealistic cinema, 24fps smooth motion, zero women"
-    )
-    neg = BASE_NEGATIVE
-    if not shot.get("allow_animals"):
+    mood_motion = MOTION_BY_MOOD.get(mood, MOTION_BY_MOOD["ancient_civilization"])
+    motion_prompt = f"{mood_motion}, {expected_scene[:220]}, strictly zero women, zero wings, zero monster faces"
+
+    neg = NEGATIVE_BY_MOOD.get(mood, "") + BASE_NEGATIVE
+    if not allow_animals:
         neg = NO_ANIMALS_ADDON + neg
-    if not shot.get("allow_humans"):
+    if not allow_humans:
         neg = NO_HUMANS_ADDON + neg
 
     tok_candidates = _get_hf_tokens_pool()[:3] + [None]
@@ -2554,27 +2870,45 @@ def try_upgrade_hero_i2v(
                 if vid and vid.exists() and vid.stat().st_size > 25000:
                     vf = (
                         f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
-                        f"fps={CINEMA_FPS},eq=contrast=1.07:saturation=1.12,vignette=PI/6,format=yuv420p,setsar=1"
+                        f"fps={CINEMA_FPS},eq=contrast=1.07:saturation=1.10,vignette=PI/6,format=yuv420p,setsar=1"
                     )
                     subprocess.run(
                         [
                             "ffmpeg", "-y", "-stream_loop", "-1", "-i", str(vid),
-                            "-t", f"{max(5.0, target_dur):.3f}", "-vf", vf,
+                            "-t", f"{max(4.5, target_dur):.3f}", "-vf", vf,
                             "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-an", str(out_mp4),
                         ],
                         check=True, capture_output=True, timeout=90,
                     )
                     if out_mp4.exists() and out_mp4.stat().st_size > 20000 and _verify_video_motion(out_mp4):
+                        # الحارس الرباعي: يفحص 4 إطارات من الفيديو المتحرك بعد خروجه لمنع هلوسة الأجنحة أو الوحوش
+                        frames = _extract_video_frames(out_mp4, max_frames=4)
+                        grid_ok = True
+                        grid_reason = "ok"
+                        if frames:
+                            if _frames_have_burned_text(frames) or ((not allow_humans) and _frames_have_human(frames)):
+                                grid_ok, grid_reason = False, "post_i2v_text_or_human"
+                            else:
+                                grid_ok, grid_reason = _vision_guard_video_grid(
+                                    frames, allow_humans, allow_animals, expected_scene, narration_ar, mood=mood
+                                )
+                            shutil.rmtree(frames[0].parent, ignore_errors=True)
+
+                        if not grid_ok:
+                            print(f"   🛡️🚫 رُفض فيديو I2V {shot_id} بعد التحريك ({grid_reason}) — لن يُعرض ولن يُرفع للمخزن.", flush=True)
+                            out_mp4.unlink(missing_ok=True)
+                            continue
+
                         with _STATE_LOCK:
                             _RUNTIME_STATE["i2v_consecutive_fails"] = 0
-                        print(f"   🎞️✅ تحوّلت الرسمة {shot_id} إلى فيديو AI متحرك عبر {space_id}", flush=True)
+                        print(f"   🎞️✅ تحوّلت الرسمة {shot_id} إلى فيديو AI نظيف ومفحوص عبر {space_id}", flush=True)
                         _store_clip_to_bank(
                             out_mp4,
                             shot.get("draw_tag") or f"story_{shot_id}",
                             origin="ai_drawn",
                             sfx_profile=shot.get("sfx_type", "none"),
                             source=f"hf:{space_id}",
-                            keywords_ar=shot.get("keywords_ar", shot.get("narration_ar", "")[:60]),
+                            keywords_ar=shot.get("keywords_ar", narration_ar[:60]),
                         )
                         return out_mp4
                     out_mp4.unlink(missing_ok=True)
@@ -2608,10 +2942,9 @@ def try_upgrade_hero_i2v(
 
 
 def _render_seamless_video_subclip(src_vid: Path, out_mp4: Path, render_dur: float, W: int, H: int):
-    """يمدّد المقطع القصير بسلاسة الذهاب والإياب (Ping-Pong) بدل القفز المفاجئ عند نهاية التكرار."""
     vf_base = (
         f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
-        f"fps={CINEMA_FPS},eq=contrast=1.07:saturation=1.12,vignette=PI/6,format=yuv420p,setsar=1"
+        f"fps={CINEMA_FPS},eq=contrast=1.07:saturation=1.10,vignette=PI/6,format=yuv420p,setsar=1"
     )
     vid_dur = _get_vid_dur(src_vid)
     if 0.8 <= vid_dur < (render_dur - 0.15):
