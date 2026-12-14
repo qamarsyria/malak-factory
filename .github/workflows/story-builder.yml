@@ -107,8 +107,10 @@ jobs:
           done
           fc-cache -f
 
-      - name: Install RVC deps & models (for YouTube v4.0-clean)
+      - name: Install RVC deps & models (for YouTube v4.0-clean + Malak)
         if: env.ENABLE_YT_RVC == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
         run: |
           pip install -q "pip<24.1" "setuptools<81"
           pip install -q torch==2.5.0 torchvision==0.20.0 torchaudio==2.5.0 --index-url https://download.pytorch.org/whl/cpu
@@ -126,10 +128,64 @@ jobs:
           wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/rmvpe.pt -O assets/rmvpe/rmvpe.pt
           wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/pretrained_v2/f0G48k.pth -O assets/pretrained_v2/f0G48k.pth
           wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/pretrained_v2/f0D48k.pth -O assets/pretrained_v2/f0D48k.pth
+
+          # بصمتي (v4.0-clean + v3.1-myvoice)
           wget -q https://github.com/qamarsyria/malak-factory/releases/download/v4.0-clean/my_clean_voice.pth -O assets/weights/clean.pth
+          wget -q https://github.com/qamarsyria/malak-factory/resolve/main/clean.index -O clean.index 2>/dev/null || \
           wget -q https://github.com/qamarsyria/malak-factory/releases/download/v4.0-clean/added_my_clean_voice.index -O clean.index
           wget -q https://github.com/qamarsyria/malak-factory/releases/download/v3.1-myvoice/my_voice.pth -O assets/weights/rough.pth
           wget -q https://github.com/qamarsyria/malak-factory/releases/download/v3.1-myvoice/added_my_voice.index -O rough.index
+
+          cd ..
+
+          # بصمة ملك: فحص المستودع أولاً ثم البحث التلقائي في GitHub Releases
+          if [ -f "malak_voice.pth" ]; then
+            cp -f "malak_voice.pth" "rvc/assets/weights/malak.pth"
+          fi
+          if [ -f "added_malak_voice.index" ]; then
+            cp -f "added_malak_voice.index" "rvc/malak.index"
+          fi
+
+          python - <<'EOF'
+          import os, requests
+          from pathlib import Path
+
+          pth_dst = Path("rvc/assets/weights/malak.pth")
+          idx_dst = Path("rvc/malak.index")
+          if pth_dst.exists() and idx_dst.exists():
+              print("✅ تم العثور على ملفات بصمة ملك محلياً في المستودع.")
+              raise SystemExit(0)
+
+          repo = os.getenv("GITHUB_REPOSITORY", "")
+          token = os.getenv("GITHUB_TOKEN", "")
+          headers = {"Accept": "application/vnd.github+json"}
+          if token:
+              headers["Authorization"] = f"Bearer {token}"
+
+          r = requests.get(f"https://api.github.com/repos/{repo}/releases", headers=headers, timeout=30)
+          if r.status_code != 200:
+              print(f"⚠️ تعذر قراءة Releases: HTTP {r.status_code}")
+              raise SystemExit(0)
+
+          for rel in r.json():
+              for asset in rel.get("assets", []):
+                  name = asset.get("name", "").lower()
+                  url = asset.get("url")
+                  if not url:
+                      continue
+                  if "malak" in name and name.endswith(".pth") and not pth_dst.exists():
+                      print(f"⬇️ تحميل موديل ملك من Release: {asset['name']}")
+                      dl = requests.get(url, headers={**headers, "Accept": "application/octet-stream"}, timeout=120)
+                      if dl.status_code == 200:
+                          pth_dst.write_bytes(dl.content)
+                  elif "malak" in name and name.endswith(".index") and not idx_dst.exists():
+                      print(f"⬇️ تحميل index ملك من Release: {asset['name']}")
+                      dl = requests.get(url, headers={**headers, "Accept": "application/octet-stream"}, timeout=120)
+                      if dl.status_code == 200:
+                          idx_dst.write_bytes(dl.content)
+
+          print(f"📦 حالة بصمة ملك: model={pth_dst.exists()} | index={idx_dst.exists()}")
+          EOF
 
       - name: Install core Python deps
         run: |
@@ -191,13 +247,15 @@ jobs:
               --mode social
           fi
 
-      - name: Apply v4.0-clean RVC to YouTube Husary
+      - name: Apply v4.0-clean + Malak RVC to YouTube
         if: steps.audio.outcome == 'success' && env.ENABLE_YT_RVC == 'true'
         id: rvc_audio
         timeout-minutes: 15
         continue-on-error: true
         env:
-          RVC_MIX_RATIO: "0.20"
+          RVC_CLEAN_RATIO: "0.30"
+          RVC_MALAK_RATIO: "0.05"
+          RVC_MY_PITCH: "-6"
           OMP_NUM_THREADS: "4"
           MKL_NUM_THREADS: "4"
           OPENBLAS_NUM_THREADS: "4"
