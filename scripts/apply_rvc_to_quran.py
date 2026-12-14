@@ -1,7 +1,7 @@
 """
 apply_rvc_to_quran.py — تطبيق البصمات الصوتية على آيات القرآن فقط في حلقات القصص
 - النسب المضبوطة: 65% القارئ الأصلي + 30% بصمة clean.pth (pitch=-6) + 5% بصمة ملك malak.pth (pitch=+6).
-- يحمّل محرك RVC (HuBERT + RMVPE) مرة واحدة في الذاكرة لتسريع المعالجة وتفادي Timeout.
+- يحمّل محرك RVC (infer.vc.modules.VC / infer.modules.vc.modules) مرة واحدة في الذاكرة لكل موديل لتفادي Timeout.
 - يُبقي فقرات السرد (Gemini) كما هي بدون RVC للحفاظ على نقائها.
 - يضيف صدى المسجد الهادئ ويحدّث مدد _meta.json لتبقى الترجمة والرسم العثماني متطابقة تماماً مع الصوت.
 """
@@ -30,11 +30,11 @@ DEFAULT_PITCH_SPEC = os.getenv("RVC_MY_PITCH", "-6").strip()
 DEFAULT_MALAK_PITCH_SPEC = os.getenv("RVC_MALAK_PITCH", "6").strip()
 
 _RVC_ENGINE = {
-    "loaded": False,
     "failed": False,
-    "vc": None,
     "sf": None,
-    "current_model": None,
+    "cfg": None,
+    "VC_cls": None,
+    "vcs": {},  # model_filename -> initialized VC instance
 }
 
 
@@ -75,12 +75,16 @@ def _get_inprocess_rvc(model_filename: str):
     if _RVC_ENGINE["failed"]:
         return None, None
 
+    if model_filename in _RVC_ENGINE["vcs"]:
+        return _RVC_ENGINE["vcs"][model_filename], _RVC_ENGINE["sf"]
+
     try:
         import soundfile as sf
-        if not _RVC_ENGINE["loaded"]:
+        if _RVC_ENGINE["VC_cls"] is None:
             _ensure_rvc_assets()
             os.environ["weight_root"] = str(RVC_DIR / "assets" / "weights")
             os.environ["index_root"] = str(RVC_DIR)
+            os.environ["outside_index_root"] = str(RVC_DIR)
             os.environ["rmvpe_root"] = str(RVC_DIR / "assets" / "rmvpe")
             os.environ.setdefault("TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD", "1")
 
@@ -93,31 +97,33 @@ def _get_inprocess_rvc(model_filename: str):
                 os.chdir(str(RVC_DIR))
                 sys.argv = ["rvc"]
                 from configs.config import Config
-                from infer.modules.vc.modules import VC
+                try:
+                    from infer.vc.modules import VC
+                except ImportError:
+                    from infer.modules.vc.modules import VC
                 cfg = Config()
-                vc = VC(cfg)
             finally:
                 sys.argv = orig_argv
                 os.chdir(orig_cwd)
 
-            _RVC_ENGINE["vc"] = vc
+            _RVC_ENGINE["cfg"] = cfg
+            _RVC_ENGINE["VC_cls"] = VC
             _RVC_ENGINE["sf"] = sf
-            _RVC_ENGINE["loaded"] = True
-            print("   ⚡ تم تهيئة محرك RVC (HuBERT + RMVPE) في الذاكرة.", flush=True)
+            print("   ⚡ تم تحميل مكتبة RVC (infer.vc.modules) بنجاح.", flush=True)
 
-        vc = _RVC_ENGINE["vc"]
-        if _RVC_ENGINE.get("current_model") != model_filename:
-            orig_cwd = os.getcwd()
-            try:
-                os.chdir(str(RVC_DIR))
-                vc.get_vc(model_filename)
-            finally:
-                os.chdir(orig_cwd)
-            _RVC_ENGINE["current_model"] = model_filename
+        orig_cwd = os.getcwd()
+        try:
+            os.chdir(str(RVC_DIR))
+            vc = _RVC_ENGINE["VC_cls"](_RVC_ENGINE["cfg"])
+            vc.get_vc(model_filename)
+        finally:
+            os.chdir(orig_cwd)
 
+        _RVC_ENGINE["vcs"][model_filename] = vc
+        print(f"   ⚡ تم تثبيت موديل ({model_filename}) في الذاكرة.", flush=True)
         return vc, _RVC_ENGINE["sf"]
     except Exception as e:
-        print(f"   ⚠️ تعذر التحميل المباشر لـ RVC ({str(e)[:120]}) — استخدام CLI الاحتياطي.", flush=True)
+        print(f"   ⚠️ تعذر التحميل المباشر لـ RVC ({str(e)[:140]}) — استخدام CLI الاحتياطي.", flush=True)
         _RVC_ENGINE["failed"] = True
         return None, None
 
@@ -193,7 +199,7 @@ def run_rvc_fast(
                 if out_wav.exists() and out_wav.stat().st_size >= 1000:
                     return
         except Exception as e:
-            print(f"   ⚠️ تعذر استدعاء vc_single ({model_filename}: {str(e)[:100]}) — التبديل إلى CLI.", flush=True)
+            print(f"   ⚠️ تعذر استدعاء vc_single ({model_filename}: {str(e)[:120]}) — التبديل إلى CLI.", flush=True)
             _RVC_ENGINE["failed"] = True
         finally:
             os.chdir(orig_cwd)
