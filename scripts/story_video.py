@@ -1,9 +1,9 @@
 """
-story_video.py — المرحلة 5: بناء الفيديو الطولي 720×1280 (24 FPS + جودة سينمائية عالية + تزامن كامل)
+story_video.py — المرحلة 5: بناء الفيديو الطولي 720×1280 (24 FPS + تزامن صوتي مغلق الحلقة + جودة سينمائية عالية)
+- يمرّر الصوت الفعلي لـ cinema_engine لحساب توقيت انتقال الشرائح بالثانية الحقيقية لنطق الكلمات.
+- يطبّق قفل التزامن التراكمي (audio_cursor / video_cursor) لمنع أي انحراف زمني مهما طال الفيديو.
 - يعمل بمعدل 24 FPS وسقف جودة 900k + صوت 64k 44.1kHz لتفاصيل فائقة وحجم ~18-24 MB (ضمن حد تيليغرام 48 MB).
 - يحقن نصوص القرآن الحقيقية (العثماني للعرض + نسخة مبسطة للتخطيط البصري) ويدعم الآيات المتصلة المدمجة معاً.
-- يعرض الترجمة الإنكليزية الدقيقة نصاً على الشاشة لجميع الفقرات باستثناء القرآن الكريم.
-- يحفظ الرسم العثماني (AmiriQuran) واسم القناة (مَلَاكُ المَعْرِفَةِ).
 """
 
 import io
@@ -1110,6 +1110,64 @@ def prepare_scene_backgrounds(meta: dict, work_dir: Path, W: int, H: int, skip_t
     return scenes, scene_bg_map
 
 
+def _build_non_card_audio_for_sync(segments: list, audio_path: str, work_dir: Path) -> str | None:
+    """يبني مساراً صوتياً مطابقاً لـ cinema_meta فقط إذا سبقت شرائح البطاقات فقرات السرد/القرآن."""
+    seen_card = False
+    early_card = False
+    for s in segments:
+        st = s.get("type", "")
+        has_dur = any(float(c.get("duration", 0)) > 0 for c in s.get("chunks", []))
+        if not has_dur:
+            continue
+        if st in CARD_SEG_TYPES:
+            seen_card = True
+        elif seen_card:
+            early_card = True
+            break
+
+    if not early_card:
+        return audio_path
+
+    # اقتطاع الأجزاء غير البطاقية بدقة لتطابق إزاحات cinema_meta
+    slices: list[Path] = []
+    cursor = 0.0
+    for seg_idx, s in enumerate(segments):
+        st = s.get("type", "")
+        seg_dur = sum(float(c.get("duration", 0)) for c in s.get("chunks", []) if float(c.get("duration", 0)) > 0)
+        if seg_dur <= 0:
+            continue
+        if st not in CARD_SEG_TYPES:
+            sp = work_dir / f"sync_seg_{seg_idx}.wav"
+            try:
+                subprocess.run(
+                    [
+                        "ffmpeg", "-y", "-loglevel", "error",
+                        "-ss", f"{cursor:.3f}", "-t", f"{seg_dur:.3f}",
+                        "-i", str(audio_path), "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(sp),
+                    ],
+                    check=True, capture_output=True, timeout=20,
+                )
+                if sp.exists() and sp.stat().st_size > 1000:
+                    slices.append(sp)
+            except Exception:
+                return None
+        cursor += seg_dur
+
+    if not slices:
+        return None
+    ctxt = work_dir / "sync_noncard.txt"
+    ctxt.write_text("\n".join(f"file '{p.resolve()}'" for p in slices), encoding="utf-8")
+    out_w = work_dir / "sync_noncard_audio.wav"
+    try:
+        subprocess.run(
+            ["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(ctxt), "-c", "copy", str(out_w)],
+            check=True, capture_output=True, timeout=30,
+        )
+        return str(out_w)
+    except Exception:
+        return None
+
+
 def build_video(
     meta: dict,
     audio_path: str,
@@ -1154,8 +1212,9 @@ def build_video(
     final_audio_input = audio_path
 
     if use_cinema:
-        print("🎥 تفعيل مخرج الواقعية السينمائية (24 FPS | رسومات المخزن -> الرسم AI + I2V -> المؤثرات الحقيقية)", flush=True)
+        print("🎥 تفعيل مخرج الواقعية السينمائية (تفسير السعدي+الميسر+ابن كثير | تزامن صوتي فعلي | 24 FPS)", flush=True)
         cinema_meta = meta
+        sync_audio = audio_path
         if card_mode:
             cinema_meta = {
                 **meta,
@@ -1164,7 +1223,8 @@ def build_video(
                     for s in segments
                 ],
             }
-        cinema_plan = plan_episode_shots(cinema_meta)
+            sync_audio = _build_non_card_audio_for_sync(segments, audio_path, work_dir)
+        cinema_plan = plan_episode_shots(cinema_meta, audio_path=sync_audio)
         chunk_bg_map = prepare_and_render_episode_chunks(cinema_meta, cinema_plan, W, H, work_dir)
         final_audio_input = build_halal_ambient_mix(meta, cinema_plan, audio_path, work_dir)
     else:
@@ -1182,6 +1242,8 @@ def build_video(
         scene_offsets = {sc["scene_id"]: 0.0 for sc in scenes}
 
     concat_lines = []
+    audio_cursor = 0.0
+    video_cursor = 0.0
 
     for seg_idx, seg in enumerate(segments):
         stype = seg.get("type", "")
@@ -1194,10 +1256,15 @@ def build_video(
             if c_dur <= 0:
                 continue
 
+            # قفل التزامن التراكمي: نعوّض أي كسر إطار سابق في هذه الشريحة
+            audio_cursor += c_dur
+            target_dur = max(0.35, round(audio_cursor - video_cursor, 3))
+
             c_text = chunk_data.get("text", "")
             c_text_en = "" if is_quran else chunk_data.get("text_en", "")
             out_chunk = work_dir / f"chunk_{seg_idx}_{c_idx}.mp4"
 
+            rendered_card = False
             if is_card_seg and c_text.strip():
                 card_slides = render_islamic_card_slides(
                     chunk_text=c_text,
@@ -1207,82 +1274,90 @@ def build_video(
                     base_png_path=work_dir / f"card_{seg_idx}_{c_idx}.png",
                     W=W,
                     H=H,
-                    c_dur=c_dur,
+                    c_dur=target_dur,
                     text_en=c_text_en,
                     latin_font_path=LATIN_FONT_PATH,
                 )
                 if card_slides:
-                    _render_card_slides_video(card_slides, c_dur, W, H, out_chunk)
-                    concat_lines.append(f"file '{out_chunk.resolve()}'")
-                    continue
+                    _render_card_slides_video(card_slides, target_dur, W, H, out_chunk)
+                    rendered_card = True
 
-            if use_cinema:
-                if (seg_idx, c_idx) not in chunk_bg_map:
-                    continue
-                bg_video = chunk_bg_map[(seg_idx, c_idx)]
-                bg_cmd = ["-i", str(bg_video)]
-            else:
-                if (seg_idx, c_idx) not in chunk_to_scene:
-                    continue
-                sid = chunk_to_scene[(seg_idx, c_idx)]
-                bg_video = scene_bg_videos[sid]
-                bg_offset = scene_offsets[sid]
-                scene_offsets[sid] += c_dur
-                bg_cmd = ["-ss", f"{bg_offset:.3f}", "-t", f"{c_dur:.3f}", "-i", str(bg_video)]
+            if not rendered_card:
+                if use_cinema:
+                    if (seg_idx, c_idx) in chunk_bg_map:
+                        bg_video = chunk_bg_map[(seg_idx, c_idx)]
+                        bg_cmd = ["-stream_loop", "-1", "-i", str(bg_video)]
+                    else:
+                        fb_bg = work_dir / f"miss_bg_{seg_idx}_{c_idx}.mp4"
+                        _make_animated_fallback_video(fb_bg, W, H, duration=max(5.0, target_dur))
+                        bg_cmd = ["-stream_loop", "-1", "-i", str(fb_bg)]
+                else:
+                    if (seg_idx, c_idx) in chunk_to_scene:
+                        sid = chunk_to_scene[(seg_idx, c_idx)]
+                        bg_video = scene_bg_videos[sid]
+                        bg_offset = scene_offsets[sid]
+                        scene_offsets[sid] += c_dur
+                        bg_cmd = ["-ss", f"{bg_offset:.3f}", "-t", f"{target_dur + 0.25:.3f}", "-i", str(bg_video)]
+                    else:
+                        fb_bg = work_dir / f"miss_cl_{seg_idx}_{c_idx}.mp4"
+                        _make_animated_fallback_video(fb_bg, W, H, duration=max(5.0, target_dur))
+                        bg_cmd = ["-stream_loop", "-1", "-i", str(fb_bg)]
 
-            reciter = chunk_data.get("reciter") or seg.get("reciter", "")
-            display_ref = chunk_data.get("_display_ref", "")
-            if is_quran and display_ref and c_text and not c_text.startswith("﴿"):
-                c_text = f"﴿ {c_text} ﴾"
+                reciter = chunk_data.get("reciter") or seg.get("reciter", "")
+                display_ref = chunk_data.get("_display_ref", "")
+                if is_quran and display_ref and c_text and not c_text.startswith("﴿"):
+                    c_text = f"﴿ {c_text} ﴾"
 
-            slides = make_caption_slides(
-                chunk_text=c_text,
-                display_ref=display_ref,
-                reciter_name=reciter,
-                is_quran=is_quran,
-                ep_title=ep_title,
-                base_png_path=work_dir / f"ov_{seg_idx}_{c_idx}.png",
-                W=W,
-                H=H,
-                c_dur=c_dur,
-                show_reciter=show_reciter,
-                cinematic_subtitles=use_cinema,
-                text_en=c_text_en,
-            )
-
-            if not slides:
-                subprocess.run(
-                    ["ffmpeg", "-y", "-loglevel", "error"] + bg_cmd + [
-                        "-t", f"{c_dur:.3f}",
-                        "-vf", f"fps={VIDEO_FPS},tpad=stop_mode=clone:stop_duration=0.25,format=yuv420p,setsar=1",
-                        *ENCODE_ARGS, str(out_chunk),
-                    ],
-                    check=True, capture_output=True,
-                )
-            else:
-                slide_inputs = []
-                slide_filters = []
-                for s_i, (png_path, s_dur) in enumerate(slides):
-                    in_idx = s_i + 1
-                    slide_inputs.extend(["-loop", "1", "-t", f"{s_dur:.3f}", "-i", str(png_path)])
-                    slide_filters.append(f"[{in_idx}:v]fps={VIDEO_FPS},format=rgba[t{s_i}]")
-
-                concat_txt = "".join(f"[t{k}]" for k in range(len(slides)))
-                fc = (
-                    f"[0:v]fps={VIDEO_FPS},tpad=stop_mode=clone:stop_duration=0.25[bg];"
-                    + ";".join(slide_filters)
-                    + f";{concat_txt}concat=n={len(slides)}:v=1:a=0[txt];"
-                    + "[bg][txt]overlay=shortest=1,format=yuv420p,setsar=1[v]"
-                )
-                subprocess.run(
-                    ["ffmpeg", "-y", "-loglevel", "error"] + bg_cmd + slide_inputs + [
-                        "-filter_complex", fc, "-map", "[v]",
-                        "-t", f"{c_dur:.3f}",
-                        *ENCODE_ARGS, str(out_chunk),
-                    ],
-                    check=True, capture_output=True,
+                slides = make_caption_slides(
+                    chunk_text=c_text,
+                    display_ref=display_ref,
+                    reciter_name=reciter,
+                    is_quran=is_quran,
+                    ep_title=ep_title,
+                    base_png_path=work_dir / f"ov_{seg_idx}_{c_idx}.png",
+                    W=W,
+                    H=H,
+                    c_dur=target_dur,
+                    show_reciter=show_reciter,
+                    cinematic_subtitles=use_cinema,
+                    text_en=c_text_en,
                 )
 
+                if not slides:
+                    subprocess.run(
+                        ["ffmpeg", "-y", "-loglevel", "error"] + bg_cmd + [
+                            "-t", f"{target_dur:.3f}",
+                            "-vf", f"fps={VIDEO_FPS},tpad=stop_mode=clone:stop_duration=0.35,format=yuv420p,setsar=1",
+                            *ENCODE_ARGS, str(out_chunk),
+                        ],
+                        check=True, capture_output=True,
+                    )
+                else:
+                    slide_inputs = []
+                    slide_filters = []
+                    for s_i, (png_path, s_dur) in enumerate(slides):
+                        in_idx = s_i + 1
+                        slide_inputs.extend(["-loop", "1", "-t", f"{s_dur:.3f}", "-i", str(png_path)])
+                        slide_filters.append(f"[{in_idx}:v]fps={VIDEO_FPS},format=rgba[t{s_i}]")
+
+                    concat_txt = "".join(f"[t{k}]" for k in range(len(slides)))
+                    fc = (
+                        f"[0:v]fps={VIDEO_FPS},tpad=stop_mode=clone:stop_duration=0.35[bg];"
+                        + ";".join(slide_filters)
+                        + f";{concat_txt}concat=n={len(slides)}:v=1:a=0[txt];"
+                        + "[bg][txt]overlay=shortest=1,format=yuv420p,setsar=1[v]"
+                    )
+                    subprocess.run(
+                        ["ffmpeg", "-y", "-loglevel", "error"] + bg_cmd + slide_inputs + [
+                            "-filter_complex", fc, "-map", "[v]",
+                            "-t", f"{target_dur:.3f}",
+                            *ENCODE_ARGS, str(out_chunk),
+                        ],
+                        check=True, capture_output=True,
+                    )
+
+            actual_dur = get_duration(out_chunk)
+            video_cursor += (actual_dur if actual_dur > 0.05 else target_dur)
             concat_lines.append(f"file '{out_chunk.resolve()}'")
 
     audio_dur = get_duration(audio_path)
@@ -1307,7 +1382,7 @@ def build_video(
     if res_final.returncode != 0:
         raise RuntimeError(f"❌ فشل المونتاج النهائي: {res_final.stderr[-400:]}")
     size_mb = Path(target_mp4).stat().st_size / 1024 / 1024
-    print(f"✅ {Path(target_mp4).name}: {size_mb:.1f} MB | {audio_dur/60:.1f} دقيقة", flush=True)
+    print(f"✅ {Path(target_mp4).name}: {size_mb:.1f} MB | {audio_dur/60:.1f} دقيقة (Δsync={video_cursor - audio_cursor:+.3f}s)", flush=True)
 
 
 def main():
