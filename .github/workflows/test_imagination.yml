@@ -37,12 +37,14 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: Install Tools
+      - name: Install Tools (Fast)
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ffmpeg libraqm-dev libfribidi-dev libharfbuzz-dev
-          sudo mkdir -p /usr/share/fonts/amiri
-          wget -q --timeout=30 -O /tmp/amiri.zip https://github.com/aliftype/amiri/releases/download/1.000/Amiri-1.000.zip
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update -qq -o Acquire::ForceIPv4=true -o Acquire::http::Timeout=15
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          mkdir -p /tmp/amiri_fonts
+          wget -q --timeout=25 -O /tmp/amiri.zip https://github.com/aliftype/amiri/releases/download/1.000/Amiri-1.000.zip
           python - << 'EOF'
           import zipfile, pathlib, shutil
           tmp = pathlib.Path("/tmp/amiri_ext")
@@ -50,9 +52,8 @@ jobs:
           with zipfile.ZipFile("/tmp/amiri.zip", "r") as z:
               z.extractall(tmp)
           for ttf in tmp.rglob("*.ttf"):
-              shutil.copy2(ttf, pathlib.Path("/usr/share/fonts/amiri") / ttf.name)
+              shutil.copy2(ttf, pathlib.Path("/tmp/amiri_fonts") / ttf.name)
           EOF
-          sudo fc-cache -f /usr/share/fonts/amiri || true
           pip install -q requests "Pillow>=10.0.0,<11.0.0" arabic-reshaper python-bidi \
             "numpy<2" opencv-python-headless "huggingface_hub>=0.24.0,<1.0.0" "gradio_client>=1.10.0,<2.0.0"
 
@@ -116,7 +117,7 @@ jobs:
               "3d render plastic, flat 2d clipart, chibi, bright neon party, nsfw, nudity"
           )
 
-          def normalize_img(src: Path, dst: Path) -> bool:
+          def normalize_img(src: pathlib.Path, dst: pathlib.Path) -> bool:
               try:
                   with Image.open(src) as im:
                       im = ImageOps.exif_transpose(im).convert("RGB")
@@ -409,7 +410,7 @@ jobs:
               pp.unlink(missing_ok=True)
 
           def make_text_overlay(line1: str, line2: str, out_png: pathlib.Path, highlight: bool = False):
-              fonts = list(pathlib.Path("/usr/share/fonts/amiri").glob("*Bold*.ttf")) + list(pathlib.Path("/usr/share/fonts/amiri").glob("*.ttf"))
+              fonts = list(pathlib.Path("/tmp/amiri_fonts").glob("*Bold*.ttf")) + list(pathlib.Path("/tmp/amiri_fonts").glob("*.ttf"))
               f1 = ImageFont.truetype(str(fonts[0]), 44 if highlight else 38)
               f2 = ImageFont.truetype(str(fonts[0]), 40 if highlight else 30)
               ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -494,7 +495,7 @@ jobs:
               },
               {
                   "name": "lf_5_eternal_ghost",
-                  "draw": "Makoto Shinkai cinematic anime style, 9:16 vertical, the same scenic ocean bridge at golden twilight now quiet, the girl with long black hair standing alone holding a single white rose looking out at the sunset, beside her a faint translucent glowing golden silhouette of the young man gently dissolving into golden wind particles, bittersweet eternal memory, 8k anime, no text",
+                  "draw": "Makoto Shinkai cinematic anime style, 9:16 vertical, the same scenic ocean bridge at golden twilight now quiet, the girl with long black hair standing alone holding a single white rose looking at the sunset, beside her a faint translucent glowing golden silhouette of the young man gently dissolving into golden wind particles, bittersweet eternal memory, 8k anime, no text",
                   "motion": "faint translucent golden silhouette dissolving softly into glowing wind particles beside her, her long black hair swaying in the sunset breeze, ocean shimmering, slow pull-back, 24fps",
                   "t1": "ما مات من سكن القلب ذكراه 💔", "t2": "", "hl": False,
               },
