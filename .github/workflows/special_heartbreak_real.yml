@@ -1,12 +1,40 @@
-name: 🎬💔 قصة الفراق والندم (نسخة المخرج السينمائية)
+name: 🎬💔 فيلم الفراق الهوليوودي (تحكم بالواقعية والخيال والمدة)
 
 on:
   workflow_dispatch:
+    inputs:
+      realism_level:
+        description: 'مستوى الواقعية'
+        required: true
+        default: 'hollywood_cinematic'
+        type: choice
+        options:
+          - hollywood_cinematic
+          - hyper_realistic
+          - dark_romantic_stylized
+      fantasy_mode:
+        description: 'وضعية العوالم الخيالية'
+        required: true
+        default: 'hybrid_climax'
+        type: choice
+        options:
+          - hybrid_climax
+          - full_fantasy
+          - 'off'
+      runtime_mode:
+        description: 'وقت التشغيل الكلي للمقطع'
+        required: true
+        default: 'medium_40s'
+        type: choice
+        options:
+          - short_25s
+          - medium_40s
+          - long_55s
 
 jobs:
-  build-cinema-cut:
+  build-hollywood-cut:
     runs-on: ubuntu-22.04
-    timeout-minutes: 45
+    timeout-minutes: 55
 
     steps:
       - name: Checkout
@@ -28,7 +56,7 @@ jobs:
           pip install -q requests "Pillow>=10.0.0,<11.0.0" "numpy<2" opencv-python-headless \
             "huggingface_hub>=0.24.0,<1.0.0" "gradio_client>=1.10.0,<2.0.0"
 
-      - name: Direct, Draw, Animate & Grade 8-Scene Film
+      - name: Direct, Clone Faces, Animate & Edit 9-Scene Hollywood Tragedy
         env:
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -36,19 +64,30 @@ jobs:
           HF_TOKENS: ${{ secrets.HF_TOKENS }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          REALISM_LEVEL: ${{ github.event.inputs.realism_level }}
+          FANTASY_MODE: ${{ github.event.inputs.fantasy_mode }}
+          RUNTIME_MODE: ${{ github.event.inputs.runtime_mode }}
         run: |
           mkdir -p out_special
           python - << 'EOF'
           import os, io, re, sys, time, base64, random, shutil, inspect, hashlib, pathlib, subprocess
           from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
           import requests
-          import numpy as np
           import cv2
           from PIL import Image, ImageOps
           from gradio_client import Client as GradioClient, handle_file as gradio_handle_file
 
           W, H, FPS = 720, 1280, 24
-          XFADE_DUR = 0.55
+          REALISM = os.getenv("REALISM_LEVEL", "hollywood_cinematic")
+          FANTASY = os.getenv("FANTASY_MODE", "hybrid_climax")
+          RUNTIME = os.getenv("RUNTIME_MODE", "medium_40s")
+
+          RUNTIME_MAP = {
+              "short_25s":  (3.2, 0.25),
+              "medium_40s": (4.7, 0.30),
+              "long_55s":   (6.3, 0.35),
+          }
+          SCENE_DUR, DIP_DUR = RUNTIME_MAP.get(RUNTIME, (4.7, 0.30))
 
           raw_gem = (os.getenv("GEMINI_API_KEYS", "") + "," + os.getenv("GEMINI_API_KEY", "")).strip()
           GEMINI_KEYS = list(dict.fromkeys(k.strip() for k in re.split(r"[\s,;]+", raw_gem) if len(k.strip()) > 20))
@@ -68,18 +107,11 @@ jobs:
                   im.save(buf, "JPEG", quality=90)
                   return base64.b64encode(buf.getvalue()).decode("ascii")
 
-          def extract_boy_description() -> str:
-              default_boy = (
-                  "a 26-year-old Middle Eastern young man with tousled dark brown wavy hair, light trimmed stubble, "
-                  "expressive dark eyes, wearing a dark olive-charcoal utility jacket over a dark grey crew-neck shirt and silver wristwatch"
-              )
-              if not BOY_REF or not GEMINI_KEYS:
-                  return default_boy
-              b64 = img_to_b64(BOY_REF)
-              prompt = (
-                  "Describe this man's exact facial features, age, skin tone, hair texture/style, facial hair, and clothing in one concise English phrase "
-                  "for a cinematic film character prompt. Focus on realism and identity consistency."
-              )
+          def extract_char_desc(img_path: pathlib.Path | None, fallback: str) -> str:
+              if not img_path or not GEMINI_KEYS:
+                  return fallback
+              b64 = img_to_b64(img_path)
+              prompt = "Describe this character's exact facial features, jawline, eyes, eyebrows, age, skin tone, and hair in one concise English phrase for cinema consistency."
               for model in ("gemini-2.5-flash", "gemini-3.8-flash", "gemini-2.5-flash-lite"):
                   for key in GEMINI_KEYS[:4]:
                       try:
@@ -91,29 +123,36 @@ jobs:
                           if r.status_code == 200:
                               txt = (r.json().get("candidates") or [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "").strip()
                               if len(txt) > 25:
-                                  desc = re.sub(r"\s+", " ", txt)[:260]
-                                  print(f"👨 وصف زيد المستخرج: {desc}", flush=True)
-                                  return f"{desc}, wearing a dark olive-charcoal jacket over a dark grey shirt and silver wristwatch"
+                                  return re.sub(r"\s+", " ", txt)[:240]
                       except Exception:
                           continue
-              return default_boy
+              return fallback
 
-          BOY_LOCK = extract_boy_description()
+          BOY_FACE = extract_char_desc(
+              BOY_REF,
+              "26-year-old Middle Eastern man with tousled wavy dark brown hair, expressive sorrowful dark eyes, light trimmed beard stubble, pale olive skin"
+          )
+          BOY_LOCK = f"the exact same {BOY_FACE}, wearing a dark charcoal-olive utility jacket over a dark grey shirt and silver wristwatch"
+
           GIRL_LOCK = (
-              "the exact same 25-year-old Middle Eastern woman with pale olive skin, delicate sad facial features, expressive dark almond eyes, "
-              "long silky straight jet-black hair flowing loosely down past her shoulders with NO headscarf and NO hijab, "
-              "wearing the exact same long tailored dark black wool trench coat over a modest black dress and black leather ankle boots"
+              "the exact same 25-year-old Middle Eastern woman with pale olive skin, delicate expressive dark almond eyes, dark eyebrows, "
+              "long silky straight jet-black hair flowing loosely down past her waist with NO headscarf and NO hijab, "
+              "wearing the exact same long tailored dark black wool trench coat over a modest black dress and sleek black leather ankle boots"
           )
 
-          CINEMA_STYLE = (
-              "shot on ARRI Alexa 35mm anamorphic cinema lens, European arthouse romantic tragedy film still, "
-              "hyper-realistic live-action photography, realistic skin texture, moody atmospheric lighting, shallow depth of field, "
-              "subtle film grain, vertical 9:16 portrait, strictly zero text, zero watermark"
+          STYLE_MAP = {
+              "hollywood_cinematic": "Hollywood tragic romance blockbuster film still, ARRI Alexa 65mm anamorphic lens, dramatic chiaroscuro lighting, rich cinematic shadows, shallow depth of field, vertical 9:16",
+              "hyper_realistic":     "raw hyper-realistic live-action 8k cinema photography, natural skin pores, lifelike lighting, 35mm documentary realism, wet street reflections, vertical 9:16",
+              "dark_romantic_stylized": "dark poetic European arthouse cinema, Wong Kar-wai and atmospheric gothic romance lighting, moody deep teal and crimson highlights, silky shadows, vertical 9:16",
+          }
+          BASE_STYLE = STYLE_MAP.get(REALISM, STYLE_MAP["hollywood_cinematic"])
+          FANTASY_ADDON = (
+              "ethereal dark fantasy atmosphere, floating golden-crimson light motes, luminous mist, dreamlike surreal twilight sky, cinematic magic realism, "
           )
 
           NEG_PROMPT = (
-              "anime, cartoon, chibi, plastic prop, ceramic plate, toy heart, soccer ball, football, sports, high kick, "
-              "martial arts, hijab, headscarf, smiling cheerfully, text, watermark, logo, signature, deformed hands, extra limbs, nsfw"
+              "anime, cartoon, chibi, plastic prop, white glass heart, clear glass, tiny pebble, soccer ball, football, sports, high kick, "
+              "martial arts, stepping on heart, white foam, hijab, headscarf, smiling happily, text, watermark, logo, deformed hands, extra limbs, nsfw"
           )
 
           BAD_SPACES = set()
@@ -121,6 +160,10 @@ jobs:
           SPACE_CLIENTS = {}
           SPACE_APIS = {}
 
+          KONTEXT_SPACES = [
+              "black-forest-labs/FLUX.1-Kontext-Dev",
+              "ChenDY/NAG_FLUX.1-Kontext-Dev",
+          ]
           IMAGE_SPACES = [
               "Tongyi-MAI/Z-Image-Turbo",
               "black-forest-labs/FLUX.1-dev",
@@ -145,6 +188,44 @@ jobs:
                   return dst.exists() and dst.stat().st_size > 15000
               except Exception:
                   return False
+
+          def draw_via_gemini(prompt: str, out_img: pathlib.Path, ref_img: pathlib.Path | None = None) -> bool:
+              if not GEMINI_KEYS:
+                  return False
+              models = ("gemini-2.5-flash-image", "gemini-3.1-flash-image-preview")
+              ref_parts = [{"inlineData": {"mimeType": "image/jpeg", "data": img_to_b64(ref_img)}}] if (ref_img and ref_img.exists()) else []
+              for use_ref in ([True, False] if ref_parts else [False]):
+                  parts = (ref_parts + [{"text": prompt}]) if use_ref else [{"text": prompt}]
+                  for model_id in models:
+                      cfg = {"aspectRatio": "9:16"}
+                      if "3.1" in model_id:
+                          cfg["imageSize"] = "1K"
+                      for key in GEMINI_KEYS[:3]:
+                          try:
+                              r = requests.post(
+                                  f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent?key={key}",
+                                  json={"contents": [{"parts": parts}], "generationConfig": {"responseModalities": ["TEXT", "IMAGE"], "imageConfig": cfg}},
+                                  timeout=50,
+                              )
+                              if r.status_code == 200:
+                                  cparts = (r.json().get("candidates") or [{}])[0].get("content", {}).get("parts", [])
+                                  for p in cparts:
+                                      inl = p.get("inlineData") or p.get("inline_data")
+                                      if inl and inl.get("data"):
+                                          tmp = out_img.with_suffix(".gem.png")
+                                          tmp.write_bytes(base64.b64decode(inl["data"]))
+                                          ok = normalize_img(tmp, out_img)
+                                          tmp.unlink(missing_ok=True)
+                                          if ok:
+                                              print(f"   🎨✅ Gemini Image ({model_id} | ref={use_ref})", flush=True)
+                                              return True
+                              else:
+                                  print(f"   ℹ️ Gemini {model_id} -> HTTP {r.status_code}", flush=True)
+                                  if r.status_code in (400, 404):
+                                      break
+                          except Exception:
+                              continue
+              return False
 
           def get_gradio_client(space_id: str, tok: str | None):
               if space_id in BAD_SPACES or (tok and tok in EXHAUSTED_HF):
@@ -206,20 +287,20 @@ jobs:
                       return dst
               return None
 
-          def build_kwargs(space_id: str, prompt: str, seed: int, image_file: pathlib.Path | None = None):
+          def build_kwargs(space_id: str, prompt: str, seed: int, image_file: pathlib.Path | None = None, is_i2v: bool = False):
               sl = space_id.lower()
-              if image_file is None and "z-image" in sl:
+              if (not is_i2v) and image_file is None and "z-image" in sl:
                   return "/generate", {"prompt": prompt, "resolution": "720x1280 ( 9:16 )", "seed": seed, "steps": 9, "shift": 3.0, "random_seed": False}
-              if image_file is None and "flux.1-schnell" in sl:
+              if (not is_i2v) and image_file is None and "flux.1-schnell" in sl:
                   return "/infer", {"prompt": prompt, "seed": seed, "randomize_seed": False, "width": W, "height": H, "num_inference_steps": 4}
               api = SPACE_APIS.get(space_id, {})
               named = api.get("named_endpoints", {})
               if not named:
                   return None, None
-              eps = ("/generate_video", "/image_to_video", "/generate", "/infer", "/predict") if image_file else ("/infer", "/generate", "/predict", "/generate_image")
+              eps = ("/generate_video", "/image_to_video", "/generate", "/infer", "/predict") if is_i2v else ("/infer", "/generate", "/predict", "/generate_image")
               ep = next((c for c in eps if c in named), next(iter(named.keys())))
               params = named[ep].get("parameters", [])
-              rw, rh = (576, 1024) if image_file else (W, H)
+              rw, rh = (576, 1024) if is_i2v else (W, H)
               kw = {}
               for p in params:
                   pn = (p.get("parameter_name") or "").lower()
@@ -228,7 +309,7 @@ jobs:
                       continue
                   if image_file is not None and pn in ("image", "input_image", "img", "first_frame", "start_image", "input_img", "first_frame_image"):
                       kw[p["parameter_name"]] = gradio_handle_file(str(image_file))
-                  elif pn in ("prompt", "positive_prompt", "caption"):
+                  elif pn in ("prompt", "positive_prompt", "caption", "instruction"):
                       kw[p["parameter_name"]] = prompt
                   elif pn in ("negative_prompt", "neg_prompt"):
                       kw[p["parameter_name"]] = NEG_PROMPT
@@ -241,29 +322,53 @@ jobs:
                   elif pn == "height":
                       kw[p["parameter_name"]] = rh
                   elif pn in ("num_inference_steps", "steps"):
-                      kw[p["parameter_name"]] = (pd if (image_file and pd is not None) else (24 if "flux.1-dev" in sl else 4))
+                      kw[p["parameter_name"]] = (pd if (is_i2v and pd is not None) else (24 if "dev" in sl else 4))
                   elif pn in ("guidance_scale", "guidance", "guidance_scale_2"):
-                      kw[p["parameter_name"]] = (pd if (image_file and pd is not None) else (0.0 if ("schnell" in sl or "z-image" in sl) else 3.5))
+                      kw[p["parameter_name"]] = (pd if (is_i2v and pd is not None) else (0.0 if ("schnell" in sl or "z-image" in sl) else 2.5))
                   elif pn == "resolution":
                       enums = (p.get("type") or {}).get("enum") or []
                       kw[p["parameter_name"]] = next((ev for ev in enums if "720x1280" in str(ev) or "9:16" in str(ev)), "720x1280 ( 9:16 )")
                   elif pn == "aspect_ratio":
                       kw[p["parameter_name"]] = "9:16"
-                  elif pn in ("duration", "duration_seconds") and image_file is not None:
+                  elif pn in ("duration", "duration_seconds") and is_i2v:
                       kw[p["parameter_name"]] = pd if pd is not None else 4.5
-                  elif pn == "mode" and image_file is not None:
+                  elif pn == "mode" and is_i2v:
                       kw[p["parameter_name"]] = "image-to-video"
                   elif "parameter_default" in p and p.get("parameter_has_default", True):
                       kw[p["parameter_name"]] = pd
               return ep, kw
 
-          def draw_image(prompt: str, out_img: pathlib.Path, seed: int) -> bool:
+          def draw_via_spaces(prompt: str, out_img: pathlib.Path, seed: int, ref_img: pathlib.Path | None = None) -> bool:
+              if ref_img and ref_img.exists():
+                  for tok in ([t for t in HF_TOKENS if t not in EXHAUSTED_HF][:3]):
+                      for sp in KONTEXT_SPACES:
+                          cl = get_gradio_client(sp, tok)
+                          if not cl:
+                              continue
+                          ep, kw = build_kwargs(sp, prompt, seed, image_file=ref_img, is_i2v=False)
+                          if not ep:
+                              continue
+                          ex = ThreadPoolExecutor(max_workers=1)
+                          try:
+                              res = ex.submit(lambda c=cl, k=kw, e=ep: c.predict(**k, api_name=e)).result(timeout=95)
+                              m = extract_media(res, out_img.parent, out_img.stem)
+                              if m and normalize_img(m, out_img):
+                                  print(f"   🎨✅ Kontext حافظ على الملامح ({sp})", flush=True)
+                                  return True
+                          except Exception as e:
+                              msg = str(e).lower()
+                              if any(x in msg for x in ("401", "403", "quota", "exceeded", "zerogpu", "rate")):
+                                  EXHAUSTED_HF.add(tok)
+                                  break
+                          finally:
+                              ex.shutdown(wait=False, cancel_futures=True)
+
               for tok in ([t for t in HF_TOKENS if t not in EXHAUSTED_HF][:4] + [None]):
                   for sp in IMAGE_SPACES:
                       cl = get_gradio_client(sp, tok)
                       if not cl:
                           continue
-                      ep, kw = build_kwargs(sp, prompt, seed, None)
+                      ep, kw = build_kwargs(sp, prompt, seed, image_file=None, is_i2v=False)
                       if not ep:
                           continue
                       ex = ThreadPoolExecutor(max_workers=1)
@@ -280,33 +385,10 @@ jobs:
                               break
                       finally:
                           ex.shutdown(wait=False, cancel_futures=True)
-              # خطة طوارئ مجانية
-              try:
-                  r = requests.post(
-                      "https://aihorde.net/api/v2/generate/async",
-                      headers={"apikey": "0000000000", "Client-Agent": "MalakCinema:3.0", "Content-Type": "application/json"},
-                      json={"prompt": f"{prompt} ### {NEG_PROMPT}", "params": {"sampler_name": "k_euler_a", "width": 576, "height": 1024, "steps": 24, "cfg_scale": 6.5, "seed": str(seed), "n": 1}, "models": ["Juggernaut XL", "RealVisXL"], "nsfw": False, "r2": True},
-                      timeout=20,
-                  )
-                  jid = r.json().get("id") if r.status_code in (200, 202) else None
-                  if jid:
-                      t0 = time.time()
-                      while time.time() - t0 < 80:
-                          time.sleep(4)
-                          chk = requests.get(f"https://aihorde.net/api/v2/generate/check/{jid}", timeout=15).json()
-                          if chk.get("done"):
-                              st = requests.get(f"https://aihorde.net/api/v2/generate/status/{jid}", timeout=20).json()
-                              gens = st.get("generations") or []
-                              if gens and gens[0].get("img"):
-                                  tmp = out_img.with_suffix(".horde.webp")
-                                  tmp.write_bytes(requests.get(gens[0]["img"], timeout=30).content)
-                                  if normalize_img(tmp, out_img):
-                                      tmp.unlink(missing_ok=True)
-                                      return True
-                              break
-              except Exception:
-                  pass
               return False
+
+          def draw_scene(prompt: str, out_img: pathlib.Path, seed: int, ref_img: pathlib.Path | None = None) -> bool:
+              return draw_via_gemini(prompt, out_img, ref_img) or draw_via_spaces(prompt, out_img, seed, ref_img)
 
           def animate_i2v(img_path: pathlib.Path, motion_prompt: str, out_mp4: pathlib.Path, seed: int) -> bool:
               for tok in ([t for t in HF_TOKENS if t not in EXHAUSTED_HF][:4] + [None]):
@@ -314,13 +396,13 @@ jobs:
                       cl = get_gradio_client(sp, tok)
                       if not cl:
                           continue
-                      ep, kw = build_kwargs(sp, motion_prompt, seed, img_path)
+                      ep, kw = build_kwargs(sp, motion_prompt, seed, image_file=img_path, is_i2v=True)
                       if not ep:
                           BAD_SPACES.add(sp)
                           continue
                       ex = ThreadPoolExecutor(max_workers=1)
                       try:
-                          res = ex.submit(lambda c=cl, k=kw, e=ep: c.predict(**k, api_name=e)).result(timeout=110)
+                          res = ex.submit(lambda c=cl, k=kw, e=ep: c.predict(**k, api_name=e)).result(timeout=115)
                           vid = extract_media(res, out_mp4.parent, f"raw_{out_mp4.stem}")
                           if vid and vid.exists() and vid.stat().st_size > 20000:
                               vf = f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},fps={FPS},format=yuv420p,setsar=1"
@@ -362,160 +444,192 @@ jobs:
                   capture_output=True, text=True
               )
               src_dur = float((r.stdout or "").strip() or 4.0)
-              pts = min(1.55, max(0.85, dur / max(0.5, src_dur)))
+              pts = min(1.75, max(0.85, dur / max(0.5, src_dur)))
               if grade == "flashback":
                   col = "eq=contrast=1.12:saturation=0.42:brightness=-0.04,colorbalance=rs=-0.05:gs=-0.02:bs=0.07"
+              elif grade == "fantasy":
+                  col = "eq=contrast=1.14:saturation=1.18:brightness=-0.01,colorbalance=rs=0.06:gs=-0.01:bs=-0.02"
               elif grade == "tragic":
                   col = "eq=contrast=1.15:saturation=0.68:brightness=-0.05,colorbalance=bs=0.05:rs=-0.03"
               else:
                   col = "eq=contrast=1.10:saturation=0.98:brightness=-0.02,colorbalance=bs=0.03:rs=-0.02"
-              vf = f"setpts={pts:.3f}*PTS,tpad=stop_mode=clone:stop_duration=3.0,scale={W}:{H},fps={FPS},{col},vignette=PI/5,format=yuv420p,setsar=1"
+              vf = f"setpts={pts:.3f}*PTS,tpad=stop_mode=clone:stop_duration=4.0,scale={W}:{H},fps={FPS},{col},vignette=PI/5,format=yuv420p,setsar=1"
               subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(src_mp4), "-t", f"{dur:.3f}", "-vf", vf, "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", str(out_mp4)], check=True, capture_output=True, timeout=75)
 
-          # =========================================================
-          # السيناريو المخرج (8 مشاهد متصلة — صافي بدون أي كتابة)
-          # =========================================================
+          def style_for(is_fantasy_scene: bool) -> str:
+              if FANTASY == "full_fantasy" or (FANTASY == "hybrid_climax" and is_fantasy_scene):
+                  return f"{FANTASY_ADDON}{BASE_STYLE}"
+              return BASE_STYLE
+
+          work = pathlib.Path("out_special/hollywood_cut")
+          work.mkdir(parents=True, exist_ok=True)
+          MASTER_GIRL = work / "master_girl.jpg"
+          print("👩 تجهيز الشخصية الرئيسية الثابتة للفيلم...", flush=True)
+          master_prompt = (
+              f"Cinematic waist-up portrait of {GIRL_LOCK}, standing on a misty rainy street at night under soft warm streetlight, "
+              f"melancholic cold eyes, crisp natural features, {style_for(False)}"
+          )
+          if not draw_scene(master_prompt, MASTER_GIRL, 10101, None):
+              raise RuntimeError("❌ تعذر رسم الشخصية الرئيسية")
+
           STORY = [
               {
-                  "name": "01_walking_rain",
-                  "dur": 4.5,
+                  "name": "01_walk_in_rain",
                   "grade": "present",
+                  "trans_next": "fadeblack",
+                  "ref": MASTER_GIRL,
                   "draw": (
-                      f"Medium full-body shot of {GIRL_LOCK}, walking slowly and gracefully forward along a quiet rain-soaked cobblestone street at night under warm amber vintage streetlights and light mist, "
-                      f"calm distant cold expression, empty clean wet pavement ahead with NO heart and NO objects on the ground, {CINEMA_STYLE}"
+                      f"Keep the exact woman from the reference image ({GIRL_LOCK}). Wide full-body shot from head to toe, camera stepped back 4 meters showing her complete body from the top of her head to her black boots walking slowly and gracefully down a dark rain-soaked cobblestone street at night under warm streetlights, "
+                      f"cold distant expression, empty wet street ahead with NO heart and NO objects on the ground, {style_for(False)}"
                   ),
-                  "motion": "graceful slow cinematic walk forward down the rainy night street, her long silky black hair and black wool coat swaying gently in the rain breeze, falling rain, smooth camera tracking backward, 24fps",
+                  "motion": "wide full-body tracking shot keeping her entire body from head to toe in frame as she walks slowly forward in night rain, long silky black hair and black wool coat moving softly with breeze, 24fps",
               },
               {
-                  "name": "02_crystal_heart_ground",
-                  "dur": 3.8,
+                  "name": "02_large_ruby_heart_ground",
                   "grade": "present",
+                  "trans_next": "fadeblack",
+                  "ref": MASTER_GIRL,
                   "draw": (
-                      f"Dramatic low-angle close-up on the wet dark cobblestone street at night in rain: a small delicate translucent glowing crimson ruby glass heart resting flat on the wet cobblestones right beside a woman's black leather ankle boot and the hem of a black wool coat, "
-                      f"glowing soft red light reflecting in the rain puddle, intimate romantic tragedy mood, {CINEMA_STYLE}"
+                      f"Keep the exact woman's black coat hem and black leather boots from the reference image. Low-angle cinematic shot of the wet cobblestone street at night: "
+                      f"resting flat on the wet stones right in front of her boots is a LARGE, 30cm-wide, richly faceted glowing DEEP CRIMSON-RED RUBY CRYSTAL HEART radiating intense red light on the wet stones (strictly crimson red, never white, never small), {style_for(False)}"
                   ),
-                  "motion": "raindrops splashing gently on the wet cobblestones around the small glowing red crystal heart resting flat on the ground beside her black boot, subtle low camera push-in, 24fps",
+                  "motion": "heavy rain splashing around the large glowing deep crimson ruby heart resting flat on the wet cobblestones in front of her black boots, dramatic slow push-in, 24fps",
               },
               {
-                  "name": "03_soft_kick_shatter",
-                  "dur": 5.0,
+                  "name": "03_fullbody_kick_shatter",
                   "grade": "present",
+                  "trans_next": "fadeblack",
+                  "ref": MASTER_GIRL,
                   "draw": (
-                      f"Low-angle close-up focused on the ground and her black leather boots beneath the hem of her long black wool coat on the wet rainy cobblestones at night: "
-                      f"she rests one foot lightly beside a small translucent glowing ruby crystal heart lying flat on the wet stone pavement just before she gently pushes it along the ground, {CINEMA_STYLE}"
+                      f"Keep the exact woman from the reference image ({GIRL_LOCK}). Wide FULL-BODY shot from head to toe, camera stepped back 4 meters with generous space above her head and cobblestones visible beneath her feet so her ENTIRE body (sad cold face, flowing long straight jet-black hair, full long tailored black wool coat, and both black leather ankle boots) is completely visible inside the frame, strictly NOT cropped at waist or knees. "
+                      f"She stands on the wet rainy cobblestone street at night with one foot poised low right beside a LARGE 30cm glowing deep crimson-red faceted ruby crystal heart resting flat on the wet stones in front of her, {style_for(False)}"
                   ),
                   "motion": (
-                      "subtle feminine cold motion strictly low along the wet pavement: keeping her body graceful and upright without raising her leg high, she sweeps her right boot smoothly along the ground and nudges/kicks the small glowing red crystal heart across the wet cobblestones, "
-                      "the fragile ruby glass heart cracks and shatters completely into tiny sparkling crimson crystal splinters scattered flat across the rain puddle, never reassembling, 24fps"
+                      "wide full-body head-to-toe Hollywood slow-motion shot keeping her entire face, hair, coat, and boots completely visible in frame the whole time: keeping her upper body upright, graceful, and feminine, she smoothly swings her foot sideways low across the wet cobblestones and kicks the large glowing crimson ruby heart along the ground, "
+                      "the large ruby crystal heart shatters violently on the wet stones into dozens of sharp glowing crimson-red crystal shards and red sparks scattering across the puddles, NO white foam, never reassembling, 24fps"
                   ),
               },
               {
                   "name": "04_fb_screaming",
-                  "dur": 4.5,
                   "grade": "flashback",
+                  "trans_next": "fadeblack",
+                  "ref": BOY_REF or MASTER_GIRL,
                   "draw": (
-                      f"Painful romantic drama flashback inside a dimly lit rainy apartment at night: on one side {GIRL_LOCK} is shouting angrily with hurt furious expression, "
-                      f"facing {BOY_LOCK} who stands quietly across from her with lowered eyes and deep silent pain on his face, cold blue-grey window light, {CINEMA_STYLE}"
+                      f"Keep the exact man's face from the reference image if male, pairing {GIRL_LOCK} and {BOY_LOCK}. "
+                      f"Emotional drama flashback inside a dimly lit rainy apartment at night: she yells angrily at him with sharp frustrated expression, "
+                      f"while he stands quietly facing her with lowered heartbroken eyes and silent dignity, {style_for(False)}"
                   ),
-                  "motion": "emotional film drama, she argues angrily turning away in frustration while the young man lowers his head quietly in deep silent heartbreak, gentle rain on window behind them, slow camera drift, 24fps",
+                  "motion": "tense dramatic acting: she shouts furiously and turns away while the young man lowers his eyes in quiet heartbreak, rain streaks on window behind them, 24fps",
               },
               {
-                  "name": "05_fb_phone_neglect",
-                  "dur": 4.5,
+                  "name": "05_fb_neglect_rose",
                   "grade": "flashback",
+                  "trans_next": "fadeblack",
+                  "ref": BOY_REF or MASTER_GIRL,
                   "draw": (
-                      f"Intimate emotional drama flashback in a quiet dim living room at night: at a wooden table {BOY_LOCK} sits exhausted with a cold untouched coffee cup and a wilted rose looking longingly toward {GIRL_LOCK}, "
-                      f"who sits nearby turned completely away from him staring coldly down at her glowing phone screen with complete indifference, {CINEMA_STYLE}"
+                      f"Romantic tragedy flashback in a dim moody room at night: at a wooden table {BOY_LOCK} sits alone looking longingly and sadly toward {GIRL_LOCK} with a single red rose resting untouched on the table beside a cold coffee cup, "
+                      f"while she sits completely turned away from him staring coldly at her phone in total indifference, {style_for(False)}"
                   ),
-                  "motion": "the young man looks at her back with quiet longing and sorrow, while she coldly ignores him looking only at her phone without turning around, slow heartbreaking dolly-in, 24fps",
+                  "motion": "the young man stares longingly toward her back beside the untouched red rose on the table, while she coldly ignores him looking at her phone, slow painful dolly-in, 24fps",
               },
               {
-                  "name": "06_fb_rain_abandon",
-                  "dur": 4.5,
+                  "name": "06_fb_rain_goodbye",
                   "grade": "flashback",
+                  "trans_next": "fadeblack",
+                  "ref": BOY_REF or MASTER_GIRL,
                   "draw": (
-                      f"Tragic romantic flashback on a dark rain-soaked street at night: in the mid-ground under a streetlight {BOY_LOCK} stands soaked in pouring rain watching silently with heartbroken eyes, "
-                      f"while in the foreground {GIRL_LOCK} walks coldly away down the street without turning back once, {CINEMA_STYLE}"
+                      f"Tragic farewell in pouring rain at night: under a glowing streetlamp {BOY_LOCK} stands drenched in heavy rain holding out one hand with tearful aching eyes, "
+                      f"while in the foreground {GIRL_LOCK} walks coldly away down the street without ever looking back, {style_for(False)}"
                   ),
-                  "motion": "heavy pouring rain, she walks steadily away into the foreground without ever looking back while the heartbroken young man stands alone soaked in the rain watching her leave, 24fps",
+                  "motion": "heavy pouring rain, she walks steadily away into the foreground without turning back while the soaked young man watches her fade into the night, 24fps",
               },
               {
-                  "name": "07_grave_alone",
-                  "dur": 5.5,
+                  "name": "07_cemetery_alone",
                   "grade": "tragic",
+                  "trans_next": "fadeblack",
+                  "ref": MASTER_GIRL,
                   "draw": (
-                      f"Devastating tragic cinema scene in a misty quiet cemetery under soft twilight rain: strictly ONE single person only in the entire frame — {GIRL_LOCK}, with her long silky black hair damp from rain, "
-                      f"kneeling alone on the wet grass beside a quiet weathered grey stone gravestone with a bouquet of fresh white lilies resting at its base, weeping silently with one trembling hand resting on the cold wet stone, strictly NO man present, {CINEMA_STYLE}"
+                      f"Devastating realistic tragedy: strictly ONE single person only in the entire frame — {GIRL_LOCK}, with rain-dampened black hair, "
+                      f"kneeling alone on wet grass in a misty silent cemetery under soft twilight rain beside a quiet weathered stone headstone with white lilies, weeping silently with one hand resting on the cold stone, strictly NO man present, {style_for(False)}"
                   ),
-                  "motion": "soft rain falling gently over the misty cemetery, the lonely grieving woman kneels crying quietly beside the grey stone grave and white lilies, gently touching the wet gravestone, slow emotional zoom-in, 24fps",
+                  "motion": "soft rain falling in the misty cemetery, the lonely grieving woman kneels weeping silently beside the cold grey gravestone and white lilies, slow tragic zoom-in, 24fps",
               },
               {
-                  "name": "08_regret_jacket_climax",
-                  "dur": 6.0,
-                  "grade": "tragic",
+                  "name": "08_dream_red_rose_offer",
+                  "grade": "fantasy",
+                  "trans_next": "dissolve",
+                  "ref": MASTER_GIRL,
                   "draw": (
-                      f"Heart-wrenching final cinema climax on the empty dark cobblestone street in pouring night rain: {GIRL_LOCK} kneels brokenly on the wet stones clutching his folded dark olive-charcoal jacket tightly against her chest, "
-                      f"head bowed and weeping bitterly in devastating regret, empty wet stones reflecting warm streetlamp light and tiny subtle crimson glass dust specks barely shimmering in a dark puddle, NO plastic props, {CINEMA_STYLE}"
+                      f"Heartbreaking surreal dream sequence in an ethereal twilight world: {GIRL_LOCK} stands facing {BOY_LOCK} amidst soft glowing golden-crimson mist and drifting warm light motes; "
+                      f"the young man looks at her with a tender bittersweet smile and gently extends his hand offering her a single luminous deep-red rose, as she reaches out with tear-filled hopeful eyes to take the rose, {style_for(True)}"
                   ),
-                  "motion": "pouring night rain falling over the weeping woman as she clings desperately to his dark jacket kneeling alone on the wet rainy street, slow majestic cinematic crane pull-back into the night, 24fps",
+                  "motion": "dreamlike emotional slow motion: the young man tenderly extends the glowing red rose toward her amidst drifting golden mist as she reaches out gently with trembling fingers to touch the rose, 24fps",
+              },
+              {
+                  "name": "09_ash_dissolve_and_regret",
+                  "grade": "fantasy",
+                  "trans_next": "fadeblack",
+                  "ref": MASTER_GIRL,
+                  "draw": (
+                      f"Devastating Hollywood climax in dark tragic fantasy realism: {GIRL_LOCK} stands grasping at empty night air with agonized heartbreak as a translucent silhouette of the young man and a red rose crumble and scatter completely into swirling dark grey ash, glowing ember sparks, and burnt crimson rose petals blowing away into the rainy night wind, {style_for(True)}"
+                  ),
+                  "motion": "tragic slow-motion dissolution: the figure of the young man and the red rose shatter and dissolve entirely into swirling wind-blown ash and glowing crimson embers vanishing into the dark night air, leaving her weeping alone with empty hands, 24fps",
               },
           ]
 
-          work = pathlib.Path("out_special/cinema_cut")
-          work.mkdir(parents=True, exist_ok=True)
           clips = []
           durs = []
 
           for sh in STORY:
-              dur = float(sh["dur"])
               seed = int(hashlib.md5(sh["name"].encode()).hexdigest()[:8], 16) % 999999
               img_p = work / f"{sh['name']}.jpg"
               raw_v = work / f"{sh['name']}_raw.mp4"
               fin_v = work / f"{sh['name']}_graded.mp4"
 
               print(f"\n🎬 مشهد {sh['name']}...", flush=True)
-              if not draw_image(sh["draw"], img_p, seed):
+              if not draw_scene(sh["draw"], img_p, seed, sh.get("ref")):
                   raise RuntimeError(f"❌ تعذر رسم {sh['name']}")
               if not animate_i2v(img_p, sh["motion"], raw_v, seed):
                   print(f"   ℹ️ تحريك سينمائي احتياطي لـ {sh['name']}", flush=True)
-                  fallback_motion(img_p, raw_v, dur)
+                  fallback_motion(img_p, raw_v, SCENE_DUR)
 
-              grade_and_fit(raw_v, fin_v, dur, sh["grade"])
-              clips.append(fin_v)
-              durs.append(dur)
+              grade_and_fit(raw_v, fin_v, SCENE_DUR, sh["grade"])
+              clips.append((fin_v, sh["trans_next"]))
+              durs.append(SCENE_DUR)
 
-          final_mp4 = pathlib.Path("out_special/cinema_heartbreak_final.mp4")
+          final_mp4 = pathlib.Path("out_special/hollywood_heartbreak_final.mp4")
           inputs = []
-          for c in clips:
+          for c, _ in clips:
               inputs.extend(["-i", str(c)])
 
-          trans = ("dissolve", "dissolve", "fade", "dissolve", "dissolve", "fade", "dissolve")
           filters = []
           last_tag = "[0:v]"
           acc = 0.0
           for k in range(len(clips) - 1):
-              acc += durs[k] - XFADE_DUR
+              tr = clips[k][1]
+              xf_d = 0.45 if tr == "dissolve" else DIP_DUR
+              acc += durs[k] - xf_d
               off = round(acc, 3)
               out_tag = "[vmerged]" if k == len(clips) - 2 else f"[vx{k}]"
-              filters.append(f"{last_tag}[{k+1}:v]xfade=transition={trans[k % len(trans)]}:duration={XFADE_DUR}:offset={off}{out_tag}")
+              filters.append(f"{last_tag}[{k+1}:v]xfade=transition={tr}:duration={xf_d}:offset={off}{out_tag}")
               last_tag = out_tag
 
           total_len = acc + durs[-1]
-          fade_out_st = max(1.0, round(total_len - 1.8, 2))
-          filters.append(f"[vmerged]fade=t=in:st=0:d=0.8,fade=t=out:st={fade_out_st}:d=1.8,format=yuv420p[vout]")
+          fade_out_st = max(1.0, round(total_len - 2.0, 2))
+          filters.append(f"[vmerged]fade=t=in:st=0:d=0.9,fade=t=out:st={fade_out_st}:d=2.0,format=yuv420p[vout]")
 
           subprocess.run(
               ["ffmpeg", "-y", "-loglevel", "error", *inputs, "-filter_complex", ";".join(filters), "-map", "[vout]", "-an", "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(final_mp4)],
               check=True, capture_output=True, timeout=180
           )
-          print(f"✅ اكتملت النسخة السينمائية ({total_len:.1f}ث): {final_mp4}", flush=True)
+          print(f"✅ اكتمل الفيلم الهوليوودي ({total_len:.1f}ث): {final_mp4}", flush=True)
 
           bot = os.getenv("TELEGRAM_BOT_TOKEN", "")
           chat = os.getenv("TELEGRAM_CHAT_ID", "")
           with open(final_mp4, "rb") as vf:
               r = requests.post(
                   f"https://api.telegram.org/bot{bot}/sendVideo",
-                  data={"chat_id": chat, "caption": "🎬💔 النسخة السينمائية المخرجة (8 مشاهد بدون كتابة)", "supports_streaming": "true"},
+                  data={"chat_id": chat, "caption": f"🎬💔 النسخة الهوليوودية ({REALISM} | {FANTASY} | {RUNTIME}) — بدون كتابة", "supports_streaming": "true"},
                   files={"video": vf},
                   timeout=120,
               )
