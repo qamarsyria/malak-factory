@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       realism_mode:
-        description: 'تحويل صور الشخصيات لواقعية سينمائية أو استخدام صورة البنت كما هي'
+        description: 'تحويل الشخصيات لواقعية سينمائية أو استخدام صورة البنت كما هي'
         required: true
         default: 'hyper_realistic'
         type: choice
@@ -69,7 +69,7 @@ jobs:
         run: |
           mkdir -p out_special
           python - << 'EOF'
-          import os, re, sys, time, base64, random, shutil, inspect, hashlib, pathlib, subprocess
+          import os, io, re, sys, time, base64, random, shutil, inspect, hashlib, pathlib, subprocess
           from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
           import requests
           import numpy as np
@@ -80,8 +80,7 @@ jobs:
           from gradio_client import Client as GradioClient, handle_file as gradio_handle_file
 
           W, H, FPS = 720, 1280, 24
-          CLIP_DUR = 5.0
-          XFADE_DUR = 0.40
+          XFADE_DUR = 0.50
           REALISM_MODE = os.getenv("REALISM_MODE", "hyper_realistic")
           ADD_TEXT = (os.getenv("ADD_TEXT", "false").lower() == "true")
 
@@ -123,7 +122,7 @@ jobs:
 
           REALISTIC_STYLE = (
               "dark hyper-realistic cinematic live-action film photography, 8k UHD, Unreal Engine 5.4 photorealism, "
-              "mature adults in their late 20s, realistic skin textures, dramatic moody night rain lighting, "
+              "mature adults in their late 20s, realistic skin textures, deep emotional facial expressions, dramatic moody night rain lighting, "
               "shallow depth of field, 35mm cinema lens, vertical 9:16, strictly NOT cartoon, NOT kids anime, NOT chibi, NOT 2d flat"
           )
 
@@ -136,7 +135,6 @@ jobs:
               with Image.open(path) as im:
                   im = ImageOps.exif_transpose(im).convert("RGB")
                   im.thumbnail((768, 1024), Image.Resampling.LANCZOS)
-                  import io
                   buf = io.BytesIO()
                   im.save(buf, "JPEG", quality=90)
                   return base64.b64encode(buf.getvalue()).decode("ascii")
@@ -159,7 +157,6 @@ jobs:
               models = ("gemini-3.1-flash-image", "gemini-2.5-flash-image", "gemini-3.1-flash-lite-image", "gemini-3.1-flash-image-preview")
               ref_parts = [{"inlineData": {"mimeType": "image/jpeg", "data": img_to_b64(r)}} for r in refs if r and r.exists()]
 
-              # نجرب أولاً مع صور الشخصيات للحفاظ على الملامح، وإن تعذر نجرب بالوصف النصي
               for use_refs in ([True, False] if ref_parts else [False]):
                   parts = (ref_parts + [{"text": prompt}]) if use_refs else [{"text": prompt}]
                   for model_id in models:
@@ -402,10 +399,10 @@ jobs:
                           ex.shutdown(wait=False, cancel_futures=True)
               return False
 
-          def fallback_motion_from_img(img_path: pathlib.Path, out_mp4: pathlib.Path, is_kick: bool = False):
+          def fallback_motion_from_img(img_path: pathlib.Path, out_mp4: pathlib.Path, dur: float, is_kick: bool = False):
               base = cv2.imread(str(img_path))
               rain = [[random.randint(0, W), random.randint(0, H), random.randint(18, 34), random.randint(20, 32)] for _ in range(70)]
-              n_fr = int(CLIP_DUR * FPS)
+              n_fr = int(dur * FPS)
               proc = subprocess.Popen(
                   ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-vcodec", "rawvideo", "-s", f"{W}x{H}", "-pix_fmt", "bgr24", "-r", str(FPS), "-i", "-", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p", str(out_mp4)],
                   stdin=subprocess.PIPE
@@ -431,16 +428,16 @@ jobs:
               proc.stdin.close()
               proc.wait()
 
-          def forward_only_fit(src_mp4: pathlib.Path, out_mp4: Path_t, dur: float, is_flashback: bool = False):
-              # حركة للأمام فقط (ممنوع الـ reverse نهائياً حتى لا يعود القلب المكسور للتجمع)
+          def forward_only_fit(src_mp4: pathlib.Path, out_mp4: pathlib.Path, dur: float, is_flashback: bool = False):
+              # حركة للأمام فقط — ممنوع الـ reverse نهائياً حتى لا يعود القلب المكسور للتجمع
               r = subprocess.run(
                   ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(src_mp4)],
                   capture_output=True, text=True
               )
               src_dur = float((r.stdout or "").strip() or 4.0)
-              pts = min(1.55, max(0.85, dur / max(0.5, src_dur)))
-              tone = "eq=contrast=1.12:saturation=0.55:brightness=-0.03," if is_flashback else "eq=contrast=1.08:saturation=1.02,"
-              vf = f"setpts={pts:.3f}*PTS,tpad=stop_mode=clone:stop_duration=3.0,scale={W}:{H},fps={FPS},{tone}vignette=PI/6,format=yuv420p,setsar=1"
+              pts = min(1.65, max(0.85, dur / max(0.5, src_dur)))
+              tone = "eq=contrast=1.12:saturation=0.52:brightness=-0.03," if is_flashback else "eq=contrast=1.08:saturation=1.02,"
+              vf = f"setpts={pts:.3f}*PTS,tpad=stop_mode=clone:stop_duration=3.5,scale={W}:{H},fps={FPS},{tone}vignette=PI/6,format=yuv420p,setsar=1"
               subprocess.run(
                   ["ffmpeg", "-y", "-loglevel", "error", "-i", str(src_mp4), "-t", f"{dur:.3f}", "-vf", vf, "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", str(out_mp4)],
                   check=True, capture_output=True, timeout=75
@@ -466,59 +463,60 @@ jobs:
                   y += 60 if highlight else 50
               ov.save(out_png)
 
-          # =========================================================
-          # القصة الكاملة: كسر القلب متل الكرة -> ذكريات الإهمال والقسوة -> وفاة زيد -> الندم الأبدي
-          # =========================================================
           STORY_SHOTS = [
               {
                   "name": "01_confrontation",
+                  "dur": 5.5,
                   "refs": [GIRL_REF],
                   "use_raw_girl_if_chosen": True,
                   "flashback": False,
                   "draw": (
                       f"Recreate the exact young woman from the reference image (long straight black hair, dark grey modest dress, black boots) in {REALISTIC_STYLE}. "
                       "She stands coldly and motionlessly on a wet rainy cobblestone street at night under vintage streetlights and a full moon, "
-                      "looking down at a heavy glowing crimson glass heart resting on the wet ground in front of her feet, heavy falling rain."
+                      "looking down coldly at a heavy glowing crimson glass heart resting on the wet ground in front of her feet, heavy falling rain."
                   ),
                   "motion": "realistic continuous forward motion, pouring rain splashing on wet cobblestones, wind swaying her long black hair, crimson glass heart pulsing dimly, slow push-in, 24fps",
                   "t1": "لم أكن أُبالي بقلبه...", "t2": "", "hl": False,
               },
               {
                   "name": "02_soccer_kick_shatter",
+                  "dur": 5.0,
                   "refs": [GIRL_REF],
                   "reuse_prev": True,
                   "is_kick": True,
                   "flashback": False,
                   "draw": (
                       f"Action cinema still based on the exact woman from the reference image in {REALISTIC_STYLE}. "
-                      "From the side angle, she swings her right leg back and strikes the glowing red crystal heart forward with her black boot like kicking a soccer ball, "
+                      "From a dynamic side angle, she swings her right leg back and strikes the glowing red crystal heart forward with the side of her black boot like kicking a soccer ball, "
                       "launching it slightly forward as it shatters explosively on impact into sharp flying crimson glass shards and sparks across the wet cobblestones, NOT stepping down on it."
                   ),
                   "motion": (
                       "dynamic realistic forward-only action shot, she swings her leg and kicks the glowing red glass heart forward like kicking a soccer ball with her boot, "
-                      "the heart flies slightly forward and shatters violently into sharp red crystal fragments scattering across the wet pavement, water splashes, never reassembling, 24fps"
+                      "the heart flies slightly forward and shatters violently into sharp red crystal fragments scattering across the wet pavement, water splashes, shards stay broken on ground, 24fps"
                   ),
                   "t1": "ما هزمني في الدنيا كلها..", "t2": "إلا قلبي 💔", "hl": True,
               },
               {
                   "name": "03_flashback_screaming",
+                  "dur": 5.0,
                   "refs": [GIRL_REF, BOY_REF],
                   "flashback": True,
                   "draw": (
                       f"Painful dramatic cinema flashback scene featuring the exact woman (first image) and the exact young man Zayd (second image) in {REALISTIC_STYLE}. "
                       "Inside a dimly lit rainy apartment at night, the woman is shouting angrily with harsh frustrated expression and raised hand at the young man, "
-                      "while the young man stands quietly across from her with lowered eyes, hurt silent heartbreak on his face, cold blue-grey moody lighting."
+                      "while the young man stands quietly across from her with lowered eyes, hurt silent heartbreak and quiet endurance on his face, cold blue-grey moody lighting."
                   ),
                   "motion": "dramatic realistic film motion, she yells furiously and turns angrily while the young man lowers his head in quiet emotional pain and heartbreak, subtle camera drift, 24fps",
                   "t1": "كم صرختُ في وجهه بلا رحمة..", "t2": "", "hl": False,
               },
               {
                   "name": "04_flashback_neglect",
+                  "dur": 5.0,
                   "refs": [GIRL_REF, BOY_REF],
                   "flashback": True,
                   "draw": (
                       f"Emotional realistic cinema flashback featuring the exact woman (first image) and the exact young man Zayd (second image) in {REALISTIC_STYLE}. "
-                      "In a moody evening living room, the young man sits hurt and lonely at a wooden table looking anxiously at her with longing and exhaustion, "
+                      "In a moody evening living room, the young man sits hurt and exhausted at a wooden table beside an untouched cold coffee cup and a wilted rose, looking toward her with quiet longing, "
                       "while the woman sits turned completely away from him staring coldly at her glowing smartphone screen with total indifference and neglect."
                   ),
                   "motion": "the young man stares sadly toward her back hoping she looks at him, while she coldly ignores him scrolling her phone without turning around, slow heartbreaking camera push-in, 24fps",
@@ -526,11 +524,12 @@ jobs:
               },
               {
                   "name": "05_flashback_rain_abandon",
+                  "dur": 5.5,
                   "refs": [GIRL_REF, BOY_REF],
                   "flashback": True,
                   "draw": (
                       f"Tragic realistic cinema flashback featuring the exact woman (first image) and the exact young man Zayd (second image) in {REALISTIC_STYLE}. "
-                      "On a dark rainy street at night, the young man stands soaked in pouring rain holding out his hand pleading softly in pain, "
+                      "On a dark rainy street at night, the young man stands soaked in pouring rain with tear-filled eyes holding out his hand pleading softly in pain, "
                       "while the woman walks coldly away from him in the foreground without looking back once."
                   ),
                   "motion": "heavy rain pouring, the woman walks coldly away into the foreground without turning back while the heartbroken young man stands alone soaked in the rain watching her leave, 24fps",
@@ -538,11 +537,12 @@ jobs:
               },
               {
                   "name": "06_boy_died_memorial",
+                  "dur": 5.5,
                   "refs": [BOY_REF],
                   "flashback": False,
                   "draw": (
                       f"Devastating realistic cinema scene honoring the memory of the young man Zayd from the reference image in {REALISTIC_STYLE}. "
-                      "Somber misty cemetery or quiet dark wooden bedside memorial in soft rain: a framed black-and-white portrait photograph of the exact young man resting beside a wilted white rose, his silver wristwatch, and a black jacket, "
+                      "Somber misty cemetery or quiet dark wooden bedside memorial in soft rain: a framed black-and-white portrait photograph of the exact young man resting beside a wilted white rose, his silver wristwatch, and a folded black jacket, "
                       "clearly showing he has passed away and is gone forever, deep tragic silence."
                   ),
                   "motion": "raindrops falling gently over the silent memorial, soft flickering dim candlelight beside the black-and-white portrait of the deceased young man and white rose, slow tragic zoom-in, 24fps",
@@ -550,6 +550,7 @@ jobs:
               },
               {
                   "name": "07_regret_shattered_forever",
+                  "dur": 6.5,
                   "refs": [GIRL_REF],
                   "flashback": False,
                   "draw": (
@@ -565,9 +566,11 @@ jobs:
           work = pathlib.Path("out_special/story")
           work.mkdir(parents=True, exist_ok=True)
           rendered_clips = []
+          clip_durs = []
           prev_img_p = None
 
           for sh in STORY_SHOTS:
+              dur = float(sh["dur"])
               seed = int(hashlib.md5(sh["name"].encode()).hexdigest()[:8], 16) % 999999
               img_p = work / f"{sh['name']}.jpg"
               raw_vid = work / f"{sh['name']}_raw.mp4"
@@ -581,7 +584,6 @@ jobs:
                   print(f"   🔗 [{sh['name']}] تحريك الركلة من المشهد السابق.", flush=True)
               else:
                   refs = [r for r in (sh.get("refs") or []) if r is not None]
-                  # إذا كنا في المشهد 2 (الركلة) نمرر صورة المشهد 1 الواقعية كمرجع إضافي لتثبيت الملامح والشارع
                   if sh.get("reuse_prev") and prev_img_p and prev_img_p.exists():
                       refs = [prev_img_p]
                   ok_draw = (
@@ -596,21 +598,22 @@ jobs:
 
               if not animate_i2v(img_p, sh["motion"], raw_vid, seed):
                   print(f"   ℹ️ تحريك احتياطي للأمام فقط للمشهد {sh['name']}...", flush=True)
-                  fallback_motion_from_img(img_p, raw_vid, is_kick=bool(sh.get("is_kick")))
+                  fallback_motion_from_img(img_p, raw_vid, dur, is_kick=bool(sh.get("is_kick")))
 
-              forward_only_fit(raw_vid, exact_vid, CLIP_DUR, is_flashback=bool(sh.get("flashback")))
+              forward_only_fit(raw_vid, exact_vid, dur, is_flashback=bool(sh.get("flashback")))
 
               if ADD_TEXT and sh.get("t1"):
                   ov_png = work / f"{sh['name']}_txt.png"
                   make_text_overlay(sh["t1"], sh.get("t2", ""), ov_png, highlight=bool(sh.get("hl")))
                   txt_vid = work / f"{sh['name']}_txt.mp4"
                   subprocess.run(
-                      ["ffmpeg", "-y", "-loglevel", "error", "-i", str(exact_vid), "-loop", "1", "-t", f"{CLIP_DUR:.3f}", "-i", str(ov_png), "-filter_complex", "[0:v][1:v]overlay=0:0:shortest=1,format=yuv420p[v]", "-map", "[v]", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", str(txt_vid)],
+                      ["ffmpeg", "-y", "-loglevel", "error", "-i", str(exact_vid), "-loop", "1", "-t", f"{dur:.3f}", "-i", str(ov_png), "-filter_complex", "[0:v][1:v]overlay=0:0:shortest=1,format=yuv420p[v]", "-map", "[v]", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", str(txt_vid)],
                       check=True, capture_output=True, timeout=60
                   )
                   rendered_clips.append(txt_vid)
               else:
                   rendered_clips.append(exact_vid)
+              clip_durs.append(dur)
 
           final_mp4 = pathlib.Path("out_special/heartbreak_realistic_story.mp4")
           inputs = []
@@ -620,8 +623,10 @@ jobs:
           trans = ("fade", "dissolve", "dissolve", "dissolve", "fade", "dissolve")
           filters = []
           last_tag = "[0:v]"
+          acc = 0.0
           for k in range(len(rendered_clips) - 1):
-              off = round((k + 1) * (CLIP_DUR - XFADE_DUR), 3)
+              acc += clip_durs[k] - XFADE_DUR
+              off = round(acc, 3)
               out_tag = "[vout]" if k == len(rendered_clips) - 2 else f"[vx{k}]"
               filters.append(f"{last_tag}[{k+1}:v]xfade=transition={trans[k % len(trans)]}:duration={XFADE_DUR}:offset={off}{out_tag}")
               last_tag = out_tag
