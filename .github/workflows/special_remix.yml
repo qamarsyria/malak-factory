@@ -68,11 +68,14 @@ jobs:
               shutil.copy2(ttf, pathlib.Path("/usr/share/fonts/amiri") / ttf.name)
           EOF
           sudo fc-cache -f /usr/share/fonts/amiri || true
+          pip install -q --upgrade huggingface_hub
           pip install -q "numpy<2" pillow arabic-reshaper python-bidi opencv-python-headless requests
 
       - name: AI Draw + I2V Animation + Song Remix + Final Render
         env:
           DEAPI_API_KEY: ${{ secrets.DEAPI_API_KEY }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_TOKENS: ${{ secrets.HF_TOKENS }}
           S1_START: ${{ github.event.inputs.s1_start }}
           S1_DUR: ${{ github.event.inputs.s1_dur }}
           PAUSE_DUR: ${{ github.event.inputs.pause_dur }}
@@ -84,19 +87,24 @@ jobs:
         run: |
           mkdir -p out_special assets/special
           python - << 'EOF'
-          import os, sys, time, random, wave, subprocess, pathlib
+          import os, re, sys, time, random, wave, subprocess, pathlib
           import numpy as np
           import cv2
           import requests
           from PIL import Image, ImageDraw, ImageFont
           import arabic_reshaper
           from bidi.algorithm import get_display
+          from huggingface_hub import InferenceClient
 
           W, H, FPS = 720, 1280, 24
           SR = 44100
+
           DEAPI_KEY = os.getenv("DEAPI_API_KEY", "").strip()
-          if not DEAPI_KEY:
-              print("❌ متغير DEAPI_API_KEY غير موجود في Secrets")
+          hf_raw = (os.getenv("HF_TOKENS", "") + "," + os.getenv("HF_TOKEN", "")).strip()
+          HF_KEYS = [k.strip() for k in re.split(r"[,\s]+", hf_raw) if k.strip()]
+
+          if not DEAPI_KEY and not HF_KEYS:
+              print("❌ لا يوجد DEAPI_API_KEY ولا HF_TOKEN / HF_TOKENS في Secrets")
               sys.exit(1)
 
           s1_start = float(os.getenv("S1_START", "45"))
@@ -124,7 +132,7 @@ jobs:
               sys.exit(1)
 
           # =========================================================
-          # 1) دوال الرسم والتحريك الحقيقي عبر deAPI v2
+          # 1) محرك الرسم والتحريك (deAPI أولاً ثم HF Inference تلقائياً)
           # =========================================================
           DEAPI_BASE = "https://api.deapi.ai/api/v2"
           DEAPI_HDR = {"Authorization": f"Bearer {DEAPI_KEY}", "Accept": "application/json"}
@@ -133,112 +141,104 @@ jobs:
               t0 = time.time()
               while time.time() - t0 < timeout_s:
                   r = requests.get(f"{DEAPI_BASE}/jobs/{req_id}", headers=DEAPI_HDR, timeout=30)
-                  j = r.json()
-                  d = j.get("data", j)
+                  d = r.json().get("data", r.json())
                   st = str(d.get("status", "")).lower()
                   if st == "done" and d.get("result_url"):
                       dl = requests.get(d["result_url"], timeout=120)
                       dl.raise_for_status()
                       pathlib.Path(out_file).write_bytes(dl.content)
-                      print(f"✅ اكتمل التوليد: {out_file}")
                       return True
                   if st in ("error", "failed", "cancelled"):
-                      print(f"⚠️ فشل deAPI job {req_id}: {d}")
                       return False
                   time.sleep(5)
-              print(f"⚠️ انتهى وقت انتظار job {req_id}")
               return False
 
-          def deapi_draw_image(prompt, out_img):
-              for model in ("Flux_2_Klein_4B_BF16", "Flux1schnell"):
-                  try:
-                      payload = {
-                          "model": model,
-                          "prompt": prompt,
-                          "width": 576,
-                          "height": 1024,
-                          "steps": 4,
-                          "seed": random.randint(1, 999999),
-                      }
-                      r = requests.post(
-                          f"{DEAPI_BASE}/images/generations",
-                          headers={**DEAPI_HDR, "Content-Type": "application/json"},
-                          json=payload, timeout=45
-                      )
-                      if r.status_code in (200, 201, 202):
-                          j = r.json()
-                          req_id = j.get("data", j).get("request_id")
-                          if req_id and poll_deapi(req_id, out_img):
-                              return True
-                      else:
-                          print(f"⚠️ رسم {model}: {r.status_code} {r.text[:200]}")
-                  except Exception as e:
-                      print(f"⚠️ استثناء رسم {model}: {e}")
-              return False
-
-          def deapi_i2v(prompt, first_frame_path, out_mp4):
-              models = [
-                  ("Ltx2_5_22B_Dist_INT8", 120, 24),
-                  ("Ltx2_3_22B_Dist_INT8", 120, 24),
-                  ("happywan", 121, 24),
-              ]
-              for model, frames, fps in models:
-                  try:
-                      fields = {
-                          "model": model,
-                          "prompt": prompt,
-                          "width": "576",
-                          "height": "1024",
-                          "frames": str(frames),
-                          "fps": str(fps),
-                      }
-                      with open(first_frame_path, "rb") as img_f:
+          def draw_image(prompt, out_img):
+              if DEAPI_KEY:
+                  for model in ("Flux_2_Klein_4B_BF16", "Flux1schnell"):
+                      try:
                           r = requests.post(
-                              f"{DEAPI_BASE}/videos/animations",
-                              headers=DEAPI_HDR,
-                              data=fields,
-                              files={"first_frame_image": ("frame.jpg", img_f, "image/jpeg")},
+                              f"{DEAPI_BASE}/images/generations",
+                              headers={**DEAPI_HDR, "Content-Type": "application/json"},
+                              json={"model": model, "prompt": prompt, "width": 576, "height": 1024, "steps": 4, "seed": random.randint(1, 999999)},
+                              timeout=45,
+                          )
+                          if r.status_code in (200, 201, 202):
+                              req_id = r.json().get("data", r.json()).get("request_id")
+                              if req_id and poll_deapi(req_id, out_img):
+                                  return True
+                      except Exception as e:
+                          print(f"⚠️ deAPI رسم ({model}): {e}")
+              for tok in HF_KEYS:
+                  for model in ("black-forest-labs/FLUX.1-schnell", "black-forest-labs/FLUX.1-dev"):
+                      try:
+                          client = InferenceClient(api_key=tok)
+                          img = client.text_to_image(prompt=prompt, model=model, width=576, height=1024)
+                          img.convert("RGB").save(out_img, "JPEG", quality=95)
+                          print(f"✅ تم الرسم عبر HF ({model})")
+                          return True
+                      except Exception as e:
+                          print(f"⚠️ HF رسم ({model}): {e}")
+              return False
+
+          def animate_i2v(prompt, first_frame, out_mp4):
+              if DEAPI_KEY:
+                  for model, frames, fps in (("Ltx2_5_22B_Dist_INT8", 120, 24), ("Ltx2_3_22B_Dist_INT8", 120, 24), ("happywan", 121, 24)):
+                      try:
+                          with open(first_frame, "rb") as img_f:
+                              r = requests.post(
+                                  f"{DEAPI_BASE}/videos/animations",
+                                  headers=DEAPI_HDR,
+                                  data={"model": model, "prompt": prompt, "width": "576", "height": "1024", "frames": str(frames), "fps": str(fps)},
+                                  files={"first_frame_image": ("frame.jpg", img_f, "image/jpeg")},
+                                  timeout=60,
+                              )
+                          if r.status_code in (200, 201, 202):
+                              req_id = r.json().get("data", r.json()).get("request_id")
+                              if req_id and poll_deapi(req_id, out_mp4):
+                                  return True
+                      except Exception as e:
+                          print(f"⚠️ deAPI I2V ({model}): {e}")
+              for tok in HF_KEYS:
+                  for model in ("Wan-AI/Wan2.2-I2V-A14B", "Wan-AI/Wan2.1-I2V-14B-720P", "Lightricks/LTX-2.5"):
+                      try:
+                          client = InferenceClient(api_key=tok)
+                          v_bytes = client.image_to_video(first_frame, model=model, prompt=prompt)
+                          pathlib.Path(out_mp4).write_bytes(v_bytes)
+                          print(f"✅ تم التحريك عبر HF ({model})")
+                          return True
+                      except Exception as e:
+                          print(f"⚠️ HF I2V ({model}): {e}")
+              return False
+
+          def generate_t2v(prompt, out_mp4):
+              if DEAPI_KEY:
+                  for model, frames, fps in (("Ltx2_5_22B_Dist_INT8", 120, 24), ("Ltx2_3_22B_Dist_INT8", 120, 24), ("happywan", 121, 24)):
+                      try:
+                          r = requests.post(
+                              f"{DEAPI_BASE}/videos/generations",
+                              headers={**DEAPI_HDR, "Content-Type": "application/json"},
+                              json={"model": model, "prompt": prompt, "width": 576, "height": 1024, "frames": frames, "fps": fps},
                               timeout=60,
                           )
-                      if r.status_code in (200, 201, 202):
-                          j = r.json()
-                          req_id = j.get("data", j).get("request_id")
-                          if req_id and poll_deapi(req_id, out_mp4):
-                              return True
-                      else:
-                          print(f"⚠️ تحريك {model}: {r.status_code} {r.text[:200]}")
-                  except Exception as e:
-                      print(f"⚠️ استثناء تحريك {model}: {e}")
+                          if r.status_code in (200, 201, 202):
+                              req_id = r.json().get("data", r.json()).get("request_id")
+                              if req_id and poll_deapi(req_id, out_mp4):
+                                  return True
+                      except Exception as e:
+                          print(f"⚠️ deAPI T2V ({model}): {e}")
+              for tok in HF_KEYS:
+                  for model in ("Wan-AI/Wan2.2-TI2V-5B", "Wan-AI/Wan2.1-T2V-14B"):
+                      try:
+                          client = InferenceClient(api_key=tok)
+                          v_bytes = client.text_to_video(prompt=prompt, model=model)
+                          pathlib.Path(out_mp4).write_bytes(v_bytes)
+                          print(f"✅ تم الفيديو عبر HF ({model})")
+                          return True
+                      except Exception as e:
+                          print(f"⚠️ HF T2V ({model}): {e}")
               return False
 
-          def deapi_t2v(prompt, out_mp4):
-              for model, frames, fps in (("Ltx2_5_22B_Dist_INT8", 120, 24), ("Ltx2_3_22B_Dist_INT8", 120, 24), ("happywan", 121, 24)):
-                  try:
-                      payload = {
-                          "model": model,
-                          "prompt": prompt,
-                          "width": 576,
-                          "height": 1024,
-                          "frames": frames,
-                          "fps": fps,
-                      }
-                      r = requests.post(
-                          f"{DEAPI_BASE}/videos/generations",
-                          headers={**DEAPI_HDR, "Content-Type": "application/json"},
-                          json=payload, timeout=60
-                      )
-                      if r.status_code in (200, 201, 202):
-                          j = r.json()
-                          req_id = j.get("data", j).get("request_id")
-                          if req_id and poll_deapi(req_id, out_mp4):
-                              return True
-                      else:
-                          print(f"⚠️ فيديو {model}: {r.status_code} {r.text[:200]}")
-                  except Exception as e:
-                      print(f"⚠️ استثناء فيديو {model}: {e}")
-              return False
-
-          # تحديد الصورة المرجعية (إما صورتك إن وجدت أو رسمها بالذكاء الاصطناعي)
           user_img = next((assets / n for n in ("scene.jpg", "scene.png", "scene.jpeg") if (assets / n).exists()), None)
           hero_img = "out_special/hero_frame.jpg"
           if user_img:
@@ -257,8 +257,8 @@ jobs:
                   "looking down sadly at a large glowing red crystal heart resting on the wet pavement in front of her feet, "
                   "falling rain, emotional melancholic atmosphere, Makoto Shinkai style, ultra detailed 4k anime."
               )
-              if not deapi_draw_image(draw_prompt, hero_img):
-                  print("❌ فشل رسم الصورة عبر deAPI")
+              if not draw_image(draw_prompt, hero_img):
+                  print("❌ فشل الرسم (أرسل scripts/cinema_engine.py لنستعمل مزود مشروعكم المجاني)")
                   sys.exit(1)
 
           print("🎬 جاري تحريك المشهد 1 (نظرة الحزن تحت المطر)...")
@@ -268,7 +268,8 @@ jobs:
               "her long dark hair sways gently in the night wind, heavy rain falls around her and splashes on the wet cobblestones, "
               "the glowing red crystal heart pulses softly at her feet, slow emotional push-in camera, moody streetlights."
           )
-          if not deapi_i2v(p_s1, hero_img, shot1_p):
+          if not animate_i2v(p_s1, hero_img, shot1_p):
+              print("❌ فشل التحريك (أرسل scripts/cinema_engine.py لنستعمل مزود مشروعكم المجاني)")
               sys.exit(1)
 
           print("🎬 جاري تحريك المشهد 2 (البنت تشوط القلب برجِلها وتكسره شظايا)...")
@@ -279,7 +280,7 @@ jobs:
               "the crystal heart shatters violently into hundreds of glowing red glass shards and bright sparks flying across the wet pavement, "
               "water splashes, intense camera shake on impact, pouring rain."
           )
-          if not deapi_i2v(p_s2, hero_img, shot2_p):
+          if not animate_i2v(p_s2, hero_img, shot2_p):
               sys.exit(1)
 
           print("🎬 جاري رسم وتحريك المشهد 3 (تبتعد تحت المطر والقلب مكسور)...")
@@ -289,7 +290,7 @@ jobs:
               "slowly dimming in the puddles, while the heartbroken girl in the long grey dress walks away slowly into the foggy rainy night under glowing streetlights and a full moon, "
               "cinematic rain streaks, heartbreaking melancholic mood."
           )
-          if not deapi_t2v(p_s3, shot3_p):
+          if not generate_t2v(p_s3, shot3_p):
               shot3_p = shot2_p
 
           # =========================================================
@@ -456,11 +457,9 @@ jobs:
               if sec < s1_dur:
                   frame = ping_pong(f_s1, fi * 0.72).copy()
               elif sec < drop_sec:
-                  # لحظة الصمت: تثبيت درامي مع تغميق قبل الضربة مباشرة
                   frame = f_s2[0].copy()
                   frame = (frame.astype(np.float32) * 0.45).astype(np.uint8)
               elif sec < drop_sec + kick_dur:
-                  # لحظة الركلة وتهشم القلب الكريستال
                   p = (sec - drop_sec) / kick_dur
                   k_idx = min(len(f_s2) - 1, int(p * (len(f_s2) - 1)))
                   frame = f_s2[k_idx].copy()
@@ -470,7 +469,6 @@ jobs:
                       M = np.float32([[1, 0, random.randint(-amp, amp)], [0, 1, random.randint(-amp, amp)]])
                       frame = cv2.warpAffine(frame, M, (W, H), borderMode=cv2.BORDER_REFLECT)
               else:
-                  # الختام: تبتعد تحت المطر والقلب مكسور
                   walk_f = (sec - (drop_sec + kick_dur)) * FPS * 0.75
                   frame = ping_pong(f_s3, walk_f).copy()
 
