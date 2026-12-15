@@ -57,6 +57,18 @@
         "msg_id": 37,
         "duration": 4.0,
         "source": "kaggle"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBAlrIS1EfSYBcd5crx16lJZ6FuHXcAACxyAAAgVfCVGOwx6PUoN0Kz0E",
+        "msg_id": 1033,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADxyAAAgVfCVE",
+        "md5": "eebbe4ef9ddcec58a45e99a9e6ad2158",
+        "stock_id": "pixabay:49981",
+        "audio_profile": "none",
+        "vhash": "0c1cae9993b33331"
       }
     ],
     "fx_butterflies_colorful": [
@@ -290,6 +302,30 @@
         "msg_id": 211,
         "duration": 6.0,
         "source": "stock:pixabay"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBAdrIS0n5nQ7GDyWLOzz65niW2GL4wACxSAAAgVfCVH74UI5fO0mnz0E",
+        "msg_id": 1031,
+        "duration": 6.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADxSAAAgVfCVE",
+        "md5": "66472ff6e660755fbd760bbd48bb1dcb",
+        "stock_id": "pixabay:203699",
+        "audio_profile": "none",
+        "vhash": "0f1aa2d8d8fc6682"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBAhrIS01HPfLelS2I2HQWpvRnzp0wQACxiAAAgVfCVFeGhe5pWnvNT0E",
+        "msg_id": 1032,
+        "duration": 6.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADxiAAAgVfCVE",
+        "md5": "c7c927069ebcd77c0e2b8752256b82a8",
+        "stock_id": "pixabay:175977",
+        "audio_profile": "none",
+        "vhash": "071e0907643c0e8f"
       }
     ],
     "char_zayd_hook_base": [
@@ -330,6 +366,18 @@
         "stock_id": "pixabay:386259",
         "audio_profile": "waterfall",
         "vhash": "c4d4647d2f13cff5"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBAZrIS0WiVsaidIWXlVMjDByEu4pswACxCAAAgVfCVFDHnvK1Wbxvz0E",
+        "msg_id": 1030,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADxCAAAgVfCVE",
+        "md5": "ec07116bb82c573ad6718623808b2967",
+        "stock_id": "pixabay:367019",
+        "audio_profile": "waterfall",
+        "vhash": "1f5959f1d1133632"
       }
     ],
     "char_nour_hook_base": [
@@ -805,6 +853,18 @@
         "audio_profile": "wind",
         "vhash": "030362650726077f",
         "keywords_ar": "صحراء، سكون، رياح"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBAVrISzuJEQxk-N-eWMxptVIc5VoywACwyAAAgVfCVFOyPZN_NGqNT0E",
+        "msg_id": 1029,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADwyAAAgVfCVE",
+        "md5": "7edee27f689b08691717730cf417fd1d",
+        "stock_id": "pixabay:242824",
+        "audio_profile": "none",
+        "vhash": "20e3e3ccfcfcf2f2"
       }
     ],
     "story_creation_angel_vast_horizon": [
@@ -1174,6 +1234,19 @@
         "audio_profile": "volcano",
         "vhash": "7e3f1f0f03000004",
         "keywords_ar": "نار، حجر، دخان، عالم خفي"
+      }
+    ],
+    "islamic_q_s21_a69_sub1": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBARrISzOIwqeBViFhVmae-bsAAGHBDYAAsIgAAIFXwlRB7l3Qp-hdV09BA",
+        "msg_id": 1028,
+        "duration": 4.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "file_unique_id": "AgADwiAAAgVfCVE",
+        "md5": "1850b7f4635e151bab9df93ab3933c99",
+        "audio_profile": "none",
+        "vhash": "1f1f0f07070f0f0b"
       }
     ]
   },

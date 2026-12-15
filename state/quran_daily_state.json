@@ -1,5 +1,5 @@
 {
-  "reciter_idx": 0,
+  "reciter_idx": 1,
   "used_passages": [
     "thunder_13_12",
     "hellfire_67_6",
@@ -22,7 +22,8 @@
     "kahf_18_94",
     "qamar_54_11",
     "hajj_22_1",
-    "qasas_28_78"
+    "qasas_28_78",
+    "anbiya_21_68"
   ],
   "used_passages_hawqala": [
     "fil_105_1",
@@ -41,14 +42,6 @@
     "saffat_37_62"
   ],
   "used_fids": [
-    "BAACAgQAAyEGAAMBWIzFhwACAx9rHCJSUM9fBw4Bx_3zFg27TgzfpwACGyIAAl1P4FCTaV3bOF__yT0E",
-    "BAACAgQAAyEGAAMBWIzFhwACAyFrHCLuN1gcSU6rwhf-Chiv4k6EiwACHyIAAl1P4FD5HSBHYO1Xyj0E",
-    "BAACAgQAAyEGAAMBWIzFhwACAyNrHCOEHEdwE9I2Pmvn8nwTdebQCAACIiIAAl1P4FAISjgpSKGWIT0E",
-    "BAACAgQAAyEGAAMBWIzFhwAD02sX8xpTmz6_zg3kleKtTHmEjCsQAAJkIgACz63BUF3A7aJLRjC9PQQ",
-    "BAACAgQAAyEGAAMBWIzFhwAD5WsX9HQlhs9qoraoBB1X1tERmbQnAAJ2IgACz63BUONkyZvdvgytPQQ",
-    "BAACAgQAAyEGAAMBWIzFhwAD92sYCclt-onAkwGNARVCxo1e5gimAALXIgACz63BUBrKEjamqJB4PQQ",
-    "BAACAgQAAyEGAAMBWIzFhwACA0drHXDGgnKNCGXxwuifOgnMjBmzdwACEysAApDo6VDOWe1ofs03Hj0E",
-    "BAACAgQAAyEGAAMBWIzFhwACA0lrHXDcnrxbAWuERztrAAGiQi_oiYkAAhUrAAKQ6OlQI6qKbNFtUf49BA",
     "BAACAgQAAyEGAAMBWIzFhwACA15rHcjw-7-kgjmy6WkzKb_JxhVL9QACmyoAApDo8VDen2b6VR8Uoz0E",
     "BAACAgQAAyEGAAMBWIzFhwACA1FrHazYb92kXlu6POFs2f_8pAKCSwAClCsAApDo6VBeMTxbaUsTVT0E",
     "BAACAgQAAyEGAAMBWIzFhwACA1VrHa4xVGPrKt7ItV_4uj9Ps1ldUAACoysAApDo6VCdWZUZI1_wkj0E",
@@ -76,21 +69,17 @@
     "BAACAgQAAyEGAAMBWIzFhwACAyRrHCQkDL2-aYEOqTPEj_QN7IysQwACIyIAAl1P4FB6IM-9Y1LRDT0E",
     "BAACAgQAAyEGAAMBWIzFhwACAfprGSqsnvbu4DU6uvIYj2RoLsI2hwACyCcAAkjp0VDA964T5CzwtT0E",
     "BAACAgQAAyEGAAMBWIzFhwACArFrGnas8OeaZHeM_AP5-q-B803wrgACCCQAAkjp2VD5rFYTuc4q4j0E",
-    "BAACAgQAAyEGAAMBWIzFhwACArJrGna9bHna3cFhTa1Jbepc-zkPCgACCSQAAkjp2VBzoz9q4_fzXD0E"
+    "BAACAgQAAyEGAAMBWIzFhwACArJrGna9bHna3cFhTa1Jbepc-zkPCgACCSQAAkjp2VBzoz9q4_fzXD0E",
+    "BAACAgQAAyEGAAMBWIzFhwACA5xrHy_rDiJOVGZMj5p9-JRjw5DaHgACciEAAjSy-FAc6z2qdZTAsj0E",
+    "BAACAgQAAyEGAAMBWIzFhwACA65rH4ITPafRxF4RYsC4yUvQoeUuAgACySEAAjSy-FCy_Cak4SsJ7T0E",
+    "BAACAgQAAyEGAAMBWIzFhwACA6RrH4CnAbKy_6ZoIGt3ceKsGdIj9gACvyEAAjSy-FAlaGM6uHxXzz0E",
+    "BAACAgQAAyEGAAMBWIzFhwACA6xrH4Hvcmi2xs3yXPEQSqqaVAzldwACxyEAAjSy-FB-3OswtZ8YLz0E",
+    "BAACAgQAAyEGAAMBWIzFhwACA79rH6FCB9EPVRQ-U9Utyuh7BYyhzwACBCIAAjSy-FBZKTc6E3TpVT0E",
+    "BAACAgQAAyEGAAMBWIzFhwACAW1rGHPtzj6wvGAgsbfGg9x4CD5HpQACmB8AAs-tyVCbV4JNIWB9cz0E",
+    "BAACAgQAAyEGAAMBWIzFhwACAldrGUUhMuv53vch_Gri7az8r2xMuQACBSgAAkjp0VDmiwVZDVUX-z0E",
+    "BAACAgQAAyEGAAMBWIzFhwADJWsSiCeC5x3JeJXOxMfe5KyuQV_jAAKzHQACpgqZUAlnUUu-F1jyPQQ"
   ],
   "used_hashes": [
-    "e95cff333aa55da24d6c8a2af9980453",
-    "0619d837e3b2af6b121c5ea00f39161c",
-    "0a7003ea36704c75aa4b1bf21181228c",
-    "0b37a3dae9b8f071c90ccafc3028f03b",
-    "15a050c50ea024bd6f14716a8d53781c",
-    "168a11d9e5f0511b5e3c694fbadabaa0",
-    "19a6fb065709cad04f050b30c383d200",
-    "1e09c3d89fc7ada2f28c75dde3dd645b",
-    "333e033e93432e54e3851c059bfe61b2",
-    "335c3ecf748e9f9bd6f0daad38302e49",
-    "3db6c91ada719937a186ed75c80a040e",
-    "5bf0df31c433c3af7234fec254d44c4e",
     "7a63f23191b1c9774c9b03d333eb2a46",
     "bae0bf22b6b3ce225335ecfda5178537",
     "cf6722a52a48c7eb3e638298293263b0",
@@ -126,7 +115,19 @@
     "a414bbd311f3ff5a7bca86a4df719c87",
     "ab52b737b9724d2f8ceb8f565e8e77fb",
     "d58346ed018ee5d5464b30105856ffff",
-    "fe6bf3078e5d9c152cabd7a6362fd1e1"
+    "fe6bf3078e5d9c152cabd7a6362fd1e1",
+    "0497d2112b5b213325595d964c866353",
+    "1850b7f4635e151bab9df93ab3933c99",
+    "1c20c492d033a1ad48f65d741c1caef8",
+    "3277b8475c1f378e792851a08492d06c",
+    "3e85980766443c7a370f455bc886c6c7",
+    "4322274b989871a1b3efd4590348bcfd",
+    "49e1ae99681513799756d8d1c683188d",
+    "504453b2867135d862c26a92b13d52dc",
+    "508f82e24a723db4966f3d262ef77f0d",
+    "605ab6205abddd36b7b3a5c25fd7feef",
+    "838693f98a096c7f579d63de8c100254",
+    "b68095f0ea2437c915c388912a250b9c"
   ],
   "history": [
     {
@@ -480,6 +481,26 @@
       "reciter": "muaiqly",
       "clips_count": 12,
       "duration": 64.7
+    },
+    {
+      "date": "2026-12-15 12:08",
+      "variant": "malak",
+      "passage_id": "anbiya_21_68",
+      "surah": 21,
+      "ayahs": "68-72",
+      "reciter": "qatami",
+      "clips_count": 12,
+      "duration": 57.2
+    },
+    {
+      "date": "2026-12-15 12:08",
+      "variant": "hawqala",
+      "passage_id": "anbiya_21_68",
+      "surah": 21,
+      "ayahs": "68-72",
+      "reciter": "muaiqly",
+      "clips_count": 12,
+      "duration": 38.2
     }
   ]
 }

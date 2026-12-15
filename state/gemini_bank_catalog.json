@@ -28,6 +28,20 @@
       "prompt_en": "Photorealistic cinematic IMAX 9:16, ancient desolate desert landscape, sweeping old dunes, timeless silence, epic historical scale, no people, no text. Dramatic terrifying lighting revealing foreground and background cleanly (never pitch-black), zero books, zero text, zero fireworks, zero palace doors.",
       "motion_prompt_en": "Slow wind blowing over ancient sands",
       "requested_for": "surah_28_ayah_78"
+    },
+    {
+      "tag": "islamic_q_s21_a69_sub1",
+      "scope": "shared",
+      "kind": "world",
+      "strict_islamic": false,
+      "allow_disbelievers_torment": false,
+      "is_wrath": false,
+      "prefer_ai": true,
+      "audio_profile": "none",
+      "keywords_ar": "نار تبرد وتتحول إلى رماد وسلام",
+      "prompt_en": "Photorealistic cinematic IMAX 9:16 vertical shot of an immense roaring fire instantly cooling down into calm harmless cool white mist and grey ashes, peaceful atmospheric transition, complete absence of human figures, majestic divine miracle. Verified Tafsir/Sunnah physical details: Hellfire intense torment: pitch-black charred terrified disbelievers in garments of boiling black tar (awrah covered), bound in glowing 70-cubit red-hot iron chains and collars, crushed by glowing iron maces, boiling scalding Hameem poured over heads melting skin, thorny monstrous Zaqqum tree, suffocating black Yahmum smoke and palace-sized flying sparks. | Musa Sea Parting: completely DRY firm corridor (yabasan) between two vertical towering ocean walls — or drowning Pharaoh's armored army. | Ibrahim Fire (Ibn Kathir): roaring fire cooling into calm harmless cool white mist over grey ashes (NO rose myth, NO humans).. Dramatic terrifying lighting revealing foreground and background cleanly (never pitch-black), zero books, zero text, zero fireworks, zero palace doors.",
+      "motion_prompt_en": "Camera glides smoothly over quiet grey ashes and gentle settling white mist, highly serene and tranquil.",
+      "requested_for": "surah_21_ayah_69"
     }
   ]
 }
