@@ -74,8 +74,10 @@ jobs:
           import os, io, re, sys, time, base64, random, inspect, hashlib, pathlib, subprocess
           from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
           import requests
+          import numpy as np
           import cv2
           from PIL import Image, ImageOps
+          from huggingface_hub import InferenceClient
           from gradio_client import Client as GradioClient, handle_file as gradio_handle_file
 
           W, H, FPS = 720, 1280, 24
@@ -157,9 +159,12 @@ jobs:
           )
 
           BAD_SPACES = set()
-          EXHAUSTED_HF = set()
+          EXHAUSTED_IMG_HF = set()
+          EXHAUSTED_I2V_HF = set()
+          EXHAUSTED_INF_HF = set()
           SPACE_CLIENTS = {}
           SPACE_APIS = {}
+          HORDE_MODELS_CACHE = None
 
           KONTEXT_SPACES = ["black-forest-labs/FLUX.1-Kontext-Dev", "ChenDY/NAG_FLUX.1-Kontext-Dev"]
           IMAGE_SPACES = ["Tongyi-MAI/Z-Image-Turbo", "black-forest-labs/FLUX.1-dev", "black-forest-labs/FLUX.1-schnell"]
@@ -171,8 +176,8 @@ jobs:
               "multimodalart/wan2-1-fast",
           ]
 
-          def available_tokens():
-              return [t for t in HF_TOKENS if t not in EXHAUSTED_HF] + [None]
+          def tokens_for(dead_set: set):
+              return [t for t in HF_TOKENS if t not in dead_set] + [None]
 
           def normalize_img(src: pathlib.Path, dst: pathlib.Path) -> bool:
               try:
@@ -222,8 +227,8 @@ jobs:
                               continue
               return False
 
-          def get_gradio_client(space_id: str, tok: str | None):
-              if space_id in BAD_SPACES or (tok and tok in EXHAUSTED_HF):
+          def get_gradio_client(space_id: str, tok: str | None, dead_set: set):
+              if space_id in BAD_SPACES or (tok and tok in dead_set):
                   return None
               ck = f"{space_id}:{'anon' if not tok else tok[:8]}"
               if ck in SPACE_CLIENTS:
@@ -247,7 +252,7 @@ jobs:
               except Exception as e:
                   msg = str(e).lower()
                   if tok and ("401" in msg or "403" in msg or "invalid" in msg):
-                      EXHAUSTED_HF.add(tok)
+                      dead_set.add(tok)
                   else:
                       BAD_SPACES.add(space_id)
                   return None
@@ -333,50 +338,120 @@ jobs:
                       kw[p["parameter_name"]] = pd
               return ep, kw
 
-          def draw_via_horde(prompt: str, out_img: pathlib.Path, seed: int) -> bool:
+          def draw_via_hf_inference(prompt: str, out_img: pathlib.Path) -> bool:
+              for tok in [t for t in HF_TOKENS if t not in EXHAUSTED_INF_HF]:
+                  for model in ("black-forest-labs/FLUX.1-schnell", "black-forest-labs/FLUX.1-dev"):
+                      try:
+                          cl = InferenceClient(token=tok, timeout=45)
+                          img = cl.text_to_image(prompt=prompt, negative_prompt=NEG_PROMPT, model=model, width=720, height=1280)
+                          tmp = out_img.with_suffix(".inf.png")
+                          img.save(tmp)
+                          ok = normalize_img(tmp, out_img)
+                          tmp.unlink(missing_ok=True)
+                          if ok:
+                              print(f"   🎨✅ HF Inference ({model})", flush=True)
+                              return True
+                      except Exception as e:
+                          msg = str(e).lower()
+                          if any(x in msg for x in ("401", "402", "403", "429", "credit", "payment", "quota")):
+                              EXHAUSTED_INF_HF.add(tok)
+                              break
+              return False
+
+          def get_active_horde_models():
+              global HORDE_MODELS_CACHE
+              if HORDE_MODELS_CACHE is not None:
+                  return HORDE_MODELS_CACHE
+              preferred = [
+                  "Flux.1-Schnell fp8 (Compact)",
+                  "Z-Image-Turbo",
+                  "AlbedoBase XL (SDXL)",
+                  "AbsoluteReality",
+                  "Deliberate",
+                  "Juggernaut XL",
+                  "RealVisXL",
+              ]
+              chosen = []
               try:
-                  r = requests.post(
-                      "https://aihorde.net/api/v2/generate/async",
-                      headers={"apikey": "0000000000", "Client-Agent": "MalakDamascus:1.0", "Content-Type": "application/json"},
-                      json={
-                          "prompt": f"{prompt} ### {NEG_PROMPT}",
-                          "params": {"sampler_name": "k_euler_a", "width": 576, "height": 1024, "steps": 24, "cfg_scale": 6.5, "seed": str(seed), "n": 1},
-                          "models": ["Juggernaut XL", "RealVisXL", "AlbedoBase XL (SDXL)"],
-                          "nsfw": False, "r2": True
-                      },
-                      timeout=20,
-                  )
-                  jid = r.json().get("id") if r.status_code in (200, 202) else None
-                  if not jid:
-                      return False
-                  t0 = time.time()
-                  while time.time() - t0 < 95:
-                      time.sleep(4)
-                      chk = requests.get(f"https://aihorde.net/api/v2/generate/check/{jid}", timeout=15).json()
-                      if chk.get("faulted"):
-                          return False
-                      if chk.get("done"):
-                          st = requests.get(f"https://aihorde.net/api/v2/generate/status/{jid}", timeout=20).json()
-                          gens = st.get("generations") or []
-                          if gens and gens[0].get("img"):
-                              tmp = out_img.with_suffix(".horde.webp")
-                              tmp.write_bytes(requests.get(gens[0]["img"], timeout=30).content)
-                              if normalize_img(tmp, out_img):
-                                  tmp.unlink(missing_ok=True)
-                                  print("   🎨✅ رسم AI Horde", flush=True)
-                                  return True
-                          return False
-              except Exception:
-                  pass
+                  r = requests.get("https://aihorde.net/api/v2/status/models?type=image", timeout=15)
+                  if r.status_code == 200:
+                      active = {m.get("name"): int(m.get("count", 0)) for m in r.json() if isinstance(m, dict)}
+                      for p in preferred:
+                          for name, cnt in active.items():
+                              if cnt >= 1 and p.lower() in str(name).lower() and name not in chosen:
+                                  chosen.append(name)
+                      if not chosen:
+                          for name, cnt in sorted(active.items(), key=lambda kv: -kv[1]):
+                              nl = str(name).lower()
+                              if cnt >= 2 and not any(b in nl for b in ("anime", "pony", "toon", "hentai", "nsfw", "inpainting")):
+                                  chosen.append(name)
+                                  if len(chosen) >= 4:
+                                      break
+              except Exception as e:
+                  print(f"   ℹ️ تعذر فحص موديلات Horde: {e}", flush=True)
+              HORDE_MODELS_CACHE = chosen or ["AlbedoBase XL (SDXL)", "AbsoluteReality", "Deliberate"]
+              print(f"   📋 موديلات AI Horde النشطة: {HORDE_MODELS_CACHE[:4]}", flush=True)
+              return HORDE_MODELS_CACHE
+
+          def draw_via_horde(prompt: str, out_img: pathlib.Path, seed: int) -> bool:
+              active_models = get_active_horde_models()
+              fast_grp = [m for m in active_models if any(x in m.lower() for x in ("flux", "z-image"))]
+              sd_grp = [m for m in active_models if m not in fast_grp]
+              batches = []
+              if fast_grp:
+                  batches.append((fast_grp[:2], 6, 1.0, "k_euler"))
+              if sd_grp:
+                  batches.append((sd_grp[:3], 18, 6.5, "k_euler_a"))
+              if not batches:
+                  batches.append((active_models[:3], 16, 6.0, "k_euler_a"))
+
+              for mods, steps, cfg, samp in batches:
+                  try:
+                      r = requests.post(
+                          "https://aihorde.net/api/v2/generate/async",
+                          headers={"apikey": "0000000000", "Client-Agent": "MalakDamascus:2.0", "Content-Type": "application/json"},
+                          json={
+                              "prompt": f"{prompt} ### {NEG_PROMPT}",
+                              "params": {"sampler_name": samp, "width": 512, "height": 896, "steps": steps, "cfg_scale": cfg, "seed": str(seed), "n": 1},
+                              "models": mods,
+                              "nsfw": False, "censor_nsfw": True, "r2": True
+                          },
+                          timeout=20,
+                      )
+                      if r.status_code not in (200, 202):
+                          print(f"   ⚠️ AI Horde {mods}: HTTP {r.status_code} {r.text[:140]}", flush=True)
+                          continue
+                      jid = r.json().get("id")
+                      if not jid:
+                          continue
+                      t0 = time.time()
+                      while time.time() - t0 < 110:
+                          time.sleep(4)
+                          chk = requests.get(f"https://aihorde.net/api/v2/generate/check/{jid}", timeout=15).json()
+                          if chk.get("faulted"):
+                              break
+                          if chk.get("done"):
+                              st = requests.get(f"https://aihorde.net/api/v2/generate/status/{jid}", timeout=20).json()
+                              gens = st.get("generations") or []
+                              if gens and gens[0].get("img"):
+                                  tmp = out_img.with_suffix(".horde.webp")
+                                  tmp.write_bytes(requests.get(gens[0]["img"], timeout=30).content)
+                                  if normalize_img(tmp, out_img):
+                                      tmp.unlink(missing_ok=True)
+                                      print(f"   🎨✅ رسم AI Horde ({gens[0].get('model', mods[0])})", flush=True)
+                                      return True
+                              break
+                  except Exception as e:
+                      print(f"   ⚠️ AI Horde خطأ: {e}", flush=True)
               return False
 
           def draw_via_spaces(prompt: str, out_img: pathlib.Path, seed: int, ref_img: pathlib.Path | None = None) -> bool:
               if ref_img and ref_img.exists():
-                  for tok in available_tokens():
+                  for tok in tokens_for(EXHAUSTED_IMG_HF):
                       if tok is None:
                           break
                       for sp in KONTEXT_SPACES:
-                          cl = get_gradio_client(sp, tok)
+                          cl = get_gradio_client(sp, tok, EXHAUSTED_IMG_HF)
                           if not cl:
                               continue
                           ep, kw = build_kwargs(sp, prompt, seed, image_file=ref_img, is_i2v=False)
@@ -392,14 +467,14 @@ jobs:
                           except Exception as e:
                               msg = str(e).lower()
                               if any(x in msg for x in ("401", "403", "429", "quota", "exceeded", "zerogpu", "rate", "limit")):
-                                  EXHAUSTED_HF.add(tok)
+                                  EXHAUSTED_IMG_HF.add(tok)
                                   break
                           finally:
                               ex.shutdown(wait=False, cancel_futures=True)
 
-              for tok in available_tokens():
+              for tok in tokens_for(EXHAUSTED_IMG_HF):
                   for sp in IMAGE_SPACES:
-                      cl = get_gradio_client(sp, tok)
+                      cl = get_gradio_client(sp, tok, EXHAUSTED_IMG_HF)
                       if not cl:
                           continue
                       ep, kw = build_kwargs(sp, prompt, seed, image_file=None, is_i2v=False)
@@ -415,7 +490,7 @@ jobs:
                       except Exception as e:
                           msg = str(e).lower()
                           if tok and any(x in msg for x in ("401", "403", "429", "quota", "exceeded", "zerogpu", "rate", "limit")):
-                              EXHAUSTED_HF.add(tok)
+                              EXHAUSTED_IMG_HF.add(tok)
                               break
                       finally:
                           ex.shutdown(wait=False, cancel_futures=True)
@@ -425,13 +500,14 @@ jobs:
               return (
                   draw_via_gemini(prompt, out_img, ref_img)
                   or draw_via_spaces(prompt, out_img, seed, ref_img)
+                  or draw_via_hf_inference(prompt, out_img)
                   or draw_via_horde(prompt, out_img, seed)
               )
 
           def animate_i2v(img_path: pathlib.Path, motion_prompt: str, out_mp4: pathlib.Path, seed: int) -> bool:
-              for tok in available_tokens():
+              for tok in tokens_for(EXHAUSTED_I2V_HF):
                   for sp in I2V_SPACES:
-                      cl = get_gradio_client(sp, tok)
+                      cl = get_gradio_client(sp, tok, EXHAUSTED_I2V_HF)
                       if not cl:
                           continue
                       ep, kw = build_kwargs(sp, motion_prompt, seed, image_file=img_path, is_i2v=True)
@@ -453,7 +529,7 @@ jobs:
                       except Exception as e:
                           msg = str(e).lower()
                           if tok and any(x in msg for x in ("401", "403", "429", "quota", "exceeded", "zerogpu", "rate", "limit")):
-                              EXHAUSTED_HF.add(tok)
+                              EXHAUSTED_I2V_HF.add(tok)
                               break
                       finally:
                           ex.shutdown(wait=False, cancel_futures=True)
@@ -461,6 +537,7 @@ jobs:
 
           def fallback_motion(img_path: pathlib.Path, out_mp4: pathlib.Path, dur: float):
               base = cv2.imread(str(img_path))
+              motes = [[random.randint(0, W), random.randint(0, H), random.randint(2, 4), random.uniform(-0.8, 0.8), random.uniform(-1.4, -0.4)] for _ in range(36)]
               n_fr = int(dur * FPS)
               proc = subprocess.Popen(
                   ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-vcodec", "rawvideo", "-s", f"{W}x{H}", "-pix_fmt", "bgr24", "-r", str(FPS), "-i", "-", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p", str(out_mp4)],
@@ -468,11 +545,16 @@ jobs:
               )
               for fi in range(n_fr):
                   p = fi / max(1, n_fr - 1)
-                  z = 1.0 + 0.10 * p
+                  z = 1.0 + 0.11 * p
                   nh, nw = int(H * z), int(W * z)
                   zm = cv2.resize(base, (nw, nh))
                   y0, x0 = (nh - H) // 2, (nw - W) // 2
-                  proc.stdin.write(zm[y0:y0+H, x0:x0+W].tobytes())
+                  fr = zm[y0:y0+H, x0:x0+W].copy()
+                  for m in motes:
+                      cv2.circle(fr, (int(m[0]), int(m[1])), m[2], (145, 215, 255), -1, cv2.LINE_AA)
+                      m[0] = (m[0] + m[3]) % W
+                      m[1] = (m[1] + m[4]) % H
+                  proc.stdin.write(fr.tobytes())
               proc.stdin.close()
               proc.wait()
 
@@ -508,7 +590,6 @@ jobs:
           if not draw_scene(master_prompt, MASTER_GIRL, 20202, None):
               raise RuntimeError("❌ تعذر رسم البطلة الرئيسية")
 
-          # نستخدم Kontext للمشاهد القريبة لتثبيت الملامح، و Z-Image-Turbo السريع للقطات الواسعة لتوفير الرصيد لكل الفيلم
           STORY = [
               {
                   "name": "01_old_damascus_alley",
