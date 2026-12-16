@@ -1,0 +1,605 @@
+name: 🌿🦋 العشق الدمشقي (حارات الشام والبحرة والنارنج)
+
+on:
+  workflow_dispatch:
+    inputs:
+      realism_level:
+        description: 'مستوى الواقعية'
+        required: true
+        default: 'hollywood_cinematic'
+        type: choice
+        options:
+          - hollywood_cinematic
+          - hyper_realistic
+          - dreamy_damascene
+      fantasy_mode:
+        description: 'لمسة الخيال والضوء الساحر'
+        required: true
+        default: 'soft_magic_glow'
+        type: choice
+        options:
+          - soft_magic_glow
+          - full_fantasy
+          - 'off'
+      runtime_mode:
+        description: 'مدة الفيديو'
+        required: true
+        default: 'medium_36s'
+        type: choice
+        options:
+          - short_25s
+          - medium_36s
+          - long_48s
+
+jobs:
+  build-damascus-love:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 55
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GH_PAT }}
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install Tools (Fast)
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update -qq -o Acquire::ForceIPv4=true -o Acquire::http::Timeout=15
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          pip install -q requests "Pillow>=10.0.0,<11.0.0" "numpy<2" opencv-python-headless \
+            "huggingface_hub>=0.24.0,<1.0.0" "gradio_client>=1.10.0,<2.0.0"
+
+      - name: Draw, Animate & Grade Old Damascus Romance
+        env:
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_TOKENS: ${{ secrets.HF_TOKENS }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_BANK_CHAT_ID: ${{ secrets.TELEGRAM_BANK_CHAT_ID }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          REALISM_LEVEL: ${{ github.event.inputs.realism_level }}
+          FANTASY_MODE: ${{ github.event.inputs.fantasy_mode }}
+          RUNTIME_MODE: ${{ github.event.inputs.runtime_mode }}
+        run: |
+          mkdir -p out_special
+          python - << 'EOF'
+          import os, io, re, sys, time, base64, random, inspect, hashlib, pathlib, subprocess
+          from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
+          import requests
+          import cv2
+          from PIL import Image, ImageOps
+          from gradio_client import Client as GradioClient, handle_file as gradio_handle_file
+
+          W, H, FPS = 720, 1280, 24
+          REALISM = os.getenv("REALISM_LEVEL", "hollywood_cinematic")
+          FANTASY = os.getenv("FANTASY_MODE", "soft_magic_glow")
+          RUNTIME = os.getenv("RUNTIME_MODE", "medium_36s")
+
+          RUNTIME_MAP = {
+              "short_25s":  (3.5, 0.35),
+              "medium_36s": (4.8, 0.40),
+              "long_48s":   (6.3, 0.45),
+          }
+          SCENE_DUR, XFADE_DUR = RUNTIME_MAP.get(RUNTIME, (4.8, 0.40))
+
+          raw_gem = (os.getenv("GEMINI_API_KEYS", "") + "," + os.getenv("GEMINI_API_KEY", "")).strip()
+          GEMINI_KEYS = list(dict.fromkeys(k.strip() for k in re.split(r"[\s,;]+", raw_gem) if len(k.strip()) > 20))
+          random.shuffle(GEMINI_KEYS)
+
+          raw_hf = (os.getenv("HF_TOKENS", "") + "," + os.getenv("HF_TOKEN", "")).strip()
+          HF_TOKENS = list(dict.fromkeys(t.strip() for t in re.split(r"[\s,;]+", raw_hf) if t.strip()))
+          random.shuffle(HF_TOKENS)
+
+          BOY_REF = next((pathlib.Path(p) for p in ("assets/characters/zayd.jpg", "assets/characters/zayd.png", "assets/characters/zayd.jpeg") if pathlib.Path(p).exists()), None)
+
+          def img_to_b64(path: pathlib.Path) -> str:
+              with Image.open(path) as im:
+                  im = ImageOps.exif_transpose(im).convert("RGB")
+                  im.thumbnail((768, 1024), Image.Resampling.LANCZOS)
+                  buf = io.BytesIO()
+                  im.save(buf, "JPEG", quality=90)
+                  return base64.b64encode(buf.getvalue()).decode("ascii")
+
+          def extract_char_desc(img_path: pathlib.Path | None, fallback: str) -> str:
+              if not img_path or not GEMINI_KEYS:
+                  return fallback
+              b64 = img_to_b64(img_path)
+              prompt = "Describe this man's exact facial features, eyes, eyebrows, jawline, age, skin tone, and hair in one concise English phrase for cinema consistency."
+              for model in ("gemini-2.5-flash", "gemini-3.8-flash", "gemini-2.5-flash-lite"):
+                  for key in GEMINI_KEYS[:4]:
+                      try:
+                          r = requests.post(
+                              f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}",
+                              json={"contents": [{"parts": [{"inlineData": {"mimeType": "image/jpeg", "data": b64}}, {"text": prompt}]}]},
+                              timeout=25,
+                          )
+                          if r.status_code == 200:
+                              txt = (r.json().get("candidates") or [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "").strip()
+                              if len(txt) > 25:
+                                  return re.sub(r"\s+", " ", txt)[:240]
+                      except Exception:
+                          continue
+              return fallback
+
+          BOY_FACE = extract_char_desc(
+              BOY_REF,
+              "26-year-old handsome Levantine young man with wavy dark brown hair, warm gentle dark eyes, light trimmed beard stubble, olive skin"
+          )
+          BOY_LOCK = f"the exact same {BOY_FACE}, wearing a tailored warm dark-earth linen jacket over a soft cream-ivory shirt"
+
+          GIRL_LOCK = (
+              "the exact same 25-year-old graceful Levantine woman with soft warm ivory-olive skin, tender expressive hazel-brown eyes, gentle natural smile, "
+              "long silky straight very-dark-espresso-brown hair (deep dark brown hair, NOT jet-black, NOT blonde, NO headscarf and NO hijab) flowing softly past her shoulders, "
+              "wearing an elegant modest warm cream-ivory embroidered silk blouse and a long flowing soft sage-olive skirt with a delicate warm beige shawl"
+          )
+
+          STYLE_MAP = {
+              "hollywood_cinematic": "Hollywood romantic cinema film still, ARRI Alexa 65mm anamorphic lens, warm golden-hour sunbeams, rich natural skin texture, shallow depth of field, vertical 9:16",
+              "hyper_realistic":     "hyper-realistic live-action 8k cinema photography, lifelike skin pores, natural sunlight through leaves, authentic stone textures, vertical 9:16",
+              "dreamy_damascene":    "poetic sunlit European-Levantine arthouse romance film, warm golden glow, delicate soft bokeh, intimate romantic atmosphere, vertical 9:16",
+          }
+          BASE_STYLE = STYLE_MAP.get(REALISM, STYLE_MAP["hollywood_cinematic"])
+          MAGIC_ADDON = "ethereal golden dust motes floating in warm sunlight, magical glowing warmth, poetic dreamlike atmosphere, "
+          FULL_FANTASY_ADDON = "enchanted fairytale twilight glow, shimmering golden pollen and magical warm fireflies dancing in the air, luminous surreal beauty, "
+
+          NEG_PROMPT = (
+              "anime, cartoon, chibi, jet-black hair, blonde hair, hijab, headscarf, niqab, modern cars, skyscrapers, asphalt highway, "
+              "crying, sad, rainstorm, broken heart, text, watermark, logo, deformed hands, extra fingers, nsfw"
+          )
+
+          BAD_SPACES = set()
+          EXHAUSTED_HF = set()
+          SPACE_CLIENTS = {}
+          SPACE_APIS = {}
+
+          KONTEXT_SPACES = ["black-forest-labs/FLUX.1-Kontext-Dev", "ChenDY/NAG_FLUX.1-Kontext-Dev"]
+          IMAGE_SPACES = ["Tongyi-MAI/Z-Image-Turbo", "black-forest-labs/FLUX.1-dev", "black-forest-labs/FLUX.1-schnell"]
+          I2V_SPACES = [
+              "zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+              "r3gm/wan2-2-fp8da-aoti-preview",
+              "Lightricks/LTX-2-3",
+              "alexnasa/ltx-2-TURBO",
+              "multimodalart/wan2-1-fast",
+          ]
+
+          def normalize_img(src: pathlib.Path, dst: pathlib.Path) -> bool:
+              try:
+                  with Image.open(src) as im:
+                      im = ImageOps.exif_transpose(im).convert("RGB")
+                      if min(im.size) < 300:
+                          return False
+                      im = ImageOps.fit(im, (W, H), method=Image.Resampling.LANCZOS)
+                      im.save(dst, "JPEG", quality=94)
+                  return dst.exists() and dst.stat().st_size > 15000
+              except Exception:
+                  return False
+
+          def draw_via_gemini(prompt: str, out_img: pathlib.Path, ref_img: pathlib.Path | None = None) -> bool:
+              if not GEMINI_KEYS:
+                  return False
+              models = ("gemini-2.5-flash-image", "gemini-3.1-flash-image-preview")
+              ref_parts = [{"inlineData": {"mimeType": "image/jpeg", "data": img_to_b64(ref_img)}}] if (ref_img and ref_img.exists()) else []
+              for use_ref in ([True, False] if ref_parts else [False]):
+                  parts = (ref_parts + [{"text": prompt}]) if use_ref else [{"text": prompt}]
+                  for model_id in models:
+                      cfg = {"aspectRatio": "9:16"}
+                      if "3.1" in model_id:
+                          cfg["imageSize"] = "1K"
+                      for key in GEMINI_KEYS[:3]:
+                          try:
+                              r = requests.post(
+                                  f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent?key={key}",
+                                  json={"contents": [{"parts": parts}], "generationConfig": {"responseModalities": ["TEXT", "IMAGE"], "imageConfig": cfg}},
+                                  timeout=50,
+                              )
+                              if r.status_code == 200:
+                                  cparts = (r.json().get("candidates") or [{}])[0].get("content", {}).get("parts", [])
+                                  for p in cparts:
+                                      inl = p.get("inlineData") or p.get("inline_data")
+                                      if inl and inl.get("data"):
+                                          tmp = out_img.with_suffix(".gem.png")
+                                          tmp.write_bytes(base64.b64decode(inl["data"]))
+                                          ok = normalize_img(tmp, out_img)
+                                          tmp.unlink(missing_ok=True)
+                                          if ok:
+                                              print(f"   🎨✅ Gemini Image ({model_id} | ref={use_ref})", flush=True)
+                                              return True
+                              elif r.status_code in (400, 404):
+                                  break
+                          except Exception:
+                              continue
+              return False
+
+          def get_gradio_client(space_id: str, tok: str | None):
+              if space_id in BAD_SPACES or (tok and tok in EXHAUSTED_HF):
+                  return None
+              ck = f"{space_id}:{'anon' if not tok else tok[:8]}"
+              if ck in SPACE_CLIENTS:
+                  return SPACE_CLIENTS[ck]
+              try:
+                  sig = inspect.signature(GradioClient.__init__)
+                  kw = {}
+                  if tok:
+                      if "token" in sig.parameters:
+                          kw["token"] = tok
+                      elif "hf_token" in sig.parameters:
+                          kw["hf_token"] = tok
+                  cl = GradioClient(space_id, **kw)
+                  if space_id not in SPACE_APIS:
+                      try:
+                          SPACE_APIS[space_id] = cl.view_api(return_format="dict") or {}
+                      except Exception:
+                          SPACE_APIS[space_id] = {}
+                  SPACE_CLIENTS[ck] = cl
+                  return cl
+              except Exception as e:
+                  msg = str(e).lower()
+                  if tok and ("401" in msg or "403" in msg or "invalid" in msg):
+                      EXHAUSTED_HF.add(tok)
+                  else:
+                      BAD_SPACES.add(space_id)
+                  return None
+
+          def extract_media(res, out_dir: pathlib.Path, prefix: str) -> pathlib.Path | None:
+              def walk(obj):
+                  if isinstance(obj, str) and obj.strip():
+                      return obj.strip()
+                  if isinstance(obj, dict):
+                      for k in ("path", "url", "video", "image"):
+                          if k in obj:
+                              v = walk(obj[k])
+                              if v:
+                                  return v
+                  if isinstance(obj, (list, tuple)):
+                      for it in obj:
+                          v = walk(it)
+                          if v:
+                              return v
+                  return None
+              found = walk(res)
+              if not found:
+                  return None
+              if os.path.exists(found):
+                  return pathlib.Path(found)
+              if found.startswith("http"):
+                  r = requests.get(found, timeout=45)
+                  if r.status_code == 200 and len(r.content) > 5000:
+                      ext = ".mp4" if ".mp4" in found.lower() else ".png"
+                      dst = out_dir / f"{prefix}{ext}"
+                      dst.write_bytes(r.content)
+                      return dst
+              return None
+
+          def build_kwargs(space_id: str, prompt: str, seed: int, image_file: pathlib.Path | None = None, is_i2v: bool = False):
+              sl = space_id.lower()
+              if (not is_i2v) and image_file is None and "z-image" in sl:
+                  return "/generate", {"prompt": prompt, "resolution": "720x1280 ( 9:16 )", "seed": seed, "steps": 9, "shift": 3.0, "random_seed": False}
+              if (not is_i2v) and image_file is None and "flux.1-schnell" in sl:
+                  return "/infer", {"prompt": prompt, "seed": seed, "randomize_seed": False, "width": W, "height": H, "num_inference_steps": 4}
+              api = SPACE_APIS.get(space_id, {})
+              named = api.get("named_endpoints", {})
+              if not named:
+                  return None, None
+              eps = ("/generate_video", "/image_to_video", "/generate", "/infer", "/predict") if is_i2v else ("/infer", "/generate", "/predict", "/generate_image")
+              ep = next((c for c in eps if c in named), next(iter(named.keys())))
+              params = named[ep].get("parameters", [])
+              rw, rh = (576, 1024) if is_i2v else (W, H)
+              kw = {}
+              for p in params:
+                  pn = (p.get("parameter_name") or "").lower()
+                  pd = p.get("parameter_default")
+                  if pn in ("gallery_images", "gallery", "last_image", "end_image"):
+                      continue
+                  if image_file is not None and pn in ("image", "input_image", "img", "first_frame", "start_image", "input_img", "first_frame_image"):
+                      kw[p["parameter_name"]] = gradio_handle_file(str(image_file))
+                  elif pn in ("prompt", "positive_prompt", "caption", "instruction"):
+                      kw[p["parameter_name"]] = prompt
+                  elif pn in ("negative_prompt", "neg_prompt"):
+                      kw[p["parameter_name"]] = NEG_PROMPT
+                  elif pn == "seed":
+                      kw[p["parameter_name"]] = seed
+                  elif pn in ("randomize_seed", "random_seed"):
+                      kw[p["parameter_name"]] = False
+                  elif pn == "width":
+                      kw[p["parameter_name"]] = rw
+                  elif pn == "height":
+                      kw[p["parameter_name"]] = rh
+                  elif pn in ("num_inference_steps", "steps"):
+                      kw[p["parameter_name"]] = (pd if (is_i2v and pd is not None) else (24 if "dev" in sl else 4))
+                  elif pn in ("guidance_scale", "guidance", "guidance_scale_2"):
+                      kw[p["parameter_name"]] = (pd if (is_i2v and pd is not None) else (0.0 if ("schnell" in sl or "z-image" in sl) else 2.5))
+                  elif pn == "resolution":
+                      enums = (p.get("type") or {}).get("enum") or []
+                      kw[p["parameter_name"]] = next((ev for ev in enums if "720x1280" in str(ev) or "9:16" in str(ev)), "720x1280 ( 9:16 )")
+                  elif pn == "aspect_ratio":
+                      kw[p["parameter_name"]] = "9:16"
+                  elif pn in ("duration", "duration_seconds") and is_i2v:
+                      kw[p["parameter_name"]] = pd if pd is not None else 4.5
+                  elif pn == "mode" and is_i2v:
+                      kw[p["parameter_name"]] = "image-to-video"
+                  elif "parameter_default" in p and p.get("parameter_has_default", True):
+                      kw[p["parameter_name"]] = pd
+              return ep, kw
+
+          def draw_via_spaces(prompt: str, out_img: pathlib.Path, seed: int, ref_img: pathlib.Path | None = None) -> bool:
+              if ref_img and ref_img.exists():
+                  for tok in ([t for t in HF_TOKENS if t not in EXHAUSTED_HF][:3]):
+                      for sp in KONTEXT_SPACES:
+                          cl = get_gradio_client(sp, tok)
+                          if not cl:
+                              continue
+                          ep, kw = build_kwargs(sp, prompt, seed, image_file=ref_img, is_i2v=False)
+                          if not ep:
+                              continue
+                          ex = ThreadPoolExecutor(max_workers=1)
+                          try:
+                              res = ex.submit(lambda c=cl, k=kw, e=ep: c.predict(**k, api_name=e)).result(timeout=95)
+                              m = extract_media(res, out_img.parent, out_img.stem)
+                              if m and normalize_img(m, out_img):
+                                  print(f"   🎨✅ Kontext ({sp})", flush=True)
+                                  return True
+                          except Exception as e:
+                              msg = str(e).lower()
+                              if any(x in msg for x in ("401", "403", "quota", "exceeded", "zerogpu", "rate")):
+                                  EXHAUSTED_HF.add(tok)
+                                  break
+                          finally:
+                              ex.shutdown(wait=False, cancel_futures=True)
+
+              for tok in ([t for t in HF_TOKENS if t not in EXHAUSTED_HF][:4] + [None]):
+                  for sp in IMAGE_SPACES:
+                      cl = get_gradio_client(sp, tok)
+                      if not cl:
+                          continue
+                      ep, kw = build_kwargs(sp, prompt, seed, image_file=None, is_i2v=False)
+                      if not ep:
+                          continue
+                      ex = ThreadPoolExecutor(max_workers=1)
+                      try:
+                          res = ex.submit(lambda c=cl, k=kw, e=ep: c.predict(**k, api_name=e)).result(timeout=80)
+                          m = extract_media(res, out_img.parent, out_img.stem)
+                          if m and normalize_img(m, out_img):
+                              print(f"   🎨✅ رسم ({sp})", flush=True)
+                              return True
+                      except Exception as e:
+                          msg = str(e).lower()
+                          if tok and any(x in msg for x in ("401", "403", "quota", "exceeded", "zerogpu", "rate")):
+                              EXHAUSTED_HF.add(tok)
+                              break
+                      finally:
+                          ex.shutdown(wait=False, cancel_futures=True)
+              return False
+
+          def draw_scene(prompt: str, out_img: pathlib.Path, seed: int, ref_img: pathlib.Path | None = None) -> bool:
+              return draw_via_gemini(prompt, out_img, ref_img) or draw_via_spaces(prompt, out_img, seed, ref_img)
+
+          def animate_i2v(img_path: pathlib.Path, motion_prompt: str, out_mp4: pathlib.Path, seed: int) -> bool:
+              for tok in ([t for t in HF_TOKENS if t not in EXHAUSTED_HF][:4] + [None]):
+                  for sp in I2V_SPACES:
+                      cl = get_gradio_client(sp, tok)
+                      if not cl:
+                          continue
+                      ep, kw = build_kwargs(sp, motion_prompt, seed, image_file=img_path, is_i2v=True)
+                      if not ep:
+                          BAD_SPACES.add(sp)
+                          continue
+                      ex = ThreadPoolExecutor(max_workers=1)
+                      try:
+                          res = ex.submit(lambda c=cl, k=kw, e=ep: c.predict(**k, api_name=e)).result(timeout=115)
+                          vid = extract_media(res, out_mp4.parent, f"raw_{out_mp4.stem}")
+                          if vid and vid.exists() and vid.stat().st_size > 20000:
+                              vf = f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},fps={FPS},format=yuv420p,setsar=1"
+                              subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(vid), "-vf", vf, "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", str(out_mp4)], check=True, capture_output=True, timeout=60)
+                              if out_mp4.exists() and out_mp4.stat().st_size > 20000:
+                                  print(f"   🎞️✅ تحريك I2V ({sp})", flush=True)
+                                  return True
+                      except FuturesTimeoutError:
+                          print(f"   ⏱️ انتهى وقت {sp}", flush=True)
+                      except Exception as e:
+                          msg = str(e).lower()
+                          if tok and any(x in msg for x in ("401", "403", "quota", "exceeded", "zerogpu", "rate", "runs limit")):
+                              EXHAUSTED_HF.add(tok)
+                              break
+                      finally:
+                          ex.shutdown(wait=False, cancel_futures=True)
+              return False
+
+          def fallback_motion(img_path: pathlib.Path, out_mp4: pathlib.Path, dur: float):
+              base = cv2.imread(str(img_path))
+              n_fr = int(dur * FPS)
+              proc = subprocess.Popen(
+                  ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-vcodec", "rawvideo", "-s", f"{W}x{H}", "-pix_fmt", "bgr24", "-r", str(FPS), "-i", "-", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p", str(out_mp4)],
+                  stdin=subprocess.PIPE
+              )
+              for fi in range(n_fr):
+                  p = fi / max(1, n_fr - 1)
+                  z = 1.0 + 0.10 * p
+                  nh, nw = int(H * z), int(W * z)
+                  zm = cv2.resize(base, (nw, nh))
+                  y0, x0 = (nh - H) // 2, (nw - W) // 2
+                  proc.stdin.write(zm[y0:y0+H, x0:x0+W].tobytes())
+              proc.stdin.close()
+              proc.wait()
+
+          def grade_and_fit(src_mp4: pathlib.Path, out_mp4: pathlib.Path, dur: float, is_moon: bool = False):
+              r = subprocess.run(
+                  ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(src_mp4)],
+                  capture_output=True, text=True
+              )
+              src_dur = float((r.stdout or "").strip() or 4.0)
+              pts = min(1.70, max(0.85, dur / max(0.5, src_dur)))
+              if is_moon:
+                  col = "eq=contrast=1.10:saturation=1.05:brightness=-0.02,colorbalance=rs=0.03:gs=0.01:bs=0.04"
+              else:
+                  col = "eq=contrast=1.08:saturation=1.12:brightness=0.02,colorbalance=rs=0.05:gs=0.02:bs=-0.03"
+              vf = f"setpts={pts:.3f}*PTS,tpad=stop_mode=clone:stop_duration=4.0,scale={W}:{H},fps={FPS},{col},vignette=PI/6,format=yuv420p,setsar=1"
+              subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(src_mp4), "-t", f"{dur:.3f}", "-vf", vf, "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", str(out_mp4)], check=True, capture_output=True, timeout=75)
+
+          def style_for(magic: bool = False) -> str:
+              if FANTASY == "full_fantasy":
+                  return f"{FULL_FANTASY_ADDON}{BASE_STYLE}"
+              if FANTASY == "soft_magic_glow" and magic:
+                  return f"{MAGIC_ADDON}{BASE_STYLE}"
+              return BASE_STYLE
+
+          work = pathlib.Path("out_special/damascus_love")
+          work.mkdir(parents=True, exist_ok=True)
+          MASTER_GIRL = work / "master_girl.jpg"
+          print("👩 تجهيز البطلة بالشعر البني المسوّد الطويل...", flush=True)
+          master_prompt = (
+              f"Warm romantic cinema portrait of {GIRL_LOCK}, standing beside white Damascene jasmine vines in golden sunlight, "
+              f"gentle warm loving eyes, {style_for(False)}"
+          )
+          if not draw_scene(master_prompt, MASTER_GIRL, 20202, None):
+              raise RuntimeError("❌ تعذر رسم البطلة الرئيسية")
+
+          STORY = [
+              {
+                  "name": "01_old_damascus_alley",
+                  "moon": False,
+                  "ref": MASTER_GIRL,
+                  "draw": (
+                      f"Wide full-body shot from head to toe of {GIRL_LOCK}, walking gracefully through a narrow historic Old Damascus cobblestone alleyway "
+                      f"with traditional striped black-and-white Ablaq stone walls, carved wooden windows, and warm golden afternoon sunbeams filtering into the alley, {style_for(False)}"
+                  ),
+                  "motion": "graceful slow romantic walk along the sunlit historic Old Damascus stone alley, gentle breeze swaying her long dark brown hair and silk skirt, 24fps",
+              },
+              {
+                  "name": "02_damascene_jasmine_gate",
+                  "moon": False,
+                  "ref": MASTER_GIRL,
+                  "draw": (
+                      f"Keep the exact woman from the reference image ({GIRL_LOCK}). Medium romantic shot beside an ornate ancient carved wooden Old Damascus doorway "
+                      f"covered in lush cascades of fragrant white Damascene jasmine flowers climbing the stone arch, softly smelling a white jasmine blossom with a tender smile, {style_for(False)}"
+                  ),
+                  "motion": "she gently leans toward the blooming white Damascene jasmine vines by the wooden gate, soft breeze rustling white jasmine petals, warm golden sunlight, 24fps",
+              },
+              {
+                  "name": "03_reunion_warmth",
+                  "moon": False,
+                  "ref": BOY_REF or MASTER_GIRL,
+                  "draw": (
+                      f"Heartwarming romantic cinema shot under the white jasmine archway of an Old Damascus alley: {BOY_LOCK} steps warmly toward {GIRL_LOCK}, "
+                      f"gently taking her hand in his with deep loving eyes and a tender reassuring smile, warm golden sunbeams framing them, {style_for(False)}"
+                  ),
+                  "motion": "warm romantic reunion, he gently holds her hand and looks at her with boundless tenderness and calm smile as golden light glows around them, 24fps",
+              },
+              {
+                  "name": "04_courtyard_fountain_bahra",
+                  "moon": False,
+                  "ref": MASTER_GIRL,
+                  "draw": (
+                      f"Breathtaking wide cinematic shot inside a historic Old Damascus courtyard house (Beit Shami): patterned marble courtyard floor centered around an ornate octagonal stone fountain (Bahra) with shimmering clear water and floating white jasmine petals, "
+                      f"surrounded by striped Ablaq stone arches, carved wood, and a lush green bitter-orange (Naranj) tree laden with bright oranges; {GIRL_LOCK} and {BOY_LOCK} walk together gently beside the fountain, {style_for(True)}"
+                  ),
+                  "motion": "peaceful sunlit Old Damascus courtyard, fountain water rippling softly with floating jasmine petals while they walk calmly together beneath the bitter-orange tree, 24fps",
+              },
+              {
+                  "name": "05_butterflies_on_hands",
+                  "moon": False,
+                  "ref": MASTER_GIRL,
+                  "draw": (
+                      f"Magical romantic close-up in the sunlit Old Damascus courtyard beside the marble fountain (Bahra) directly beneath the leafy branches of a bitter-orange (Naranj) tree heavy with glowing oranges: "
+                      f"{GIRL_LOCK} sits gracefully on the stone fountain edge smiling in gentle wonder with both palms held softly open, while several delicate colorful butterflies (monarch orange, sky blue, golden yellow) flutter and rest lightly upon her fingers and hands, {style_for(True)}"
+                  ),
+                  "motion": "pure magic realism: colorful butterflies flutter their wings softly and land gently onto her open palms beneath the sunlit bitter-orange tree beside the shimmering courtyard fountain, golden dust motes floating, 24fps",
+              },
+              {
+                  "name": "06_hair_tuck_romance",
+                  "moon": False,
+                  "ref": BOY_REF or MASTER_GIRL,
+                  "draw": (
+                      f"Ultra-romantic intimate close-up beside the Damascene fountain under the bitter-orange tree in warm golden sunset light: {BOY_LOCK} sits close beside {GIRL_LOCK}, gazing deeply into her eyes with infinite tenderness and love, "
+                      f"as his hand gently reaches up to lift and brush a soft loose strand of her long silky dark espresso-brown hair away from her face and tuck it behind her ear, {style_for(True)}"
+                  ),
+                  "motion": "intimate slow-motion romance: he tenderly lifts a loose strand of her long dark brown hair away from her cheek and tucks it softly behind her ear while gazing lovingly into her eyes, shimmering water behind them, 24fps",
+              },
+              {
+                  "name": "07_forever_shelter",
+                  "moon": False,
+                  "ref": MASTER_GIRL,
+                  "draw": (
+                      f"Deeply tender romantic sunset shot under the jasmine-draped stone arch of the Old Damascus courtyard: {BOY_LOCK} gently drapes a soft warm shawl around the shoulders of {GIRL_LOCK} and draws her close, "
+                      f"their foreheads nearly touching with eyes closed in peaceful infinite devotion and timeless sanctuary, glowing golden sunset light, {style_for(True)}"
+                  ),
+                  "motion": "deeply tender embrace in golden twilight: he wraps the warm shawl gently around her shoulders and rests his forehead softly near hers as golden light and jasmine petals drift around them, 24fps",
+              },
+              {
+                  "name": "08_moon_over_damascus",
+                  "moon": True,
+                  "ref": MASTER_GIRL,
+                  "draw": (
+                      f"Majestic closing wide shot pulling high above the sunlit-turned-twilight Old Damascus courtyard house and ancient rooftops: glowing warm lanterns around the marble fountain and bitter-orange tree below where {BOY_LOCK} and {GIRL_LOCK} stand close together, "
+                      f"while above the historic domes and rooftops of Old Damascus a luminous full golden-silver moon rises serenely into the starry evening sky with glowing butterflies drifting upward, {style_for(True)}"
+                  ),
+                  "motion": "majestic slow crane rise above the Old Damascus courtyard and white jasmine rooftops toward the luminous full moon glowing over Damascus while glowing butterflies drift gently skyward, 24fps",
+              },
+          ]
+
+          clips = []
+          durs = []
+
+          for sh in STORY:
+              seed = int(hashlib.md5(sh["name"].encode()).hexdigest()[:8], 16) % 999999
+              img_p = work / f"{sh['name']}.jpg"
+              raw_v = work / f"{sh['name']}_raw.mp4"
+              fin_v = work / f"{sh['name']}_graded.mp4"
+
+              print(f"\n🌿 مشهد {sh['name']}...", flush=True)
+              if not draw_scene(sh["draw"], img_p, seed, sh.get("ref")):
+                  raise RuntimeError(f"❌ تعذر رسم {sh['name']}")
+              if not animate_i2v(img_p, sh["motion"], raw_v, seed):
+                  print(f"   ℹ️ تحريك ناعم احتياطي لـ {sh['name']}", flush=True)
+                  fallback_motion(img_p, raw_v, SCENE_DUR)
+
+              grade_and_fit(raw_v, fin_v, SCENE_DUR, is_moon=bool(sh.get("moon")))
+              clips.append(fin_v)
+              durs.append(SCENE_DUR)
+
+          final_mp4 = pathlib.Path("out_special/damascus_love_final.mp4")
+          inputs = []
+          for c in clips:
+              inputs.extend(["-i", str(c)])
+
+          filters = []
+          last_tag = "[0:v]"
+          acc = 0.0
+          for k in range(len(clips) - 1):
+              acc += durs[k] - XFADE_DUR
+              off = round(acc, 3)
+              out_tag = "[vmerged]" if k == len(clips) - 2 else f"[vx{k}]"
+              filters.append(f"{last_tag}[{k+1}:v]xfade=transition=dissolve:duration={XFADE_DUR}:offset={off}{out_tag}")
+              last_tag = out_tag
+
+          total_len = acc + durs[-1]
+          fade_out_st = max(1.0, round(total_len - 1.8, 2))
+          filters.append(f"[vmerged]fade=t=in:st=0:d=0.9,fade=t=out:st={fade_out_st}:d=1.8,format=yuv420p[vout]")
+
+          subprocess.run(
+              ["ffmpeg", "-y", "-loglevel", "error", *inputs, "-filter_complex", ";".join(filters), "-map", "[vout]", "-an", "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(final_mp4)],
+              check=True, capture_output=True, timeout=180
+          )
+          print(f"✅ اكتمل الفيلم الدمشقي ({total_len:.1f}ث): {final_mp4}", flush=True)
+
+          bot = os.getenv("TELEGRAM_BOT_TOKEN", "")
+          bank_chat = (os.getenv("TELEGRAM_BANK_CHAT_ID") or "").strip()
+          chat = bank_chat or os.getenv("TELEGRAM_CHAT_ID", "")
+          with open(final_mp4, "rb") as vf:
+              r = requests.post(
+                  f"https://api.telegram.org/bot{bot}/sendVideo",
+                  data={"chat_id": chat, "caption": f"🌿🦋 العشق الدمشقي — حارات الشام والبحرة والنارنج ({REALISM} | {FANTASY})", "supports_streaming": "true"},
+                  files={"video": vf},
+                  timeout=120,
+              )
+          print(f"📤 تيليجرام (المخزن): {r.status_code} {r.text[:140]}", flush=True)
+          if not r.json().get("ok"):
+              sys.exit(1)
+          EOF
