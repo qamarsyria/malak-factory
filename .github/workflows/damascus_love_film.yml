@@ -97,6 +97,7 @@ jobs:
           raw_hf = (os.getenv("HF_TOKENS", "") + "," + os.getenv("HF_TOKEN", "")).strip()
           HF_TOKENS = list(dict.fromkeys(t.strip() for t in re.split(r"[\s,;]+", raw_hf) if t.strip()))
           random.shuffle(HF_TOKENS)
+          print(f"🔑 عدد توكنات HF المتاحة: {len(HF_TOKENS)}", flush=True)
 
           BOY_REF = next((pathlib.Path(p) for p in ("assets/characters/zayd.jpg", "assets/characters/zayd.png", "assets/characters/zayd.jpeg") if pathlib.Path(p).exists()), None)
 
@@ -169,6 +170,9 @@ jobs:
               "alexnasa/ltx-2-TURBO",
               "multimodalart/wan2-1-fast",
           ]
+
+          def available_tokens():
+              return [t for t in HF_TOKENS if t not in EXHAUSTED_HF] + [None]
 
           def normalize_img(src: pathlib.Path, dst: pathlib.Path) -> bool:
               try:
@@ -329,9 +333,48 @@ jobs:
                       kw[p["parameter_name"]] = pd
               return ep, kw
 
+          def draw_via_horde(prompt: str, out_img: pathlib.Path, seed: int) -> bool:
+              try:
+                  r = requests.post(
+                      "https://aihorde.net/api/v2/generate/async",
+                      headers={"apikey": "0000000000", "Client-Agent": "MalakDamascus:1.0", "Content-Type": "application/json"},
+                      json={
+                          "prompt": f"{prompt} ### {NEG_PROMPT}",
+                          "params": {"sampler_name": "k_euler_a", "width": 576, "height": 1024, "steps": 24, "cfg_scale": 6.5, "seed": str(seed), "n": 1},
+                          "models": ["Juggernaut XL", "RealVisXL", "AlbedoBase XL (SDXL)"],
+                          "nsfw": False, "r2": True
+                      },
+                      timeout=20,
+                  )
+                  jid = r.json().get("id") if r.status_code in (200, 202) else None
+                  if not jid:
+                      return False
+                  t0 = time.time()
+                  while time.time() - t0 < 95:
+                      time.sleep(4)
+                      chk = requests.get(f"https://aihorde.net/api/v2/generate/check/{jid}", timeout=15).json()
+                      if chk.get("faulted"):
+                          return False
+                      if chk.get("done"):
+                          st = requests.get(f"https://aihorde.net/api/v2/generate/status/{jid}", timeout=20).json()
+                          gens = st.get("generations") or []
+                          if gens and gens[0].get("img"):
+                              tmp = out_img.with_suffix(".horde.webp")
+                              tmp.write_bytes(requests.get(gens[0]["img"], timeout=30).content)
+                              if normalize_img(tmp, out_img):
+                                  tmp.unlink(missing_ok=True)
+                                  print("   🎨✅ رسم AI Horde", flush=True)
+                                  return True
+                          return False
+              except Exception:
+                  pass
+              return False
+
           def draw_via_spaces(prompt: str, out_img: pathlib.Path, seed: int, ref_img: pathlib.Path | None = None) -> bool:
               if ref_img and ref_img.exists():
-                  for tok in ([t for t in HF_TOKENS if t not in EXHAUSTED_HF][:3]):
+                  for tok in available_tokens():
+                      if tok is None:
+                          break
                       for sp in KONTEXT_SPACES:
                           cl = get_gradio_client(sp, tok)
                           if not cl:
@@ -348,13 +391,13 @@ jobs:
                                   return True
                           except Exception as e:
                               msg = str(e).lower()
-                              if any(x in msg for x in ("401", "403", "quota", "exceeded", "zerogpu", "rate")):
+                              if any(x in msg for x in ("401", "403", "429", "quota", "exceeded", "zerogpu", "rate", "limit")):
                                   EXHAUSTED_HF.add(tok)
                                   break
                           finally:
                               ex.shutdown(wait=False, cancel_futures=True)
 
-              for tok in ([t for t in HF_TOKENS if t not in EXHAUSTED_HF][:4] + [None]):
+              for tok in available_tokens():
                   for sp in IMAGE_SPACES:
                       cl = get_gradio_client(sp, tok)
                       if not cl:
@@ -371,7 +414,7 @@ jobs:
                               return True
                       except Exception as e:
                           msg = str(e).lower()
-                          if tok and any(x in msg for x in ("401", "403", "quota", "exceeded", "zerogpu", "rate")):
+                          if tok and any(x in msg for x in ("401", "403", "429", "quota", "exceeded", "zerogpu", "rate", "limit")):
                               EXHAUSTED_HF.add(tok)
                               break
                       finally:
@@ -379,10 +422,14 @@ jobs:
               return False
 
           def draw_scene(prompt: str, out_img: pathlib.Path, seed: int, ref_img: pathlib.Path | None = None) -> bool:
-              return draw_via_gemini(prompt, out_img, ref_img) or draw_via_spaces(prompt, out_img, seed, ref_img)
+              return (
+                  draw_via_gemini(prompt, out_img, ref_img)
+                  or draw_via_spaces(prompt, out_img, seed, ref_img)
+                  or draw_via_horde(prompt, out_img, seed)
+              )
 
           def animate_i2v(img_path: pathlib.Path, motion_prompt: str, out_mp4: pathlib.Path, seed: int) -> bool:
-              for tok in ([t for t in HF_TOKENS if t not in EXHAUSTED_HF][:4] + [None]):
+              for tok in available_tokens():
                   for sp in I2V_SPACES:
                       cl = get_gradio_client(sp, tok)
                       if not cl:
@@ -405,7 +452,7 @@ jobs:
                           print(f"   ⏱️ انتهى وقت {sp}", flush=True)
                       except Exception as e:
                           msg = str(e).lower()
-                          if tok and any(x in msg for x in ("401", "403", "quota", "exceeded", "zerogpu", "rate", "runs limit")):
+                          if tok and any(x in msg for x in ("401", "403", "429", "quota", "exceeded", "zerogpu", "rate", "limit")):
                               EXHAUSTED_HF.add(tok)
                               break
                       finally:
@@ -461,11 +508,12 @@ jobs:
           if not draw_scene(master_prompt, MASTER_GIRL, 20202, None):
               raise RuntimeError("❌ تعذر رسم البطلة الرئيسية")
 
+          # نستخدم Kontext للمشاهد القريبة لتثبيت الملامح، و Z-Image-Turbo السريع للقطات الواسعة لتوفير الرصيد لكل الفيلم
           STORY = [
               {
                   "name": "01_old_damascus_alley",
                   "moon": False,
-                  "ref": MASTER_GIRL,
+                  "ref": None,
                   "draw": (
                       f"Wide full-body shot from head to toe of {GIRL_LOCK}, walking gracefully through a narrow historic Old Damascus cobblestone alleyway "
                       f"with traditional striped black-and-white Ablaq stone walls, carved wooden windows, and warm golden afternoon sunbeams filtering into the alley, {style_for(False)}"
@@ -495,7 +543,7 @@ jobs:
               {
                   "name": "04_courtyard_fountain_bahra",
                   "moon": False,
-                  "ref": MASTER_GIRL,
+                  "ref": None,
                   "draw": (
                       f"Breathtaking wide cinematic shot inside a historic Old Damascus courtyard house (Beit Shami): patterned marble courtyard floor centered around an ornate octagonal stone fountain (Bahra) with shimmering clear water and floating white jasmine petals, "
                       f"surrounded by striped Ablaq stone arches, carved wood, and a lush green bitter-orange (Naranj) tree laden with bright oranges; {GIRL_LOCK} and {BOY_LOCK} walk together gently beside the fountain, {style_for(True)}"
@@ -535,9 +583,9 @@ jobs:
               {
                   "name": "08_moon_over_damascus",
                   "moon": True,
-                  "ref": MASTER_GIRL,
+                  "ref": None,
                   "draw": (
-                      f"Majestic closing wide shot pulling high above the sunlit-turned-twilight Old Damascus courtyard house and ancient rooftops: glowing warm lanterns around the marble fountain and bitter-orange tree below where {BOY_LOCK} and {GIRL_LOCK} stand close together, "
+                      f"Majestic closing wide shot pulling high above the twilight Old Damascus courtyard house and ancient rooftops: glowing warm lanterns around the marble fountain and bitter-orange tree below where {BOY_LOCK} and {GIRL_LOCK} stand close together, "
                       f"while above the historic domes and rooftops of Old Damascus a luminous full golden-silver moon rises serenely into the starry evening sky with glowing butterflies drifting upward, {style_for(True)}"
                   ),
                   "motion": "majestic slow crane rise above the Old Damascus courtyard and white jasmine rooftops toward the luminous full moon glowing over Damascus while glowing butterflies drift gently skyward, 24fps",
