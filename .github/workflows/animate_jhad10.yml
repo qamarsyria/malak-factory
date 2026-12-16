@@ -1,4 +1,4 @@
-name: 🎯 تحريك صورة مع حفظ الملامح 100% (Jhad10)
+name: 🎯☕ تحريك Jhad10 (تخفيف الشيب طبيعياً + شرب القهوة)
 
 on:
   workflow_dispatch:
@@ -7,15 +7,23 @@ on:
         description: 'مسار الصورة في المستودع'
         required: true
         default: 'assets/characters/Jhad10.jpg'
-      motion_preset:
-        description: 'نوع الحركة (الأول يحفظ الملامح بأعلى دقة)'
+      gray_hair_mode:
+        description: 'تخفيف الشيب في الرأس واللحية'
         required: true
-        default: 'living_portrait'
+        default: 'subtle_reduce'
         type: choice
         options:
-          - living_portrait
-          - subtle_breeze
-          - calm_gaze_nod
+          - subtle_reduce
+          - mostly_dark
+          - keep_original
+      motion_preset:
+        description: 'نوع الحركة'
+        required: true
+        default: 'drink_coffee_glass'
+        type: choice
+        options:
+          - drink_coffee_glass
+          - lively_natural_charisma
       aspect_mode:
         description: 'الأبعاد (keep_original = نفس أبعاد صورتك بدون قص)'
         required: true
@@ -24,11 +32,15 @@ on:
         options:
           - keep_original
           - vertical_9_16
+      seed:
+        description: 'Seed (اتركه 0 لاختيار حركة عشوائية جديدة كل مرة)'
+        required: false
+        default: '0'
 
 jobs:
   animate-exact-face:
     runs-on: ubuntu-22.04
-    timeout-minutes: 25
+    timeout-minutes: 30
 
     steps:
       - name: Checkout
@@ -50,21 +62,25 @@ jobs:
           pip install -q requests "Pillow>=10.0.0,<11.0.0" \
             "huggingface_hub>=0.24.0,<1.0.0" "gradio_client>=1.10.0,<2.0.0"
 
-      - name: Animate Image Preserving 100% Facial Identity
+      - name: Natural Gray Reduction + Lively Coffee Animation
         env:
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_TOKENS: ${{ secrets.HF_TOKENS }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_BANK_CHAT_ID: ${{ secrets.TELEGRAM_BANK_CHAT_ID }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           IMAGE_PATH: ${{ github.event.inputs.image_path }}
+          GRAY_HAIR_MODE: ${{ github.event.inputs.gray_hair_mode }}
           MOTION_PRESET: ${{ github.event.inputs.motion_preset }}
           ASPECT_MODE: ${{ github.event.inputs.aspect_mode }}
+          USER_SEED: ${{ github.event.inputs.seed }}
         run: |
           mkdir -p out_face
           python - << 'EOF'
-          import os, re, sys, random, inspect, pathlib, subprocess
-          from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
+          import os, io, re, sys, base64, random, inspect, pathlib, subprocess
+          from concurrent.futures import ThreadPoolExecutor
           import requests
           from PIL import Image, ImageOps
           from huggingface_hub import InferenceClient
@@ -72,26 +88,29 @@ jobs:
 
           img_rel = os.getenv("IMAGE_PATH", "assets/characters/Jhad10.jpg").strip()
           src_path = pathlib.Path(img_rel)
-          if not src_path.exists():
-              # بحث غير حساس لحالة الأحرف احتياطياً
-              parent = src_path.parent
-              if parent.exists():
-                  matches = [p for p in parent.iterdir() if p.name.lower() == src_path.name.lower()]
-                  if matches:
-                      src_path = matches[0]
+          if not src_path.exists() and src_path.parent.exists():
+              matches = [p for p in src_path.parent.iterdir() if p.name.lower() == src_path.name.lower()]
+              if matches:
+                  src_path = matches[0]
           if not src_path.exists():
               print(f"❌ الصورة غير موجودة في: {img_rel}")
               sys.exit(1)
 
-          motion_key = os.getenv("MOTION_PRESET", "living_portrait")
+          gray_mode = os.getenv("GRAY_HAIR_MODE", "subtle_reduce")
+          motion_key = os.getenv("MOTION_PRESET", "drink_coffee_glass")
           aspect_mode = os.getenv("ASPECT_MODE", "keep_original")
+          raw_seed = int(os.getenv("USER_SEED", "0") or 0)
+          seed_val = raw_seed if raw_seed > 0 else random.randint(100, 999999)
+
+          raw_gem = (os.getenv("GEMINI_API_KEYS", "") + "," + os.getenv("GEMINI_API_KEY", "")).strip()
+          GEMINI_KEYS = list(dict.fromkeys(k.strip() for k in re.split(r"[\s,;]+", raw_gem) if len(k.strip()) > 20))
+          random.shuffle(GEMINI_KEYS)
 
           raw_hf = (os.getenv("HF_TOKENS", "") + "," + os.getenv("HF_TOKEN", "")).strip()
           HF_TOKENS = list(dict.fromkeys(t.strip() for t in re.split(r"[\s,;]+", raw_hf) if t.strip()))
           random.shuffle(HF_TOKENS)
-          print(f"📸 الصورة المعتمدة: {src_path} | 🔑 توكنات HF: {len(HF_TOKENS)}", flush=True)
+          print(f"📸 الصورة: {src_path} | ✂️ الشيب: {gray_mode} | 🎲 Seed={seed_val}", flush=True)
 
-          # تجهيز الصورة بدقة نظيفة بدون تشويه أو قصّ الوجه
           prep_img = pathlib.Path("out_face/input_clean.png")
           with Image.open(src_path) as im:
               im = ImageOps.exif_transpose(im).convert("RGB")
@@ -107,45 +126,13 @@ jobs:
                   rh = max(256, int(round(oh * scale / 16.0)) * 16)
                   im = im.resize((rw, rh), Image.Resampling.LANCZOS)
               im.save(prep_img, "PNG")
-          print(f"📐 أبعاد التحريك: {rw}x{rh}", flush=True)
 
-          PROMPTS = {
-              "living_portrait": (
-                  "Strictly preserve the exact face, facial structure, eyes, eyebrows, nose, lips, beard, hairstyle, skin texture, and clothing of the person in the input image. "
-                  "Subtle realistic living portrait motion: gentle natural breathing, one soft natural eye blink, faint lifelike stillness, "
-                  "ultra-slow subtle cinematic camera push-in, zero face distortion, zero identity drift, never turn the head away, 24fps."
-              ),
-              "subtle_breeze": (
-                  "Strictly preserve the exact facial features, expression, and identity of the person in the input image. "
-                  "Soft natural breeze gently moving hair strands and jacket collar slightly, natural calm breathing and eye blink, "
-                  "subtle cinematic lighting shimmer, zero face morphing, zero distortion, 24fps."
-              ),
-              "calm_gaze_nod": (
-                  "Strictly preserve the exact face and identity of the person in the input image. "
-                  "Very subtle warm calm gaze toward the camera with a gentle natural breath and soft blink, tiny natural micro-movement, "
-                  "slow cinematic push-in, strictly no face distortion or identity change, 24fps."
-              ),
-          }
-          NEG_PROMPT = (
-              "face change, identity change, different person, face morphing, distorted eyes, deformed face, "
-              "turning head away, blurry face, low quality, cartoon, anime, plastic skin, extra fingers, shaking, glitch"
-          )
-          motion_prompt = PROMPTS.get(motion_key, PROMPTS["living_portrait"])
-
-          I2V_SPACES = [
-              "zerogpu-aoti/wan2-2-fp8da-aoti-faster",
-              "r3gm/wan2-2-fp8da-aoti-preview",
-              "Lightricks/LTX-2-3",
-              "alexnasa/ltx-2-TURBO",
-              "multimodalart/wan2-1-fast",
-          ]
-
-          def extract_video(res, out_dir: pathlib.Path) -> pathlib.Path | None:
+          def extract_media(res, out_dir: pathlib.Path, prefix: str) -> pathlib.Path | None:
               def walk(obj):
                   if isinstance(obj, str) and obj.strip():
                       return obj.strip()
                   if isinstance(obj, dict):
-                      for k in ("path", "url", "video"):
+                      for k in ("path", "url", "video", "image"):
                           if k in obj:
                               v = walk(obj[k])
                               if v:
@@ -163,18 +150,177 @@ jobs:
                   return pathlib.Path(found)
               if found.startswith("http"):
                   r = requests.get(found, timeout=60)
-                  if r.status_code == 200 and len(r.content) > 10000:
-                      dst = out_dir / "dl_raw.mp4"
+                  if r.status_code == 200 and len(r.content) > 5000:
+                      ext = ".mp4" if ".mp4" in found.lower() else ".png"
+                      dst = out_dir / f"{prefix}{ext}"
                       dst.write_bytes(r.content)
                       return dst
               return None
 
+          # =========================================================
+          # 1) تعديل الشيب بشكل طبيعي ومنطقي (بدون تغيير الملامح أبداً)
+          # =========================================================
+          work_img = prep_img
+          gray_note = "أصلي"
+          dead_tokens = set()
+
+          if gray_mode != "keep_original":
+              if gray_mode == "subtle_reduce":
+                  gray_prompt = (
+                      "Edit ONLY the hair and beard color subtly: reduce the gray and white hairs on his head and beard by about 65% into natural soft dark espresso-brown hair, "
+                      "while keeping a few subtle natural silver/salt-and-pepper strands so it looks 100% authentic, un-dyed, and realistic (NOT jet-black dyed, NOT artificial). "
+                      "Strictly keep the EXACT same person, exact face structure, wrinkles, eyes, nose, eyebrows, expression, lighting, clothing, and background completely unchanged."
+                  )
+              else:
+                  gray_prompt = (
+                      "Edit ONLY the hair and beard color naturally: reduce almost all gray hairs (about 85%) on his head and beard into natural matte dark brown-black hair with soft realistic hair texture (NOT glossy, NOT pitch-black painted, NOT artificial). "
+                      "Strictly keep the EXACT same person, exact face structure, skin age, eyes, expression, lighting, clothing, and background completely unchanged."
+                  )
+
+              edited_img = pathlib.Path("out_face/hair_edited.png")
+              retouched = False
+
+              # أولاً: Gemini Image Edit
+              if GEMINI_KEYS:
+                  with open(prep_img, "rb") as f:
+                      b64 = base64.b64encode(f.read()).decode("ascii")
+                  for model_id in ("gemini-2.5-flash-image", "gemini-3.1-flash-image-preview"):
+                      for key in GEMINI_KEYS[:4]:
+                          try:
+                              r = requests.post(
+                                  f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent?key={key}",
+                                  json={
+                                      "contents": [{"parts": [{"inlineData": {"mimeType": "image/png", "data": b64}}, {"text": gray_prompt}]}],
+                                      "generationConfig": {"responseModalities": ["TEXT", "IMAGE"]},
+                                  },
+                                  timeout=55,
+                              )
+                              if r.status_code == 200:
+                                  for p in (r.json().get("candidates") or [{}])[0].get("content", {}).get("parts", []):
+                                      inl = p.get("inlineData") or p.get("inline_data")
+                                      if inl and inl.get("data"):
+                                          tmp = pathlib.Path("out_face/gem_edit.png")
+                                          tmp.write_bytes(base64.b64decode(inl["data"]))
+                                          with Image.open(tmp) as eim:
+                                              eim.convert("RGB").resize((rw, rh), Image.Resampling.LANCZOS).save(edited_img, "PNG")
+                                          retouched = True
+                                          gray_note = f"تخفيف طبيعي ({model_id})"
+                                          print(f"✅ تم تخفيف الشيب عبر {model_id}", flush=True)
+                                          break
+                              if retouched or r.status_code in (400, 404):
+                                  break
+                          except Exception:
+                              continue
+                      if retouched:
+                          break
+
+              # ثانياً: FLUX.1-Kontext-Dev (حافظ ممتاز للملامح)
+              if not retouched:
+                  for tok in HF_TOKENS + [None]:
+                      if tok and tok in dead_tokens:
+                          continue
+                      for sp in ("black-forest-labs/FLUX.1-Kontext-Dev", "ChenDY/NAG_FLUX.1-Kontext-Dev"):
+                          try:
+                              sig = inspect.signature(GradioClient.__init__)
+                              kw_cl = {}
+                              if tok:
+                                  kw_cl["token" if "token" in sig.parameters else "hf_token"] = tok
+                              cl = GradioClient(sp, **kw_cl)
+                              api = cl.view_api(return_format="dict") or {}
+                              named = api.get("named_endpoints", {})
+                              if not named:
+                                  continue
+                              ep = next((c for c in ("/infer", "/generate", "/predict") if c in named), next(iter(named.keys())))
+                              kw = {}
+                              for p in named[ep].get("parameters", []):
+                                  pn = (p.get("parameter_name") or "").lower()
+                                  pd = p.get("parameter_default")
+                                  if pn in ("image", "input_image", "img"):
+                                      kw[p["parameter_name"]] = gradio_handle_file(str(prep_img))
+                                  elif pn in ("prompt", "instruction", "caption"):
+                                      kw[p["parameter_name"]] = gray_prompt
+                                  elif pn == "seed":
+                                      kw[p["parameter_name"]] = seed_val
+                                  elif pn in ("randomize_seed", "random_seed"):
+                                      kw[p["parameter_name"]] = False
+                                  elif pn in ("guidance_scale", "guidance"):
+                                      kw[p["parameter_name"]] = 2.5
+                                  elif "parameter_default" in p and p.get("parameter_has_default", True):
+                                      kw[p["parameter_name"]] = pd
+                              ex = ThreadPoolExecutor(max_workers=1)
+                              try:
+                                  res = ex.submit(lambda c=cl, k=kw, e=ep: c.predict(**k, api_name=e)).result(timeout=95)
+                                  m = extract_media(res, pathlib.Path("out_face"), "kontext_hair")
+                                  if m and m.exists():
+                                      with Image.open(m) as eim:
+                                          eim.convert("RGB").resize((rw, rh), Image.Resampling.LANCZOS).save(edited_img, "PNG")
+                                      retouched = True
+                                      gray_note = f"تخفيف طبيعي ({sp})"
+                                      print(f"✅ تم تخفيف الشيب عبر {sp}", flush=True)
+                                      break
+                              finally:
+                                  ex.shutdown(wait=False, cancel_futures=True)
+                          except Exception as e:
+                              msg = str(e).lower()
+                              if tok and any(x in msg for x in ("401", "403", "429", "quota", "exceeded", "zerogpu", "rate", "limit")):
+                                  dead_tokens.add(tok)
+                                  break
+                      if retouched:
+                          break
+
+              if retouched and edited_img.exists():
+                  work_img = edited_img
+              else:
+                  gray_note = "تعذر تعديل الشيب فاستخدمنا الأصل"
+                  print("⚠️ لم يتوفر رصيد لتعديل الشيب، سيتم المتابعة بالصورة الأصلية.", flush=True)
+
+          # إرسال معاينة الصورة المعدّلة إلى تيليجرام المخزن
+          bot = os.getenv("TELEGRAM_BOT_TOKEN", "")
+          bank_chat = (os.getenv("TELEGRAM_BANK_CHAT_ID") or "").strip()
+          chat = bank_chat or os.getenv("TELEGRAM_CHAT_ID", "")
+          if work_img != prep_img and bot and chat:
+              with open(work_img, "rb") as pf:
+                  requests.post(
+                      f"https://api.telegram.org/bot{bot}/sendPhoto",
+                      data={"chat_id": chat, "caption": f"🖼️ معاينة تخفيف الشيب الطبيعي ({gray_note})"},
+                      files={"photo": pf},
+                      timeout=45,
+                  )
+
+          # =========================================================
+          # 2) التحريك الحيوي وشرب القهوة بالكاسة الشفافة
+          # =========================================================
+          PROMPTS = {
+              "drink_coffee_glass": (
+                  "Strictly preserve the exact face, facial features, hair color, beard color, eyes, eyebrows, nose, and clothing of the man in the input image. "
+                  "Fluid, lively, completely natural human movement, relaxed shoulders and realistic head micro-movements, natural eye blinks and warm calm charisma: "
+                  "his hand naturally rises into frame holding a transparent clear glass cup filled with rich dark black coffee (with dark espresso-brown coffee and delicate rising warm steam clearly visible through the clear glass), "
+                  "he smoothly brings the clear glass cup to his lips, takes a calm natural sip of coffee, then gently lowers the glass slightly with a subtle relaxed expression, lifelike 24fps cinema motion."
+              ),
+              "lively_natural_charisma": (
+                  "Strictly preserve the exact face, identity, hair, beard, and clothing of the man in the input image. "
+                  "Fluid, lively, expressive human movement (never stiff or robotic): natural relaxed breathing, subtle head tilt, natural eye blinks, "
+                  "warm charismatic micro-smile, gentle breeze moving hair slightly, lifelike 24fps film motion."
+              ),
+          }
+          NEG_PROMPT = (
+              "robotic, stiff, frozen, statue, mannequin, unnatural jerk, opaque mug, ceramic cup, white cup, paper cup, water, "
+              "turning hair white, extra gray hair, face change, identity change, different person, face morphing, distorted eyes, deformed hand, extra fingers, blurry face, cartoon, anime"
+          )
+          motion_prompt = PROMPTS.get(motion_key, PROMPTS["drink_coffee_glass"])
+
+          I2V_SPACES = [
+              "zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+              "r3gm/wan2-2-fp8da-aoti-preview",
+              "Lightricks/LTX-2-3",
+              "alexnasa/ltx-2-TURBO",
+              "multimodalart/wan2-1-fast",
+          ]
+
           raw_vid = None
           used_engine = ""
-          dead_tokens = set()
           bad_spaces = set()
 
-          # 1) محاولة ZeroGPU Spaces
           for tok in HF_TOKENS + [None]:
               if tok and tok in dead_tokens:
                   continue
@@ -191,14 +337,14 @@ jobs:
                       if "wan2-2-fp8da-aoti" in sp.lower():
                           ep = "/generate_video"
                           kw = {
-                              "input_image": gradio_handle_file(str(prep_img)),
+                              "input_image": gradio_handle_file(str(work_img)),
                               "prompt": motion_prompt,
-                              "steps": 6,
+                              "steps": 8,
                               "negative_prompt": NEG_PROMPT,
-                              "duration_seconds": 3.5,
+                              "duration_seconds": 4.5,
                               "guidance_scale": 1.0,
                               "guidance_scale_2": 1.0,
-                              "seed": 42,
+                              "seed": seed_val,
                               "randomize_seed": False,
                           }
                       else:
@@ -215,13 +361,13 @@ jobs:
                               if pn in ("gallery_images", "gallery", "last_image", "end_image"):
                                   continue
                               if pn in ("image", "input_image", "img", "first_frame", "start_image", "input_img", "first_frame_image"):
-                                  kw[p["parameter_name"]] = gradio_handle_file(str(prep_img))
+                                  kw[p["parameter_name"]] = gradio_handle_file(str(work_img))
                               elif pn in ("prompt", "positive_prompt", "caption"):
                                   kw[p["parameter_name"]] = motion_prompt
                               elif pn in ("negative_prompt", "neg_prompt"):
                                   kw[p["parameter_name"]] = NEG_PROMPT
                               elif pn == "seed":
-                                  kw[p["parameter_name"]] = 42
+                                  kw[p["parameter_name"]] = seed_val
                               elif pn in ("randomize_seed", "random_seed"):
                                   kw[p["parameter_name"]] = False
                               elif pn == "width":
@@ -229,14 +375,14 @@ jobs:
                               elif pn == "height":
                                   kw[p["parameter_name"]] = rh
                               elif pn in ("duration", "duration_seconds"):
-                                  kw[p["parameter_name"]] = 3.5
+                                  kw[p["parameter_name"]] = 4.5
                               elif "parameter_default" in p and p.get("parameter_has_default", True):
                                   kw[p["parameter_name"]] = pd
 
                       ex = ThreadPoolExecutor(max_workers=1)
                       try:
                           res = ex.submit(lambda c=cl, k=kw, e=ep: c.predict(**k, api_name=e)).result(timeout=125)
-                          vid = extract_video(res, pathlib.Path("out_face"))
+                          vid = extract_media(res, pathlib.Path("out_face"), "dl_raw")
                           if vid and vid.exists() and vid.stat().st_size > 20000:
                               raw_vid = vid
                               used_engine = sp
@@ -255,31 +401,28 @@ jobs:
               if raw_vid:
                   break
 
-          # 2) محاولة HF Inference API كبديل مستقل عن ZeroGPU
           if not raw_vid:
               for tok in HF_TOKENS:
                   for m in ("Wan-AI/Wan2.2-I2V-A14B", "Wan-AI/Wan2.1-I2V-14B-720P"):
                       try:
                           cl = InferenceClient(token=tok, timeout=120)
-                          vb = cl.image_to_video(str(prep_img), model=m, prompt=motion_prompt)
+                          vb = cl.image_to_video(str(work_img), model=m, prompt=motion_prompt)
                           if vb and len(vb) > 20000:
                               p = pathlib.Path("out_face/inf_raw.mp4")
                               p.write_bytes(vb)
                               raw_vid = p
                               used_engine = m
-                              print(f"✅ نجح التحريك عبر HF Inference ({m})", flush=True)
                               break
-                      except Exception as e:
-                          print(f"⚠️ HF Inference {m}: {str(e)[:90]}", flush=True)
+                      except Exception:
+                          continue
                   if raw_vid:
                       break
 
           if not raw_vid:
-              print("❌ كل محركات التحريك I2V مشغولة أو منتهية الرصيد حالياً (جرّب بعد تجدد رصيد ZeroGPU).")
+              print("❌ كل محركات I2V مشغولة حالياً.")
               sys.exit(1)
 
-          # إخراج بجودة عالية جداً (-crf 14) لحفظ تفاصيل الملامح
-          final_mp4 = pathlib.Path("out_face/Jhad10_animated.mp4")
+          final_mp4 = pathlib.Path("out_face/Jhad10_coffee.mp4")
           subprocess.run([
               "ffmpeg", "-y", "-loglevel", "error",
               "-i", str(raw_vid),
@@ -288,15 +431,12 @@ jobs:
               "-movflags", "+faststart", str(final_mp4)
           ], check=True)
 
-          bot = os.getenv("TELEGRAM_BOT_TOKEN", "")
-          bank_chat = (os.getenv("TELEGRAM_BANK_CHAT_ID") or "").strip()
-          chat = bank_chat or os.getenv("TELEGRAM_CHAT_ID", "")
           with open(final_mp4, "rb") as vf:
               r = requests.post(
                   f"https://api.telegram.org/bot{bot}/sendVideo",
                   data={
                       "chat_id": chat,
-                      "caption": f"🎯 تحريك Jhad10.jpg (حفظ الملامح 100% | {used_engine} | {motion_key})",
+                      "caption": f"☕🎯 Jhad10.jpg ({gray_note} | {used_engine} | seed={seed_val})",
                       "supports_streaming": "true",
                   },
                   files={"video": vf},
