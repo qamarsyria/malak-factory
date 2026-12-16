@@ -1,23 +1,23 @@
-name: 🎙️ صوت جميني الهادئ (نفس طبيعي)
+name: 🎙️ صوت جميني الهادئ (إلى المخزن)
 
 on:
   workflow_dispatch:
     inputs:
       preset:
-        description: 'اختر النص الجاهز أو نص مخصص'
+        description: 'اختر النص'
         required: true
-        default: 'dead_lover_letter'
+        default: 'damascus_malak'
         type: choice
         options:
+          - damascus_malak
           - dead_lover_letter
-          - heartbreak_whisper
           - custom
       custom_text:
         description: 'اكتب نصك هنا (في حال اخترت custom)'
         required: false
         default: ''
       voice_name:
-        description: 'نبرة الصوت (Charon و Umbriel أهدأ وأعمق أصوات شباب)'
+        description: 'نبرة الصوت'
         required: true
         default: 'Umbriel'
         type: choice
@@ -29,15 +29,6 @@ on:
           - Sulafat
           - Aoede
           - Kore
-      pace:
-        description: 'هدوء الإلقاء'
-        required: true
-        default: 'very_calm'
-        type: choice
-        options:
-          - very_calm
-          - soft_whisper
-          - balanced_calm
 
 jobs:
   tts-calm:
@@ -47,20 +38,21 @@ jobs:
     steps:
       - name: Install ffmpeg & requests
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ffmpeg
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
           pip install -q requests
 
-      - name: Generate Calm Gemini Voice & Send to Telegram
+      - name: Generate Calm Voice & Send to Storage Channel
         env:
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_BANK_CHAT_ID: ${{ secrets.TELEGRAM_BANK_CHAT_ID }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           PRESET: ${{ github.event.inputs.preset }}
           CUSTOM_TEXT: ${{ github.event.inputs.custom_text }}
           VOICE_NAME: ${{ github.event.inputs.voice_name }}
-          PACE: ${{ github.event.inputs.pace }}
         run: |
           mkdir -p out_voice
           python - << 'EOF'
@@ -70,10 +62,17 @@ jobs:
           GEMINI_KEYS = list(dict.fromkeys(k.strip() for k in re.split(r"[\s,;]+", raw_gem) if len(k.strip()) > 20))
           random.shuffle(GEMINI_KEYS)
           if not GEMINI_KEYS:
-              print("❌ لا يوجد GEMINI_API_KEYS في Secrets")
               sys.exit(1)
 
           PRESETS = {
+              "damascus_malak": (
+                  "خلي الشوارع تحكي مع حالها...\n"
+                  "القمر لما يطلع فوق سطوح الشام، ما بيسأل حدا لمين عم يضوّي.\n"
+                  "شايفة هالياسمين كيف لافف عالحجر العتيق؟\n"
+                  "هيك في شغلات انكتبت لتضلّ... لو مرّت سنين، ولو تغيّر كل شي برا هالعتبة.\n"
+                  "قرّبي... برد تشرين ما بيعرف يوصل لهون.\n"
+                  "والفراشات اللي حطّت عإيدك ما بتنزل عأي كفّ... هي بس عرفت إنو جوا هالدار ساكن مَلَك... أنقى قطعة نور خبّاها الله بهالدنيا."
+              ),
               "dead_lover_letter": (
                   "لا تبكي كثيراً... أرجوكِ.\n"
                   "أعلمُ أنَّ رحيلي كان مفاجئاً... وأنَّ المساءاتِ صارتْ باردةً من بعدي.\n"
@@ -83,55 +82,24 @@ jobs:
                   "فأنا ما متُّ ما دمتِ تذكرينني بخير...\n"
                   "ولنا لقاءٌ في الجنّة... لا فراقَ بعده."
               ),
-              "heartbreak_whisper": (
-                  "ظننتُ أنني أقوى من كلِّ شيء...\n"
-                  "وأنَّ الدنيا لن تكسرني مهما قست.\n"
-                  "ما هزمني في الدنيا كلها...\n"
-                  "إلا قلبي... حين وثقَ بأكثرِ من أوجعه."
-              ),
           }
 
-          preset = os.getenv("PRESET", "dead_lover_letter")
-          custom_txt = os.getenv("CUSTOM_TEXT", "").strip()
-          if preset == "custom":
-              if not custom_txt:
-                  print("❌ اخترت custom لكن خانة النص فارغة!")
-                  sys.exit(1)
-              spoken_text = custom_txt
-          else:
-              spoken_text = PRESETS[preset]
+          preset = os.getenv("PRESET", "damascus_malak")
+          spoken_text = os.getenv("CUSTOM_TEXT", "").strip() if preset == "custom" else PRESETS[preset]
+          if not spoken_text:
+              sys.exit(1)
 
           voice = os.getenv("VOICE_NAME", "Umbriel").strip()
-          pace = os.getenv("PACE", "very_calm").strip()
-
-          STYLE_DIRECTIONS = {
-              "very_calm": (
-                  "Speak in Arabic in a very quiet, soft, intimate, and deeply calm late-night voice, "
-                  "like a close personal confession. Unhurried steady pace, gentle natural breathing at pauses, "
-                  "warm sincere sadness without theatrical acting, no shouting, no exaggeration:"
-              ),
-              "soft_whisper": (
-                  "Speak in Arabic in a tender, hushed near-whisper tone, very calm and delicate, "
-                  "soft natural breaths between phrases, restrained emotion, never dramatic or loud:"
-              ),
-              "balanced_calm": (
-                  "Speak in Arabic in a calm, warm, gentle, and natural conversational tone, "
-                  "soft natural breathing, steady unhurried rhythm, sincere and understated:"
-              ),
-          }
-
-          full_prompt = f"{STYLE_DIRECTIONS.get(pace, STYLE_DIRECTIONS['very_calm'])}\n\n{spoken_text}"
-
-          # موديلات Gemini TTS (مع temperature 0.75 لضمان عدم تقطع الصوت)
-          tts_models = [
-              "gemini-3.1-flash-tts-preview",
-              "gemini-2.5-flash-preview-tts",
-              "gemini-2.5-pro-preview-tts",
-          ]
+          style = (
+              "Speak in warm natural Levantine/Damascene Arabic in a very quiet, intimate, affectionate, and deeply calm voice, "
+              "like a soft late-evening whisper close by. Unhurried steady pace, gentle natural breathing at pauses, "
+              "pronounce the name مَلَك clearly with soft open vowels (Ma-lak), never theatrical, no shouting:"
+          )
+          full_prompt = f"{style}\n\n{spoken_text}"
 
           pcm_bytes = None
           used_model = ""
-          for model in tts_models:
+          for model in ("gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts"):
               for key in GEMINI_KEYS[:8]:
                   try:
                       r = requests.post(
@@ -141,18 +109,13 @@ jobs:
                               "generationConfig": {
                                   "responseModalities": ["AUDIO"],
                                   "temperature": 0.75,
-                                  "speechConfig": {
-                                      "voiceConfig": {
-                                          "prebuiltVoiceConfig": {"voiceName": voice}
-                                      }
-                                  },
+                                  "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}},
                               },
                           },
                           timeout=60,
                       )
                       if r.status_code == 200:
-                          parts = (r.json().get("candidates") or [{}])[0].get("content", {}).get("parts", [])
-                          for p in parts:
+                          for p in (r.json().get("candidates") or [{}])[0].get("content", {}).get("parts", []):
                               inl = p.get("inlineData") or p.get("inline_data")
                               if inl and inl.get("data"):
                                   pcm_bytes = base64.b64decode(inl["data"])
@@ -160,15 +123,12 @@ jobs:
                                   break
                           if pcm_bytes and len(pcm_bytes) > 4000:
                               break
-                      else:
-                          print(f"⚠️ {model}: HTTP {r.status_code} {r.text[:140]}", flush=True)
-                  except Exception as e:
-                      print(f"⚠️ {model}: {e}", flush=True)
+                  except Exception:
+                      continue
               if pcm_bytes and len(pcm_bytes) > 4000:
                   break
 
           if not pcm_bytes:
-              print("❌ فشل توليد الصوت من Gemini TTS")
               sys.exit(1)
 
           raw_wav = "out_voice/raw.wav"
@@ -179,29 +139,23 @@ jobs:
               wf.writeframes(pcm_bytes)
 
           final_mp3 = f"out_voice/calm_{voice}_{preset}.mp3"
-          # معالجة دافئة وناعمة تحافظ على النفس الطبيعي بدون صدى مزعج
           subprocess.run([
-              "ffmpeg", "-y", "-loglevel", "error",
-              "-i", raw_wav,
+              "ffmpeg", "-y", "-loglevel", "error", "-i", raw_wav,
               "-af", "highpass=f=75,lowpass=f=9500,equalizer=f=220:width_type=h:width=120:g=2.0,aecho=0.8:0.9:26:0.10,loudnorm=I=-16:TP=-1.5",
-              "-ar", "44100", "-ac", "1", "-b:a", "192k",
-              final_mp3
+              "-ar", "44100", "-ac", "1", "-b:a", "192k", final_mp3
           ], check=True)
 
-          print(f"✅ تم توليد الصوت بنجاح عبر {used_model} ({voice})", flush=True)
-
           bot = os.getenv("TELEGRAM_BOT_TOKEN", "")
-          chat = os.getenv("TELEGRAM_CHAT_ID", "")
-          caption = f"🎙️ صوت جميني الهادئ ({voice} | {pace})\n\n{spoken_text}"[:1000]
-
+          bank_chat = (os.getenv("TELEGRAM_BANK_CHAT_ID") or "").strip()
+          chat = bank_chat or os.getenv("TELEGRAM_CHAT_ID", "")
           with open(final_mp3, "rb") as af:
               resp = requests.post(
                   f"https://api.telegram.org/bot{bot}/sendAudio",
-                  data={"chat_id": chat, "title": f"رسالة هادئة - {voice}", "performer": "Gemini TTS", "caption": caption},
+                  data={"chat_id": chat, "title": f"مَلَك - {voice}", "performer": "Gemini TTS", "caption": f"🎙️ همسة مَلَك ({voice} | {used_model})\n\n{spoken_text}"[:1000]},
                   files={"audio": af},
                   timeout=60,
               )
-          print(f"📤 تيليجرام: {resp.status_code} {resp.text[:140]}", flush=True)
+          print(f"📤 تيليجرام (المخزن): {resp.status_code} {resp.text[:140]}", flush=True)
           if not resp.json().get("ok"):
               sys.exit(1)
           EOF
