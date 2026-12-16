@@ -1,0 +1,308 @@
+name: 🎯 تحريك صورة مع حفظ الملامح 100% (Jhad10)
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_path:
+        description: 'مسار الصورة في المستودع'
+        required: true
+        default: 'assets/characters/Jhad10.jpg'
+      motion_preset:
+        description: 'نوع الحركة (الأول يحفظ الملامح بأعلى دقة)'
+        required: true
+        default: 'living_portrait'
+        type: choice
+        options:
+          - living_portrait
+          - subtle_breeze
+          - calm_gaze_nod
+      aspect_mode:
+        description: 'الأبعاد (keep_original = نفس أبعاد صورتك بدون قص)'
+        required: true
+        default: 'keep_original'
+        type: choice
+        options:
+          - keep_original
+          - vertical_9_16
+
+jobs:
+  animate-exact-face:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GH_PAT }}
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install Tools (Fast)
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update -qq -o Acquire::ForceIPv4=true -o Acquire::http::Timeout=15
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          pip install -q requests "Pillow>=10.0.0,<11.0.0" \
+            "huggingface_hub>=0.24.0,<1.0.0" "gradio_client>=1.10.0,<2.0.0"
+
+      - name: Animate Image Preserving 100% Facial Identity
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_TOKENS: ${{ secrets.HF_TOKENS }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_BANK_CHAT_ID: ${{ secrets.TELEGRAM_BANK_CHAT_ID }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          IMAGE_PATH: ${{ github.event.inputs.image_path }}
+          MOTION_PRESET: ${{ github.event.inputs.motion_preset }}
+          ASPECT_MODE: ${{ github.event.inputs.aspect_mode }}
+        run: |
+          mkdir -p out_face
+          python - << 'EOF'
+          import os, re, sys, random, inspect, pathlib, subprocess
+          from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
+          import requests
+          from PIL import Image, ImageOps
+          from huggingface_hub import InferenceClient
+          from gradio_client import Client as GradioClient, handle_file as gradio_handle_file
+
+          img_rel = os.getenv("IMAGE_PATH", "assets/characters/Jhad10.jpg").strip()
+          src_path = pathlib.Path(img_rel)
+          if not src_path.exists():
+              # بحث غير حساس لحالة الأحرف احتياطياً
+              parent = src_path.parent
+              if parent.exists():
+                  matches = [p for p in parent.iterdir() if p.name.lower() == src_path.name.lower()]
+                  if matches:
+                      src_path = matches[0]
+          if not src_path.exists():
+              print(f"❌ الصورة غير موجودة في: {img_rel}")
+              sys.exit(1)
+
+          motion_key = os.getenv("MOTION_PRESET", "living_portrait")
+          aspect_mode = os.getenv("ASPECT_MODE", "keep_original")
+
+          raw_hf = (os.getenv("HF_TOKENS", "") + "," + os.getenv("HF_TOKEN", "")).strip()
+          HF_TOKENS = list(dict.fromkeys(t.strip() for t in re.split(r"[\s,;]+", raw_hf) if t.strip()))
+          random.shuffle(HF_TOKENS)
+          print(f"📸 الصورة المعتمدة: {src_path} | 🔑 توكنات HF: {len(HF_TOKENS)}", flush=True)
+
+          # تجهيز الصورة بدقة نظيفة بدون تشويه أو قصّ الوجه
+          prep_img = pathlib.Path("out_face/input_clean.png")
+          with Image.open(src_path) as im:
+              im = ImageOps.exif_transpose(im).convert("RGB")
+              ow, oh = im.size
+              if aspect_mode == "vertical_9_16":
+                  rw, rh = 720, 1280
+                  im = ImageOps.fit(im, (rw, rh), method=Image.Resampling.LANCZOS, centering=(0.5, 0.25))
+              else:
+                  scale = min(1.0, 1024.0 / max(ow, oh))
+                  if max(ow, oh) < 720:
+                      scale = 768.0 / max(ow, oh)
+                  rw = max(256, int(round(ow * scale / 16.0)) * 16)
+                  rh = max(256, int(round(oh * scale / 16.0)) * 16)
+                  im = im.resize((rw, rh), Image.Resampling.LANCZOS)
+              im.save(prep_img, "PNG")
+          print(f"📐 أبعاد التحريك: {rw}x{rh}", flush=True)
+
+          PROMPTS = {
+              "living_portrait": (
+                  "Strictly preserve the exact face, facial structure, eyes, eyebrows, nose, lips, beard, hairstyle, skin texture, and clothing of the person in the input image. "
+                  "Subtle realistic living portrait motion: gentle natural breathing, one soft natural eye blink, faint lifelike stillness, "
+                  "ultra-slow subtle cinematic camera push-in, zero face distortion, zero identity drift, never turn the head away, 24fps."
+              ),
+              "subtle_breeze": (
+                  "Strictly preserve the exact facial features, expression, and identity of the person in the input image. "
+                  "Soft natural breeze gently moving hair strands and jacket collar slightly, natural calm breathing and eye blink, "
+                  "subtle cinematic lighting shimmer, zero face morphing, zero distortion, 24fps."
+              ),
+              "calm_gaze_nod": (
+                  "Strictly preserve the exact face and identity of the person in the input image. "
+                  "Very subtle warm calm gaze toward the camera with a gentle natural breath and soft blink, tiny natural micro-movement, "
+                  "slow cinematic push-in, strictly no face distortion or identity change, 24fps."
+              ),
+          }
+          NEG_PROMPT = (
+              "face change, identity change, different person, face morphing, distorted eyes, deformed face, "
+              "turning head away, blurry face, low quality, cartoon, anime, plastic skin, extra fingers, shaking, glitch"
+          )
+          motion_prompt = PROMPTS.get(motion_key, PROMPTS["living_portrait"])
+
+          I2V_SPACES = [
+              "zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+              "r3gm/wan2-2-fp8da-aoti-preview",
+              "Lightricks/LTX-2-3",
+              "alexnasa/ltx-2-TURBO",
+              "multimodalart/wan2-1-fast",
+          ]
+
+          def extract_video(res, out_dir: pathlib.Path) -> pathlib.Path | None:
+              def walk(obj):
+                  if isinstance(obj, str) and obj.strip():
+                      return obj.strip()
+                  if isinstance(obj, dict):
+                      for k in ("path", "url", "video"):
+                          if k in obj:
+                              v = walk(obj[k])
+                              if v:
+                                  return v
+                  if isinstance(obj, (list, tuple)):
+                      for it in obj:
+                          v = walk(it)
+                          if v:
+                              return v
+                  return None
+              found = walk(res)
+              if not found:
+                  return None
+              if os.path.exists(found):
+                  return pathlib.Path(found)
+              if found.startswith("http"):
+                  r = requests.get(found, timeout=60)
+                  if r.status_code == 200 and len(r.content) > 10000:
+                      dst = out_dir / "dl_raw.mp4"
+                      dst.write_bytes(r.content)
+                      return dst
+              return None
+
+          raw_vid = None
+          used_engine = ""
+          dead_tokens = set()
+          bad_spaces = set()
+
+          # 1) محاولة ZeroGPU Spaces
+          for tok in HF_TOKENS + [None]:
+              if tok and tok in dead_tokens:
+                  continue
+              for sp in I2V_SPACES:
+                  if sp in bad_spaces:
+                      continue
+                  try:
+                      sig = inspect.signature(GradioClient.__init__)
+                      kw_cl = {}
+                      if tok:
+                          kw_cl["token" if "token" in sig.parameters else "hf_token"] = tok
+                      cl = GradioClient(sp, **kw_cl)
+
+                      if "wan2-2-fp8da-aoti" in sp.lower():
+                          ep = "/generate_video"
+                          kw = {
+                              "input_image": gradio_handle_file(str(prep_img)),
+                              "prompt": motion_prompt,
+                              "steps": 6,
+                              "negative_prompt": NEG_PROMPT,
+                              "duration_seconds": 3.5,
+                              "guidance_scale": 1.0,
+                              "guidance_scale_2": 1.0,
+                              "seed": 42,
+                              "randomize_seed": False,
+                          }
+                      else:
+                          api = cl.view_api(return_format="dict") or {}
+                          named = api.get("named_endpoints", {})
+                          if not named:
+                              bad_spaces.add(sp)
+                              continue
+                          ep = next((c for c in ("/generate_video", "/image_to_video", "/generate", "/infer", "/predict") if c in named), next(iter(named.keys())))
+                          kw = {}
+                          for p in named[ep].get("parameters", []):
+                              pn = (p.get("parameter_name") or "").lower()
+                              pd = p.get("parameter_default")
+                              if pn in ("gallery_images", "gallery", "last_image", "end_image"):
+                                  continue
+                              if pn in ("image", "input_image", "img", "first_frame", "start_image", "input_img", "first_frame_image"):
+                                  kw[p["parameter_name"]] = gradio_handle_file(str(prep_img))
+                              elif pn in ("prompt", "positive_prompt", "caption"):
+                                  kw[p["parameter_name"]] = motion_prompt
+                              elif pn in ("negative_prompt", "neg_prompt"):
+                                  kw[p["parameter_name"]] = NEG_PROMPT
+                              elif pn == "seed":
+                                  kw[p["parameter_name"]] = 42
+                              elif pn in ("randomize_seed", "random_seed"):
+                                  kw[p["parameter_name"]] = False
+                              elif pn == "width":
+                                  kw[p["parameter_name"]] = rw
+                              elif pn == "height":
+                                  kw[p["parameter_name"]] = rh
+                              elif pn in ("duration", "duration_seconds"):
+                                  kw[p["parameter_name"]] = 3.5
+                              elif "parameter_default" in p and p.get("parameter_has_default", True):
+                                  kw[p["parameter_name"]] = pd
+
+                      ex = ThreadPoolExecutor(max_workers=1)
+                      try:
+                          res = ex.submit(lambda c=cl, k=kw, e=ep: c.predict(**k, api_name=e)).result(timeout=125)
+                          vid = extract_video(res, pathlib.Path("out_face"))
+                          if vid and vid.exists() and vid.stat().st_size > 20000:
+                              raw_vid = vid
+                              used_engine = sp
+                              print(f"✅ نجح التحريك عبر {sp}", flush=True)
+                              break
+                      finally:
+                          ex.shutdown(wait=False, cancel_futures=True)
+                  except Exception as e:
+                      msg = str(e).lower()
+                      print(f"⚠️ {sp}: {str(e)[:100]}", flush=True)
+                      if tok and any(x in msg for x in ("401", "403", "429", "quota", "exceeded", "zerogpu", "rate", "limit")):
+                          dead_tokens.add(tok)
+                          break
+                      elif "not found" in msg or "404" in msg:
+                          bad_spaces.add(sp)
+              if raw_vid:
+                  break
+
+          # 2) محاولة HF Inference API كبديل مستقل عن ZeroGPU
+          if not raw_vid:
+              for tok in HF_TOKENS:
+                  for m in ("Wan-AI/Wan2.2-I2V-A14B", "Wan-AI/Wan2.1-I2V-14B-720P"):
+                      try:
+                          cl = InferenceClient(token=tok, timeout=120)
+                          vb = cl.image_to_video(str(prep_img), model=m, prompt=motion_prompt)
+                          if vb and len(vb) > 20000:
+                              p = pathlib.Path("out_face/inf_raw.mp4")
+                              p.write_bytes(vb)
+                              raw_vid = p
+                              used_engine = m
+                              print(f"✅ نجح التحريك عبر HF Inference ({m})", flush=True)
+                              break
+                      except Exception as e:
+                          print(f"⚠️ HF Inference {m}: {str(e)[:90]}", flush=True)
+                  if raw_vid:
+                      break
+
+          if not raw_vid:
+              print("❌ كل محركات التحريك I2V مشغولة أو منتهية الرصيد حالياً (جرّب بعد تجدد رصيد ZeroGPU).")
+              sys.exit(1)
+
+          # إخراج بجودة عالية جداً (-crf 14) لحفظ تفاصيل الملامح
+          final_mp4 = pathlib.Path("out_face/Jhad10_animated.mp4")
+          subprocess.run([
+              "ffmpeg", "-y", "-loglevel", "error",
+              "-i", str(raw_vid),
+              "-vf", f"scale={rw}:{rh}:flags=lanczos,fps=24,format=yuv420p,setsar=1",
+              "-an", "-c:v", "libx264", "-preset", "slow", "-crf", "14",
+              "-movflags", "+faststart", str(final_mp4)
+          ], check=True)
+
+          bot = os.getenv("TELEGRAM_BOT_TOKEN", "")
+          bank_chat = (os.getenv("TELEGRAM_BANK_CHAT_ID") or "").strip()
+          chat = bank_chat or os.getenv("TELEGRAM_CHAT_ID", "")
+          with open(final_mp4, "rb") as vf:
+              r = requests.post(
+                  f"https://api.telegram.org/bot{bot}/sendVideo",
+                  data={
+                      "chat_id": chat,
+                      "caption": f"🎯 تحريك Jhad10.jpg (حفظ الملامح 100% | {used_engine} | {motion_key})",
+                      "supports_streaming": "true",
+                  },
+                  files={"video": vf},
+                  timeout=120,
+              )
+          print(f"📤 تيليجرام (المخزن): {r.status_code} {r.text[:140]}", flush=True)
+          if not r.json().get("ok"):
+              sys.exit(1)
+          EOF
