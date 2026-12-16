@@ -29,6 +29,15 @@ on:
           - Sulafat
           - Aoede
           - Kore
+      reverb_level:
+        description: 'درجة الصدى الناعم'
+        required: true
+        default: 'soft_dreamy'
+        type: choice
+        options:
+          - soft_dreamy
+          - courtyard_deep
+          - none
 
 jobs:
   tts-calm:
@@ -43,7 +52,7 @@ jobs:
           fi
           pip install -q requests
 
-      - name: Generate Calm Voice & Send to Storage Channel
+      - name: Generate Calm Voice with Soft Reverb & Send to Storage
         env:
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -53,6 +62,7 @@ jobs:
           PRESET: ${{ github.event.inputs.preset }}
           CUSTOM_TEXT: ${{ github.event.inputs.custom_text }}
           VOICE_NAME: ${{ github.event.inputs.voice_name }}
+          REVERB_LEVEL: ${{ github.event.inputs.reverb_level }}
         run: |
           mkdir -p out_voice
           python - << 'EOF'
@@ -90,6 +100,8 @@ jobs:
               sys.exit(1)
 
           voice = os.getenv("VOICE_NAME", "Umbriel").strip()
+          rev_lvl = os.getenv("REVERB_LEVEL", "soft_dreamy").strip()
+
           style = (
               "Speak in warm natural Levantine/Damascene Arabic in a very quiet, intimate, affectionate, and deeply calm voice, "
               "like a soft late-evening whisper close by. Unhurried steady pace, gentle natural breathing at pauses, "
@@ -138,10 +150,21 @@ jobs:
               wf.setframerate(24000)
               wf.writeframes(pcm_bytes)
 
+          REVERB_FILTERS = {
+              "none": "anull",
+              "soft_dreamy": "aecho=0.8:0.88:60|125|200:0.24|0.15|0.08",
+              "courtyard_deep": "aecho=0.8:0.90:75|155|250|360:0.32|0.22|0.14|0.07",
+          }
+          rev_af = REVERB_FILTERS.get(rev_lvl, REVERB_FILTERS["soft_dreamy"])
+          af_chain = (
+              f"highpass=f=75,lowpass=f=8800,equalizer=f=220:width_type=h:width=120:g=2.2,"
+              f"{rev_af},apad=pad_dur=1.2,loudnorm=I=-16:TP=-1.5"
+          )
+
           final_mp3 = f"out_voice/calm_{voice}_{preset}.mp3"
           subprocess.run([
               "ffmpeg", "-y", "-loglevel", "error", "-i", raw_wav,
-              "-af", "highpass=f=75,lowpass=f=9500,equalizer=f=220:width_type=h:width=120:g=2.0,aecho=0.8:0.9:26:0.10,loudnorm=I=-16:TP=-1.5",
+              "-af", af_chain,
               "-ar", "44100", "-ac", "1", "-b:a", "192k", final_mp3
           ], check=True)
 
@@ -151,7 +174,7 @@ jobs:
           with open(final_mp3, "rb") as af:
               resp = requests.post(
                   f"https://api.telegram.org/bot{bot}/sendAudio",
-                  data={"chat_id": chat, "title": f"مَلَك - {voice}", "performer": "Gemini TTS", "caption": f"🎙️ همسة مَلَك ({voice} | {used_model})\n\n{spoken_text}"[:1000]},
+                  data={"chat_id": chat, "title": f"مَلَك - {voice}", "performer": "Gemini TTS", "caption": f"🎙️ همسة مَلَك ({voice} | صدى: {rev_lvl})\n\n{spoken_text}"[:1000]},
                   files={"audio": af},
                   timeout=60,
               )
