@@ -1406,7 +1406,7 @@ def _render_reel(bmode: str, blbl: str, surah: int, s_name: str, start_ay: int, 
     return {"date": datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M"), "variant": bmode, "passage_id": passage_id, "surah": surah, "ayahs": f"{start_ay}-{end_ay}", "reciter": final_rec, "clips_count": len(timeline), "duration": round(total_dur, 1)}
 
 
-def _build_shared_pair(passage: dict, malak_rec: str, auto_pick: bool, args, work_dir: Path, out_malak: Path, out_hawqala: Path, bank_state: dict, sfx_cache: dict, gemini: _GeminiPoolClient | None, ai_ctx: dict, u_urls: set, u_ids: set, run_used_fids: set, stock_hist_fids: set, u_hashes: set, bank_md5s: set, state: dict, global_t0: float) -> tuple[dict, dict]:
+def _build_shared_pair(passage: dict, malak_rec: str, auto_pick: bool, args, work_dir: Path, out_malak: Path, out_hawqala: Path, bank_state: dict, sfx_cache: dict, gemini: _GeminiPoolClient | None, ai_ctx: dict, u_urls: set, u_ids: set, run_used_fids: set, stock_hist_fids: set, u_hashes: set, bank_md5s: set, state: dict, global_t0: float) -> tuple[dict, dict | None]:
     chosen, segs_m, final_rec = passage, [], malak_rec
     for att in range(3):
         surah = chosen["surah"]; s_name, _ = _fetch_surah_info(surah); active_rec = malak_rec
@@ -1460,6 +1460,10 @@ def _build_shared_pair(passage: dict, malak_rec: str, auto_pick: bool, args, wor
 
     h1 = _render_reel("malak", CHANNEL_NAME_AR, surah, s_name, chosen["start"], end_ay, final_rec, segs_m, timeline_m, total_m, ayah_segs_m, chosen["id"], args, work_dir, out_malak, sfx_cache, gemini)
 
+    if getattr(args, "only_malak", False):
+        print(f"\n⏸️ [إيقاف مؤقت] تم إيقاف نسخة ({HAWQALA_TEXT_AR} - المعيقلي) حسب الإعدادات.", flush=True)
+        return h1, None
+
     # تجهيز نسخة الحوقلة (المعيقلي) بنفس الآيات والشرائح والمؤثرات بدون إعادة بحث أو تحميل فيديو
     print(f"\n♻️ [{HAWQALA_TEXT_AR} 🌖] مشاركة نفس الشرائح والمؤثرات مع تلاوة المعيقلي للآيات ({chosen['start']}-{end_ay})...", flush=True)
     ayah_nums = [s["ayah"] for s in ayah_segs_m]
@@ -1504,7 +1508,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--preset", default="auto"); p.add_argument("--reciter", default="auto"); p.add_argument("--surah", type=int, default=0); p.add_argument("--start-ayah", type=int, default=0)
     p.add_argument("--target-dur", type=float, default=60.0); p.add_argument("--sfx-vol", type=float, default=0.22); p.add_argument("--skip-bank", action="store_true")
-    p.add_argument("--out-prefix", default="daily_quran_reel"); p.add_argument("--out", default=""); args = p.parse_args()
+    p.add_argument("--only-malak", action="store_true"); p.add_argument("--out-prefix", default="daily_quran_reel"); p.add_argument("--out", default=""); args = p.parse_args()
 
     state, gemini = _load_daily_state(), _GeminiPoolClient()
     deapi_k, hf_toks = (os.getenv("DEAPI_API_KEY") or os.getenv("DEAPI_KEY") or "").strip(), (api_bank_worker._parse_hf_tokens() if api_bank_worker else [])
@@ -1531,7 +1535,7 @@ def main():
     try:
         uu, ui, run_used_fids, stock_hist_fids, uh, sc = set(), set(bank_stock_ids), set(), set(state.get("used_fids", [])), set(state.get("used_hashes", [])), {}
         h1, h2 = _build_shared_pair(pm, malak_rec, auto_rec, args, work_dir, out_dir / f"{prefix}_malak.mp4", out_dir / f"{prefix}_hawqala.mp4", bank_state, sc, gemini, ai_ctx, uu, ui, run_used_fids, stock_hist_fids, uh, bank_md5s, state, global_t0)
-        st = _load_daily_state(); st["history"] = (st["history"] + [h1, h2])[-80:]
+        st = _load_daily_state(); st["history"] = (st["history"] + [h for h in (h1, h2) if h])[-80:]
         st["used_fids"] = list(dict.fromkeys(st.get("used_fids", []) + sorted(stock_hist_fids)))[-36:]
         st["used_hashes"] = list(dict.fromkeys(st.get("used_hashes", []) + sorted(uh)))[-48:]; _save_daily_state(st)
     finally:
