@@ -1248,6 +1248,47 @@
         "audio_profile": "none",
         "vhash": "1f1f0f07070f0f0b"
       }
+    ],
+    "islamic_super_tornado_hurricane": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBCZrI9fk_uZJUFTnEgbTJ9oT2ER_iAACdiQAAoKOIVHRh5xwkEDrnj0E",
+        "msg_id": 1062,
+        "duration": 9.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADdiQAAoKOIVE",
+        "md5": "1f376e246861579d28dd61e555ec8466",
+        "stock_id": "pixabay:304330",
+        "audio_profile": "wind",
+        "vhash": "ffffffebe0870d16"
+      }
+    ],
+    "islamic_story_s7_a134": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBCdrI9hcnFNRolLb6EqCNtvqhSilXQACeCQAAoKOIVFVap30Wg3FjT0E",
+        "msg_id": 1063,
+        "duration": 4.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "file_unique_id": "AgADeCQAAoKOIVE",
+        "md5": "4024e9e8e88fa41f3b0781490f2d72e1",
+        "audio_profile": "none",
+        "vhash": "1f8e8606ccef7e30"
+      }
+    ],
+    "islamic_ark_flood": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBClrI9iRi7Iz9PC7OAGZaxL8_qkLwgACeSQAAoKOIVEbd-EOdnzuuz0E",
+        "msg_id": 1065,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADeSQAAoKOIVE",
+        "md5": "e6640850c67004464f526153644efb01",
+        "stock_id": "pixabay:260435",
+        "audio_profile": "flood",
+        "vhash": "e06003f0f9660410"
+      }
     ]
   },
   "last_update_id": 268979204,

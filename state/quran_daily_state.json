@@ -1,5 +1,5 @@
 {
-  "reciter_idx": 2,
+  "reciter_idx": 3,
   "used_passages": [
     "thunder_13_12",
     "hellfire_67_6",
@@ -24,7 +24,8 @@
     "hajj_22_1",
     "qasas_28_78",
     "anbiya_21_68",
-    "zumar_39_53"
+    "zumar_39_53",
+    "araf_7_133"
   ],
   "used_passages_hawqala": [
     "fil_105_1",
@@ -43,9 +44,6 @@
     "saffat_37_62"
   ],
   "used_fids": [
-    "BAACAgQAAyEGAAMBWIzFhwACA1trHciLQrQ8VaS_ROZR11OfS2F-FAACmCoAApDo8VCJB5KI_lbhSD0E",
-    "BAACAgQAAyEGAAMBWIzFhwACA2drHiXkwAG22PrTRBZHRYtrhQ5IAgACvSoAApDo8VDm-PGaq4RUez0E",
-    "BAACAgQAAyEGAAMBWIzFhwACAdNrGSSly7QScXPy8rB12mQIogoTiwAC9ygAAkjpyVCbBrVwY1Ovqj0E",
     "BAACAgQAAyEGAAMBWIzFhwACAdVrGSTgESR1Ac8GkcZIf3TdqVjkhwAC-CgAAkjpyVAXEZjFusP3ZD0E",
     "BAACAgQAAyEGAAMBWIzFhwACAe9rGSnZcy_AvS7m7JWhD0DGZVAIxQACwicAAkjp0VA-6L4CZ-PlXT0E",
     "BAACAgQAAyEGAAMBWIzFhwACAfVrGSpbPm3VGQrQMhPJ5kN2h3RZTwACxScAAkjp0VCQ-JwFtwkRHz0E",
@@ -78,13 +76,12 @@
     "BAACAgQAAyEGAAMBWIzFhwACA6prH4HHP6kW1aITWRmwClu3uvvnugACxSEAAjSy-FAqQR18soHOhD0E",
     "BAACAgQAAyEGAAMBWIzFhwACARhrGDzWuEvVfeY1wcFOmh1oy1xBBAACgCMAAs-twVCdImFfJyyiiz0E",
     "BAACAgQAAyEGAAMBWIzFhwACAXZrGHQcG93iTgp3Nx97epXXQwT4igACmh8AAs-tyVA7w0lJZJyJYD0E",
-    "BAACAgQAAyEGAAMBWIzFhwACBAhrIS01HPfLelS2I2HQWpvRnzp0wQACxiAAAgVfCVFeGhe5pWnvNT0E"
+    "BAACAgQAAyEGAAMBWIzFhwACBAhrIS01HPfLelS2I2HQWpvRnzp0wQACxiAAAgVfCVFeGhe5pWnvNT0E",
+    "BAACAgQAAyEGAAMBWIzFhwACA6hrH4GqkaQFmfnbjsCiwhBWijUJkwACwyEAAjSy-FAbI2sopce_7T0E",
+    "BAACAgQAAyEGAAMBWIzFhwACARVrGDynjYKfJBVF5d5wQW8h2ol-hQACfSMAAs-twVDioohhhCSzCD0E",
+    "BAACAgQAAyEGAAMBWIzFhwAD62sYCOuFgsLb4F7qAAEMMUHvsKgG3QACzSIAAs-twVBsvPeNJfoJMT0E"
   ],
   "used_hashes": [
-    "d8f6504e2c067b5b5e25cdfdb1a23d67",
-    "f002eb38e76b75e6b71232cf2d9fdf46",
-    "fc30032058db4edbd5b41e9ef76cfdea",
-    "fd550b4cd349425897499f9e04c56d0f",
     "fe1544b905769aeb0af677d2497105bc",
     "161ed696db13827c4b0cd3ef92a7f30f",
     "16489a8e6668c001b2ceef3338d05492",
@@ -128,7 +125,11 @@
     "05c7398e28858e40ae136ee4f07a2275",
     "333e033e93432e54e3851c059bfe61b2",
     "a236b342990ff2125d6d53157f131ad6",
-    "c7c927069ebcd77c0e2b8752256b82a8"
+    "c7c927069ebcd77c0e2b8752256b82a8",
+    "2d93e1c3351e164e3aef65c526311c19",
+    "3ae74e8551a1fd3ec82defd21bb55e5f",
+    "4024e9e8e88fa41f3b0781490f2d72e1",
+    "e284e9b9ad17609277815aff041d00db"
   ],
   "history": [
     {
@@ -522,6 +523,16 @@
       "reciter": "muaiqly",
       "clips_count": 4,
       "duration": 37.8
+    },
+    {
+      "date": "2026-12-17 12:43",
+      "variant": "malak",
+      "passage_id": "araf_7_133",
+      "surah": 7,
+      "ayahs": "133-135",
+      "reciter": "dussary",
+      "clips_count": 4,
+      "duration": 63.7
     }
   ]
 }
