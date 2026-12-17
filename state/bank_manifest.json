@@ -1,9 +1,9 @@
 {
   "version": 11,
-  "total_clips": 136,
-  "gemini_custom_count": 4,
-  "existing_in_telegram": 76,
-  "pending_count": 93,
+  "total_clips": 138,
+  "gemini_custom_count": 6,
+  "existing_in_telegram": 79,
+  "pending_count": 92,
   "pending_tags": [
     "world_desert_sunrise",
     "world_tasbih_beads",
@@ -18,7 +18,6 @@
     "islamic_nimrod_babylon",
     "islamic_bilqis_sheba",
     "islamic_cave_sleepers",
-    "islamic_ark_flood",
     "islamic_stone_well",
     "islamic_river_basket",
     "islamic_hellfire_black_darkness",
@@ -97,7 +96,7 @@
     "char_kids_playing_birds",
     "char_mayar_react_garden",
     "char_nour_courtyard_bloom",
-    "islamic_story_s7_a134"
+    "islamic_story_s21_a86"
   ],
   "items": [
     {
@@ -1210,6 +1209,34 @@
       "prompt_en": "Photorealistic IMAX 9:16 solemn ancient barren desert canyon cliffs under dramatic twilight storm clouds with wind-swept sand (zero people, zero buildings, zero books).. Dramatic terrifying lighting revealing foreground and background cleanly (never pitch-black), zero books, zero text, zero fireworks, zero palace doors.",
       "motion_prompt_en": "Slow majestic aerial drift over ancient desert canyon cliffs and shifting sand dunes under dramatic clouds",
       "requested_for": "surah_7_ayah_134"
+    },
+    {
+      "tag": "islamic_story_s21_a83",
+      "scope": "islamic",
+      "kind": "world",
+      "strict_islamic": true,
+      "allow_disbelievers_torment": false,
+      "is_wrath": false,
+      "prefer_ai": true,
+      "audio_profile": "none",
+      "keywords_ar": "قصص القرآن صحراء جبال عصور قديمة",
+      "prompt_en": "Photorealistic IMAX 9:16 solemn ancient barren desert canyon cliffs under dramatic twilight storm clouds with wind-swept sand (zero people, zero buildings, zero books).. Dramatic terrifying lighting revealing foreground and background cleanly (never pitch-black), zero books, zero text, zero fireworks, zero palace doors.",
+      "motion_prompt_en": "Slow majestic aerial drift over ancient desert canyon cliffs and shifting sand dunes under dramatic clouds",
+      "requested_for": "surah_21_ayah_83"
+    },
+    {
+      "tag": "islamic_story_s21_a86",
+      "scope": "islamic",
+      "kind": "world",
+      "strict_islamic": true,
+      "allow_disbelievers_torment": false,
+      "is_wrath": false,
+      "prefer_ai": true,
+      "audio_profile": "none",
+      "keywords_ar": "قصص القرآن صحراء جبال عصور قديمة",
+      "prompt_en": "Photorealistic IMAX 9:16 solemn ancient barren desert canyon cliffs under dramatic twilight storm clouds with wind-swept sand (zero people, zero buildings, zero books).. Dramatic terrifying lighting revealing foreground and background cleanly (never pitch-black), zero books, zero text, zero fireworks, zero palace doors.",
+      "motion_prompt_en": "Slow majestic aerial drift over ancient desert canyon cliffs and shifting sand dunes under dramatic clouds",
+      "requested_for": "surah_21_ayah_86"
     }
   ],
   "kids_65_coverage": {

@@ -56,6 +56,34 @@
       "prompt_en": "Photorealistic IMAX 9:16 solemn ancient barren desert canyon cliffs under dramatic twilight storm clouds with wind-swept sand (zero people, zero buildings, zero books).. Dramatic terrifying lighting revealing foreground and background cleanly (never pitch-black), zero books, zero text, zero fireworks, zero palace doors.",
       "motion_prompt_en": "Slow majestic aerial drift over ancient desert canyon cliffs and shifting sand dunes under dramatic clouds",
       "requested_for": "surah_7_ayah_134"
+    },
+    {
+      "tag": "islamic_story_s21_a83",
+      "scope": "islamic",
+      "kind": "world",
+      "strict_islamic": true,
+      "allow_disbelievers_torment": false,
+      "is_wrath": false,
+      "prefer_ai": true,
+      "audio_profile": "none",
+      "keywords_ar": "قصص القرآن صحراء جبال عصور قديمة",
+      "prompt_en": "Photorealistic IMAX 9:16 solemn ancient barren desert canyon cliffs under dramatic twilight storm clouds with wind-swept sand (zero people, zero buildings, zero books).. Dramatic terrifying lighting revealing foreground and background cleanly (never pitch-black), zero books, zero text, zero fireworks, zero palace doors.",
+      "motion_prompt_en": "Slow majestic aerial drift over ancient desert canyon cliffs and shifting sand dunes under dramatic clouds",
+      "requested_for": "surah_21_ayah_83"
+    },
+    {
+      "tag": "islamic_story_s21_a86",
+      "scope": "islamic",
+      "kind": "world",
+      "strict_islamic": true,
+      "allow_disbelievers_torment": false,
+      "is_wrath": false,
+      "prefer_ai": true,
+      "audio_profile": "none",
+      "keywords_ar": "قصص القرآن صحراء جبال عصور قديمة",
+      "prompt_en": "Photorealistic IMAX 9:16 solemn ancient barren desert canyon cliffs under dramatic twilight storm clouds with wind-swept sand (zero people, zero buildings, zero books).. Dramatic terrifying lighting revealing foreground and background cleanly (never pitch-black), zero books, zero text, zero fireworks, zero palace doors.",
+      "motion_prompt_en": "Slow majestic aerial drift over ancient desert canyon cliffs and shifting sand dunes under dramatic clouds",
+      "requested_for": "surah_21_ayah_86"
     }
   ]
 }
