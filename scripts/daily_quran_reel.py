@@ -258,8 +258,6 @@ BAD_AUDIO_GLOBAL = set("music song singing melody guitar piano synth synthesized
 KNOWN_2CHAR_BADGES = {"4K", "8K", "2K", "HD", "SD", "TV", "CH", "FX", "AI", "3D", "2D", "VS", "NO", "ID"}
 STROKE_NOISE_CHARS = set("Il1|i!.,-_'\";:ا١")
 SURAH_FB = {2: "البقرة", 7: "الأعراف", 11: "هود", 13: "الرعد", 14: "إبراهيم", 18: "الكهف", 21: "الأنبياء", 22: "الحج", 26: "الشعراء", 27: "النمل", 28: "القصص", 35: "فاطر", 36: "يس", 37: "الصافات", 39: "الزمر", 41: "فصلت", 44: "الدخان", 54: "القمر", 55: "الرحمن", 56: "الواقعة", 59: "الحشر", 67: "الملك", 69: "الحاقة", 70: "المعارج", 74: "المدثر", 76: "الإنسان", 77: "المرسلات", 78: "النبأ", 81: "التكوير", 82: "الانفطار", 84: "الانشقاق", 85: "البروج", 88: "الغاشية", 89: "الفجر", 99: "الزلزلة", 101: "القارعة", 104: "الهمزة"}
-
-
 class _GeminiPoolClient:
     def __init__(self):
         raw = "\n".join([os.getenv("GEMINI_API_KEYS", ""), os.getenv("GEMINI_API_KEY", ""), os.getenv("GOOGLE_API_KEY", "")])
@@ -639,9 +637,7 @@ def _gemini_audio_pure(audio_path: Path, sfx_profile: str, visual_brief: str, ge
         print(f"   ✅🔊 صوت طبيعي نقي ({sfx_profile}): {res.get('heard', '')}", flush=True); return True, True
     except Exception: return False, False
     finally: tmp_mp3.unlink(missing_ok=True)
-
-
-def _fetch_surah_info(surah: int) -> tuple[str, int]:
+        def _fetch_surah_info(surah: int) -> tuple[str, int]:
     try:
         r = requests.get(f"https://api.alquran.cloud/v1/surah/{surah}", timeout=15)
         if r.status_code == 200 and r.json().get("code") == 200:
@@ -1015,8 +1011,6 @@ def _try_ai_draw(plan: dict, work_dir: Path, ai_ctx: dict, run_used_fids: set[st
     ai_ctx["drawn"] += 1; u_hashes.add(_file_md5(hd_mp4))
     _store_clip(hd_mp4, raw_tag, scope, plan["theme"], ap, src_used or "ai_draw", "", "ai_drawn", run_used_fids, bank_state, custom_item=task)
     return hd_mp4, f"ai:{raw_tag}"
-
-
 def _subscene_durs(raw_text: str, total_dur: float, subs: list[dict]) -> list[float]:
     n = len(subs)
     if n <= 1: return [total_dur]
@@ -1327,9 +1321,16 @@ def _prepare_ayahs(surah: int, start_ay: int, max_end: int, rec_k: str, tdur: fl
 def _send_telegram(video_path: Path, caption: str):
     tok, cid = (os.getenv("TELEGRAM_BOT_TOKEN") or "").strip(), (os.getenv("TELEGRAM_CHAT_ID") or os.getenv("TELEGRAM_REPORT_CHAT_ID") or "").strip()
     if not tok or not cid: return
-    with open(video_path, "rb") as vf:
-        r = requests.post(f"https://api.telegram.org/bot{tok}/sendVideo", data={"chat_id": cid, "caption": caption[:1024], "supports_streaming": "true"}, files={"video": vf}, timeout=150)
-    print(f"{'✅ تم إرسال' if (r.status_code == 200 and r.json().get('ok')) else '⚠️ تعذر إرسال'} {video_path.name}", flush=True)
+    for att in range(1, 4):
+        try:
+            with open(video_path, "rb") as vf:
+                r = requests.post(f"https://api.telegram.org/bot{tok}/sendVideo", data={"chat_id": cid, "caption": caption[:1024], "supports_streaming": "true"}, files={"video": vf}, timeout=(15, 240))
+            if r.status_code == 200 and r.json().get("ok"):
+                print(f"✅ تم إرسال {video_path.name} إلى تلجرام", flush=True); return
+            print(f"⚠️ محاولة تلجرام {att}/3: {r.status_code} {r.text[:120]}", flush=True)
+        except Exception as e:
+            print(f"⚠️ تعذر إرسال تلجرام ({att}/3): {e}", flush=True)
+        time.sleep(5)
 
 
 def _find_compatible_hold(timeline: list[dict], target_theme: str, ayah_text: str = "") -> tuple[Path, str] | None:
