@@ -1,13 +1,13 @@
-name: "🕌 ريل قرآني يومي مهيب (ملاك المعرفة + المعيقلي)"
+name: "🕌 ريل قرآني مهيب (ملاك المعرفة فقط - كل 62 ساعة بذروة سوريا)"
 
 on:
   schedule:
-    # يعمل تلقائياً كل يوم الساعة 06:00 مساءً بتوقيت دمشق ومكة (15:00 UTC)
-    - cron: "0 15 * * *"
+    # يعمل الساعة 06:30 مساءً بتوقيت دمشق (15:30 UTC) — لينشر ~06:50 م قبل ذروة اليوتيوب (7-9 مساءً)
+    - cron: "30 15 * * *"
   workflow_dispatch:
     inputs:
       reciter:
-        description: "قارئ نسخة ملاك المعرفة (auto يختاره Gemini حسب الآيات | نسخة الحوقلة دائماً المعيقلي)"
+        description: "قارئ نسخة ملاك المعرفة (auto يختاره Gemini حسب الآيات)"
         required: true
         default: "auto"
         type: choice
@@ -43,6 +43,11 @@ on:
         description: "مستوى صوت المؤثرات الطبيعية بالخلفية (0.0 صامت إلى 0.40 قوي، الافتراضي 0.24)"
         required: false
         default: "0.24"
+      include_hawqala:
+        description: "إنتاج نسخة الحوقلة (المعيقلي) أيضاً — موقفة مؤقتاً افتراضياً"
+        required: false
+        default: false
+        type: boolean
       skip_bank:
         description: "تخطي بنك تلجرام والسحب/الرسم مباشرة"
         required: false
@@ -74,12 +79,55 @@ jobs:
       - name: "📥 سحب المستودع"
         uses: actions/checkout@v4
 
+      - name: "⏱️ فحص فاصل الـ 62 ساعة بين المنشورات"
+        id: check_schedule
+        run: |
+          python - << 'PY'
+          import datetime, json, os
+          from pathlib import Path
+
+          if os.getenv("GITHUB_EVENT_NAME", "") != "schedule":
+              print("🚀 تشغيل يدوي: سيتم التنفيذ فوراً.")
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+                  f.write("should_run=true\n")
+              raise SystemExit(0)
+
+          state_p = Path("state/quran_daily_state.json")
+          last_dt = None
+          if state_p.exists():
+              try:
+                  st = json.loads(state_p.read_text(encoding="utf-8"))
+                  for item in reversed(st.get("history") or []):
+                      if isinstance(item, dict) and item.get("variant") == "malak" and item.get("date"):
+                          last_dt = datetime.datetime.strptime(item["date"], "%Y-%m-%d %H:%M")
+                          break
+              except Exception as e:
+                  print(f"⚠️ تعذر قراءة آخر وقت نشر: {e}")
+
+          if last_dt is None:
+              print("🆕 لا يوجد سجل نشر سابق: سيتم التنفيذ الآن.")
+              should_run = True
+          else:
+              elapsed_h = (datetime.datetime.utcnow() - last_dt).total_seconds() / 3600.0
+              if elapsed_h >= 61.5:
+                  print(f"✅ مرّ {elapsed_h:.1f} ساعة (≥ 62 ساعة): حان وقت النشر في ذروة سوريا!")
+                  should_run = True
+              else:
+                  print(f"⏳ مرّ {elapsed_h:.1f} ساعة فقط من أصل 62 ساعة (متبقي {62.0 - elapsed_h:.1f} ساعة) — تخطي.")
+                  should_run = False
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write(f"should_run={'true' if should_run else 'false'}\n")
+          PY
+
       - name: "🐍 إعداد Python"
+        if: steps.check_schedule.outputs.should_run == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
       - name: "📦 تثبيت أدوات المونتاج والرسم والخط وكاشف الكتابة"
+        if: steps.check_schedule.outputs.should_run == 'true'
         run: |
           pip install --upgrade -q pip
           pip install -q requests gradio_client huggingface_hub pillow numpy opencv-python-headless
@@ -93,7 +141,8 @@ jobs:
           done
           fc-cache -f
 
-      - name: "🎨🎙️ تفسير الآيات + رسم الشرائح + إنتاج نسختي الريل"
+      - name: "🎨🎙️ تفسير الآيات + رسم الشرائح + إنتاج نسخة ملاك المعرفة"
+        if: steps.check_schedule.outputs.should_run == 'true'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_BANK_CHAT_ID: ${{ secrets.TELEGRAM_BANK_CHAT_ID }}
@@ -112,7 +161,10 @@ jobs:
         run: |
           EXTRA_FLAGS=""
           if [ "${{ inputs.skip_bank }}" = "true" ]; then
-            EXTRA_FLAGS="--skip-bank"
+            EXTRA_FLAGS="$EXTRA_FLAGS --skip-bank"
+          fi
+          if [ "${{ inputs.include_hawqala }}" != "true" ]; then
+            EXTRA_FLAGS="$EXTRA_FLAGS --only-malak"
           fi
           python -u scripts/daily_quran_reel.py \
             --preset "${{ inputs.preset || 'auto' }}" \
@@ -124,7 +176,21 @@ jobs:
             $EXTRA_FLAGS \
             --out-prefix "daily_quran_reel"
 
+      - name: "📺 نشر نسخة ملاك المعرفة على يوتيوب Shorts"
+        if: steps.check_schedule.outputs.should_run == 'true'
+        continue-on-error: true
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_REPORT_CHAT_ID: ${{ secrets.TELEGRAM_REPORT_CHAT_ID }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python -u scripts/youtube_publisher.py --video "daily_quran_reel_malak.mp4" --privacy "public"
+
       - name: "🔍 فحص هل بقيت رسومات معلقة لم تُستكمل بعد"
+        if: steps.check_schedule.outputs.should_run == 'true'
         id: check_req
         run: |
           python - << 'PY'
@@ -146,8 +212,8 @@ jobs:
               f.write(f"has_req={'true' if pending else 'false'}\n")
           PY
 
-      - name: "📦 إرفاق النسختين في GitHub Artifacts"
-        if: "!cancelled()"
+      - name: "📦 إرفاق الفيديو في GitHub Artifacts"
+        if: steps.check_schedule.outputs.should_run == 'true' && !cancelled()
         uses: actions/upload-artifact@v4
         with:
           name: "daily-quran-reels-${{ github.run_number }}"
@@ -155,6 +221,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: "💾 حفظ سجل التدوير ومنع التكرار وفهرس البنك"
+        if: steps.check_schedule.outputs.should_run == 'true'
         run: |
           git config --global http.version HTTP/1.1
           git config user.name "github-actions[bot]"
