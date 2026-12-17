@@ -637,7 +637,7 @@ def _gemini_audio_pure(audio_path: Path, sfx_profile: str, visual_brief: str, ge
         print(f"   ✅🔊 صوت طبيعي نقي ({sfx_profile}): {res.get('heard', '')}", flush=True); return True, True
     except Exception: return False, False
     finally: tmp_mp3.unlink(missing_ok=True)
-        def _fetch_surah_info(surah: int) -> tuple[str, int]:
+def _fetch_surah_info(surah: int) -> tuple[str, int]:
     try:
         r = requests.get(f"https://api.alquran.cloud/v1/surah/{surah}", timeout=15)
         if r.status_code == 200 and r.json().get("code") == 200:
