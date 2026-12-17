@@ -2,7 +2,8 @@ name: 📅 اليوميات (Daily Content)
 
 on:
   schedule:
-    - cron: '0 6 * * *'
+    # يعمل الساعة 06:45 مساءً بتوقيت دمشق (15:45 UTC) — ويفحص فارق 62 ساعة + 24 ساعة عن ريل القرآن
+    - cron: '45 15 * * *'
   workflow_dispatch:
     inputs:
       content_type:
@@ -37,12 +38,70 @@ jobs:
         with:
           token: ${{ secrets.GH_PAT }}
 
+      - name: "⏱️ فحص الجدولة (كل 62 ساعة + فارق 24 ساعة عن ريل القرآن)"
+        id: check_schedule
+        run: |
+          python - << 'PY'
+          import datetime, json, os
+          from pathlib import Path
+
+          if os.getenv("GITHUB_EVENT_NAME", "") != "schedule":
+              print("🚀 تشغيل يدوي: سيتم التنفيذ فوراً.")
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+                  f.write("should_run=true\n")
+              raise SystemExit(0)
+
+          now_dt = datetime.datetime.utcnow()
+          should_run = True
+
+          # 1) فحص مرور 62 ساعة على آخر يوميات
+          daily_p = Path("state/daily_state.json")
+          if daily_p.exists():
+              try:
+                  ds = json.loads(daily_p.read_text(encoding="utf-8"))
+                  last_daily_str = ds.get("last_publish_utc")
+                  if last_daily_str:
+                      last_daily = datetime.datetime.strptime(last_daily_str, "%Y-%m-%d %H:%M")
+                      elapsed_daily = (now_dt - last_daily).total_seconds() / 3600.0
+                      if elapsed_daily < 61.5:
+                          print(f"⏳ مرّ {elapsed_daily:.1f} ساعة فقط على آخر يوميات (المطلوب 62 ساعة) — تخطي.")
+                          should_run = False
+                      else:
+                          print(f"✅ مرّ {elapsed_daily:.1f} ساعة على آخر يوميات (≥ 62 ساعة).")
+              except Exception as e:
+                  print(f"⚠️ تعذر قراءة daily_state.json: {e}")
+
+          # 2) فحص فارق 24 ساعة على الأقل عن ريل القرآن
+          if should_run:
+              quran_p = Path("state/quran_daily_state.json")
+              if quran_p.exists():
+                  try:
+                      qs = json.loads(quran_p.read_text(encoding="utf-8"))
+                      for item in reversed(qs.get("history") or []):
+                          if isinstance(item, dict) and item.get("variant") == "malak" and item.get("date"):
+                              last_q = datetime.datetime.strptime(item["date"], "%Y-%m-%d %H:%M")
+                              elapsed_q = (now_dt - last_q).total_seconds() / 3600.0
+                              if elapsed_q < 23.5:
+                                  print(f"⏳ ريل القرآن نُشر قبل {elapsed_q:.1f} ساعة فقط (المطلوب فارق 24 ساعة) — تخطي اليوم.")
+                                  should_run = False
+                              else:
+                                  print(f"✅ فارق {elapsed_q:.1f} ساعة عن ريل القرآن (≥ 24 ساعة).")
+                              break
+                  except Exception as e:
+                      print(f"⚠️ تعذر قراءة quran_daily_state.json: {e}")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write(f"should_run={'true' if should_run else 'false'}\n")
+          PY
+
       - name: Setup Python
+        if: steps.check_schedule.outputs.should_run == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: '3.10'
 
       - name: Install Dependencies
+        if: steps.check_schedule.outputs.should_run == 'true'
         run: |
           sudo apt-get update && sudo apt-get install -y --no-install-recommends \
             ffmpeg fonts-hosny-amiri espeak-ng libespeak-ng1 \
@@ -54,6 +113,7 @@ jobs:
           pip install --force-reinstall phonemizer==3.2.1
 
       - name: Fetch All Libraries (Fiqh, Hadith, Quran, Adhkar)
+        if: steps.check_schedule.outputs.should_run == 'true'
         run: |
           python -u scripts/fetch_fiqh_library.py
           python -u scripts/fetch_hadith_library.py
@@ -62,6 +122,7 @@ jobs:
 
       - name: Generate Daily Content
         id: gen
+        if: steps.check_schedule.outputs.should_run == 'true'
         env:
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           FORCE_CONTENT_TYPE: ${{ github.event.inputs.content_type || 'auto' }}
@@ -78,7 +139,7 @@ jobs:
 
       - name: Build Audio (Both)
         id: aud
-        if: steps.gen.outputs.EP_FILE != ''
+        if: steps.check_schedule.outputs.should_run == 'true' && steps.gen.outputs.EP_FILE != ''
         env:
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           TTS_ENGINE: "1"
@@ -92,7 +153,7 @@ jobs:
 
       - name: Build Video (YouTube)
         id: vid_yt
-        if: steps.aud.outcome == 'success'
+        if: steps.check_schedule.outputs.should_run == 'true' && steps.aud.outcome == 'success'
         env:
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
@@ -113,7 +174,7 @@ jobs:
 
       - name: Build Video (Social)
         id: vid_soc
-        if: steps.aud.outcome == 'success'
+        if: steps.check_schedule.outputs.should_run == 'true' && steps.aud.outcome == 'success'
         env:
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
@@ -134,7 +195,7 @@ jobs:
 
       - name: Upload to Telegram
         id: tg
-        if: steps.vid_yt.outcome == 'success' && steps.vid_soc.outcome == 'success'
+        if: steps.check_schedule.outputs.should_run == 'true' && steps.vid_yt.outcome == 'success' && steps.vid_soc.outcome == 'success'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -173,7 +234,7 @@ jobs:
             python -c "import json, sys; d=json.loads(sys.argv[1]); assert d.get('ok'), f'Telegram Error: {d}'; print('✅ تم الرفع:', d['result']['message_id'])" "$RESP"
           }
 
-          upload_tg "videos/${{ steps.gen.outputs.EP_NAME }}_yt.mp4" "yt" "نسخة اليوتيوب (تلاوة Gemini + صدى المسجد)"
+          upload_tg "videos/${{ steps.gen.outputs.EP_NAME }}_yt.mp4" "yt" "نسخة اليوتيوب (مضبوطة التلاوة والصوت)"
           upload_tg "videos/${{ steps.gen.outputs.EP_NAME }}_social.mp4" "social" "نسخة فيسبوك/تيك توك"
 
           python - << 'EOF'
@@ -290,12 +351,15 @@ jobs:
           EOF
 
       - name: Publish to YouTube
-        if: steps.vid_yt.outcome == 'success' && env.AUTO_PUBLISH == 'true'
+        if: steps.check_schedule.outputs.should_run == 'true' && steps.vid_yt.outcome == 'success' && env.AUTO_PUBLISH == 'true'
         continue-on-error: true
         env:
-          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
-          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
-          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          YT_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID || secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET || secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN || secrets.YT_REFRESH_TOKEN }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID || secrets.YT_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET || secrets.YT_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN || secrets.YT_REFRESH_TOKEN }}
         run: |
           if [ -f scripts/publish_youtube.py ]; then
             python -u scripts/publish_youtube.py \
@@ -304,7 +368,7 @@ jobs:
           fi
 
       - name: Publish to Facebook & TikTok (Zernio)
-        if: steps.vid_soc.outcome == 'success' && env.AUTO_PUBLISH == 'true'
+        if: steps.check_schedule.outputs.should_run == 'true' && steps.vid_soc.outcome == 'success' && env.AUTO_PUBLISH == 'true'
         continue-on-error: true
         env:
           ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}
@@ -316,8 +380,18 @@ jobs:
           fi
 
       - name: Cleanup and Save State
-        if: steps.tg.outcome == 'success'
+        if: steps.check_schedule.outputs.should_run == 'true' && steps.tg.outcome == 'success'
         run: |
+          python - << 'PY'
+          import datetime, json
+          from pathlib import Path
+          p = Path("state/daily_state.json")
+          if p.exists():
+              d = json.loads(p.read_text(encoding="utf-8"))
+              d["last_publish_utc"] = datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M")
+              p.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
+          PY
+
           rm -rf videos out data/daily/generated data/libraries
 
           git config --global http.version HTTP/1.1
