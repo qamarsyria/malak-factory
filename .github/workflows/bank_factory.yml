@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       batch_size:
-        description: "عدد شرائح الفيديو بالجلسة (الموصى به 2 لأعلى جودة مع Wan 2.2)"
+        description: "عدد شرائح الفيديو بالجلسة (الموصى به 2)"
         required: false
         default: "2"
       batch_mode:
@@ -18,13 +18,20 @@ on:
           - miracles
           - worlds
           - overlay
+      accelerator:
+        description: "نوع كرت كاجل (NvidiaTeslaT4 مجاني | NvidiaL4 إذا كان متاحاً بحسابك)"
+        required: false
+        default: "NvidiaTeslaT4"
+        type: choice
+        options:
+          - NvidiaTeslaT4
+          - NvidiaL4
       force_reset:
-        description: "إجبار حذف الجلسة المعلّقة في كاجال وإعادة الدفع فوراً"
+        description: "إجبار حذف الجلسة السابقة في كاجل وإعادة الدفع فوراً"
         required: false
         default: false
         type: boolean
   schedule:
-    # كل 3 ساعات (دقيقة 30) بعيداً عن تصادم المهام الأخرى
     - cron: "30 */3 * * *"
 
 concurrency:
@@ -37,7 +44,7 @@ permissions:
 jobs:
   fill_telegram_bank:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 55
     steps:
       - name: "📥 سحب المستودع"
         uses: actions/checkout@v4
@@ -52,7 +59,7 @@ jobs:
           pip install --upgrade -q pip
           pip install -q requests kaggle six
 
-      - name: "🏭 تشغيل مصنع شرائح فيديو القصص على Kaggle"
+      - name: "🏭 تشغيل ومتابعة مصنع شرائح فيديو القصص على Kaggle"
         env:
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
           KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
@@ -64,10 +71,11 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           KAGGLE_BANK_BATCH_SIZE: ${{ github.event.inputs.batch_size || inputs.batch_size || '2' }}
           KAGGLE_BATCH_MODE: ${{ github.event.inputs.batch_mode || inputs.batch_mode || 'auto' }}
+          KAGGLE_ACCELERATOR: ${{ github.event.inputs.accelerator || inputs.accelerator || 'NvidiaTeslaT4' }}
           KAGGLE_FORCE_RESET: ${{ (github.event_name == 'workflow_dispatch' && (inputs.force_reset == true || github.event.inputs.force_reset == 'true')) && '1' || '0' }}
           KAGGLE_WAIT: "1"
-          KAGGLE_BANK_MAX_WAIT_SEC: "2800"
-          KAGGLE_MAX_QUEUE_MIN: "35"
+          KAGGLE_BANK_MAX_WAIT_SEC: "2400"
+          KAGGLE_MAX_QUEUE_MIN: "360"
         run: |
           python -u scripts/trigger_kaggle_bank.py
           python -u scripts/telegram_bank.py status
