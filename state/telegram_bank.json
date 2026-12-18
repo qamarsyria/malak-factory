@@ -362,6 +362,18 @@
         "stock_id": "pixabay:12687",
         "audio_profile": "water_spring",
         "vhash": "c98e8e43412a2367"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBEJrJO2nfla9huDoc6adyrIy86eRAwACCx0AAruQKVEUJsL8hjCDjj0E",
+        "msg_id": 1090,
+        "duration": 6.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADCx0AAruQKVE",
+        "md5": "1d361552bd493a623631a1c043911215",
+        "stock_id": "pixabay:382582",
+        "audio_profile": "water_spring",
+        "vhash": "3d7bfbfbfb797971"
       }
     ],
     "char_zayd_hook_base": [
@@ -414,6 +426,30 @@
         "stock_id": "pixabay:367019",
         "audio_profile": "waterfall",
         "vhash": "1f5959f1d1133632"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBD5rJO145Ug1o8AjFtD59phODJLb6gACBx0AAruQKVFoyNpkoElGcj0E",
+        "msg_id": 1086,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADBx0AAruQKVE",
+        "md5": "7d30dfec26e8a58a3ac895d04ba306e0",
+        "stock_id": "pixabay:386139",
+        "audio_profile": "waterfall",
+        "vhash": "d2fcfc5f3f181038"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBD9rJO2BmAlNgJRBFw2uhsbdc1t5vQACCB0AAruQKVFRxI6PifyhiD0E",
+        "msg_id": 1087,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADCB0AAruQKVE",
+        "md5": "4e40946e917ab88ce2bedaba0dd0aefd",
+        "stock_id": "pixabay:143027",
+        "audio_profile": "waterfall",
+        "vhash": "8f1c1e1f1f21f87e"
       }
     ],
     "char_nour_hook_base": [
@@ -478,6 +514,30 @@
         "msg_id": 310,
         "duration": 5.0,
         "source": "stock:pixabay_hd"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBEBrJO2XFi8gfphlBUUPe68N4bXwbwACCR0AAruQKVFeMIlYvFfGFz0E",
+        "msg_id": 1088,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADCR0AAruQKVE",
+        "md5": "621dbad5326da83cebe01b2b17eaaa72",
+        "stock_id": "pixabay:171443",
+        "audio_profile": "rain",
+        "vhash": "a5342f31a8848801"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBEFrJO2cU7yq175O_uAy2Ypcbi9XJQACCh0AAruQKVGnZUZRvv7zWT0E",
+        "msg_id": 1089,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADCh0AAruQKVE",
+        "md5": "5a520b1e96c4d4e26bf738e839d37e62",
+        "stock_id": "pixabay:174773",
+        "audio_profile": "rain",
+        "vhash": "5310171194c68580"
       }
     ],
     "islamic_paradise_gates": [
@@ -1350,6 +1410,20 @@
         "md5": "5b849aa7bd88ee2572df0b7a4b32aaa1",
         "audio_profile": "none",
         "vhash": "878313070eccc867"
+      }
+    ],
+    "islamic_musa_twelve_springs": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBD1rJO1biz2voBBO-BnvYve8tKi9PwACBh0AAruQKVFojPjJ8z7f2T0E",
+        "msg_id": 1085,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "file_unique_id": "AgADBh0AAruQKVE",
+        "md5": "803f7644c333aab82cfed96c9dca8645",
+        "stock_id": "pixabay:203768",
+        "audio_profile": "water_spring",
+        "vhash": "0b1a13321ec7c189"
       }
     ]
   },
