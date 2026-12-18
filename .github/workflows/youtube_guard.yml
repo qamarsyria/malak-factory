@@ -1,0 +1,32 @@
+name: "🛡️ حارس تعليقات يوتيوب (إخفاء تلقائي للمراجعة)"
+
+on:
+  schedule:
+    # يعمل تلقائياً كل ساعة طوال اليوم
+    - cron: "0 * * * *"
+  workflow_dispatch:
+
+jobs:
+  guard_comments:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: "📥 سحب المستودع"
+        uses: actions/checkout@v4
+
+      - name: "🐍 إعداد Python"
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: "🛡️ فحص وإخفاء التعليقات الجديدة"
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_REPORT_CHAT_ID: ${{ secrets.TELEGRAM_REPORT_CHAT_ID }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          pip install -q requests
+          python -u scripts/youtube_guard.py
