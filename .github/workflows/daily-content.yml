@@ -20,8 +20,7 @@ on:
           - dua
 
 env:
-  # غيّرها إلى "true" بعد الاطمئنان للنتائج على تيليجرام لتفعيل النشر التلقائي
-  AUTO_PUBLISH: "false"
+  AUTO_PUBLISH: "true"
 
 jobs:
   produce:
@@ -373,7 +372,7 @@ jobs:
         env:
           ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}
         run: |
-          if [ -f scripts/publish_zernio.py ]; then
+          if [ -n "$ZERNIO_API_KEY" ] && [ -f scripts/publish_zernio.py ]; then
             python -u scripts/publish_zernio.py \
               "videos/${{ steps.gen.outputs.EP_NAME }}_social.mp4" \
               "out/${{ steps.gen.outputs.EP_NAME }}_social_meta.json"
