@@ -2,7 +2,7 @@
 cinema_engine.py — محرك الواقعية السينمائية (تفسير السعدي+الميسر+ابن كثير | تزامن صوتي فعلي | حارس رباعي | تسريع متوازٍ | 24 FPS)
 الترتيب الصارم لكل لقطة:
 1) مخزن تلجرام: الشرائح اليدوية والمرسومة سابقاً فقط (manual / ai_drawn) المفحوصة على 4 إطارات.
-2) الرسم بالذكاء الاصطناعي بأسلوب معزول لمزاج اللقطة + تحريك I2V متوازٍ + فحص الشبكة الرباعية بعد التحريك.
+2) الرسم بالذكاء الاصطناعي بأسلوب معزول لمزاج اللقطة + تحريك I2V متوازٍ (Wan 2.2) + فحص الشبكة الرباعية بعد التحريك.
 3) عند تعذر الرسم أو I2V: مخزن تلجرام (stock) ثم فيديوهات Pexels / Pixabay الحقيقية فقط بالتوازي.
 4) المؤثرات الصوتية: تسجيلات طبيعية حقيقية خفيفة متزامنة بالثانية مع كل شريحة متحركة.
 """
@@ -380,14 +380,14 @@ XFADE_TYPES = ("fade", "dissolve", "smoothleft", "smoothright")
 _DEFAULT_IMAGE_SPACES = [
     s.strip() for s in os.getenv(
         "HF_IMAGE_SPACES",
-        "Tongyi-MAI/Z-Image-Turbo,black-forest-labs/FLUX.1-dev,black-forest-labs/FLUX.1-schnell",
+        "black-forest-labs/FLUX.2-klein-9B,Tongyi-MAI/Z-Image-Turbo,black-forest-labs/FLUX.1-dev,black-forest-labs/FLUX.1-schnell",
     ).split(",") if s.strip()
 ]
 
 _DEFAULT_I2V_SPACES = [
     s.strip() for s in os.getenv(
         "HF_I2V_SPACES",
-        "zerogpu-aoti/wan2-2-fp8da-aoti-faster,r3gm/wan2-2-fp8da-aoti-preview,Lightricks/LTX-2-3,alexnasa/ltx-2-TURBO,multimodalart/wan2-1-fast",
+        "zerogpu-aoti/wan2-2-fp8da-aoti-faster,linoyts/wan2-2-i2v-rCM,r3gm/wan2-2-fp8da-aoti-preview,multimodalart/wan2-1-fast,hf-Asdqqq/wan2-2-i2v-v3",
     ).split(",") if s.strip()
 ]
 
@@ -612,7 +612,7 @@ def _get_gemini_pool_and_models():
             if clean_m and clean_m not in seen:
                 seen.add(clean_m)
                 models.append(clean_m)
-        for fb in ("gemini-3.8-flash", "gemini-3.6-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite"):
+        for fb in ("gemini-2.5-flash", "gemini-2.5-flash-lite"):
             if fb not in seen:
                 seen.add(fb)
                 models.append(fb)
@@ -1057,7 +1057,7 @@ def _vision_guard_video_grid(
     if not frames:
         return False, "no_frames"
     if len(frames) == 1:
-        return _vision_guard_check(frames[0], allow_humans, allow_animals, expected_scene, narration_ar, require_gemini=True)
+        return _vision_guard_check(frames[0], allow_humans, allow_animals, expected_scene, narration_ar, require_gemini=False)
 
     try:
         grid = Image.new("RGB", (540, 960), (0, 0, 0))
@@ -1134,9 +1134,11 @@ Return ONLY JSON:
             return False, str(res.get("reason", "video_grid_rejected"))
         return True, "ok"
 
-    if _frames_have_human(frames):
+    if (not allow_humans) and _frames_have_human(frames):
         return False, "local_cv_detected_human"
-    return False, "gemini_unavailable_for_video_grid"
+    if _frames_have_burned_text(frames):
+        return False, "local_ocr_detected_text"
+    return True, "local_checked"
 
 
 def _pull_from_bank_by_origins(
@@ -1276,22 +1278,16 @@ def _store_clip_to_bank(
                 stock_id=stock_id,
                 audio_profile=sfx_profile or "none",
                 origin=origin,
+                keywords_ar=keywords_ar[:160] if keywords_ar else "",
             )
             if rec and rec.get("file_id"):
                 _RUNTIME_STATE["run_used_fids"].add(rec["file_id"])
                 _RUNTIME_STATE["bank_state"] = telegram_bank.load_bank_state()
-                if keywords_ar:
-                    st = _RUNTIME_STATE["bank_state"]
-                    for e in st.get("clips", {}).get(clean_tag, []):
-                        if isinstance(e, dict) and e.get("file_id") == rec["file_id"]:
-                            e["keywords_ar"] = keywords_ar[:160]
-                    telegram_bank.save_bank_state(st)
         except Exception as e:
             print(f"   ⚠️ تعذر حفظ #{clean_tag} بالمخزن: {str(e)[:80]}", flush=True)
 
 
 def _target_shots_for_duration(c_dur: float, is_quran: bool) -> int:
-    # توازن مثالي: شرائح بطول 5-6.5 ثوانٍ دون إكثار يبطئ البناء
     if c_dur < 8.5:
         return 1
     if c_dur < 15.0:
@@ -1937,12 +1933,16 @@ def _get_gradio_client(space_id: str, hf_token: str | None = None):
                     kwargs["token"] = hf_token
                 elif "hf_token" in sig.parameters:
                     kwargs["hf_token"] = hf_token
+            if "httpx_kwargs" in sig.parameters:
+                kwargs["httpx_kwargs"] = {"timeout": 240}
+            if "verbose" in sig.parameters:
+                kwargs["verbose"] = False
             client = GradioClient(space_id, **kwargs)
             with _STATE_LOCK:
                 has_api = space_id in _RUNTIME_STATE["space_apis"]
             if not has_api:
                 try:
-                    api_info = client.view_api(return_format="dict") or {}
+                    api_info = client.view_api(all_endpoints=True, return_format="dict") or {}
                 except Exception:
                     api_info = {}
                 with _STATE_LOCK:
@@ -2024,23 +2024,48 @@ def _build_gradio_kwargs(space_id: str, prompt: str, neg_prompt: str, seed: int,
         return None, None
 
     if image_file is not None:
-        ep_candidates = ("/generate_video", "/image_to_video", "/generate", "/infer", "/predict")
+        ep_name = None
+        for cname in ("/generate_video", "/image_to_video", "/generate", "/infer", "/predict"):
+            if cname in named:
+                pnames = {(p.get("parameter_name") or "").lower() for p in named[cname].get("parameters", [])}
+                if any("prompt" in n for n in pnames) and any(k in n for n in pnames for k in ("image", "img", "frame")):
+                    ep_name = cname
+                    break
+        if ep_name is None:
+            for cname, ep in named.items():
+                pnames = {(p.get("parameter_name") or "").lower() for p in ep.get("parameters", [])}
+                if any("prompt" in n for n in pnames) and any(k in n for n in pnames for k in ("image", "img", "frame")):
+                    ep_name = cname
+                    break
+        if ep_name is None:
+            ep_name = next(iter(named.keys()))
     else:
         ep_candidates = ("/infer", "/generate", "/predict", "/generate_image")
-    ep_name = next((c for c in ep_candidates if c in named), next(iter(named.keys())))
-    params = named[ep_name].get("parameters", [])
+        ep_name = next((c for c in ep_candidates if c in named), next(iter(named.keys())))
 
-    req_w = 576 if image_file is not None else int(w)
-    req_h = 1024 if image_file is not None else int(h)
+    params = named[ep_name].get("parameters", [])
+    req_w = 480 if image_file is not None else int(w)
+    req_h = 832 if image_file is not None else int(h)
 
     kwargs = {}
+    img_assigned = False
     for p in params:
         pname = (p.get("parameter_name") or "").lower()
         pdefault = p.get("parameter_default")
+        comp_type = f"{p.get('component', '')} {p.get('python_type', '')}".lower()
         if pname in ("gallery_images", "gallery"):
             continue
-        if image_file is not None and pname in ("image", "input_image", "img", "first_frame", "start_image", "input_img", "last_image", "end_image"):
+        if image_file is not None and (not img_assigned) and (
+            pname in ("image", "input_image", "img", "first_frame", "start_image", "input_img")
+            or ("image" in comp_type and "last" not in pname and "end" not in pname)
+        ):
             kwargs[p["parameter_name"]] = gradio_handle_file(str(image_file))
+            img_assigned = True
+        elif image_file is not None and pname in ("last_image", "end_image"):
+            if p.get("parameter_has_default"):
+                kwargs[p["parameter_name"]] = pdefault
+            else:
+                kwargs[p["parameter_name"]] = None
         elif pname in ("prompt", "positive_prompt", "caption"):
             kwargs[p["parameter_name"]] = prompt
         elif pname in ("negative_prompt", "neg_prompt"):
@@ -2049,32 +2074,38 @@ def _build_gradio_kwargs(space_id: str, prompt: str, neg_prompt: str, seed: int,
             kwargs[p["parameter_name"]] = int(seed)
         elif pname in ("randomize_seed", "random_seed"):
             kwargs[p["parameter_name"]] = False
-        elif pname == "width":
+        elif pname in ("width", "output_width"):
             kwargs[p["parameter_name"]] = req_w
-        elif pname == "height":
+        elif pname in ("height", "output_height"):
             kwargs[p["parameter_name"]] = req_h
+        elif pname in ("prompt_upsampling", "rewrite_prompt"):
+            kwargs[p["parameter_name"]] = False
+        elif pname == "num_frames" and image_file is not None:
+            kwargs[p["parameter_name"]] = min(int(pdefault), 73) if isinstance(pdefault, (int, float)) else 49
         elif pname in ("num_inference_steps", "steps"):
             if image_file is not None:
                 kwargs[p["parameter_name"]] = pdefault if pdefault is not None else 6
+            elif "flux.2-klein" in sl:
+                kwargs[p["parameter_name"]] = 4
             elif "flux.1-dev" in sl:
                 kwargs[p["parameter_name"]] = 24
             elif "schnell" in sl:
                 kwargs[p["parameter_name"]] = 4
             else:
                 kwargs[p["parameter_name"]] = 12
-        elif pname in ("guidance_scale", "guidance", "guidance_scale_2"):
+        elif pname in ("guidance_scale", "guidance", "guidance_scale_2", "true_guidance_scale"):
             if image_file is not None and pdefault is not None:
                 kwargs[p["parameter_name"]] = pdefault
             else:
-                kwargs[p["parameter_name"]] = 0.0 if ("schnell" in sl or "z-image" in sl) else 3.5
+                kwargs[p["parameter_name"]] = 0.0 if ("schnell" in sl or "z-image" in sl) else (1.0 if "flux.2-klein" in sl else 3.5)
         elif pname == "resolution":
             enum_vals = (p.get("type") or {}).get("enum") or []
             chosen_res = next((ev for ev in enum_vals if "720x1280" in str(ev) or "9:16" in str(ev)), None)
             kwargs[p["parameter_name"]] = chosen_res or "720x1280 ( 9:16 )"
         elif pname == "aspect_ratio":
             kwargs[p["parameter_name"]] = "9:16"
-        elif pname in ("duration", "duration_seconds") and image_file is not None:
-            kwargs[p["parameter_name"]] = pdefault if pdefault is not None else 4.5
+        elif "duration" in pname and image_file is not None:
+            kwargs[p["parameter_name"]] = min(float(pdefault), 3.0) if isinstance(pdefault, (int, float)) else 3.0
         elif pname == "mode" and image_file is not None:
             kwargs[p["parameter_name"]] = "image-to-video"
         elif "parameter_default" in p and p.get("parameter_has_default", True):
@@ -2130,7 +2161,7 @@ def _call_deapi_video(prompt: str, seed: int, out_mp4: Path) -> bool:
                         subprocess.run(
                             [
                                 "ffmpeg", "-y", "-loglevel", "error", "-i", str(tmp),
-                                "-vf", f"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps={CINEMA_FPS},format=yuv420p,setsar=1",
+                                "-vf", f"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps={CINEMA_FPS},settb=AVTB,format=yuv420p,setsar=1",
                                 "-t", "5.0", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", str(out_mp4),
                             ],
                             check=True, capture_output=True, timeout=90,
@@ -2162,9 +2193,7 @@ def _call_gemini_image(prompt: str, out_path: Path) -> bool:
         return False
 
     image_models = (
-        "gemini-3.1-flash-image",
         "gemini-2.5-flash-image",
-        "gemini-3.1-flash-lite-image",
         "gemini-3.1-flash-image-preview",
     )
 
@@ -2514,7 +2543,7 @@ def _fallback_stock_media(
                                     subprocess.run(
                                         [
                                             "ffmpeg", "-y", "-loglevel", "error", "-ss", "0.5", "-i", str(tmp_vid), "-t", "5.0",
-                                            "-vf", f"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps={CINEMA_FPS},format=yuv420p,setsar=1",
+                                            "-vf", f"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps={CINEMA_FPS},settb=AVTB,format=yuv420p,setsar=1",
                                             "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", str(clip_5s),
                                         ],
                                         check=True, capture_output=True, timeout=60,
@@ -2584,7 +2613,7 @@ def _fallback_stock_media(
                                     subprocess.run(
                                         [
                                             "ffmpeg", "-y", "-loglevel", "error", "-ss", "0.5", "-i", str(tmp_vid), "-t", "5.0",
-                                            "-vf", f"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps={CINEMA_FPS},format=yuv420p,setsar=1",
+                                            "-vf", f"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps={CINEMA_FPS},settb=AVTB,format=yuv420p,setsar=1",
                                             "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", str(clip_5s),
                                         ],
                                         check=True, capture_output=True, timeout=60,
@@ -2642,7 +2671,7 @@ def _make_animated_atmospheric_video(out_mp4: Path, mood: str, seed: int):
         subprocess.run(
             [
                 "ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-t", "5.0", "-i", str(tmp_jpg),
-                "-vf", f"scale=1080:1920,zoompan=z='min(zoom+0.0022,1.18)':x='iw/2-(iw/zoom/2)+sin(on/24)*18':y='ih/2-(ih/zoom/2)+cos(on/26)*18':d={CINEMA_FPS*5}:s=720x1280:fps={CINEMA_FPS},format=yuv420p",
+                "-vf", f"scale=1080:1920,zoompan=z='min(zoom+0.0022,1.18)':x='iw/2-(iw/zoom/2)+sin(on/24)*18':y='ih/2-(ih/zoom/2)+cos(on/26)*18':d={CINEMA_FPS*5}:s=720x1280:fps={CINEMA_FPS},settb=AVTB,format=yuv420p",
                 "-t", "5.0", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-an", str(out_mp4),
             ],
             check=True, capture_output=True, timeout=60,
@@ -2701,7 +2730,7 @@ def generate_and_guard_shot(
         neg_prompt = NO_HUMANS_ADDON + neg_prompt
 
     base_seed = int(hashlib.md5(shot_id.encode("utf-8")).hexdigest()[:8], 16) % 2147483000
-    max_ai_draws = max(0, int(os.getenv("MAX_AI_DRAWS_PER_EP", "16")))
+    max_ai_draws = max(0, int(os.getenv("MAX_AI_DRAWS_PER_EP", "6")))
     with _STATE_LOCK:
         can_draw = (os.getenv("AI_DRAW_FIRST", "1") == "1") and (_RUNTIME_STATE["ai_draws_count"] < max_ai_draws)
 
@@ -2848,12 +2877,12 @@ def try_upgrade_hero_i2v(
 
             ex = ThreadPoolExecutor(max_workers=1)
             try:
-                res = ex.submit(_invoke).result(timeout=85)
+                res = ex.submit(_invoke).result(timeout=110)
                 vid = _extract_media_path(res, work_dir, f"raw_i2v_{shot_id}")
                 if vid and vid.exists() and vid.stat().st_size > 25000:
                     vf = (
                         f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
-                        f"fps={CINEMA_FPS},eq=contrast=1.07:saturation=1.10,vignette=PI/6,format=yuv420p,setsar=1"
+                        f"fps={CINEMA_FPS},settb=AVTB,eq=contrast=1.05:saturation=1.08,vignette=PI/7,format=yuv420p,setsar=1"
                     )
                     subprocess.run(
                         [
@@ -2926,7 +2955,7 @@ def try_upgrade_hero_i2v(
 def _render_seamless_video_subclip(src_vid: Path, out_mp4: Path, render_dur: float, W: int, H: int):
     vf_base = (
         f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
-        f"fps={CINEMA_FPS},eq=contrast=1.07:saturation=1.10,vignette=PI/6,format=yuv420p,setsar=1"
+        f"fps={CINEMA_FPS},settb=AVTB,format=yuv420p,setsar=1"
     )
     vid_dur = _get_vid_dur(src_vid)
     if 0.8 <= vid_dur < (render_dur - 0.15):
@@ -2935,7 +2964,7 @@ def _render_seamless_video_subclip(src_vid: Path, out_mp4: Path, render_dur: flo
             subprocess.run(
                 [
                     "ffmpeg", "-y", "-loglevel", "error", "-i", str(src_vid),
-                    "-filter_complex", "[0:v]split[f][b];[b]reverse[r];[f][r]concat=n=2:v=1:a=0[v]",
+                    "-filter_complex", f"[0:v]fps={CINEMA_FPS},split[f][b];[b]reverse[r];[f][r]concat=n=2:v=1:a=0,settb=AVTB[v]",
                     "-map", "[v]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-an", str(pp_mp4),
                 ],
                 check=True, capture_output=True, timeout=60,
@@ -3015,7 +3044,7 @@ def prepare_and_render_episode_chunks(
             if not is_mp4 and needs_i2v:
                 i2v_candidates.append((seg_idx, c_idx, s_idx, float(sh["duration"])))
 
-    max_i2v = max(2, int(os.getenv("MAX_HERO_I2V_SHOTS", "16")))
+    max_i2v = max(2, int(os.getenv("MAX_HERO_I2V_SHOTS", "6")))
     max_i2v_sec = max(120, int(os.getenv("MAX_I2V_EPISODE_SEC", "360")))
     i2v_t0 = time.time()
 
@@ -3143,14 +3172,14 @@ def prepare_and_render_episode_chunks(
                 inputs = []
                 for sc in sub_clips:
                     inputs.extend(["-i", str(sc)])
-                filters = []
-                last_tag = "[0:v]"
+                filters = [f"[{i}:v]fps={CINEMA_FPS},settb=AVTB[s{i}]" for i in range(len(sub_clips))]
+                last_tag = "[s0]"
                 offset = 0.0
                 for k in range(len(sub_clips) - 1):
                     offset += float(shots_scaled[k]["duration"])
                     trans = XFADE_TYPES[(seg_idx + c_idx + k) % len(XFADE_TYPES)]
                     out_tag = "[vout]" if k == len(sub_clips) - 2 else f"[vx{k}]"
-                    filters.append(f"{last_tag}[{k+1}:v]xfade=transition={trans}:duration={fade_dur:.3f}:offset={offset:.3f}{out_tag}")
+                    filters.append(f"{last_tag}[s{k+1}]xfade=transition={trans}:duration={fade_dur:.3f}:offset={offset:.3f}{out_tag}")
                     last_tag = out_tag
 
                 subprocess.run(
