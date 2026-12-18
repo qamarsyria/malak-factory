@@ -1,7 +1,7 @@
 {
-  "run_count": 27,
+  "run_count": 28,
   "adhkar_slot_idx": 3,
-  "last_cta_idx": 8,
+  "last_cta_idx": 14,
   "used_ids": {
     "fiqh": [
       "binbaz-17232",
@@ -25,7 +25,8 @@
       "ayah-002-280",
       "ayah-017-088",
       "ayah-076-020",
-      "ayah-027-057"
+      "ayah-027-057",
+      "ayah-006-033"
     ],
     "adhkar": [
       "adhkar-sabah-0024",
@@ -43,5 +44,6 @@
       "dua-rizq-barakah",
       "dua-mercy-deceased"
     ]
-  }
+  },
+  "last_publish_utc": "2026-12-18 08:42"
 }
