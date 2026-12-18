@@ -1,11 +1,9 @@
 """
 story_audio.py — المرحلة 4: بناء الصوت + الترجمة النصية المتزامنة (مشترك لليوميات والقصص)
 - السرد يُولَّد مرة واحدة ويُشارك بين كل النسخ لتوفير حصة Gemini.
-- يضبط التشكيل الصوتي ويفرض نطق اسم القناة بدون شدة على اللام (مَلَاكُ المَعْرِفَةِ).
-- يولّد ترجمة إنكليزية نصية دقيقة لكل شريحة غير قرآنية (text_en) لتظهر على الشاشة فقط دون نطق صوتي.
-- يستثني نصوص القرآن الكريم (type == "quran") من الترجمة تماماً.
-- يختار قارئ القرآن عشوائياً بين (الدوسري، المعيقلي، القطامي، الحصري)، مع تخصيص الدوسري لآيات الغضب والتهديد والوعيد.
-- يفحص نهايات ملفات الآيات: إذا وصل القارئ آيتين بنفس واحد بدون وقف يدمجهما معاً دون بتر، وإذا بُترت نهاية الآية الأخيرة ينتقل لقارئ يقف وقفاً سليماً.
+- يدعم تكرار الأذكار صوتياً فعلياً حسب العدد المطلوب (repeat).
+- يدعم التعوذ قبل الآية في اليوميات مع اختيار القارئ البشري (إذا المدة <= 57ث) أو التحويل التلقائي لتلاوة Gemini + صدى المسجد لليوتيوب لتجنب الحظر.
+- يحافظ على التوافق الكامل مع ورك فلو القصص (--mode all3 / social / yt).
 """
 
 import os
@@ -550,17 +548,18 @@ def get_simple_ayah_text(surah: int, ayah: int) -> str:
     key = f"{surah}:{ayah}"
     if key in QURAN_SIMPLE_CACHE:
         return QURAN_SIMPLE_CACHE[key]
-    try:
-        r = requests.get(f"https://api.alquran.cloud/v1/surah/{surah}/quran-simple", timeout=15)
-        if r.status_code == 200:
-            for item in r.json().get("data", {}).get("ayahs", []):
-                a_num = int(item.get("numberInSurah", 0))
-                if a_num:
-                    QURAN_SIMPLE_CACHE[f"{surah}:{a_num}"] = (item.get("text") or "").strip()
-            if key in QURAN_SIMPLE_CACHE:
-                return QURAN_SIMPLE_CACHE[key]
-    except Exception as e:
-        print(f"   ⚠️ تعذر جلب النص الإملائي للآية {key}: {e}", flush=True)
+    for edition in ("quran-simple-enhanced", "quran-simple"):
+        try:
+            r = requests.get(f"https://api.alquran.cloud/v1/surah/{surah}/{edition}", timeout=15)
+            if r.status_code == 200:
+                for item in r.json().get("data", {}).get("ayahs", []):
+                    a_num = int(item.get("numberInSurah", 0))
+                    if a_num:
+                        QURAN_SIMPLE_CACHE[f"{surah}:{a_num}"] = (item.get("text") or "").strip()
+                if key in QURAN_SIMPLE_CACHE:
+                    return QURAN_SIMPLE_CACHE[key]
+        except Exception:
+            continue
 
     _load_local_uthmani_cache()
     return QURAN_LOCAL_CACHE.get(key, "")
@@ -725,11 +724,6 @@ def download_human_ayah(surah: int, ayah: int, reciter_id: str, out_path: Path) 
 
 
 def _has_clean_waqf(raw_audio: Path) -> bool:
-    """
-    يفحص نهاية ملف الآية الأصلي قبل أي قص أو معالجة:
-    - إذا انتهى الصوت بهدوء/تلاشي طبيعي للوقف (Waqf) يعيد True.
-    - إذا بُتر الملف في ذروة الصوت لأن القارئ وصلها بالآية التالية بنفس واحد (Wasl) يعيد False.
-    """
     try:
         r = subprocess.run(
             [
@@ -754,8 +748,7 @@ def _has_clean_waqf(raw_audio: Path) -> bool:
                 return -90.0
             return 20.0 * math.log10(math.sqrt(mean_sq) / 32768.0)
 
-        # قياس مستوى الصوت النشط للآية (متجاهلاً الأجزاء الصامتة)
-        win = 400  # 25ms
+        win = 400
         active_dbs = []
         for i in range(0, n - win, win):
             db = _rms_db(samples[i:i + win])
@@ -768,7 +761,6 @@ def _has_clean_waqf(raw_audio: Path) -> bool:
         last_50ms_db = _rms_db(samples[-800:])
         last_120ms_db = _rms_db(samples[-1920:])
 
-        # الوقف السليم يظهر فيه سكون/تلاشي واضح في آخر 50-120ms
         if last_50ms_db <= -38.0:
             return True
         if last_120ms_db <= -35.0 and last_50ms_db <= (active_mean_db - 10.0):
@@ -799,13 +791,11 @@ def _download_raw_ayah_with_variants(
 
 
 def _build_seamless_merged_wav(raw_mp3_list: list[Path], out_norm_wav: Path, work: Path):
-    """يدمج آيتين أو أكثر وصلهما القارئ بنفس واحد دون ترك أي فراغ أو قطع بينهما."""
     if out_norm_wav.exists() and out_norm_wav.stat().st_size > 1000:
         return
     inner_wavs: list[Path] = []
     for idx, mp3 in enumerate(raw_mp3_list):
         dw = work / f"merge_part_{out_norm_wav.stem}_{idx}.wav"
-        # نحذف فقط الصمت الرقمي/الزائد عند حدود التوصيل (< -52dB) كي يبقى النَفَس متصلاً بسلاسة
         af_parts = []
         if idx > 0:
             af_parts.append("silenceremove=start_periods=1:start_duration=0:start_threshold=-52dB")
@@ -842,11 +832,6 @@ def _prepare_clean_quran_groups(
     work: Path,
     prefix: str,
 ) -> tuple[dict, list[tuple[list[int], Path]]]:
-    """
-    يجهّز مجموعات الآيات للقارئ المختار:
-    - إذا بُترت نهاية الآية الأخيرة عند القارئ (وصلها بما بعد المقطع)، ننتقل أولاً لقارئ يقف وقفاً سليماً (مثل الحصري).
-    - إذا وصل القارئ آيتين متتاليتين داخل نفس المقطع بدون وقف، ندمجهما في نفسٍ واحد متصل.
-    """
     candidates = [preferred_reciter]
     if RECITER_HUSARY["id"] != preferred_reciter["id"]:
         candidates.append(RECITER_HUSARY)
@@ -875,13 +860,12 @@ def _prepare_clean_quran_groups(
         if best_partial is None:
             best_partial = (used_var, raw_files, waqf_flags)
 
-        # الأهم: أن تنتهي الآية الأخيرة في المقطع بوقف سليم حتى لا تُبتر نهاية المقطع
         if waqf_flags[-1]:
             chosen_data = (used_var, raw_files, waqf_flags)
             break
         else:
             print(
-                f"   ⚠️ القارئ ({used_var['name']}) وصل نهاية الآية {surah}:{ayahs[-1]} بدون وقف — تجربة قارئ آخر للوقف السليم...",
+                f"   ⚠️ القارئ ({used_var['name']}) وصل نهاية الآية {surah}:{ayahs[-1]} بدون وقف — تجربة قارئ آخر...",
                 flush=True,
             )
 
@@ -892,7 +876,6 @@ def _prepare_clean_quran_groups(
 
     used_rec, raw_files, waqf_flags = chosen_data
 
-    # تجميع الآيات المتصلة (Wasl) داخل نفس المقطع
     groups_raw: list[tuple[list[int], list[Path]]] = []
     cur_a = [ayahs[0]]
     cur_f = [raw_files[0]]
@@ -977,7 +960,6 @@ def normalize_wav(input_path: str, output_wav: str, gentle_loudnorm: bool = Fals
 
 
 def split_text(text: str, max_plain_chars: int = 165) -> list[str]:
-    """يقسّم النص بناءً على عدد الحروف الصافية (بدون التشكيل) لتناسق البطاقات والترجمة."""
     sentences = [s.strip() for s in re.split(r"(?<=[.!؟])\s+", text) if s.strip()]
 
     granular: list[str] = []
@@ -1026,6 +1008,71 @@ def _export_final_mp3(wav_list: list[Path], out_mp3: str, work: Path):
         ["ffmpeg", "-y", "-i", str(merged_wav), "-c:a", "libmp3lame", "-b:a", "96k", str(out_mp3)],
         check=True, capture_output=True, timeout=300,
     )
+
+
+def _build_human_istiadha_entry(
+    idx: int, reciter: dict, ep_cache: Path, prefix: str = "soc"
+) -> tuple[Path, dict] | None:
+    url = f"{QURAN_BASE_URL}/{reciter['id']}/audhubillah.mp3"
+    raw_mp3 = ep_cache / f"{prefix}_{reciter['id']}_istiadha.mp3"
+    norm_wav = ep_cache / f"{prefix}_{reciter['id']}_istiadha_norm.wav"
+    if not norm_wav.exists() or norm_wav.stat().st_size < 1000:
+        if not raw_mp3.exists() or raw_mp3.stat().st_size < 1000:
+            try:
+                r = requests.get(url, timeout=18)
+                if r.status_code == 200 and len(r.content) > 2000:
+                    raw_mp3.write_bytes(r.content)
+            except Exception:
+                pass
+        if not raw_mp3.exists() or raw_mp3.stat().st_size < 1000:
+            return None
+        if not (1.0 <= get_dur(raw_mp3) <= 9.0):
+            raw_mp3.unlink(missing_ok=True)
+            return None
+        normalize_wav(str(raw_mp3), str(norm_wav), gentle_loudnorm=True, volume_mult=RECITER_VOLUME_MULT)
+    if not norm_wav.exists() or norm_wav.stat().st_size < 1000:
+        return None
+    dur = get_dur(norm_wav)
+    meta = {
+        "index": idx,
+        "type": "narration",
+        "display": "",
+        "reciter": "",
+        "chunks": [{
+            "text": "أَعُوذُ بِاللَّهِ مِنَ الشَّيْطَانِ الرَّجِيمِ",
+            "text_en": "I seek refuge in Allah from the accursed Satan.",
+            "duration": round(dur + SILENCE_DUR, 3),
+        }],
+    }
+    return norm_wav, meta
+
+
+def _build_gemini_istiadha_entry(idx: int, ep_cache: Path, work: Path) -> tuple[Path, dict] | None:
+    isti_txt = "أَعُوذُ بِاللَّهِ مِنَ الشَّيْطَانِ الرَّجِيمِ"
+    h = hashlib.md5(f"{YT_QURAN_VOICE}:{isti_txt}".encode("utf-8")).hexdigest()[:8]
+    reverb_wav = ep_cache / f"yt_gemini_istiadha_{h}_mosque.wav"
+    if not reverb_wav.exists() or reverb_wav.stat().st_size < 1000:
+        temp_mp3 = work / "yt_q_istiadha.mp3"
+        dry_wav = work / "yt_q_istiadha_dry.wav"
+        if not generate_audio(isti_txt, str(temp_mp3), voice=YT_QURAN_VOICE):
+            return None
+        normalize_wav(str(temp_mp3), str(dry_wav), gentle_loudnorm=True, volume_mult=1.0)
+        if not apply_mosque_reverb(dry_wav, reverb_wav):
+            shutil.copyfile(dry_wav, reverb_wav)
+        time.sleep(0.4)
+    dur = get_dur(reverb_wav)
+    meta = {
+        "index": idx,
+        "type": "narration",
+        "display": "",
+        "reciter": "",
+        "chunks": [{
+            "text": isti_txt,
+            "text_en": "I seek refuge in Allah from the accursed Satan.",
+            "duration": round(dur + SILENCE_DUR, 3),
+        }],
+    }
+    return reverb_wav, meta
 
 
 def _build_gemini_quran_chunks(
@@ -1129,6 +1176,7 @@ def build_episode_audio(
         out_yt_gemini_mp3 = str(out_yt_mp3).replace(".mp3", "_gemini.mp3")
 
     ep = json.loads(Path(json_path).read_text(encoding="utf-8"))
+    is_daily = str(ep.get("story_id", "")).startswith("daily_")
 
     yt_quran_mode = os.getenv("YT_QURAN_MODE", "").strip().lower()
     if build_yt_gemini:
@@ -1136,7 +1184,7 @@ def build_episode_audio(
     elif yt_quran_mode in ("husary", "human", "real"):
         yt_quran_mode = "human"
     elif yt_quran_mode != "gemini":
-        yt_quran_mode = "gemini" if str(ep.get("story_id", "")).startswith("daily_") else "human"
+        yt_quran_mode = "auto" if is_daily else "human"
 
     work = Path(tempfile.mkdtemp(prefix="ep_audio_"))
     ep_name = Path(json_path).stem
@@ -1151,9 +1199,6 @@ def build_episode_audio(
     )
 
     segments_list = ep.get("segments", [])
-    yt_wavs, social_wavs, yt_gemini_wavs = [], [], []
-    yt_meta, social_meta, yt_gemini_meta = [], [], []
-
     title_ar = ep.get("title", "")
     title_hash = hashlib.md5(title_ar.encode("utf-8")).hexdigest()[:8]
     title_en = translate_title_en(title_ar, cache_file=ep_cache / f"title_en_v2_{title_hash}.txt")
@@ -1177,114 +1222,203 @@ def build_episode_audio(
         return chosen
 
     try:
+        # المرحلة 1: توليد وحساب مدة كل الفقرات غير القرآنية أولاً (لتقرير مدة اليوتيوب بدقة لآية وحكاية)
+        non_quran_built: dict[int, tuple[list[Path], dict]] = {}
+        exact_non_quran_dur = 0.0
+
         for idx, seg in enumerate(segments_list):
             stype = seg.get("type")
+            if stype not in ("narration", "teaser", "cta", "outro", "intro", "summary", "hadith", "fiqh", "adhkar", "dua"):
+                continue
 
-            if stype in ("narration", "teaser", "cta", "outro", "intro", "summary", "hadith", "fiqh", "adhkar", "dua"):
-                raw_text = sanitize_for_tts(seg.get("text", ""))
-                if not raw_text:
-                    continue
+            raw_text = sanitize_for_tts(seg.get("text", ""))
+            if not raw_text:
+                continue
 
-                seg_voice = seg.get("voice") or VOICE_BY_TYPE.get(stype, "Charon")
-                print(f"   🎙️ الفقرة {idx} [{stype}] ← النبرة: {seg_voice}", flush=True)
+            seg_voice = seg.get("voice") or VOICE_BY_TYPE.get(stype, "Charon")
+            rep = max(1, min(4, int(seg.get("repeat", 1) or 1))) if stype == "adhkar" else 1
+            print(f"   🎙️ الفقرة {idx} [{stype}] ← النبرة: {seg_voice}" + (f" (تكرار ×{rep})" if rep > 1 else ""), flush=True)
 
-                txt_md5 = hashlib.md5(raw_text.encode("utf-8")).hexdigest()[:8]
-                diac_cache = ep_cache / f"seg_{idx}_diac_v4_{txt_md5}.txt"
-                diac_text = smart_diacritize(raw_text, cache_file=diac_cache)
-                chunks = [
-                    c for c in split_text(diac_text)
-                    if c.strip() and re.search(r"[\u0621-\u064A]", c)
-                ]
-                if not chunks:
-                    continue
+            txt_md5 = hashlib.md5(raw_text.encode("utf-8")).hexdigest()[:8]
+            diac_cache = ep_cache / f"seg_{idx}_diac_v4_{txt_md5}.txt"
+            diac_text = smart_diacritize(raw_text, cache_file=diac_cache)
+            chunks = [
+                c for c in split_text(diac_text)
+                if c.strip() and re.search(r"[\u0621-\u064A]", c)
+            ]
+            if not chunks:
+                continue
 
-                en_hash = hashlib.md5(("||".join(chunks)).encode("utf-8")).hexdigest()[:8]
-                en_cache = ep_cache / f"seg_{idx}_en_v2_{en_hash}.json"
-                en_chunks = translate_chunks_batch(chunks, stype, raw_text, cache_file=en_cache)
+            en_hash = hashlib.md5(("||".join(chunks)).encode("utf-8")).hexdigest()[:8]
+            en_cache = ep_cache / f"seg_{idx}_en_v2_{en_hash}.json"
+            en_chunks = translate_chunks_batch(chunks, stype, raw_text, cache_file=en_cache)
 
-                chunk_timings = []
-                for c_idx, chunk in enumerate(chunks):
-                    text_hash = hashlib.md5(f"{seg_voice}:{chunk}".encode("utf-8")).hexdigest()[:8]
-                    cached_wav = ep_cache / f"seg_{idx}_{c_idx}_{text_hash}.wav"
+            base_wavs: list[Path] = []
+            base_timings: list[dict] = []
+            for c_idx, chunk in enumerate(chunks):
+                text_hash = hashlib.md5(f"{seg_voice}:{chunk}".encode("utf-8")).hexdigest()[:8]
+                cached_wav = ep_cache / f"seg_{idx}_{c_idx}_{text_hash}.wav"
 
-                    if not cached_wav.exists() or cached_wav.stat().st_size < 1000:
-                        temp_mp3 = work / f"temp_{idx}_{c_idx}.mp3"
-                        if not generate_audio(chunk, str(temp_mp3), voice=seg_voice):
-                            raise RuntimeError(f"❌ فشل توليد صوت السرد للمقطع {idx}:{c_idx}")
-                        normalize_wav(str(temp_mp3), str(cached_wav), gentle_loudnorm=True, volume_mult=1.0)
-                        time.sleep(0.5)
+                if not cached_wav.exists() or cached_wav.stat().st_size < 1000:
+                    temp_mp3 = work / f"temp_{idx}_{c_idx}.mp3"
+                    if not generate_audio(chunk, str(temp_mp3), voice=seg_voice):
+                        raise RuntimeError(f"❌ فشل توليد صوت السرد للمقطع {idx}:{c_idx}")
+                    normalize_wav(str(temp_mp3), str(cached_wav), gentle_loudnorm=True, volume_mult=1.0)
+                    time.sleep(0.5)
 
-                    dur = get_dur(cached_wav)
-                    if build_yt:
-                        yt_wavs.extend([cached_wav, silence_path])
-                    if build_social:
-                        social_wavs.extend([cached_wav, silence_path])
-                    if build_yt_gemini:
-                        yt_gemini_wavs.extend([cached_wav, silence_path])
+                dur = get_dur(cached_wav)
+                base_wavs.extend([cached_wav, silence_path])
+                base_timings.append({
+                    "text": chunk,
+                    "text_en": en_chunks[c_idx] if c_idx < len(en_chunks) else "",
+                    "duration": round(dur + SILENCE_DUR, 3),
+                })
 
-                    chunk_timings.append({
-                        "text": chunk,
-                        "text_en": en_chunks[c_idx] if c_idx < len(en_chunks) else "",
-                        "duration": round(dur + SILENCE_DUR, 3),
+            seg_wavs: list[Path] = []
+            chunk_timings: list[dict] = []
+            for _ in range(rep):
+                seg_wavs.extend(base_wavs)
+                chunk_timings.extend(dict(t) for t in base_timings)
+
+            if chunk_timings:
+                exact_non_quran_dur += sum(float(t["duration"]) for t in chunk_timings)
+                meta_entry = {
+                    "index": idx,
+                    "type": stype,
+                    "display": "",
+                    "reciter": "",
+                    "chunks": chunk_timings,
+                }
+                non_quran_built[idx] = (seg_wavs, meta_entry)
+
+        # المرحلة 2: تجميع المسارات ومعالجة القرآن والتعوذ والمدة
+        yt_wavs, social_wavs, yt_gemini_wavs = [], [], []
+        yt_meta, social_meta, yt_gemini_meta = [], [], []
+
+        for idx, seg in enumerate(segments_list):
+            if idx in non_quran_built:
+                seg_wavs, meta_entry = non_quran_built[idx]
+                if build_yt:
+                    yt_wavs.extend(seg_wavs)
+                    yt_meta.append(meta_entry)
+                if build_social:
+                    social_wavs.extend(seg_wavs)
+                    social_meta.append(meta_entry)
+                if build_yt_gemini:
+                    yt_gemini_wavs.extend(seg_wavs)
+                    yt_gemini_meta.append(meta_entry)
+                continue
+
+            if seg.get("type") != "quran":
+                continue
+
+            s = int(seg.get("surah") or 0)
+            ayahs = [int(a) for a in (seg.get("ayah_numbers") or []) if str(a).isdigit()]
+            sname = str(seg.get("surah_name", "")).strip()
+            if not s or not ayahs:
+                continue
+            display = seg.get("display") or (f"{sname}: {ayahs[0]}" if sname else f"{s}:{ayahs[0]}")
+            need_istiadha = bool(seg.get("include_istiadha", False))
+
+            is_wrath = _is_wrath_or_threat_ayah(s, ayahs, sname, ep_cache)
+            if is_wrath:
+                chosen_reciter = RECITER_DOSARI
+                last_reciter_id = RECITER_DOSARI["id"]
+                tone_label = "🔥 آيات غضب/وعيد/تهديد"
+            else:
+                chosen_reciter = next_random_real_reciter()
+                tone_label = "🎲 اختيار عشوائي"
+
+            # تجهيز الصوت البشري أولاً للسوشيال (والتحقق من المدة)
+            human_tmp_wavs: list[Path] = []
+            human_entries: list[dict] = []
+
+            if build_social or yt_quran_mode in ("human", "auto"):
+                used_rec, groups_wav = _prepare_clean_quran_groups(
+                    s, ayahs, chosen_reciter, ep_cache, work, prefix="soc" if build_social else "yt"
+                )
+                if need_istiadha:
+                    isti = _build_human_istiadha_entry(idx, used_rec, ep_cache, prefix="soc")
+                    if isti:
+                        iw, im = isti
+                        human_tmp_wavs.extend([iw, silence_path])
+                        human_entries.append(im)
+                        print(f"   🤲 التعوذ بصوت القارئ ({used_rec['name']})", flush=True)
+                    else:
+                        g_isti = _build_gemini_istiadha_entry(idx, ep_cache, work)
+                        if g_isti:
+                            iw, im = g_isti
+                            human_tmp_wavs.extend([iw, silence_path])
+                            human_entries.append(im)
+
+                q_chunks_h = []
+                for g_ayahs, norm_wav in groups_wav:
+                    human_tmp_wavs.extend([norm_wav, silence_path])
+                    lbl = f"{display} - آية {g_ayahs[0]}" if len(g_ayahs) == 1 else f"{display} - آيات {g_ayahs[0]}-{g_ayahs[-1]}"
+                    q_chunks_h.append({
+                        "surah": s,
+                        "ayah": g_ayahs[0],
+                        "ayah_numbers": g_ayahs,
+                        "surah_name": sname,
+                        "reciter": used_rec["name"],
+                        "text": lbl,
+                        "text_en": "",
+                        "duration": round(get_dur(norm_wav) + SILENCE_DUR, 3),
+                    })
+                if q_chunks_h:
+                    human_entries.append({
+                        "index": idx,
+                        "type": "quran",
+                        "surah": s,
+                        "surah_name": sname,
+                        "ayah_numbers": ayahs,
+                        "display": display,
+                        "reciter": used_rec["name"],
+                        "chunks": q_chunks_h,
                     })
 
-                if chunk_timings:
-                    meta_entry = {
-                        "index": idx,
-                        "type": stype,
-                        "display": "",
-                        "reciter": "",
-                        "chunks": chunk_timings,
-                    }
-                    if build_yt:
-                        yt_meta.append(meta_entry)
-                    if build_social:
-                        social_meta.append(meta_entry)
-                    if build_yt_gemini:
-                        yt_gemini_meta.append(meta_entry)
-
-            elif stype == "quran":
-                s = int(seg.get("surah") or 0)
-                ayahs = [int(a) for a in (seg.get("ayah_numbers") or []) if str(a).isdigit()]
-                sname = str(seg.get("surah_name", "")).strip()
-                if not s or not ayahs:
-                    continue
-                display = seg.get("display") or (f"{sname}: {ayahs[0]}" if sname else f"{s}:{ayahs[0]}")
-
-                is_wrath = _is_wrath_or_threat_ayah(s, ayahs, sname, ep_cache)
-                if is_wrath:
-                    chosen_reciter = RECITER_DOSARI
-                    last_reciter_id = RECITER_DOSARI["id"]
-                    tone_label = "🔥 آيات غضب/وعيد/تهديد"
-                else:
-                    chosen_reciter = next_random_real_reciter()
-                    tone_label = "🎲 اختيار عشوائي"
-
-                if build_yt:
-                    if yt_quran_mode == "gemini":
-                        entry = _build_gemini_quran_chunks(idx, s, ayahs, sname, display, ep_cache, work, silence_path, yt_wavs)
-                    else:
-                        print(f"   🎙️ آيات اليوتيوب {s}:{ayahs} ({tone_label}) → {chosen_reciter['name']}", flush=True)
-                        entry = _build_human_quran_chunks(
-                            idx, s, ayahs, sname, display,
-                            chosen_reciter, ep_cache, work, silence_path, yt_wavs, prefix="yt",
-                        )
-                    if entry:
-                        yt_meta.append(entry)
-
-                if build_yt_gemini:
-                    g_entry = _build_gemini_quran_chunks(idx, s, ayahs, sname, display, ep_cache, work, silence_path, yt_gemini_wavs)
-                    if g_entry:
-                        yt_gemini_meta.append(g_entry)
-
                 if build_social:
-                    print(f"   🎙️ آيات السوشيال {s}:{ayahs} ({tone_label}) → {chosen_reciter['name']}", flush=True)
-                    s_entry = _build_human_quran_chunks(
-                        idx, s, ayahs, sname, display,
-                        chosen_reciter, ep_cache, work, silence_path, social_wavs, prefix="soc",
-                    )
-                    if s_entry:
-                        social_meta.append(s_entry)
+                    print(f"   🎙️ آيات السوشيال {s}:{ayahs} ({tone_label}) → {used_rec['name']}", flush=True)
+                    social_wavs.extend(human_tmp_wavs)
+                    social_meta.extend(human_entries)
+
+            if build_yt:
+                use_gemini_for_yt = (yt_quran_mode == "gemini")
+                if yt_quran_mode == "auto":
+                    human_q_dur = sum(float(c["duration"]) for ent in human_entries for c in ent.get("chunks", []))
+                    projected_total = exact_non_quran_dur + human_q_dur
+                    if projected_total <= 57.0:
+                        print(f"   ✅ المدة الإجمالية بالصوت البشري ({projected_total:.1f}ث ≤ 57ث) — اعتماد القارئ البشري لليوتيوب أيضاً!", flush=True)
+                        use_gemini_for_yt = False
+                    else:
+                        print(f"   ⏱️ المدة بالصوت البشري ({projected_total:.1f}ث > 57ث) — التحويل التلقائي لتلاوة Gemini بالتشكيل الصارم + صدى المسجد لليوتيوب لتجنب الحظر!", flush=True)
+                        use_gemini_for_yt = True
+
+                if use_gemini_for_yt:
+                    if need_istiadha:
+                        g_isti = _build_gemini_istiadha_entry(idx, ep_cache, work)
+                        if g_isti:
+                            iw, im = g_isti
+                            yt_wavs.extend([iw, silence_path])
+                            yt_meta.append(im)
+                    g_ent = _build_gemini_quran_chunks(idx, s, ayahs, sname, display, ep_cache, work, silence_path, yt_wavs)
+                    if g_ent:
+                        yt_meta.append(g_ent)
+                else:
+                    print(f"   🎙️ آيات اليوتيوب {s}:{ayahs} ({tone_label}) → {chosen_reciter['name']}", flush=True)
+                    yt_wavs.extend(human_tmp_wavs)
+                    yt_meta.extend(human_entries)
+
+            if build_yt_gemini:
+                if need_istiadha:
+                    g_isti = _build_gemini_istiadha_entry(idx, ep_cache, work)
+                    if g_isti:
+                        iw, im = g_isti
+                        yt_gemini_wavs.extend([iw, silence_path])
+                        yt_gemini_meta.append(im)
+                g_ent2 = _build_gemini_quran_chunks(idx, s, ayahs, sname, display, ep_cache, work, silence_path, yt_gemini_wavs)
+                if g_ent2:
+                    yt_gemini_meta.append(g_ent2)
 
         def _save_track(wavs, mp3_out, meta_list, tag):
             if not wavs:
