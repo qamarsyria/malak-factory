@@ -1,14 +1,14 @@
-name: "🏭 مصنع شرائح بنك تلجرام (Kaggle GPU)"
+name: "🏭 مصنع شرائح فيديو القصص (Kaggle GPU)"
 
 on:
   workflow_dispatch:
     inputs:
       batch_size:
-        description: "عدد المراحل المتتالية (شريحة واحدة لكل مرحلة، افتراضي 4)"
+        description: "عدد شرائح الفيديو بالجلسة (الموصى به 2 لأعلى جودة مع Wan 2.2)"
         required: false
-        default: "4"
+        default: "2"
       batch_mode:
-        description: "نوع الشرائح (auto / wrath / miracles / overlay)"
+        description: "نوع شرائح القصص (auto / wrath / miracles / worlds / overlay)"
         required: false
         default: "auto"
         type: choice
@@ -16,15 +16,16 @@ on:
           - auto
           - wrath
           - miracles
+          - worlds
           - overlay
       force_reset:
-        description: "إجبار إيقاف/حذف الجلسة السابقة في كاجل وإعادة البدء فوراً"
+        description: "إجبار حذف الجلسة المعلّقة في كاجال وإعادة الدفع فوراً"
         required: false
         default: false
         type: boolean
   schedule:
-    # يعمل تلقائياً كل ساعتين (24/7) شريحة بشريحة مع مراقبة حية ومعالجة ذاتية للأخطاء
-    - cron: "0 */2 * * *"
+    # كل 3 ساعات (دقيقة 30) بعيداً عن تصادم المهام الأخرى
+    - cron: "30 */3 * * *"
 
 concurrency:
   group: kaggle-bank-factory
@@ -36,7 +37,7 @@ permissions:
 jobs:
   fill_telegram_bank:
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 60
     steps:
       - name: "📥 سحب المستودع"
         uses: actions/checkout@v4
@@ -51,7 +52,7 @@ jobs:
           pip install --upgrade -q pip
           pip install -q requests kaggle six
 
-      - name: "🏭 تشغيل مراحل Kaggle المتتالية (شريحة واحدة بكل مرحلة)"
+      - name: "🏭 تشغيل مصنع شرائح فيديو القصص على Kaggle"
         env:
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
           KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
@@ -61,15 +62,17 @@ jobs:
           TELEGRAM_REPORT_CHAT_ID: ${{ secrets.TELEGRAM_REPORT_CHAT_ID }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          KAGGLE_BANK_BATCH_SIZE: ${{ inputs.batch_size || '4' }}
-          KAGGLE_BATCH_MODE: ${{ inputs.batch_mode || 'auto' }}
+          KAGGLE_BANK_BATCH_SIZE: ${{ github.event.inputs.batch_size || inputs.batch_size || '2' }}
+          KAGGLE_BATCH_MODE: ${{ github.event.inputs.batch_mode || inputs.batch_mode || 'auto' }}
           KAGGLE_FORCE_RESET: ${{ (github.event_name == 'workflow_dispatch' && (inputs.force_reset == true || github.event.inputs.force_reset == 'true')) && '1' || '0' }}
           KAGGLE_WAIT: "1"
+          KAGGLE_BANK_MAX_WAIT_SEC: "2800"
+          KAGGLE_MAX_QUEUE_MIN: "35"
         run: |
           python -u scripts/trigger_kaggle_bank.py
           python -u scripts/telegram_bank.py status
 
-      - name: "💾 حفظ فهرس البنك والتشخيص وحالة الدفع"
+      - name: "💾 حفظ فهرس البنك وحالة الدفع"
         if: always()
         run: |
           git config --global http.version HTTP/1.1
