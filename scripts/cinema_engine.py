@@ -1,8 +1,8 @@
 """
-cinema_engine.py — محرك الواقعية السينمائية (تفسير السعدي+الميسر+ابن كثير | تزامن صوتي فعلي | حارس رباعي | تسريع متوازٍ | 24 FPS)
+cinema_engine.py — محرك الواقعية السينمائية العالمية (IMAX 70mm / ARRI Alexa 65 + Z-Image-Turbo / FLUX.2 + Wan 2.2)
 الترتيب الصارم لكل لقطة:
 1) مخزن تلجرام: الشرائح اليدوية والمرسومة سابقاً فقط (manual / ai_drawn) المفحوصة على 4 إطارات.
-2) الرسم بالذكاء الاصطناعي بأسلوب معزول لمزاج اللقطة + تحريك I2V متوازٍ (Wan 2.2) + فحص الشبكة الرباعية بعد التحريك.
+2) الرسم السينمائي العالمي بالذكاء الاصطناعي + تحريك I2V متوازٍ (Wan 2.2) + فحص الشبكة الرباعية بعد التحريك.
 3) عند تعذر الرسم أو I2V: مخزن تلجرام (stock) ثم فيديوهات Pexels / Pixabay الحقيقية فقط بالتوازي.
 4) المؤثرات الصوتية: تسجيلات طبيعية حقيقية خفيفة متزامنة بالثانية مع كل شريحة متحركة.
 """
@@ -91,39 +91,46 @@ _LAST_VISION_TS = 0.0
 
 STYLE_BY_MOOD = {
     "serenity_quran": (
-        "masterpiece luminous 3D nature and hyper-realistic cinema fusion, Unreal Engine 5.4 path-traced lighting, "
-        "deep emerald shadows contrasted with warm golden hour volumetric sunbeams, crystal clear water reflections, "
-        "lush foliage, atmospheric dawn mist, vertical 9:16 portrait framing, 8k ultra detailed, no text, no people, no fire"
+        "shot on IMAX 70mm film ARRI Alexa 65 anamorphic lens, National Geographic monumental physical realism, "
+        "deep emerald valley shadows contrasted with warm golden hour volumetric sunbeams, crystal-clear optical water reflections, "
+        "natural swaying foliage and dawn mist, crisp atmospheric depth, vertical 9:16 portrait composition, 8k raw cinema photograph, "
+        "no text, no people, no fire, no 3D render look, no CGI"
     ),
     "sacred_heritage": (
-        "masterpiece luminous 3D nature and hyper-realistic cinema fusion, Unreal Engine 5.4 path-traced lighting, "
-        "warm golden dawn sunbeams through lush valleys and calm crystal water, atmospheric morning mist, "
-        "vertical 9:16 portrait framing, 8k ultra detailed, no text, no people, no fire"
+        "shot on IMAX 70mm film ARRI Alexa 65 lens, real-world historical Middle Eastern landscape realism, "
+        "warm golden dawn sunbeams cutting through tranquil mountain valleys and clear crystal spring water, atmospheric morning mist, "
+        "crisp natural stone and foliage textures, vertical 9:16 portrait composition, 8k raw cinema photograph, "
+        "no text, no people, no fire, no 3D render look, no CGI"
     ),
     "cosmic_awe": (
-        "hyper-realistic deep space documentary cinema photography, vast luminous Milky Way starry sky and subtle cosmic dust "
-        "above serene dark mountain peaks or quiet desert horizon, crisp natural depth, "
-        "vertical 9:16 portrait framing, 8k ultra detailed, no text, no explosions, no fireballs, no people"
+        "shot on medium format full-frame astrophotography cinema lens, deep obsidian night sky filled with crisp razor-sharp Milky Way stars "
+        "and subtle luminous cosmic dust above silent dark jagged mountain peaks or quiet desert horizon, breathtaking real-world scale and depth, "
+        "vertical 9:16 portrait composition, 8k raw cinema photograph, no text, no explosions, no fireballs, no people, no CGI"
     ),
     "ancient_civilization": (
-        "hyper-realistic historical documentary cinema photography, sunlit desert sandstone canyons and ancient carved stone valleys, "
-        "warm golden hour directional sunlight, gentle drifting desert sand, "
-        "vertical 9:16 portrait framing, 8k ultra detailed, no text, no lush jungle waterfalls"
+        "shot on IMAX 70mm film ARRI Alexa 65 lens, National Geographic historical documentary cinema still, "
+        "monumental sunlit desert sandstone canyons and ancient carved stone valleys, warm directional golden hour sunlight casting crisp natural shadows, "
+        "fine windblown sand grains catching the light, vertical 9:16 portrait composition, 8k raw cinema photograph, "
+        "no text, no lush jungle waterfalls, no 3D render look, no CGI"
     ),
     "storm_trial": (
-        "hyper-realistic dramatic documentary cinema photography, towering dark thunderclouds, wind-swept desert dunes or stormy ocean swells, "
-        "authentic natural storm lighting, vertical 9:16 portrait framing, 8k ultra detailed, no text, no fantasy monsters, no people"
+        "shot on IMAX 70mm film ARRI Alexa 65 lens, dramatic real-world weather documentary cinematography, "
+        "towering bruised thunderclouds illuminated by natural lightning glow over surging dark ocean swells or sweeping desert sandstorms, "
+        "authentic high dynamic range natural lighting, vertical 9:16 portrait composition, 8k raw cinema photograph, "
+        "no text, no fantasy monsters, no people, no CGI"
     ),
     "wrath_torment": (
-        "hyper-realistic volcanic geology documentary photography, barren dark basalt cliffs and distant glowing magma cracks beneath heavy ash smoke, "
-        "scorching dry desert heat haze, crimson underground glow, vertical 9:16 portrait framing, 8k ultra detailed, "
-        "strictly no water, no waterfall, no river, no green foliage, no wings, no creatures, no mushroom explosion, no people"
+        "shot on IMAX 70mm film ARRI Alexa 65 low-angle monumental camera, raw volcanic geology documentary cinema still, "
+        "barren dark obsidian basalt cliffs and deep glowing crimson magma fissures visible through swirling dark ash smoke, "
+        "well-exposed fiery rim lighting illuminating every rock texture clearly (never pitch-black solid darkness), scorching dry heat distortion, "
+        "vertical 9:16 portrait composition, 8k raw cinema photograph, strictly no water, no waterfall, no river, no green foliage, "
+        "no wings, no creatures, no mushroom explosion, no people, no CGI"
     ),
 }
 
 MOTION_BY_MOOD = {
-    "serenity_quran": "smooth continuous fluid cinematic video motion, gentle water ripples, swaying green leaves, drifting golden mist and sunbeams, 24fps",
-    "sacred_heritage": "smooth continuous fluid cinematic video motion, gentle water flow, soft drifting dawn mist, warm light rays, 24fps",
+    "serenity_quran": "smooth continuous fluid cinematic film motion, gentle water ripples, swaying green leaves, drifting golden mist and sunbeams, 24fps",
+    "sacred_heritage": "smooth continuous fluid cinematic film motion, gentle water flow, soft drifting dawn mist, warm light rays, 24fps",
     "cosmic_awe": "slow majestic camera drift beneath slowly rotating starry Milky Way night sky, subtle drifting cosmic mist, 24fps",
     "ancient_civilization": "smooth documentary camera glide, wind blowing fine sand across sunlit sandstone canyons, realistic daylight, 24fps",
     "storm_trial": "dramatic rolling storm clouds, surging ocean waves or sweeping desert wind, natural atmospheric motion, 24fps",
@@ -138,14 +145,16 @@ NEGATIVE_BY_MOOD = {
 }
 
 CINEMATIC_HUMAN_STYLE = (
-    "hyper-realistic historical epic cinema photography with luminous golden hour volumetric lighting, "
-    "ordinary pre-modern Middle Eastern men in modest historical wool and linen robes and turbans, "
-    "dramatic natural candlelight or golden sunlight, deep cinematic contrast, expressive realistic storytelling, "
-    "vertical 9:16 portrait framing, 8k realistic film still, no text, no watermark, strictly zero women"
+    "shot on ARRI Alexa 65 50mm anamorphic prime lens, epic historical live-action cinema still, "
+    "ordinary pre-modern Middle Eastern men in weathered modest wool and linen robes and turbans, "
+    "realistic skin pores and natural fabric weave under golden hour sunlight or warm oil-lamp light, "
+    "rich chiaroscuro depth, vertical 9:16 portrait composition, 8k raw film photograph, "
+    "no text, no watermark, no CGI, no 3D render look, strictly zero women"
 )
 
 BASE_NEGATIVE = (
     "cartoon, comic, pop art, flat 2d, vector art, clipart, chibi, stick figure, sketch, "
+    "3d render, unreal engine, blender, plastic cgi, video game graphics, "
     "watercolor filter, cheap illustration, deformed hands, extra limbs, distorted face, "
     "modern car, airplane, skyscraper, electricity pole, neon sign, wristwatch, modern clothing, suit, jeans, "
     "gift ribbon, text, words, letters, watermark, logo, signature, border, book, notebook, diary, "
@@ -380,7 +389,7 @@ XFADE_TYPES = ("fade", "dissolve", "smoothleft", "smoothright")
 _DEFAULT_IMAGE_SPACES = [
     s.strip() for s in os.getenv(
         "HF_IMAGE_SPACES",
-        "black-forest-labs/FLUX.2-klein-9B,Tongyi-MAI/Z-Image-Turbo,black-forest-labs/FLUX.1-dev,black-forest-labs/FLUX.1-schnell",
+        "Tongyi-MAI/Z-Image-Turbo,black-forest-labs/FLUX.2-dev,black-forest-labs/FLUX.2-klein-9B,black-forest-labs/FLUX.1-dev",
     ).split(",") if s.strip()
 ]
 
@@ -2007,15 +2016,6 @@ def _build_gradio_kwargs(space_id: str, prompt: str, neg_prompt: str, seed: int,
             "shift": 3.0,
             "random_seed": False,
         }
-    if image_file is None and "flux.1-schnell" in sl:
-        return "/infer", {
-            "prompt": prompt,
-            "seed": int(seed),
-            "randomize_seed": False,
-            "width": int(w),
-            "height": int(h),
-            "num_inference_steps": 4,
-        }
 
     with _STATE_LOCK:
         api = _RUNTIME_STATE["space_apis"].get(space_id, {})
@@ -2047,6 +2047,15 @@ def _build_gradio_kwargs(space_id: str, prompt: str, neg_prompt: str, seed: int,
     req_w = 480 if image_file is not None else int(w)
     req_h = 832 if image_file is not None else int(h)
 
+    mode_choice_val = None
+    for p in params:
+        if (p.get("parameter_name") or "").lower() == "mode_choice":
+            enum_vals = (p.get("type") or {}).get("enum") or (p.get("python_type") or {}).get("enum") or []
+            for ev in enum_vals:
+                if any(k in str(ev).lower() for k in ("base", "regular", "30", "50")):
+                    mode_choice_val = ev
+                    break
+
     kwargs = {}
     img_assigned = False
     for p in params:
@@ -2062,14 +2071,13 @@ def _build_gradio_kwargs(space_id: str, prompt: str, neg_prompt: str, seed: int,
             kwargs[p["parameter_name"]] = gradio_handle_file(str(image_file))
             img_assigned = True
         elif image_file is not None and pname in ("last_image", "end_image"):
-            if p.get("parameter_has_default"):
-                kwargs[p["parameter_name"]] = pdefault
-            else:
-                kwargs[p["parameter_name"]] = None
+            kwargs[p["parameter_name"]] = pdefault if p.get("parameter_has_default") else None
         elif pname in ("prompt", "positive_prompt", "caption"):
             kwargs[p["parameter_name"]] = prompt
         elif pname in ("negative_prompt", "neg_prompt"):
             kwargs[p["parameter_name"]] = neg_prompt
+        elif pname == "mode_choice":
+            kwargs[p["parameter_name"]] = mode_choice_val if mode_choice_val is not None else pdefault
         elif pname == "seed":
             kwargs[p["parameter_name"]] = int(seed)
         elif pname in ("randomize_seed", "random_seed"):
@@ -2086,18 +2094,22 @@ def _build_gradio_kwargs(space_id: str, prompt: str, neg_prompt: str, seed: int,
             if image_file is not None:
                 kwargs[p["parameter_name"]] = pdefault if pdefault is not None else 6
             elif "flux.2-klein" in sl:
-                kwargs[p["parameter_name"]] = 4
-            elif "flux.1-dev" in sl:
-                kwargs[p["parameter_name"]] = 24
+                kwargs[p["parameter_name"]] = 28 if mode_choice_val else 4
+            elif "flux.2-dev" in sl or "flux.1-dev" in sl:
+                kwargs[p["parameter_name"]] = 28
             elif "schnell" in sl:
                 kwargs[p["parameter_name"]] = 4
             else:
-                kwargs[p["parameter_name"]] = 12
+                kwargs[p["parameter_name"]] = 20
         elif pname in ("guidance_scale", "guidance", "guidance_scale_2", "true_guidance_scale"):
             if image_file is not None and pdefault is not None:
                 kwargs[p["parameter_name"]] = pdefault
+            elif "flux.2-klein" in sl:
+                kwargs[p["parameter_name"]] = 4.0 if mode_choice_val else 1.0
+            elif "flux.2-dev" in sl or "flux.1-dev" in sl:
+                kwargs[p["parameter_name"]] = 3.5
             else:
-                kwargs[p["parameter_name"]] = 0.0 if ("schnell" in sl or "z-image" in sl) else (1.0 if "flux.2-klein" in sl else 3.5)
+                kwargs[p["parameter_name"]] = 0.0 if ("schnell" in sl or "z-image" in sl) else 3.5
         elif pname == "resolution":
             enum_vals = (p.get("type") or {}).get("enum") or []
             chosen_res = next((ev for ev in enum_vals if "720x1280" in str(ev) or "9:16" in str(ev)), None)
@@ -2161,8 +2173,8 @@ def _call_deapi_video(prompt: str, seed: int, out_mp4: Path) -> bool:
                         subprocess.run(
                             [
                                 "ffmpeg", "-y", "-loglevel", "error", "-i", str(tmp),
-                                "-vf", f"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps={CINEMA_FPS},settb=AVTB,format=yuv420p,setsar=1",
-                                "-t", "5.0", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", str(out_mp4),
+                                "-vf", f"scale=720:1280:flags=lanczos:force_original_aspect_ratio=increase,crop=720:1280,fps={CINEMA_FPS},settb=AVTB,format=yuv420p,setsar=1",
+                                "-t", "5.0", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", str(out_mp4),
                             ],
                             check=True, capture_output=True, timeout=90,
                         )
@@ -2193,8 +2205,8 @@ def _call_gemini_image(prompt: str, out_path: Path) -> bool:
         return False
 
     image_models = (
-        "gemini-2.5-flash-image",
         "gemini-3.1-flash-image-preview",
+        "gemini-2.5-flash-image",
     )
 
     for model_id in image_models:
@@ -2284,7 +2296,7 @@ def _call_zerogpu_image(prompt: str, neg_prompt: str, seed: int, out_path: Path)
 
             ex = ThreadPoolExecutor(max_workers=1)
             try:
-                res = ex.submit(_invoke).result(timeout=75)
+                res = ex.submit(_invoke).result(timeout=85)
                 media = _extract_media_path(res, out_path.parent, out_path.stem)
                 if media and _normalize_generated_image(media, out_path, 720, 1280):
                     return True
@@ -2310,29 +2322,32 @@ def _call_hf_inference_image(prompt: str, neg_prompt: str, out_path: Path) -> bo
     hf_token = _get_hf_token()
     if not HAS_HF_HUB or not hf_token or _RUNTIME_STATE["hf_inference_disabled"]:
         return False
-    try:
-        client = InferenceClient(token=hf_token, timeout=45)
-        img = client.text_to_image(
-            prompt=prompt,
-            negative_prompt=neg_prompt,
-            model="black-forest-labs/FLUX.1-schnell",
-            width=720,
-            height=1280,
-            num_inference_steps=4,
-        )
-        if isinstance(img, Image.Image):
-            tmp = out_path.with_suffix(f".hf_{threading.get_ident()}.png")
-            img.save(tmp)
-            ok = _normalize_generated_image(tmp, out_path, 720, 1280)
-            tmp.unlink(missing_ok=True)
-            return ok
-    except Exception as e:
-        msg = str(e).lower()
-        if any(k in msg for k in ("401", "402", "403", "credit", "payment", "subscribe", "unauthorized")):
-            if "401" in msg or "403" in msg:
-                _mark_hf_token_exhausted(hf_token, "HF Inf 401")
-            else:
-                _RUNTIME_STATE["hf_inference_disabled"] = True
+    for model_id, steps in (("black-forest-labs/FLUX.1-dev", 24), ("black-forest-labs/FLUX.1-schnell", 4)):
+        try:
+            client = InferenceClient(token=hf_token, timeout=55)
+            img = client.text_to_image(
+                prompt=prompt,
+                negative_prompt=neg_prompt,
+                model=model_id,
+                width=720,
+                height=1280,
+                num_inference_steps=steps,
+            )
+            if isinstance(img, Image.Image):
+                tmp = out_path.with_suffix(f".hf_{threading.get_ident()}.png")
+                img.save(tmp)
+                ok = _normalize_generated_image(tmp, out_path, 720, 1280)
+                tmp.unlink(missing_ok=True)
+                if ok:
+                    return True
+        except Exception as e:
+            msg = str(e).lower()
+            if any(k in msg for k in ("401", "402", "403", "credit", "payment", "subscribe", "unauthorized")):
+                if "401" in msg or "403" in msg:
+                    _mark_hf_token_exhausted(hf_token, "HF Inf 401")
+                else:
+                    _RUNTIME_STATE["hf_inference_disabled"] = True
+                return False
     return False
 
 
@@ -2382,7 +2397,7 @@ def _call_ai_horde_image(prompt: str, neg_prompt: str, seed: int, out_path: Path
     headers = {"apikey": api_key, "Client-Agent": "MalakAlMarifa:4.1:3d-engine", "Content-Type": "application/json"}
     payload = {
         "prompt": f"{prompt} ### {neg_prompt}",
-        "params": {"sampler_name": "k_euler_a", "width": 576, "height": 1024, "steps": 22, "cfg_scale": 6.5, "seed": str(seed), "n": 1},
+        "params": {"sampler_name": "k_euler_a", "width": 576, "height": 1024, "steps": 24, "cfg_scale": 6.5, "seed": str(seed), "n": 1},
         "nsfw": False, "censor_nsfw": True, "r2": True, "models": _get_photoreal_horde_models(),
     }
     try:
@@ -2543,8 +2558,8 @@ def _fallback_stock_media(
                                     subprocess.run(
                                         [
                                             "ffmpeg", "-y", "-loglevel", "error", "-ss", "0.5", "-i", str(tmp_vid), "-t", "5.0",
-                                            "-vf", f"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps={CINEMA_FPS},settb=AVTB,format=yuv420p,setsar=1",
-                                            "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", str(clip_5s),
+                                            "-vf", f"scale=720:1280:flags=lanczos:force_original_aspect_ratio=increase,crop=720:1280,fps={CINEMA_FPS},settb=AVTB,format=yuv420p,setsar=1",
+                                            "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", str(clip_5s),
                                         ],
                                         check=True, capture_output=True, timeout=60,
                                     )
@@ -2613,8 +2628,8 @@ def _fallback_stock_media(
                                     subprocess.run(
                                         [
                                             "ffmpeg", "-y", "-loglevel", "error", "-ss", "0.5", "-i", str(tmp_vid), "-t", "5.0",
-                                            "-vf", f"scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps={CINEMA_FPS},settb=AVTB,format=yuv420p,setsar=1",
-                                            "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", str(clip_5s),
+                                            "-vf", f"scale=720:1280:flags=lanczos:force_original_aspect_ratio=increase,crop=720:1280,fps={CINEMA_FPS},settb=AVTB,format=yuv420p,setsar=1",
+                                            "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", str(clip_5s),
                                         ],
                                         check=True, capture_output=True, timeout=60,
                                     )
@@ -2666,13 +2681,13 @@ def _make_animated_atmospheric_video(out_mp4: Path, mood: str, seed: int):
         x, y = rng.randint(20, W - 20), rng.randint(20, H - 20)
         cv2.circle(arr, (x, y), 1, (140, 200, 235), -1)
     arr = cv2.GaussianBlur(arr, (3, 3), 0)
-    cv2.imwrite(str(tmp_jpg), arr, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
+    cv2.imwrite(str(tmp_jpg), arr, [int(cv2.IMWRITE_JPEG_QUALITY), 94])
     try:
         subprocess.run(
             [
                 "ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-t", "5.0", "-i", str(tmp_jpg),
                 "-vf", f"scale=1080:1920,zoompan=z='min(zoom+0.0022,1.18)':x='iw/2-(iw/zoom/2)+sin(on/24)*18':y='ih/2-(ih/zoom/2)+cos(on/26)*18':d={CINEMA_FPS*5}:s=720x1280:fps={CINEMA_FPS},settb=AVTB,format=yuv420p",
-                "-t", "5.0", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-an", str(out_mp4),
+                "-t", "5.0", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-an", str(out_mp4),
             ],
             check=True, capture_output=True, timeout=60,
         )
@@ -2687,7 +2702,7 @@ def _normalize_generated_image(src_path: Path, dst_path: Path, W: int, H: int) -
             if min(im.size) < 320:
                 return False
             im = ImageOps.fit(im, (W, H), method=Image.Resampling.LANCZOS)
-            im.save(dst_path, "JPEG", quality=94)
+            im.save(dst_path, "JPEG", quality=96)
         return dst_path.exists() and dst_path.stat().st_size > 15000
     except Exception:
         return False
@@ -2881,14 +2896,15 @@ def try_upgrade_hero_i2v(
                 vid = _extract_media_path(res, work_dir, f"raw_i2v_{shot_id}")
                 if vid and vid.exists() and vid.stat().st_size > 25000:
                     vf = (
-                        f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
-                        f"fps={CINEMA_FPS},settb=AVTB,eq=contrast=1.05:saturation=1.08,vignette=PI/7,format=yuv420p,setsar=1"
+                        f"scale={W}:{H}:flags=lanczos:force_original_aspect_ratio=increase,crop={W}:{H},"
+                        f"unsharp=5:5:0.35:5:5:0.0,fps={CINEMA_FPS},settb=AVTB,"
+                        f"eq=contrast=1.05:saturation=1.08,vignette=PI/7,format=yuv420p,setsar=1"
                     )
                     subprocess.run(
                         [
                             "ffmpeg", "-y", "-stream_loop", "-1", "-i", str(vid),
                             "-t", f"{max(4.5, target_dur):.3f}", "-vf", vf,
-                            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-an", str(out_mp4),
+                            "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-an", str(out_mp4),
                         ],
                         check=True, capture_output=True, timeout=90,
                     )
@@ -2954,7 +2970,7 @@ def try_upgrade_hero_i2v(
 
 def _render_seamless_video_subclip(src_vid: Path, out_mp4: Path, render_dur: float, W: int, H: int):
     vf_base = (
-        f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
+        f"scale={W}:{H}:flags=lanczos:force_original_aspect_ratio=increase,crop={W}:{H},"
         f"fps={CINEMA_FPS},settb=AVTB,format=yuv420p,setsar=1"
     )
     vid_dur = _get_vid_dur(src_vid)
@@ -2965,7 +2981,7 @@ def _render_seamless_video_subclip(src_vid: Path, out_mp4: Path, render_dur: flo
                 [
                     "ffmpeg", "-y", "-loglevel", "error", "-i", str(src_vid),
                     "-filter_complex", f"[0:v]fps={CINEMA_FPS},split[f][b];[b]reverse[r];[f][r]concat=n=2:v=1:a=0,settb=AVTB[v]",
-                    "-map", "[v]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-an", str(pp_mp4),
+                    "-map", "[v]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-an", str(pp_mp4),
                 ],
                 check=True, capture_output=True, timeout=60,
             )
@@ -2975,7 +2991,7 @@ def _render_seamless_video_subclip(src_vid: Path, out_mp4: Path, render_dur: flo
                         "ffmpeg", "-y", "-loglevel", "error",
                         "-stream_loop", "-1", "-i", str(pp_mp4),
                         "-t", f"{render_dur:.3f}", "-vf", vf_base,
-                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-an", str(out_mp4),
+                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-an", str(out_mp4),
                     ],
                     check=True, capture_output=True, timeout=90,
                 )
@@ -2989,7 +3005,7 @@ def _render_seamless_video_subclip(src_vid: Path, out_mp4: Path, render_dur: flo
             "ffmpeg", "-y", "-loglevel", "error",
             "-stream_loop", "-1", "-i", str(src_vid),
             "-t", f"{render_dur:.3f}", "-vf", vf_base,
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-an", str(out_mp4),
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-an", str(out_mp4),
         ],
         check=True, capture_output=True, timeout=90,
     )
@@ -3189,7 +3205,7 @@ def prepare_and_render_episode_chunks(
                         "-filter_complex", ";".join(filters),
                         "-map", "[vout]",
                         "-t", f"{c_dur:.3f}",
-                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
                         "-pix_fmt", "yuv420p", "-an", str(final_chunk_bg),
                     ],
                     check=True, capture_output=True, timeout=180,
