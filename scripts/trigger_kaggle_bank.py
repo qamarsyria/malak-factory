@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """
-scripts/trigger_kaggle_bank.py
-==============================
+scripts/trigger_kaggle_bank.py (v2.1)
+=====================================
 مدير مصنع شرائح فيديو القصص على Kaggle GPU:
-- يركز على شرائح الفيديو القصصية فقط (islamic + shared worlds) ويتجاهل شخصيات الأطفال والرومانسية.
-- يفك تعليق QUEUED تلقائياً إذا تجاوزت الجلسة MAX_QUEUE_MIN (افتراضياً 35 دقيقة).
-- يضبط NvidiaTeslaT4 وحد الوقت (-t 5400) ويحفظ الفهرس بأمان قبل انتهاء مهلة GitHub.
+- يفحص كل الجلسات المفتوحة على الحساب (kaggle kernels list --mine --csv) ورصيد الـ GPU لكشف أي تعارض فوراً.
+- يحافظ على دور الجلسة في الطابور ولا يحذفها إلا بعد تجاوز MAX_QUEUE_MIN (افتراضياً 360 دقيقة = 6 ساعات).
+- يسحب النتائج فور انتهاء الجلسة ويدمجها مع فهرس تلجرام.
 """
 
 from __future__ import annotations
 
 import base64
+import csv
+import io
 import json
 import os
 import shutil
@@ -32,11 +34,12 @@ DISPATCH_FILE = _REPO_ROOT / "state" / "kaggle_dispatch.json"
 
 BATCH_SIZE = max(1, min(6, int(os.getenv("KAGGLE_BANK_BATCH_SIZE", "2") or "2")))
 BATCH_MODE = (os.getenv("KAGGLE_BATCH_MODE", "auto") or "auto").strip().lower()
+ACCELERATOR = (os.getenv("KAGGLE_ACCELERATOR", "NvidiaTeslaT4") or "NvidiaTeslaT4").strip()
 FORCE_RESET = os.getenv("KAGGLE_FORCE_RESET", "0") == "1"
 WAIT_FOR_COMPLETION = os.getenv("KAGGLE_WAIT", "1") == "1"
 POLL_INTERVAL_SEC = 30
-MAX_WAIT_SEC = int(os.getenv("KAGGLE_BANK_MAX_WAIT_SEC", "2800"))
-MAX_QUEUE_SEC = int(os.getenv("KAGGLE_MAX_QUEUE_MIN", "35")) * 60
+MAX_WAIT_SEC = int(os.getenv("KAGGLE_BANK_MAX_WAIT_SEC", "2400"))
+MAX_QUEUE_SEC = int(os.getenv("KAGGLE_MAX_QUEUE_MIN", "360")) * 60
 KERNEL_TIMEOUT_SEC = int(os.getenv("KAGGLE_KERNEL_TIMEOUT_SEC", "5400"))
 KERNEL_SLUG = os.getenv("KAGGLE_KERNEL_SLUG", "malak-factory-bank-worker").strip().lower()
 
@@ -135,9 +138,41 @@ def _get_kernel_status(kernel_ref: str) -> tuple[str, str]:
         return "complete", out_txt
     if "error" in low or "cancel" in low:
         return "error", out_txt
-    if "404" in low or "not found" in low:
+    if any(k in low for k in ("404", "not found", "kernels.get", "was denied", "403")):
         return "none", out_txt
     return "unknown", out_txt
+
+
+def _preflight_account_probe(own_ref: str) -> tuple[list[str], str]:
+    """يفحص كل النوتبوكات النشطة على الحساب ورصيد GPU لكشف أي نوتبوك آخر يحجز الكرت."""
+    busy_others: list[str] = []
+    quota_txt = ""
+    try:
+        qr = subprocess.run(["kaggle", "quota"], capture_output=True, text=True, timeout=30)
+        quota_txt = (qr.stdout or qr.stderr or "").strip()
+        if quota_txt:
+            print(f"💳 رصيد Kaggle:\n{quota_txt}", flush=True)
+    except Exception:
+        pass
+
+    try:
+        lr = subprocess.run(
+            ["kaggle", "kernels", "list", "--mine", "--csv", "--sort-by", "dateRun", "--page-size", "10"],
+            capture_output=True, text=True, timeout=45,
+        )
+        reader = csv.DictReader(io.StringIO(lr.stdout or ""))
+        for row in reader:
+            ref = (row.get("ref") or "").strip()
+            if not ref or "/" not in ref or ref.lower() == own_ref.lower():
+                continue
+            k_kind, k_raw = _get_kernel_status(ref)
+            if k_kind in ("running", "queued"):
+                busy_others.append(f"{ref} ({k_kind.upper()})")
+                print(f"⚠️ نوتبوك منافس على نفس الحساب: {k_raw}", flush=True)
+    except Exception:
+        pass
+
+    return busy_others, quota_txt
 
 
 def _delete_kernel_and_cool(kernel_ref: str, reason: str):
@@ -199,7 +234,7 @@ def _handle_existing_kernel(kernel_ref: str, dispatch: dict) -> str:
             _save_dispatch(dispatch)
         waited_min = (now - q_since) / 60.0
         if (now - q_since) >= MAX_QUEUE_SEC:
-            _delete_kernel_and_cool(kernel_ref, f"الجلسة عالقة في QUEUED منذ {waited_min:.0f} دقيقة.")
+            _delete_kernel_and_cool(kernel_ref, f"الجلسة عالقة في QUEUED منذ {waited_min:.0f} دقيقة (> {MAX_QUEUE_SEC//60} د).")
             dispatch.clear()
             _save_dispatch(dispatch)
             return "idle"
@@ -223,7 +258,6 @@ def _pick_batch(manifest: dict, bank_state: dict, limit: int, mode: str) -> list
     if mode == "overlay":
         items = [it for it in all_pending if it.get("kind") == "overlay"]
     else:
-        # نركز حصراً على شرائح فيديو القصص (islamic + shared worlds)، ونستبعد شخصيات الأطفال والرومانسية
         items = [
             it for it in all_pending
             if it.get("kind") == "world" and it.get("scope") in ("islamic", "shared")
@@ -297,7 +331,7 @@ def _build_kernel_dir(work: Path, username: str, batch: list[dict]) -> Path:
         "enable_gpu": True,
         "enable_tpu": False,
         "enable_internet": True,
-        "machine_shape": "NvidiaTeslaT4",
+        "machine_shape": ACCELERATOR,
         "dataset_sources": [],
         "competition_sources": [],
         "kernel_sources": [],
@@ -307,7 +341,7 @@ def _build_kernel_dir(work: Path, username: str, batch: list[dict]) -> Path:
     return kdir
 
 
-def _poll_until_done(kernel_ref: str, dispatch: dict, start_ts: float):
+def _poll_until_done(kernel_ref: str, dispatch: dict, start_ts: float, busy_others: list[str]):
     while (time.time() - start_ts) < MAX_WAIT_SEC:
         time.sleep(POLL_INTERVAL_SEC)
         kind, raw = _get_kernel_status(kernel_ref)
@@ -321,17 +355,23 @@ def _poll_until_done(kernel_ref: str, dispatch: dict, start_ts: float):
             _save_dispatch(dispatch)
             return
 
-        if kind == "queued":
-            q_since = float(dispatch.get("queued_since") or start_ts)
-            if (time.time() - q_since) >= MAX_QUEUE_SEC:
-                _delete_kernel_and_cool(kernel_ref, f"بقيت الجلسة في QUEUED أكثر من {MAX_QUEUE_SEC//60} دقيقة أثناء الانتظار.")
-                dispatch["last_status"] = "reset_from_queue"
-                dispatch["queued_since"] = 0
-                _save_dispatch(dispatch)
-                return
+        if kind == "running" and dispatch.get("last_status") != "running":
+            dispatch["last_status"] = "running"
+            dispatch["queued_since"] = 0
+            _save_dispatch(dispatch)
+
+    kind, raw = _get_kernel_status(kernel_ref)
+    if kind == "queued":
+        q_since = float(dispatch.get("queued_since") or start_ts)
+        waited_min = (time.time() - q_since) / 60.0
+        extra = f"\n⚠️ ملاحظة: يوجد نوتبوك آخر مشغول على حسابك: {', '.join(busy_others)}" if busy_others else ""
+        _send_tg_report(
+            f"⏳ [Kaggle] الدفعة ما زالت في الطابور ({waited_min:.0f} دقيقة) — تم الإبقاء عليها لحفظ دورها حتى تبدأ وتكتمل تلقائياً.{extra}"
+        )
 
 
 def main():
+    print("🚀 trigger_kaggle_bank v2.1 (Queue-Preserving + Account Probe)", flush=True)
     start_ts = time.time()
     username = _setup_kaggle_auth()
     _ensure_kaggle_cli()
@@ -342,19 +382,27 @@ def main():
     if sync_added:
         _send_tg_report(f"🔄 [تلجرام] تمت مزامنة +{sync_added} شريحة جديدة من الفهرس المثبّت.")
 
+    busy_others, quota_txt = _preflight_account_probe(kernel_ref)
     kaggle_state = _handle_existing_kernel(kernel_ref, dispatch)
     manifest = bank_manifest.build_manifest()
     bank_state = telegram_bank.load_bank_state()
 
     if kaggle_state in ("running", "queued"):
-        _send_tg_report(f"⏳ [Kaggle] الجلسة السابقة في حالة {kaggle_state.upper()}؛ نتابعها أولاً قبل دفع دفعة جديدة.")
+        q_min = int((time.time() - float(dispatch.get("queued_since") or time.time())) / 60)
+        extra = f"\n⚠️ نوتبوك منافس على نفس الحساب: {', '.join(busy_others)}" if busy_others else ""
+        _send_tg_report(
+            f"⏳ [Kaggle] الجلسة الحالية في حالة {kaggle_state.upper()} (منذ {q_min} د)؛ نتابعها ولا ندفع جلسة جديدة حتى لا يضيع الدور.{extra}"
+        )
         if WAIT_FOR_COMPLETION:
-            _poll_until_done(kernel_ref, dispatch, start_ts)
-            if dispatch.get("last_status") != "reset_from_queue" or (time.time() - start_ts) > (MAX_WAIT_SEC - 600):
-                return
-            bank_state = telegram_bank.load_bank_state()
-        else:
-            return
+            _poll_until_done(kernel_ref, dispatch, start_ts, busy_others)
+        return
+
+    if busy_others:
+        _send_tg_report(
+            f"⚠️ [تعارض حساب Kaggle] هناك جلسة أخرى شغالة أو معلقة على حساب {username}:\n"
+            f"{', '.join(busy_others)}\n"
+            f"سيتم دفع الدفعة، لكن قد تتأخر حتى تنتهي تلك الجلسة."
+        )
 
     batch = _pick_batch(manifest, bank_state, BATCH_SIZE, BATCH_MODE)
     if not batch:
@@ -368,12 +416,12 @@ def main():
         push_cmd = [
             "kaggle", "kernels", "push", "-p", str(kdir),
             "-t", str(KERNEL_TIMEOUT_SEC),
-            "--accelerator", "NvidiaTeslaT4",
+            "--accelerator", ACCELERATOR,
         ]
         push_res = subprocess.run(push_cmd, capture_output=True, text=True, timeout=120)
         if push_res.returncode != 0 and ("timeout" in (push_res.stderr or "").lower() or "-t" in (push_res.stderr or "").lower()):
             push_res = subprocess.run(
-                ["kaggle", "kernels", "push", "-p", str(kdir), "--accelerator", "NvidiaTeslaT4"],
+                ["kaggle", "kernels", "push", "-p", str(kdir), "--accelerator", ACCELERATOR],
                 capture_output=True, text=True, timeout=120,
             )
 
@@ -391,18 +439,20 @@ def main():
             "queued_since": time.time() if kind == "queued" else 0,
             "last_status": kind,
             "batch_mode": BATCH_MODE,
+            "accelerator": ACCELERATOR,
             "batch_tags": [it["tag"] for it in batch],
         })
         _save_dispatch(dispatch)
 
+        q_line = f"\n💳 {quota_txt.splitlines()[-1]}" if quota_txt else ""
         _send_tg_report(
-            f"📤 [GitHub -> Kaggle] تم دفع دفعة فيديو قصص ({len(batch)} شرائح | نمط: {BATCH_MODE}):\n{tags_str}\n"
+            f"📤 [GitHub -> Kaggle] تم دفع دفعة فيديو قصص ({len(batch)} شرائح | {ACCELERATOR}):\n{tags_str}\n"
             f"📌 الحالة الآن: {raw}\n"
-            f"📊 الرصيد المخزّن حالياً: {len(bank_state.get('clips', {}))}/{manifest.get('total_clips', 0)}"
+            f"📊 الرصيد المخزّن حالياً: {len(bank_state.get('clips', {}))}/{manifest.get('total_clips', 0)}{q_line}"
         )
 
         if WAIT_FOR_COMPLETION:
-            _poll_until_done(kernel_ref, dispatch, start_ts)
+            _poll_until_done(kernel_ref, dispatch, start_ts, busy_others)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
