@@ -2,8 +2,8 @@
   "version": 11,
   "total_clips": 150,
   "gemini_custom_count": 6,
-  "existing_in_telegram": 80,
-  "pending_count": 91,
+  "existing_in_telegram": 81,
+  "pending_count": 90,
   "pending_tags": [
     "world_desert_sunrise",
     "world_tasbih_beads",
@@ -44,7 +44,6 @@
     "islamic_yusuf_egypt_granaries",
     "islamic_musa_burning_bush_tur",
     "islamic_musa_staff_serpent",
-    "islamic_musa_twelve_springs",
     "islamic_musa_manna_salwa",
     "islamic_khidr_two_seas",
     "islamic_dawud_iron_mountains",
