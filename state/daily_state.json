@@ -1,7 +1,7 @@
 {
-  "run_count": 29,
+  "run_count": 30,
   "adhkar_slot_idx": 1,
-  "last_cta_idx": 0,
+  "last_cta_idx": 5,
   "used_ids": {
     "fiqh": [
       "binbaz-17232",
@@ -44,8 +44,9 @@
     "dua": [
       "dua-faraj-karb",
       "dua-rizq-barakah",
-      "dua-mercy-deceased"
+      "dua-mercy-deceased",
+      "dua-sakinah-anxiety"
     ]
   },
-  "last_publish_utc": "2026-12-18 09:27"
+  "last_publish_utc": "2026-12-18 10:56"
 }
