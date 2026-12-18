@@ -1,578 +1,455 @@
 #!/usr/bin/env python3
 """
-scripts/kaggle_bank_worker.py
-=============================
-مصنع شرائح فيديو القصص عالي الجودة على Kaggle GPU (مجاني بدون استهلاك مفاتيح HF/DEAPI):
-1) يرسم صور المفتاح بجودة سينمائية عالمية عبر Tongyi-MAI/Z-Image-Turbo (واحتياط RealVisXL_V5.0).
-2) يحرّك الصور عبر Wan-AI/Wan2.2-TI2V-5B-Diffusers (بضغط UMT5 4-bit + VAE float32 + tiling)
-   أو يحتاط بـ Lightricks/LTX-Video (bfloat16) عند التعذر.
-3) يخرج فيديو 720x1280 @ 24fps بتكبير Lanczos ويكشف -fps_mode/-vsync تلقائياً ويرسل كل شريحة لتلجرام فوراً.
+scripts/trigger_kaggle_bank.py
+==============================
+مدير مصنع شرائح فيديو القصص على Kaggle GPU:
+- يفحص كل الجلسات المفتوحة على الحساب (kaggle kernels list --mine) ورصيد الـ GPU لكشف أي تعارض فوراً.
+- يحافظ على دور الجلسة في الطابور ولا يحذفها إلا بعد تجاوز MAX_QUEUE_MIN (افتراضياً 360 دقيقة = 6 ساعات).
+- يسحب النتائج فور انتهاء الجلسة ويدمجها مع فهرس تلجرام.
 """
 
 from __future__ import annotations
 
 import base64
-import gc
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
-import traceback
 from pathlib import Path
 
-if hasattr(sys.stdout, "reconfigure"):
-    sys.stdout.reconfigure(line_buffering=True)
+import requests
 
-EMBEDDED_RUNTIME_B64 = ""
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-WORK_DIR = Path("/kaggle/working") if Path("/kaggle/working").exists() else Path("./kaggle_work")
-WORK_DIR.mkdir(parents=True, exist_ok=True)
-CACHE_DIR = Path("/kaggle/tmp/hf_cache") if Path("/kaggle/tmp").exists() else Path("/tmp/hf_cache")
-CACHE_DIR.mkdir(parents=True, exist_ok=True)
-os.environ["HF_HOME"] = str(CACHE_DIR)
-os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
+import bank_manifest
+import telegram_bank
 
-UPLOADED_LOG = WORK_DIR / "kaggle_uploaded.json"
-BANK_INDEX_FILE = WORK_DIR / "bank_index.json"
+DISPATCH_FILE = _REPO_ROOT / "state" / "kaggle_dispatch.json"
 
-VIDEO_W = 720
-VIDEO_H = 1280
-OUT_FPS = 24
-WAN_NUM_FRAMES = int(os.getenv("WAN_NUM_FRAMES", "97"))
-
-
-def _load_runtime_config() -> dict:
-    cfg: dict = {}
-    if EMBEDDED_RUNTIME_B64:
-        try:
-            cfg = json.loads(base64.b64decode(EMBEDDED_RUNTIME_B64.encode("ascii")).decode("utf-8"))
-        except Exception:
-            cfg = {}
-
-    # نقرأ من Kaggle Secrets فقط المفاتيح الفارغة في EMBEDDED_RUNTIME_B64 حتى لا تطغى قيم قديمة
-    try:
-        from kaggle_secrets import UserSecretsClient
-        usc = UserSecretsClient()
-        for key in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_BANK_CHAT_ID", "TELEGRAM_REPORT_CHAT_ID", "TELEGRAM_CHAT_ID", "HF_TOKEN"):
-            if not cfg.get(key):
-                try:
-                    val = usc.get_secret(key)
-                    if val:
-                        cfg[key] = val.strip()
-                except Exception:
-                    pass
-    except Exception:
-        pass
-
-    for key in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_BANK_CHAT_ID", "TELEGRAM_REPORT_CHAT_ID", "TELEGRAM_CHAT_ID", "HF_TOKEN"):
-        if os.getenv(key):
-            cfg[key] = os.getenv(key, "").strip()
-
-    if cfg.get("HF_TOKEN"):
-        os.environ["HF_TOKEN"] = cfg["HF_TOKEN"]
-    return cfg
+BATCH_SIZE = max(1, min(6, int(os.getenv("KAGGLE_BANK_BATCH_SIZE", "2") or "2")))
+BATCH_MODE = (os.getenv("KAGGLE_BATCH_MODE", "auto") or "auto").strip().lower()
+ACCELERATOR = (os.getenv("KAGGLE_ACCELERATOR", "NvidiaTeslaT4") or "NvidiaTeslaT4").strip()
+FORCE_RESET = os.getenv("KAGGLE_FORCE_RESET", "0") == "1"
+WAIT_FOR_COMPLETION = os.getenv("KAGGLE_WAIT", "1") == "1"
+POLL_INTERVAL_SEC = 30
+MAX_WAIT_SEC = int(os.getenv("KAGGLE_BANK_MAX_WAIT_SEC", "2400"))
+MAX_QUEUE_SEC = int(os.getenv("KAGGLE_MAX_QUEUE_MIN", "360")) * 60
+KERNEL_TIMEOUT_SEC = int(os.getenv("KAGGLE_KERNEL_TIMEOUT_SEC", "5400"))
+KERNEL_SLUG = os.getenv("KAGGLE_KERNEL_SLUG", "malak-factory-bank-worker").strip().lower()
 
 
-def _send_report(bot_token: str, report_chat_id: str, text: str):
+def _send_tg_report(text: str):
+    bot_tok = (os.getenv("TELEGRAM_BANK_BOT_TOKEN") or os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
+    rep_cid = (
+        os.getenv("TELEGRAM_REPORT_CHAT_ID")
+        or os.getenv("TELEGRAM_CHAT_ID")
+        or os.getenv("TELEGRAM_BANK_CHAT_ID")
+        or ""
+    ).strip()
     print(f"📣 {text}", flush=True)
-    if not bot_token or not report_chat_id:
+    if not bot_tok or not rep_cid:
         return
     try:
-        import requests
         requests.post(
-            f"https://api.telegram.org/bot{bot_token}/sendMessage",
-            json={"chat_id": report_chat_id, "text": text[:3900], "disable_web_page_preview": True},
+            f"https://api.telegram.org/bot{bot_tok}/sendMessage",
+            json={"chat_id": rep_cid, "text": text[:3900], "disable_web_page_preview": True},
             timeout=15,
         )
     except Exception:
         pass
 
 
-def _ensure_deps():
-    print("📦 تثبيت الحزم اللازمة لـ Z-Image-Turbo و Wan 2.2...", flush=True)
-    subprocess.run(
-        [
-            sys.executable, "-m", "pip", "install", "-q", "-U",
-            "diffusers>=0.38.0", "transformers>=4.49.0", "accelerate>=1.0.0",
-            "bitsandbytes>=0.44.0", "safetensors", "ftfy", "sentencepiece", "imageio-ffmpeg",
-        ],
-        check=False,
-    )
-    try:
-        from diffusers import WanImageToVideoPipeline, ZImagePipeline  # noqa: F401
-    except ImportError:
-        print("📦 تثبيت diffusers من GitHub main...", flush=True)
-        subprocess.run(
-            [sys.executable, "-m", "pip", "install", "-q", "git+https://github.com/huggingface/diffusers.git"],
-            check=True,
-        )
-
-
-def _clear_hf_cache():
-    gc.collect()
-    try:
-        import torch
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
-    except Exception:
-        pass
-    for p in (CACHE_DIR, Path.home() / ".cache" / "huggingface", Path("/root/.cache/huggingface")):
-        if p.exists():
-            shutil.rmtree(p, ignore_errors=True)
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
-
-
-def _ffmpeg_cfr_args() -> list[str]:
-    try:
-        r = subprocess.run(["ffmpeg", "-h"], capture_output=True, text=True, timeout=10)
-        if "-fps_mode" in (r.stdout or "") + (r.stderr or ""):
-            return ["-fps_mode", "cfr"]
-    except Exception:
-        pass
-    return ["-vsync", "cfr"]
-
-
-def _upscale_to_hd_24fps(raw_mp4: Path, out_mp4: Path, target_dur: float | None = None) -> bool:
-    try:
-        cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_mp4)]
-        if target_dur:
-            cmd += ["-t", f"{target_dur:.2f}"]
-        cmd += [
-            "-vf", (
-                f"scale={VIDEO_W}:{VIDEO_H}:flags=lanczos,"
-                f"fps={OUT_FPS},unsharp=5:5:0.35:5:5:0.0,format=yuv420p,setsar=1"
-            ),
-            "-c:v", "libx264", "-preset", "medium", "-crf", "18",
-            *_ffmpeg_cfr_args(), "-an", str(out_mp4),
-        ]
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=150)
-        if res.returncode != 0:
-            print(f"⚠️ FFmpeg error: {(res.stderr or '')[:300]}", flush=True)
-            return False
-        return out_mp4.exists() and out_mp4.stat().st_size > 15000
-    except Exception as e:
-        print(f"⚠️ خطأ تحويل دقة الفيديو: {e}", flush=True)
-        return False
-
-
-def _load_existing_pinned_records(bot_token: str, chat_id: str) -> list[dict]:
-    import requests
-    if not bot_token or not chat_id:
-        return []
-    try:
-        r = requests.get(f"https://api.telegram.org/bot{bot_token}/getChat", params={"chat_id": chat_id}, timeout=20)
-        if r.status_code != 200 or not r.json().get("ok"):
-            return []
-        pinned = (r.json().get("result") or {}).get("pinned_message") or {}
-        doc = pinned.get("document") or {}
-        fid = doc.get("file_id")
-        if not fid or "bank_index" not in (doc.get("file_name") or "").lower():
-            return []
-        gf = requests.get(f"https://api.telegram.org/bot{bot_token}/getFile", params={"file_id": fid}, timeout=20)
-        fpath = (gf.json().get("result") or {}).get("file_path")
-        if not fpath:
-            return []
-        dl = requests.get(f"https://api.telegram.org/file/bot{bot_token}/{fpath}", timeout=30)
-        if dl.status_code == 200:
-            data = dl.json()
-            return data if isinstance(data, list) else data.get("records", [])
-    except Exception:
-        pass
-    return []
-
-
-def _publish_pinned_index(records: list[dict], bot_token: str, chat_id: str):
-    import requests
-    if not bot_token or not chat_id or not records:
-        return
-    try:
-        BANK_INDEX_FILE.write_text(json.dumps({"records": records}, ensure_ascii=False, indent=2), encoding="utf-8")
-        with open(BANK_INDEX_FILE, "rb") as df:
-            r = requests.post(
-                f"https://api.telegram.org/bot{bot_token}/sendDocument",
-                data={"chat_id": chat_id, "caption": f"📦 فهرس بنك تلجرام ({len(records)} شريحة)", "disable_notification": "true"},
-                files={"document": df},
-                timeout=45,
-            )
-        if r.status_code == 200 and r.json().get("ok"):
-            mid = r.json()["result"]["message_id"]
-            requests.post(
-                f"https://api.telegram.org/bot{bot_token}/pinChatMessage",
-                data={"chat_id": chat_id, "message_id": mid, "disable_notification": "true"},
-                timeout=20,
-            )
-    except Exception as e:
-        print(f"   ⚠️ تعذر تثبيت الفهرس: {str(e)[:80]}", flush=True)
-
-
-def _upload_to_telegram(video_path: Path, task: dict, bot_token: str, chat_id: str, default_dur: float) -> dict | None:
-    import requests
-    if not bot_token or not chat_id or not video_path.exists():
-        return None
-    clean_tag = re.sub(r"[^a-zA-Z0-9_]", "", task["tag"])
-    ap = task.get("audio_profile", "none")
-    caption = f"#{clean_tag} | scope:{task.get('scope','islamic')} | kind:{task.get('kind','world')} | origin:ai_drawn | src:kaggle_wan22"
-    if ap and ap != "none":
-        caption += f" | sfx:{ap}"
-    try:
-        with open(video_path, "rb") as vf:
-            r = requests.post(
-                f"https://api.telegram.org/bot{bot_token}/sendVideo",
-                data={"chat_id": chat_id, "caption": caption[:1000], "supports_streaming": "true", "disable_notification": "true"},
-                files={"video": vf},
-                timeout=120,
-            )
-        data = r.json() if r.status_code == 200 else {}
-        if data.get("ok"):
-            msg = data["result"]
-            vid_obj = msg.get("video") or msg.get("document") or {}
-            fid = vid_obj.get("file_id")
-            if fid:
-                return {
-                    "tag": clean_tag,
-                    "file_id": fid,
-                    "msg_id": msg.get("message_id", 0),
-                    "duration": float(vid_obj.get("duration") or default_dur),
-                    "source": "kaggle_wan22",
-                    "origin": "ai_drawn",
-                    "audio_profile": ap,
-                    "keywords_ar": str(task.get("keywords_ar") or "")[:160],
-                }
-        print(f"❌ فشل رفع #{clean_tag}: {r.text[:160]}", flush=True)
-    except Exception as e:
-        print(f"⚠️ خطأ رفع #{clean_tag}: {str(e)[:100]}", flush=True)
-    return None
-
-
-def _record_and_pin(rec: dict, all_records: list[dict], bot_token: str, chat_id: str):
-    session_recs = []
-    if UPLOADED_LOG.exists():
+def _load_dispatch() -> dict:
+    if DISPATCH_FILE.exists():
         try:
-            session_recs = json.loads(UPLOADED_LOG.read_text(encoding="utf-8"))
+            d = json.loads(DISPATCH_FILE.read_text(encoding="utf-8"))
+            if isinstance(d, dict):
+                return d
         except Exception:
-            session_recs = []
-    session_recs.append(rec)
-    UPLOADED_LOG.write_text(json.dumps(session_recs, ensure_ascii=False, indent=2), encoding="utf-8")
-
-    if not any(r.get("file_id") == rec["file_id"] for r in all_records):
-        all_records.append(rec)
-    _publish_pinned_index(all_records, bot_token, chat_id)
+            pass
+    return {}
 
 
-def _generate_worldclass_keyframes(
-    tasks: list[dict],
-    bot_token: str,
-    report_chat_id: str,
-    stats: dict,
-) -> list[tuple[dict, Path]]:
-    if not tasks:
-        return []
-    import torch
-
-    keyframes: list[tuple[dict, Path]] = []
-    t0 = time.time()
-    use_zimage = True
-    pipe = None
-
-    try:
-        from diffusers import ZImagePipeline
-        _send_report(bot_token, report_chat_id, f"🎨 [Kaggle] جاري تحميل Z-Image-Turbo لرسم {len(tasks)} صور مفتاح بجودة سينمائية عالمية...")
-        pipe = ZImagePipeline.from_pretrained("Tongyi-MAI/Z-Image-Turbo", torch_dtype=torch.bfloat16)
-        pipe.enable_model_cpu_offload()
-    except Exception as e:
-        use_zimage = False
-        print(f"⚠️ تعذر تحميل Z-Image-Turbo ({str(e)[:120]}), التحويل إلى RealVisXL_V5.0...", flush=True)
-        _clear_hf_cache()
-        from diffusers import DPMSolverMultistepScheduler, StableDiffusionXLPipeline
-        _send_report(bot_token, report_chat_id, f"📸 [Kaggle] جاري تحميل RealVisXL_V5.0 (28 خطوة) لرسم {len(tasks)} صور مفتاح...")
-        pipe = StableDiffusionXLPipeline.from_pretrained(
-            "SG161222/RealVisXL_V5.0",
-            torch_dtype=torch.float16,
-            use_safetensors=True,
-        )
-        pipe.scheduler = DPMSolverMultistepScheduler.from_config(pipe.scheduler.config, use_karras_sigmas=True)
-        pipe.enable_model_cpu_offload()
-
-    neg_world = (
-        "Pixar, Disney, cartoon, 3D render, Unreal Engine, CGI, plastic, video game, flat 2D painting, "
-        "low quality, people, human faces, women, angels, wings, books, notebooks, ugly, deformed, text, watermark"
-    )
-
-    for task in tasks:
-        tag = task["tag"]
-        raw_p = task["prompt_en"]
-        full_prompt = raw_p if "IMAX" in raw_p else f"masterpiece IMAX 70mm ARRI Alexa 65 raw cinema photograph, {raw_p}"
-        try:
-            gen = torch.Generator(device="cpu").manual_seed(5000 + abs(hash(tag)) % 90000)
-            if use_zimage:
-                img = pipe(
-                    prompt=full_prompt,
-                    height=1344,
-                    width=768,
-                    num_inference_steps=9,
-                    guidance_scale=0.0,
-                    generator=gen,
-                ).images[0]
-            else:
-                img = pipe(
-                    prompt=full_prompt,
-                    negative_prompt=neg_world,
-                    width=768,
-                    height=1344,
-                    num_inference_steps=28,
-                    guidance_scale=5.5,
-                    generator=gen,
-                ).images[0]
-            kf_path = WORK_DIR / f"kf_{tag}.jpg"
-            img.resize((480, 832)).save(kf_path, "JPEG", quality=96)
-            keyframes.append((task, kf_path))
-        except Exception as e:
-            stats["failed"].append(f"#{tag} (صورة مفتاح): {str(e)[:90]}")
-            _send_report(bot_token, report_chat_id, f"⚠️ [Kaggle] فشل رسم صورة مفتاح #{tag}:\n{str(e)[:250]}")
-
-    del pipe
-    _clear_hf_cache()
-    if keyframes:
-        _send_report(bot_token, report_chat_id, f"✅ [Kaggle] اكتمل رسم {len(keyframes)} صور سينمائية في {(time.time()-t0)/60:.1f} د.")
-    return keyframes
+def _save_dispatch(data: dict):
+    DISPATCH_FILE.parent.mkdir(parents=True, exist_ok=True)
+    DISPATCH_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def _load_wan22_pipelines():
-    import torch
-    from diffusers import AutoencoderKLWan, WanImageToVideoPipeline, WanPipeline
-    from transformers import BitsAndBytesConfig, UMT5EncoderModel
+def _setup_kaggle_auth() -> str:
+    username = os.getenv("KAGGLE_USERNAME", "").strip()
+    key = os.getenv("KAGGLE_KEY", "").strip()
+    api_token = os.getenv("KAGGLE_API_TOKEN", "").strip()
 
-    model_id = "Wan-AI/Wan2.2-TI2V-5B-Diffusers"
-    q4_cfg = BitsAndBytesConfig(
-        load_in_4bit=True,
-        bnb_4bit_quant_type="nf4",
-        bnb_4bit_compute_dtype=torch.float16,
-    )
-    text_encoder = UMT5EncoderModel.from_pretrained(
-        model_id,
-        subfolder="text_encoder",
-        torch_dtype=torch.float16,
-        quantization_config=q4_cfg,
-    )
-    vae = AutoencoderKLWan.from_pretrained(model_id, subfolder="vae", torch_dtype=torch.float32)
-    i2v_pipe = WanImageToVideoPipeline.from_pretrained(
-        model_id,
-        text_encoder=text_encoder,
-        vae=vae,
-        torch_dtype=torch.float16,
-    )
-    i2v_pipe.enable_model_cpu_offload()
-    i2v_pipe.vae.enable_tiling()
-    i2v_pipe.vae.enable_slicing()
+    if not username:
+        raise RuntimeError("❌ يجب إضافة KAGGLE_USERNAME في GitHub Secrets.")
 
-    t2v_pipe = WanPipeline(**i2v_pipe.components)
-    t2v_pipe.enable_model_cpu_offload()
-    t2v_pipe.vae.enable_tiling()
-    t2v_pipe.vae.enable_slicing()
-    return i2v_pipe, t2v_pipe
+    k_dir = Path.home() / ".kaggle"
+    k_dir.mkdir(parents=True, exist_ok=True)
 
+    if api_token.startswith("KGAT_"):
+        os.environ["KAGGLE_API_TOKEN"] = api_token
+        os.environ["KAGGLE_USERNAME"] = username
+        tok_file = k_dir / "access_token"
+        tok_file.write_text(api_token, encoding="utf-8")
+        os.chmod(tok_file, 0o600)
+        return username
 
-def _run_video_batch(
-    keyframes: list[tuple[dict, Path]],
-    overlay_tasks: list[dict],
-    all_records: list[dict],
-    bot_token: str,
-    bank_chat_id: str,
-    report_chat_id: str,
-    stats: dict,
-):
-    if not keyframes and not overlay_tasks:
-        return
-    import torch
-    from diffusers.utils import export_to_video, load_image
-
-    i2v_pipe = None
-    t2v_pipe = None
-    use_wan = True
-    try:
-        _send_report(bot_token, report_chat_id, f"🎬 [Kaggle] جاري تحميل Wan 2.2 TI2V-5B لتحريك {len(keyframes) + len(overlay_tasks)} شرائح فيديو قصص (24fps)...")
-        i2v_pipe, t2v_pipe = _load_wan22_pipelines()
-    except Exception as e:
-        use_wan = False
-        print(f"⚠️ تعذر تحميل Wan 2.2 ({str(e)[:120]}), التحويل إلى LTX-Video (bfloat16)...", flush=True)
-        _clear_hf_cache()
-        from diffusers import LTXImageToVideoPipeline
-        _send_report(bot_token, report_chat_id, f"🎥 [Kaggle] جاري تحميل LTX-Video (bfloat16) كبديل لتحريك {len(keyframes)} شرائح...")
-        i2v_pipe = LTXImageToVideoPipeline.from_pretrained("Lightricks/LTX-Video", torch_dtype=torch.bfloat16)
-        i2v_pipe.enable_model_cpu_offload()
-        i2v_pipe.vae.enable_tiling()
-
-    total = len(keyframes) + len(overlay_tasks)
-    idx = 0
-
-    for task, kf_path in keyframes:
-        idx += 1
-        tag = task["tag"]
-        clip_t0 = time.time()
-        try:
-            img_in = load_image(str(kf_path))
-            motion_p = f"sweeping epic IMAX cinema camera glide, authentic natural physics, flowing elements, ultra-smooth 24fps motion, {task['prompt_en'][:230]}"
-            neg_m = "worst quality, static frozen frame, blurry, jittery, people, faces, women, wings, cartoon, 3D CGI, text, watermark"
-
-            gen = torch.Generator(device="cpu").manual_seed(7000 + abs(hash(tag)) % 90000)
-            if use_wan:
-                frames = i2v_pipe(
-                    image=img_in,
-                    prompt=motion_p,
-                    negative_prompt=neg_m,
-                    height=832,
-                    width=480,
-                    num_frames=WAN_NUM_FRAMES,
-                    num_inference_steps=25,
-                    guidance_scale=5.0,
-                    generator=gen,
-                ).frames[0]
-            else:
-                frames = i2v_pipe(
-                    image=img_in,
-                    prompt=motion_p,
-                    negative_prompt=neg_m,
-                    width=480,
-                    height=832,
-                    num_frames=WAN_NUM_FRAMES,
-                    num_inference_steps=24,
-                    guidance_scale=3.5,
-                    decode_timestep=0.05,
-                    decode_noise_scale=0.025,
-                    generator=gen,
-                ).frames[0]
-
-            raw_mp4 = WORK_DIR / f"raw_{tag}.mp4"
-            hd_mp4 = WORK_DIR / f"{tag}.mp4"
-            export_to_video(frames, str(raw_mp4), fps=OUT_FPS)
-            if _upscale_to_hd_24fps(raw_mp4, hd_mp4):
-                dur_sec = round(WAN_NUM_FRAMES / float(OUT_FPS), 2)
-                rec = _upload_to_telegram(hd_mp4, task, bot_token, bank_chat_id, dur_sec)
-                if rec:
-                    _record_and_pin(rec, all_records, bot_token, bank_chat_id)
-                    stats["ok"].append(tag)
-                    _send_report(bot_token, report_chat_id, f"✅ [Kaggle {idx}/{total}] تم رفع شريحة القصة #{tag} ({dur_sec:.1f}ث) خلال {(time.time()-clip_t0)/60:.1f} دقيقة!")
-                else:
-                    stats["failed"].append(f"#{tag} (فشل الرفع لتلجرام)")
-            else:
-                stats["failed"].append(f"#{tag} (فشل FFmpeg)")
-                _send_report(bot_token, report_chat_id, f"❌ [Kaggle] فشل FFmpeg لشريحة #{tag}")
-            raw_mp4.unlink(missing_ok=True)
-            hd_mp4.unlink(missing_ok=True)
-            kf_path.unlink(missing_ok=True)
-        except Exception as e:
-            stats["failed"].append(f"#{tag}: {str(e)[:90]}")
-            _send_report(bot_token, report_chat_id, f"❌ [Kaggle] فشل تحريك #{tag}:\n{str(e)[:300]}")
-            gc.collect()
-            torch.cuda.empty_cache()
-
-    if overlay_tasks and t2v_pipe is not None:
-        neg_overlay = "white background, gray background, daytime sky, landscape, room, people, text, watermark, blurry"
-        for task in overlay_tasks:
-            idx += 1
-            tag = task["tag"]
-            clip_t0 = time.time()
+    if (not key) and api_token:
+        if api_token.startswith("{"):
             try:
-                gen = torch.Generator(device="cpu").manual_seed(1000 + abs(hash(tag)) % 90000)
-                frames = t2v_pipe(
-                    prompt=task["prompt_en"],
-                    negative_prompt=neg_overlay,
-                    height=832,
-                    width=480,
-                    num_frames=WAN_NUM_FRAMES,
-                    num_inference_steps=25,
-                    guidance_scale=5.0,
-                    generator=gen,
-                ).frames[0]
+                key = json.loads(api_token).get("key", "").strip()
+            except Exception:
+                pass
+        elif ":" in api_token:
+            _, k = api_token.split(":", 1)
+            key = k.strip()
 
-                raw_mp4 = WORK_DIR / f"raw_{tag}.mp4"
-                hd_mp4 = WORK_DIR / f"{tag}.mp4"
-                export_to_video(frames, str(raw_mp4), fps=OUT_FPS)
-                if _upscale_to_hd_24fps(raw_mp4, hd_mp4):
-                    dur_sec = round(WAN_NUM_FRAMES / float(OUT_FPS), 2)
-                    rec = _upload_to_telegram(hd_mp4, task, bot_token, bank_chat_id, dur_sec)
-                    if rec:
-                        _record_and_pin(rec, all_records, bot_token, bank_chat_id)
-                        stats["ok"].append(tag)
-                        _send_report(bot_token, report_chat_id, f"✅ [Kaggle FX {idx}/{total}] تم رفع #{tag} ({dur_sec:.1f}ث) خلال {(time.time()-clip_t0)/60:.1f} دقيقة!")
-                    else:
-                        stats["failed"].append(f"#{tag} (فشل الرفع لتلجرام)")
-                else:
-                    stats["failed"].append(f"#{tag} (فشل FFmpeg)")
-                raw_mp4.unlink(missing_ok=True)
-                hd_mp4.unlink(missing_ok=True)
-            except Exception as e:
-                stats["failed"].append(f"#{tag}: {str(e)[:90]}")
-                _send_report(bot_token, report_chat_id, f"❌ [Kaggle FX] فشل #{tag}:\n{str(e)[:300]}")
-                gc.collect()
-                torch.cuda.empty_cache()
+    if not key:
+        raise RuntimeError("❌ يجب إضافة KAGGLE_API_TOKEN (الذي يبدأ بـ KGAT_) أو KAGGLE_KEY في GitHub Secrets.")
 
-    del i2v_pipe, t2v_pipe
-    _clear_hf_cache()
+    os.environ["KAGGLE_USERNAME"] = username
+    os.environ["KAGGLE_KEY"] = key
+    k_json = k_dir / "kaggle.json"
+    k_json.write_text(json.dumps({"username": username, "key": key}), encoding="utf-8")
+    os.chmod(k_json, 0o600)
+    return username
+
+
+def _ensure_kaggle_cli():
+    print("📦 التأكد من أداة kaggle CLI...", flush=True)
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-U", "kaggle", "six"], check=True, timeout=120)
+
+
+def _get_kernel_status(kernel_ref: str) -> tuple[str, str]:
+    st_res = subprocess.run(["kaggle", "kernels", "status", kernel_ref], capture_output=True, text=True, timeout=60)
+    out_txt = (st_res.stdout or st_res.stderr or "").strip()
+    low = out_txt.lower()
+    if "running" in low:
+        return "running", out_txt
+    if "queued" in low:
+        return "queued", out_txt
+    if "complete" in low:
+        return "complete", out_txt
+    if "error" in low or "cancel" in low:
+        return "error", out_txt
+    if "404" in low or "not found" in low:
+        return "none", out_txt
+    return "unknown", out_txt
+
+
+def _preflight_account_probe(own_ref: str) -> tuple[list[str], str]:
+    """يفحص كل النوتبوكات النشطة على الحساب ورصيد GPU لكشف أي نوتبوك آخر يحجز الكرت."""
+    busy_others: list[str] = []
+    quota_txt = ""
+    try:
+        qr = subprocess.run(["kaggle", "quota"], capture_output=True, text=True, timeout=30)
+        quota_txt = (qr.stdout or qr.stderr or "").strip()
+        if quota_txt:
+            print(f"💳 رصيد Kaggle:\n{quota_txt}", flush=True)
+    except Exception:
+        pass
+
+    try:
+        lr = subprocess.run(["kaggle", "kernels", "list", "--mine", "--page-size", "10"], capture_output=True, text=True, timeout=45)
+        lines = [ln.strip() for ln in (lr.stdout or "").splitlines() if "/" in ln]
+        for ln in lines[:8]:
+            ref = ln.split()[0].strip()
+            if not ref or "/" not in ref or ref == own_ref:
+                continue
+            k_kind, k_raw = _get_kernel_status(ref)
+            if k_kind in ("running", "queued"):
+                busy_others.append(f"{ref} ({k_kind.upper()})")
+                print(f"⚠️ نوتبوك منافس على نفس الحساب: {k_raw}", flush=True)
+    except Exception:
+        pass
+
+    return busy_others, quota_txt
+
+
+def _delete_kernel_and_cool(kernel_ref: str, reason: str):
+    _send_tg_report(f"🧹 [معالج Kaggle] {reason}\nجاري حذف الجلسة {kernel_ref} والانتظار 60 ثانية لتحرير الكرت...")
+    res = subprocess.run(["kaggle", "kernels", "delete", "-y", kernel_ref], capture_output=True, text=True, timeout=60)
+    print((res.stdout or res.stderr or "").strip(), flush=True)
+    time.sleep(60)
+
+
+def _pull_previous_output(kernel_ref: str, status_kind: str, raw_status: str):
+    tmp_out = Path(tempfile.mkdtemp(prefix="kg_prev_"))
+    try:
+        subprocess.run(["kaggle", "kernels", "output", kernel_ref, "-p", str(tmp_out)], capture_output=True, text=True, timeout=180)
+        rec_file = tmp_out / "kaggle_uploaded.json"
+        if rec_file.exists():
+            recs = json.loads(rec_file.read_text(encoding="utf-8"))
+            added = telegram_bank.merge_uploaded_records(recs)
+            if added:
+                _send_tg_report(f"📥 [مزامنة Kaggle] تم استلام +{added} شريحة جديدة إلى فهرس المستودع.")
+
+        if status_kind == "error":
+            log_files = list(tmp_out.glob("*.log"))
+            tail = ""
+            if log_files:
+                tail = log_files[0].read_text(encoding="utf-8", errors="ignore")[-1400:]
+            _send_tg_report(
+                f"⚠️ [تقرير Kaggle] الدفعة السابقة انتهت بحالة: {raw_status}\n"
+                f"آخر سطور السجل:\n{tail or '(لم يتوفر ملف سجل)'}"
+            )
+    except Exception as e:
+        print(f"⚠️ تعذر قراءة مخرجات Kaggle السابقة: {e}", flush=True)
+    finally:
+        shutil.rmtree(tmp_out, ignore_errors=True)
+
+
+def _handle_existing_kernel(kernel_ref: str, dispatch: dict) -> str:
+    kind, raw = _get_kernel_status(kernel_ref)
+    print(f"🔎 حالة Kaggle الحالية: {raw}", flush=True)
+    now = time.time()
+
+    if FORCE_RESET and kind in ("queued", "running", "error", "unknown"):
+        _delete_kernel_and_cool(kernel_ref, "تم تفعيل force_reset يدوياً.")
+        dispatch.clear()
+        _save_dispatch(dispatch)
+        return "idle"
+
+    if kind in ("complete", "error"):
+        _pull_previous_output(kernel_ref, kind, raw)
+        dispatch["last_status"] = kind
+        dispatch["queued_since"] = 0
+        _save_dispatch(dispatch)
+        return "idle"
+
+    if kind == "queued":
+        q_since = float(dispatch.get("queued_since") or now)
+        if not dispatch.get("queued_since"):
+            dispatch["queued_since"] = q_since
+            dispatch["last_status"] = "queued"
+            _save_dispatch(dispatch)
+        waited_min = (now - q_since) / 60.0
+        if (now - q_since) >= MAX_QUEUE_SEC:
+            _delete_kernel_and_cool(kernel_ref, f"الجلسة عالقة في QUEUED منذ {waited_min:.0f} دقيقة (> {MAX_QUEUE_SEC//60} د).")
+            dispatch.clear()
+            _save_dispatch(dispatch)
+            return "idle"
+        return "queued"
+
+    if kind == "running":
+        dispatch["last_status"] = "running"
+        dispatch["queued_since"] = 0
+        _save_dispatch(dispatch)
+        return "running"
+
+    return "idle"
+
+
+def _pick_batch(manifest: dict, bank_state: dict, limit: int, mode: str) -> list[dict]:
+    existing = bank_state.get("clips", {})
+    all_pending = [it for it in manifest.get("items", []) if it.get("tag") not in existing]
+    if not all_pending:
+        return []
+
+    if mode == "overlay":
+        items = [it for it in all_pending if it.get("kind") == "overlay"]
+    else:
+        items = [
+            it for it in all_pending
+            if it.get("kind") == "world" and it.get("scope") in ("islamic", "shared")
+        ]
+        if not items:
+            items = [it for it in all_pending if it.get("kind") in ("world", "story_elem")]
+
+    wrath_kws = ("wrath", "hellfire", "hell", "fire", "flame", "punish", "storm", "thunder", "flood", "earthquake", "volcano", "tsunami", "غضب", "نار", "جهنم", "عذاب", "طوفان", "زلزال", "صاعقة")
+    miracle_kws = ("miracle", "sea", "split", "light", "divine", "moon", "spring", "bush", "ark", "whale", "camel", "معجزة", "نور", "بحر", "انشقاق", "قمر", "زمزم", "سفينة", "ناقة")
+
+    def _matches(it: dict, kws: tuple[str, ...]) -> bool:
+        blob = f"{it.get('tag','')} {it.get('prompt_en','')} {it.get('keywords_ar','')}".lower()
+        return any(k in blob for k in kws)
+
+    if mode == "wrath":
+        f = [it for it in items if _matches(it, wrath_kws)]
+        if f:
+            items = f
+    elif mode == "miracles":
+        f = [it for it in items if _matches(it, miracle_kws)]
+        if f:
+            items = f
+    elif mode == "worlds":
+        f = [it for it in items if it.get("scope") == "shared"]
+        if f:
+            items = f
+
+    def _priority(it: dict) -> tuple[int, int]:
+        sc = it.get("scope", "shared")
+        tg = it.get("tag", "")
+        if sc == "islamic" and _matches(it, miracle_kws):
+            return (0, 0)
+        if sc == "islamic" and _matches(it, wrath_kws):
+            return (1, 0)
+        if sc == "islamic":
+            return (2, 0)
+        if sc == "shared" and tg.startswith("world_"):
+            return (3, 0)
+        return (4, 0)
+
+    items.sort(key=_priority)
+    return items[:limit]
+
+
+def _build_kernel_dir(work: Path, username: str, batch: list[dict]) -> Path:
+    kdir = work / "kernel"
+    kdir.mkdir(parents=True, exist_ok=True)
+
+    worker_src = _REPO_ROOT / "scripts" / "kaggle_bank_worker.py"
+    code = worker_src.read_text(encoding="utf-8")
+
+    runtime_payload = {
+        "tasks": batch,
+        "TELEGRAM_BOT_TOKEN": (os.getenv("TELEGRAM_BANK_BOT_TOKEN") or os.getenv("TELEGRAM_BOT_TOKEN") or "").strip(),
+        "TELEGRAM_BANK_CHAT_ID": (os.getenv("TELEGRAM_BANK_CHAT_ID") or os.getenv("TELEGRAM_CHAT_ID") or "").strip(),
+        "TELEGRAM_REPORT_CHAT_ID": (os.getenv("TELEGRAM_REPORT_CHAT_ID") or os.getenv("TELEGRAM_CHAT_ID") or "").strip(),
+        "TELEGRAM_CHAT_ID": os.getenv("TELEGRAM_CHAT_ID", "").strip(),
+        "HF_TOKEN": os.getenv("HF_TOKEN", "").strip(),
+    }
+    b64 = base64.b64encode(json.dumps(runtime_payload, ensure_ascii=False).encode("utf-8")).decode("ascii")
+    code = code.replace('EMBEDDED_RUNTIME_B64 = ""', f'EMBEDDED_RUNTIME_B64 = "{b64}"', 1)
+    (kdir / "kaggle_bank_worker.py").write_text(code, encoding="utf-8")
+
+    meta = {
+        "id": f"{username}/{KERNEL_SLUG}",
+        "title": "Malak Factory Bank Worker",
+        "code_file": "kaggle_bank_worker.py",
+        "language": "python",
+        "kernel_type": "script",
+        "is_private": True,
+        "enable_gpu": True,
+        "enable_tpu": False,
+        "enable_internet": True,
+        "machine_shape": ACCELERATOR,
+        "dataset_sources": [],
+        "competition_sources": [],
+        "kernel_sources": [],
+        "model_sources": [],
+    }
+    (kdir / "kernel-metadata.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    return kdir
+
+
+def _poll_until_done(kernel_ref: str, dispatch: dict, start_ts: float, busy_others: list[str]):
+    while (time.time() - start_ts) < MAX_WAIT_SEC:
+        time.sleep(POLL_INTERVAL_SEC)
+        kind, raw = _get_kernel_status(kernel_ref)
+        print(f"⏱ [{int((time.time()-start_ts)/60)}م] الحالة: {raw}", flush=True)
+
+        if kind in ("complete", "error"):
+            _pull_previous_output(kernel_ref, kind, raw)
+            telegram_bank.sync_from_bot_updates()
+            dispatch["last_status"] = kind
+            dispatch["queued_since"] = 0
+            _save_dispatch(dispatch)
+            return
+
+        if kind == "running" and dispatch.get("last_status") != "running":
+            dispatch["last_status"] = "running"
+            dispatch["queued_since"] = 0
+            _save_dispatch(dispatch)
+
+    # انتهت مهلة الانتظار في GitHub بدون انتهاء كاجال -> نحافظ على الدور ولا نحذف الجلسة!
+    kind, raw = _get_kernel_status(kernel_ref)
+    if kind == "queued":
+        q_since = float(dispatch.get("queued_since") or start_ts)
+        waited_min = (time.time() - q_since) / 60.0
+        extra = f"\n⚠️ ملاحظة: يوجد نوتبوك آخر مشغول على حسابك: {', '.join(busy_others)}" if busy_others else ""
+        _send_tg_report(
+            f"⏳ [Kaggle] الدفعة ما زالت في الطابور ({waited_min:.0f} دقيقة) — تم الإبقاء عليها لحفظ دورها حتى تبدأ وتكتمل تلقائياً.{extra}"
+        )
 
 
 def main():
     start_ts = time.time()
-    cfg = _load_runtime_config()
-    bot_token = cfg.get("TELEGRAM_BOT_TOKEN", "")
-    bank_chat_id = cfg.get("TELEGRAM_BANK_CHAT_ID") or cfg.get("TELEGRAM_CHAT_ID", "")
-    report_chat_id = cfg.get("TELEGRAM_REPORT_CHAT_ID") or cfg.get("TELEGRAM_CHAT_ID") or bank_chat_id
+    username = _setup_kaggle_auth()
+    _ensure_kaggle_cli()
+    kernel_ref = f"{username}/{KERNEL_SLUG}"
+    dispatch = _load_dispatch()
 
-    stats: dict = {"ok": [], "failed": []}
-    crash_err = ""
+    sync_added = telegram_bank.sync_from_bot_updates()
+    if sync_added:
+        _send_tg_report(f"🔄 [تلجرام] تمت مزامنة +{sync_added} شريحة جديدة من الفهرس المثبّت.")
 
+    busy_others, quota_txt = _preflight_account_probe(kernel_ref)
+    kaggle_state = _handle_existing_kernel(kernel_ref, dispatch)
+    manifest = bank_manifest.build_manifest()
+    bank_state = telegram_bank.load_bank_state()
+
+    if kaggle_state in ("running", "queued"):
+        q_min = int((time.time() - float(dispatch.get("queued_since") or time.time())) / 60)
+        extra = f"\n⚠️ نوتبوك منافس على نفس الحساب: {', '.join(busy_others)}" if busy_others else ""
+        _send_tg_report(
+            f"⏳ [Kaggle] الجلسة الحالية في حالة {kaggle_state.upper()} (منذ {q_min} د)؛ نتابعها ولا ندفع جلسة جديدة حتى لا يضيع الدور.{extra}"
+        )
+        if WAIT_FOR_COMPLETION:
+            _poll_until_done(kernel_ref, dispatch, start_ts, busy_others)
+        return
+
+    if busy_others:
+        _send_tg_report(
+            f"⚠️ [تعارض حساب Kaggle] هناك جلسة أخرى شغالة أو معلقة على حساب {username}:\n"
+            f"{', '.join(busy_others)}\n"
+            f"سيتم دفع الدفعة، لكن قد تتأخر حتى تنتهي تلك الجلسة."
+        )
+
+    batch = _pick_batch(manifest, bank_state, BATCH_SIZE, BATCH_MODE)
+    if not batch:
+        _send_tg_report("🎉 [البنك] كل شرائح فيديو القصص مخزنة وجاهزة في بنك تلجرام!")
+        return
+
+    tags_str = " ، ".join(f"#{it['tag']}" for it in batch)
+    work = Path(tempfile.mkdtemp(prefix="kg_bank_"))
     try:
-        _ensure_deps()
-        import torch
-        if not torch.cuda.is_available():
-            raise RuntimeError("No CUDA GPU detected! تم تشغيل Kaggle بدون كرت شاشة GPU.")
+        kdir = _build_kernel_dir(work, username, batch)
+        push_cmd = [
+            "kaggle", "kernels", "push", "-p", str(kdir),
+            "-t", str(KERNEL_TIMEOUT_SEC),
+            "--accelerator", ACCELERATOR,
+        ]
+        push_res = subprocess.run(push_cmd, capture_output=True, text=True, timeout=120)
+        if push_res.returncode != 0 and ("timeout" in (push_res.stderr or "").lower() or "-t" in (push_res.stderr or "").lower()):
+            push_res = subprocess.run(
+                ["kaggle", "kernels", "push", "-p", str(kdir), "--accelerator", ACCELERATOR],
+                capture_output=True, text=True, timeout=120,
+            )
 
-        gpu_name = torch.cuda.get_device_name(0)
-        gpu_cnt = torch.cuda.device_count()
-        vram_gb = torch.cuda.get_device_properties(0).total_memory / (1024**3)
+        print(push_res.stdout.strip(), flush=True)
+        if push_res.returncode != 0:
+            err_msg = (push_res.stderr or push_res.stdout or "")[:600]
+            _send_tg_report(f"❌ [GitHub -> Kaggle] فشل دفع الدفعة:\n{err_msg}")
+            raise RuntimeError(f"❌ فشل دفع مهمة Kaggle:\n{err_msg}")
 
-        tasks = cfg.get("tasks", [])
-        if not tasks and len(sys.argv) > 1 and Path(sys.argv[1]).exists():
-            tasks = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+        time.sleep(20)
+        kind, raw = _get_kernel_status(kernel_ref)
+        dispatch.update({
+            "kernel_ref": kernel_ref,
+            "pushed_at": time.time(),
+            "queued_since": time.time() if kind == "queued" else 0,
+            "last_status": kind,
+            "batch_mode": BATCH_MODE,
+            "accelerator": ACCELERATOR,
+            "batch_tags": [it["tag"] for it in batch],
+        })
+        _save_dispatch(dispatch)
 
-        if not tasks:
-            _send_report(bot_token, report_chat_id, "ℹ️ [Kaggle] لا توجد مهام فيديو قصص جديدة في هذه الدفعة.")
-            return
-
-        tags_str = " ، ".join(f"#{t['tag']}" for t in tasks)
-        _send_report(
-            bot_token,
-            report_chat_id,
-            f"🚀 [Kaggle] بدأ مصنع شرائح فيديو القصص العمل!\n"
-            f"🖥 الكرت: {gpu_name} (×{gpu_cnt} | {vram_gb:.1f}GB VRAM)\n"
-            f"📦 الشرائح ({len(tasks)}): {tags_str}",
+        q_line = f"\n💳 {quota_txt.splitlines()[-1]}" if quota_txt else ""
+        _send_tg_report(
+            f"📤 [GitHub -> Kaggle] تم دفع دفعة فيديو قصص ({len(batch)} شرائح | {ACCELERATOR}):\n{tags_str}\n"
+            f"📌 الحالة الآن: {raw}\n"
+            f"📊 الرصيد المخزّن حالياً: {len(bank_state.get('clips', {}))}/{manifest.get('total_clips', 0)}{q_line}"
         )
 
-        all_records = _load_existing_pinned_records(bot_token, bank_chat_id)
-        overlay_tasks = [t for t in tasks if t.get("kind") == "overlay"]
-        story_tasks = [t for t in tasks if t.get("kind") != "overlay"]
-
-        keyframes = _generate_worldclass_keyframes(story_tasks, bot_token, report_chat_id, stats)
-        _run_video_batch(keyframes, overlay_tasks, all_records, bot_token, bank_chat_id, report_chat_id, stats)
-
-    except Exception as e:
-        crash_err = f"{type(e).__name__}: {str(e)}\n{traceback.format_exc()[-600:]}"
-        raise
+        if WAIT_FOR_COMPLETION:
+            _poll_until_done(kernel_ref, dispatch, start_ts, busy_others)
     finally:
-        mins = (time.time() - start_ts) / 60.0
-        summary = (
-            f"🏁 [Kaggle] تقرير انتهاء الدفعة (المدة: {mins:.1f} دقيقة)\n"
-            f"✅ نجح: {len(stats['ok'])} ({', '.join(stats['ok']) or 'لا يوجد'})\n"
-            f"❌ فشل: {len(stats['failed'])}"
-        )
-        if stats["failed"]:
-            summary += "\nتفاصيل الفشل:\n" + "\n".join(stats["failed"][:5])
-        if crash_err:
-            summary += f"\n🚨 توقف غير متوقع:\n{crash_err[:800]}"
-        _send_report(bot_token, report_chat_id, summary)
+        shutil.rmtree(work, ignore_errors=True)
 
 
 if __name__ == "__main__":
