@@ -133,7 +133,7 @@ jobs:
           pip install -q requests gradio_client huggingface_hub pillow numpy opencv-python-headless
           for attempt in 1 2 3; do
             sudo apt-get clean
-            if sudo-get_cmd=$(sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg pango1.0-tools fonts-hosny-amiri tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara); then
+            if sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg pango1.0-tools fonts-hosny-amiri tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara; then
               break
             fi
             echo "⚠️ إعادة محاولة تثبيت الحزم ($attempt/3)..."
@@ -159,6 +159,30 @@ jobs:
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           HF_HARD_TIMEOUT_SEC: "105"
         run: |
+          python - << 'PY'
+          import json
+          from pathlib import Path
+          st_p = Path("state/quran_daily_state.json")
+          bk_p = Path("state/telegram_bank.json")
+          if st_p.exists() and bk_p.exists():
+              st = json.loads(st_p.read_text(encoding="utf-8"))
+              bk = json.loads(bk_p.read_text(encoding="utf-8")).get("clips") or {}
+              c_fids, c_md5s = set(), set()
+              for tg in ("islamic_quran_night_qadr", "world_starry_aurora"):
+                  ents = bk.get(tg) or []
+                  if isinstance(ents, dict):
+                      ents = [ents]
+                  for e in ents:
+                      if isinstance(e, dict):
+                          if e.get("file_id"): c_fids.add(e["file_id"])
+                          for mk in ("md5", "file_md5", "hash"):
+                              if e.get(mk): c_md5s.add(e[mk])
+              st["used_fids"] = [x for x in (st.get("used_fids") or []) if x not in c_fids]
+              st["used_hashes"] = [x for x in (st.get("used_hashes") or []) if x not in c_md5s]
+              st_p.write_text(json.dumps(st, ensure_ascii=False, indent=2), encoding="utf-8")
+              print(f"🔓 تهيئة مشاهد الاستعاذة الليلية: تحرير {len(c_fids)} معرف و {len(c_md5s)} بصمة")
+          PY
+
           EXTRA_FLAGS=""
           if [ "${{ inputs.skip_bank }}" = "true" ]; then
             EXTRA_FLAGS="$EXTRA_FLAGS --skip-bank"
