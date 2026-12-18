@@ -1,8 +1,8 @@
 {
   "kernel_ref": "emadhlaweh/malak-factory-bank-worker",
-  "pushed_at": 1797612310.4686184,
-  "queued_since": 0,
-  "last_status": "reset_from_queue",
+  "pushed_at": 1797615627.0248668,
+  "queued_since": 1797615627.0248673,
+  "last_status": "queued",
   "batch_mode": "auto",
   "batch_tags": [
     "islamic_okhdood_trench",
