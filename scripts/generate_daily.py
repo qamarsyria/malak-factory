@@ -28,10 +28,9 @@ SALAF_SYSTEM_PROMPT = """أنت محرر ومُقدِّم محتوى إسلام�
 1. الأمانة العلمية التامة: التزم التزاماً صارماً بالحكم الشرعي والدليل والمعنى الموجود في المصادر المرفقة؛ لا تغيّر حكماً ولا تخترع حديثاً أو قصة أو سبب نزول غير وارد فيها.
 2. النصوص الشرعية (متن الآية، الحديث النبوي، الدعاء أو الذكر المأثور): تُنقل كما هي بالضبط دون تحريف.
 3. أسلوب الطرح واللغة (حاسم جداً):
-   - يُمنع منعاً باتاً أسلوب الثمانينات الجاف وصيغ الأسئلة المعلّبة ("سأل سائل"، "سُئل الشيخ"، "سأل فلان وقال علتان"، "نتوقف اليوم مع..."، "في هذا المقطع..."، "مما لا شك فيه...").
-   - اكتب بلغة عربية معاصرة **سهلة جداً وواضحة ومباشرة** يفهمها القاصي والداني ممن ليست لغته العربية قوية: جمل قصيرة، واضحة، سلسة النطق في القراءة الآلية (TTS)، بدون مفردات معجمية ثقيلة أو عامية مغرقة تشوه النطق.
-   - ادخل في الموضوع فوراً بذكاء: اربط الحكم أو الحديث بموقف يومي واقعي نعيشه في البيت أو الشغل أو المال أو العلاقات، واشرح "ليش" والحكمة وراءه بمثال حيّ قريب للعقل.
-   - إذا وجدت أي كلمة صعبة أو تراثية في الحديث أو الآية أو الفتوى (مثل: ضلع الدين، تحفّهم، كظم، السكينة، غشيتهم، أشططت)، ترجم معناها فوراً لكلمات يومية بسيطة ("بمعنى أوضح...").
+   - يُمنع منعاً باتاً أسلوب الثمانينات الجاف وصيغ الأسئلة المعلّبة القديمة ("سأل سائل"، "سُئل الشيخ"، "سأل فلان وقال علتان"، "نتوقف اليوم مع..."، "في هذا المقطع..."، "مما لا شك فيه...").
+   - اكتب بلغة عربية معاصرة **سهلة جداً وواضحة ومباشرة** يفهمها كل الناس: جمل قصيرة، واضحة، سلسة النطق في القراءة الآلية (TTS)، بدون مفردات معجمية ثقيلة أو عامية مغرقة تشوه النطق.
+   - إذا وجدت أي كلمة صعبة أو تراثية في الحديث أو الآية أو الفتوى (مثل: ضلع الدين، تحفّهم، كظم، السكينة، غشيتهم، أشططت)، اشرح معناها فوراً بكلمات يومية بسيطة ("والمقصود بها...").
 4. قواعد النطق والتصوير التقنية:
    - اسم القناة هو «مَلَاكُ المَعْرِفَةِ» بفتح الميم وبدون شدة على اللام.
    - يُمنع منعاً باتاً استخدام الأقواس () أو [] أو ﴿﴾ أو الشرطة - أو الرموز مثل * # _ أو أي حروف إنجليزية داخل أي نص.
@@ -41,10 +40,10 @@ SALAF_SYSTEM_PROMPT = """أنت محرر ومُقدِّم محتوى إسلام�
 5. أعد JSON فقط بالبنية المطلوبة دون أي كلام قبله أو بعده."""
 
 HOOK_STYLES = [
-    "ابدأ مباشرةً بموقف يومي ذكي يقع فيه أغلبنا اليوم في البيت أو العمل أو الهاتف، ثم اطرح المفاجأة الشرعية التي تصحح التصرف.",
-    "ابدأ بتصحيح فكرة مغلوطة منتشرة بين الناس بأسلوب هادئ وذكي يشعر المستمع أنه اكتشف شيئاً مهماً لأول مرة.",
-    "ابدأ بالتقاط كلمة واحدة دقيقة ومدهشة في النص الشرعي يمر الناس عليها دون أن يعرفوا معناها الحقيقي، ثم اكشف معناها ببساطة.",
-    "ابدأ بسؤال مباشر يمسّ حاجة نفسية أو مادية أو أسرية حقيقية يعيشها المشاهد الآن، وادخل فوراً في الحل العملي.",
+    "ابدأ بموقف يومي حقيقي يتكرر في البيت أو العمل أو الهاتف، وادخل منه فوراً في الفائدة الشرعية.",
+    "ابدأ بتصحيح فكرة مغلوطة شائعة بين الناس بأسلوب هادئ وذكي ولطيف.",
+    "ابدأ بالتقاط كلمة أو جملة دقيقة في النص الشرعي يمر الناس عليها دون الانتباه لمعناها العميق، ثم وضّحها ببساطة.",
+    "ابدأ بمدخل دافئ وقريب من القلب يلامس همّاً يومياً يعيشه المستمع الآن، وادخل مباشرة في المضمون.",
 ]
 
 DUA_TOPICS = [
@@ -309,7 +308,6 @@ DUA_TOPICS = [
         ],
     },
 ]
-
 _DIGIT_MAP = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
 _ARABIC_UNITS = ["", "واحد", "اثنان", "ثلاثة", "أربعة", "خمسة", "ستة", "سبعة", "ثمانية", "تسعة"]
 _ARABIC_TEENS = ["عشرة", "أحد عشر", "اثنا عشر", "ثلاثة عشر", "أربعة عشر", "خمسة عشر",
@@ -382,23 +380,6 @@ def make_title_safe(title: str, fallback: str) -> str:
     return t
 
 
-def format_repeat_ar(rep: int) -> str:
-    mapping = {
-        1: "",
-        2: "مرتين",
-        3: "ثلاث مرات",
-        4: "أربع مرات",
-        5: "خمس مرات",
-        7: "سبع مرات",
-        10: "عشر مرات",
-        33: "ثلاثاً وثلاثين مرة",
-        100: "مئة مرة",
-    }
-    if rep in mapping:
-        return mapping[rep]
-    return f"{_num_to_arabic(rep)} مرة"
-
-
 def load_library(filename: str) -> list:
     path = LIBRARIES_DIR / filename
     if not path.exists():
@@ -460,7 +441,7 @@ def _thinking_config(model: str) -> dict | None:
     return None
 
 
-def call_llm_json(user_prompt: str, max_tokens: int = 3200) -> dict | None:
+def call_llm_json(user_prompt: str, max_tokens: int = 3400) -> dict | None:
     pool = get_pool()
     breaker = get_breaker()
     models = discover_and_cache(force=False)[:8]
@@ -581,42 +562,39 @@ def build_fiqh_episode(used_ids: list[str], hook_style: str) -> tuple[str, list[
     scholar = item.get("scholar", "أهل العلم")
     source = item.get("source", "المصادر الشرعية الموثوقة")
 
-    prompt = f"""لدينا مسألة فقهية موثقة، نريد تحويلها إلى فيديو ذكي وعصري يصلح للنشر في 2026 بلغة عربية بسيطة جداً ومفهومة لكل الناس:
+    prompt = f"""لدينا مسألة فقهية موثقة نريد تحويلها إلى فقرة «سؤال وجواب فقهي» بأسلوب عصري حلو ولطيف ومباشر:
 
-المسألة الخام (للاستناد العلمي فقط - لا تنسخ صيغة السؤال والجواب أبداً!):
-الموضوع: {question[:700]}
-الشرح الموثوق من {scholar}: {answer[:3200]}
+السؤال الخام في الكتاب: {question[:700]}
+الفتوى الموثقة من {scholar}: {answer[:3200]}
 
-أسلوب الافتتاحية المطلوب:
-{hook_style}
-
-قواعد صارمة لصياغة الفقه:
-- ممنوع تماماً صيغة "سأل رجل / سُئل الشيخ / ما حكم كذا / الجواب: نعم يجوز / قال فلان وقال علّان".
-- حوّل الفتوى إلى **فكرة ذكية ومباشرة**:
-  1) في `hook_question`: ادخل فوراً في موقف واقعي يعيشه الناس اليوم أو خطأ شائع يقعون فيه (جملتان قصيرتان تشدّان الانتباه).
-  2) في `ruling_summary`: أعطِ الحكم الشرعي الصافي والواضح مباشرةً بلغة عصرية سهلة جداً، مع ذكر الشرط أو الاستثناء المهم في 3 جمل قصيرة وواضحة.
-  3) في `simple_explanation`: اشرح "السبب والحكمة" + قدّم **مثالاً واقعياً من حياتنا اليومية** (مثل العمل، البيت، الراتب، الأهل) + بسّط أي مصطلح فقهي صعب فوراً بعبارة واضحة في 4 إلى 6 جمل قصيرة وسهلة الفهم لمن لغته العربية ضعيفة.
-  4) في `source_credit`: جملة مختصرة أنيقة للختام تذكر المرجع باختصار (مثل: المرجع فتوى الشيخ ابن باز رحمه الله).
+قواعد صارمة للأسلوب:
+- نريد **سؤالاً فقهياً واضحاً وجواباً حاسماً مباشرة**، لكن بأسلوب حلو ومعاصر وحيّ يلامس واقع الناس!
+- ممنوع تماماً القوالب القديمة المبتذلة مثل: ("سأل سائل"، "سُئل الشيخ"، "سأل رجل فقال"، "الجواب: الحمد لله"، "مما لا شك فيه").
+- كيف نصيغها بشكل جميل؟
+  1) `nice_question`: اطرح السؤال الفقهي بذكاء وأسلوب محبب وقريب للناس من جملة أو جملتين ينتهيان بعلامة استفهام `؟` (مثال على الروح المطلوبة: لو صار معك كذا أثناء الصلاة أو الشغل، هل كذا يجوز أم لا؟).
+  2) `direct_answer`: أجب فوراً وبكل وضوح ولطف عن السؤال بالحكم الشرعي الصافي (مثلاً: في هذه الحالة يجوز أو لا يجوز كذا، مع ذكر الشرط أو التفصيل الأساسي في جملتين إلى ثلاث جمل واضحة).
+  3) `why_and_example`: اشرح الدليل أو الحكمة الشرعية ببساطة وحلاوة، واذكر مثالاً واقعياً صغيراً من حياتنا يثبت الفهم، وبسّط أي لفظ فقهي صعب في ثلاث إلى أربع جمل قصيرة.
+  4) `source_credit`: خاتمة لطيفة مختصرة تذكر العالم الموثوق (مثل: هذا ما أفتى به الشيخ {scholar} رحمه الله).
 
 أعد JSON فقط:
 {{
-  "title": "عنوان ذكي قصير أقل من 45 حرفاً بدون أقواس",
-  "hook_question": "...",
-  "ruling_summary": "...",
-  "simple_explanation": "...",
+  "title": "عنوان سؤال فقهي قصير وجذاب أقل من 45 حرفاً بدون أقواس",
+  "nice_question": "...",
+  "direct_answer": "...",
+  "why_and_example": "...",
   "source_credit": "..."
 }}"""
 
     res = call_llm_json(prompt)
-    if not res or not res.get("hook_question") or not res.get("ruling_summary"):
-        raise RuntimeError(f"❌ فشل LLM في توليد صياغة الفقه الذكية ({item.get('id')}); توقف لمنع نشر نص خام.")
+    if not res or not res.get("nice_question") or not res.get("direct_answer"):
+        raise RuntimeError(f"❌ فشل LLM في توليد صياغة الفقه ({item.get('id')}).")
 
-    title = make_title_safe(res.get("title", ""), "فائدة فقهية مبسطة")
+    title = make_title_safe(res.get("title", ""), "سؤال وجواب فقهي")
     segments = [
-        {"type": "intro",     "voice": "Puck",       "text": make_tts_safe(res["hook_question"])},
-        {"type": "fiqh",      "voice": "Orus",       "text": make_tts_safe(res["ruling_summary"])},
-        {"type": "narration", "voice": "Charon",     "text": make_tts_safe(res.get("simple_explanation", ""))},
-        {"type": "summary",   "voice": "Rasalgethi", "text": make_tts_safe(res.get("source_credit", f"المرجع: {scholar} في {source}."))},
+        {"type": "intro",     "voice": "Puck",       "text": make_tts_safe(res["nice_question"])},
+        {"type": "fiqh",      "voice": "Orus",       "text": make_tts_safe(res["direct_answer"])},
+        {"type": "narration", "voice": "Charon",     "text": make_tts_safe(res.get("why_and_example", ""))},
+        {"type": "summary",   "voice": "Rasalgethi", "text": make_tts_safe(res.get("source_credit", f"المرجع: فتاوى {scholar} رحمه الله في {source}."))},
     ]
     segments = [s for s in segments if s.get("text")]
     return title, segments, used_ids
@@ -661,14 +639,14 @@ def build_hadith_episode(used_ids: list[str], hook_style: str) -> tuple[str, lis
         cand, used_ids = pick_unused(
             lib,
             used_ids,
-            predicate=lambda i: 15 <= len(i.get("text", "")) <= 900,
+            predicate=lambda i: 15 <= len(i.get("text", "")) <= 750,
             exclude_ids=tried_bad,
             mark_used=False,
         )
         if not cand:
             break
         enriched = _enrich_hadith_from_henc(cand)
-        if enriched and enriched.get("text") and len(enriched.get("text", "")) <= 950:
+        if enriched and enriched.get("text") and len(enriched.get("text", "")) <= 800:
             item = enriched
             if item.get("id") and item["id"] not in used_ids:
                 used_ids.append(item["id"])
@@ -688,44 +666,45 @@ def build_hadith_episode(used_ids: list[str], hook_style: str) -> tuple[str, lis
 
     words_raw = item.get("words_meanings") or []
     words_list = []
-    for w in words_raw[:8]:
+    for w in words_raw[:10]:
         if isinstance(w, dict):
             words_list.append(f"{w.get('word', '')}: {w.get('meaning', '')}")
         elif isinstance(w, str):
             words_list.append(w)
     words_text = " | ".join(words_list)
 
-    prompt = f"""لدينا حديث نبوي شريف موثق نريد تقديمه بأسلوب عصري ذكي ومبسّط يفهمه كل إنسان بسهولة تامة:
+    prompt = f"""لدينا حديث نبوي شريف موثق نريد **تفصيله وشرحه بدقة ووضوح تام** حتى يفهم المستمع كل جملة وكل كلمة فيه:
 
-المتن النبوي الشريف (يُذكر كما هو):
+المتن النبوي الشريف (يُقرأ كاملاً كما هو):
 {matn}
 
 التخريج والدرجة: {attribution} ، درجته: {grade}
-الشرح الموثوق: {explanation[:2500] if explanation else "حديث صحيح ثابت في السنة النبوية."}
+الشرح المعتمد: {explanation[:2800] if explanation else "حديث صحيح ثابت في السنة النبوية، فصّل معانيه وفق فهم أهل السنة والجماعة."}
 معاني الكلمات: {words_text}
 أبرز الفوائد: {hints_text}
 
-أسلوب الافتتاحية المطلوب:
+أسلوب الافتتاحية:
 {hook_style}
 
-المطلوب:
+المطلوب بدقة في JSON:
 {{
-  "title": "عنوان مشوق أقل من 45 حرفاً بدون أقواس",
-  "intro": "مدخل ذكي من جملتين يربط الحديث بمشكلة حقيقية في حياتنا أو يكشف كلمة مهمة فيه، بدون مقدمات تقليدية.",
-  "hadith_text": "نص الحديث النبوي الشريف كاملاً كما ورد بدون أقواس.",
-  "sharh_and_benefits": "شرح واضح جداً بلغة عربية بسيطة وسلسة: ترجم أي كلمة غريبة فوراً لمعنى يومي بسيط، ثم اشرح الفكرة العملية التي تغير يوم المستمع مع مثال واقعي قصير في 4 إلى 6 جمل.",
-  "takhrij_credit": "جملة ختامية مختصرة: رواه {attribution} وهو حديث {grade}."
+  "title": "عنوان واضح وجذاب أقل من 45 حرفاً بدون أقواس",
+  "intro": "مدخل سريع ذكي من جملة أو جملتين يربط موضوع الحديث بواقع المستمع بدون مقدمات مملة.",
+  "hadith_breakdown": "تفصيل الحديث النبوي جملةً جملةً بالترتيب: خذ كل عبارة من الحديث واشرح معناها المراد بدقة، وترجم كل كلمة صعبة أو غريبة فور ورودها بعبارة سهلة جداً (مثل: قوله كذا يعني كذا)، دون قفز أو تعميم في 4 إلى 6 جمل واضحة ومفصلة.",
+  "practical_benefits": "أهم فائدتين عمليتين نطبقهما في يومنا من هذا الحديث في جملتين إلى ثلاث جمل قصيرة.",
+  "takhrij_credit": "خاتمة مختصرة: رواه {attribution} وهو حديث {grade}."
 }}"""
 
-    res = call_llm_json(prompt)
-    if not res or not res.get("sharh_and_benefits"):
-        raise RuntimeError(f"❌ فشل LLM في توليد شرح الحديث ({item.get('id')}); توقف لمنع نشر نص خام.")
+    res = call_llm_json(prompt, max_tokens=3600)
+    if not res or not res.get("hadith_breakdown"):
+        raise RuntimeError(f"❌ فشل LLM في توليد تفصيل الحديث ({item.get('id')}).")
 
-    title = make_title_safe(res.get("title", ""), "هدي نبوي مبسط")
+    title = make_title_safe(res.get("title", ""), "شرح وتفصيل حديث شريف")
     segments = [
-        {"type": "intro",     "voice": "Puck",       "text": make_tts_safe(res.get("intro", "كلمة واحدة في هذا الحديث تغير نظرتك لكثير من مواقف حياتك."))},
+        {"type": "intro",     "voice": "Puck",       "text": make_tts_safe(res.get("intro", "تأمل معي هذا الحديث النبوي العظيم وتفصيل معانيه."))},
         {"type": "hadith",    "voice": "Orus",       "text": make_tts_safe(matn)},
-        {"type": "narration", "voice": "Charon",     "text": make_tts_safe(res["sharh_and_benefits"])},
+        {"type": "narration", "voice": "Charon",     "text": make_tts_safe(res["hadith_breakdown"])},
+        {"type": "narration", "voice": "Charon",     "text": make_tts_safe(res.get("practical_benefits", ""))},
         {"type": "summary",   "voice": "Rasalgethi", "text": make_tts_safe(res.get("takhrij_credit", f"التخريج: {attribution}، {grade}."))},
     ]
     segments = [s for s in segments if s.get("text")]
@@ -751,7 +730,7 @@ def build_quran_episode(used_ids: list[str], hook_style: str) -> tuple[str, list
 
     def _good_ayah(i: dict) -> bool:
         t = (i.get("text") or "").strip()
-        if not (45 <= len(t) <= 320 and len(i.get("tafsir", "")) >= 80):
+        if not (40 <= len(t) <= 280 and len(i.get("tafsir", "")) >= 80):
             return False
         plain = re.sub(r"[\u064B-\u065F\u0670]", "", t)
         if re.match(r"^(?:قالوا|فلما|ثم قال|وإذ قال|أولئك|فإن لم|فإذا)", plain):
@@ -763,7 +742,7 @@ def build_quran_episode(used_ids: list[str], hook_style: str) -> tuple[str, list
         item, used_ids = pick_unused(
             lib,
             used_ids,
-            predicate=lambda i: 45 <= len(i.get("text", "")) <= 340 and len(i.get("tafsir", "")) >= 80,
+            predicate=lambda i: 40 <= len(i.get("text", "")) <= 320 and len(i.get("tafsir", "")) >= 80,
         )
     if not item:
         raise RuntimeError("❌ لم يتم العثور على آية صالحة.")
@@ -776,30 +755,32 @@ def build_quran_episode(used_ids: list[str], hook_style: str) -> tuple[str, list
     saadi = _fetch_extra_tafsir("ar-tafseer-al-saddi", s_num, a_num)
     ibn_kathir = _fetch_extra_tafsir("ar-tafsir-ibn-kathir", s_num, a_num)
 
-    prompt = f"""لدينا آية كريمة لفقرة «آية وحكاية» مع تفاسيرها المعتمدة:
+    prompt = f"""لدينا آية كريمة لفقرة «آية وحكاية» مع التفسير الميسر أساساً ومعه السعدي وابن كثير:
 
 السورة: سورة {s_name} ، الآية رقم {a_num}
 نص الآية الكريمة:
 {item["text"]}
 
-التفسير الميسر:
-{muyassar[:1000]}
+التفسير الميسر (المرجع الأساسي الأول):
+{muyassar[:1400]}
 
 تفسير العلامة السعدي رحمه الله:
-{saadi[:1400] if saadi else "غير متوفر"}
+{saadi[:1100] if saadi else "غير متوفر"}
 
 مقتطف من تفسير ابن كثير رحمه الله:
-{ibn_kathir[:1400] if ibn_kathir else "غير متوفر"}
+{ibn_kathir[:1100] if ibn_kathir else "غير متوفر"}
 
-أسلوب الافتتاحية المطلوب:
+أسلوب الافتتاحية:
 {hook_style}
 
-المطلوب: صغ الفقرة بلغة عربية سهلة وواضحة ومؤثرة (يفهمها الجميع بسهولة تامة) مع الالتزام الصارم بالتفاسير الموثقة أعلاه دون اختراع أي سبب نزول:
+المطلوب بدقة في JSON:
+- اعتمد على **التفسير الميسر** أولاً في الشرح.
+- إذا ذُكرت للآية **قصة حقيقية أو سبب نزول ثابت** في التفسير الميسر أو ابن كثير، احكِ القصة أولاً بأسلوب مشوق واضح ثم وضّح معنى الآية؛ وإذا **لم يكن للآية قصة** في المصادر المرفقة، لا تخترع قصة أبداً واشرح معناها ورسالتها من التفسير الميسر مباشرة بوضوح وعمق.
 {{
   "title": "عنوان مشوق أقل من 45 حرفاً بدون أقواس",
-  "intro": "مدخل قصصي أو حياتي ذكي من جملتين يمهّد لموقف الآية ويذكر اسم سورة {s_name}.",
-  "tafsir_story": "شرح مبسط وحكواتي لمعنى الآية وقصتها كما في التفاسير؛ بسّط كل كلمة قرآنية قد تبدو غامضة بلغة سهلة واضحة، ثم اربط الحكمة بواقع الإنسان اليوم في 5 إلى 6 جمل قصيرة.",
-  "takeaway": "خلاصة عملية ليومك من جملة أو جملتين مع ذكر مصدر التفسير باختصار."
+  "intro": "مدخل قصير من جملة واحدة أو جملتين يمهّد للآية من سورة {s_name}.",
+  "tafsir_story": "الشرح من التفسير الميسر (مع حكايتها أو سبب نزولها إن وجد في المصادر فقط) بلغة عربية سهلة واضحة ومؤثرة في 4 إلى 5 جمل قصيرة.",
+  "takeaway": "الخلاصة العملية في جملة واحدة مع الإشارة للتفسير الميسر."
 }}"""
 
     res = call_llm_json(prompt)
@@ -808,16 +789,17 @@ def build_quran_episode(used_ids: list[str], hook_style: str) -> tuple[str, list
 
     title = make_title_safe(res.get("title", ""), f"آية وحكاية: سورة {s_name}")
     segments = [
-        {"type": "intro", "voice": "Puck", "text": make_tts_safe(res.get("intro", f"آية عظيمة من سورة {s_name} تحمل لك رسالة عملية واضحة."))},
+        {"type": "intro", "voice": "Puck", "text": make_tts_safe(res.get("intro", f"تأمل هذه الآية الكريمة من سورة {s_name}."))},
         {
             "type": "quran",
+            "include_istiadha": True,
             "surah": s_num,
             "surah_name": s_name,
             "ayah_numbers": [a_num],
             "display": f"{s_name}: {a_num}",
         },
         {"type": "narration", "voice": "Charon",     "text": make_tts_safe(res["tafsir_story"])},
-        {"type": "summary",   "voice": "Rasalgethi", "text": make_tts_safe(res.get("takeaway", "مستفاد من التفسير الميسر وتفسير السعدي رحمه الله."))},
+        {"type": "summary",   "voice": "Rasalgethi", "text": make_tts_safe(res.get("takeaway", "مستفاد من التفسير الميسر للقرآن الكريم."))},
     ]
     return title, segments, used_ids
 
@@ -840,13 +822,25 @@ def build_adhkar_episode(used_ids: list[str], state: dict, hook_style: str) -> t
 
     picked_list = []
     picked_ids: set[str] = set()
-    for _ in range(3):
+    # نختار ذكرين بحيث يكون التكرار بين 1 و 4 مرات لقراءة الذكر وتكراره فعلياً بالصوت
+    for _ in range(2):
         item, used_ids = pick_unused(
             lib,
             used_ids,
-            predicate=lambda i: i.get("slot") == current_slot and 20 <= len(i.get("text", "")) <= 450,
+            predicate=lambda i: (
+                i.get("slot") == current_slot
+                and 20 <= len(i.get("text", "")) <= 320
+                and 1 <= int(i.get("repeat", 1) or 1) <= 4
+            ),
             exclude_ids=picked_ids,
         )
+        if not item:
+            item, used_ids = pick_unused(
+                lib,
+                used_ids,
+                predicate=lambda i: i.get("slot") == current_slot and 20 <= len(i.get("text", "")) <= 360,
+                exclude_ids=picked_ids,
+            )
         if item and item.get("id") not in picked_ids:
             picked_list.append(item)
             picked_ids.add(item["id"])
@@ -855,7 +849,7 @@ def build_adhkar_episode(used_ids: list[str], state: dict, hook_style: str) -> t
         raise RuntimeError(f"❌ لم يتم العثور على أذكار لقسم {slot_label}.")
 
     adhkar_bundle = "\n".join(
-        f"- الذكر {idx+1}: {x['text']} | التكرار: {x.get('repeat', 1)} | الفضل: {x.get('bless', '')} | المصدر: {x.get('reference', 'حصن المسلم')}"
+        f"- الذكر {idx+1}: {x['text']} | الفضل: {x.get('bless', '')} | المصدر: {x.get('reference', 'حصن المسلم')}"
         for idx, x in enumerate(picked_list)
     )
 
@@ -863,21 +857,26 @@ def build_adhkar_episode(used_ids: list[str], state: dict, hook_style: str) -> t
 
 {adhkar_bundle}
 
-أسلوب الافتتاحية المطلوب:
+أسلوب الافتتاحية:
 {hook_style}
 
-المطلوب: إعداد حلقة روحانية واضحة ومبسّطة لقسم {slot_label} بلغة سهلة جداً تفهّم المستمع سر كل ذكر ومعنى كلماته الصعبة (ليستحضر قلبه عند الذكر لا لسانه فقط)، على أن يكون عدد عناصر `items` مساوياً تماماً لعدد الأذكار ({len(picked_list)}):
+قواعد صارمة جداً للأذكار:
+- سيقوم البرنامج **بقراءة الذكر وتكراره صوتياً فعلياً**؛ لذلك يُمنع منعاً باتاً أن تذكر في `lead_in` رقم التكرار (لا تقل "يُقال ثلاث مرات" أو "اقرأه أربع مرات" نهائياً!).
+- اجعل `lead_in` تمهيداً لطيفاً وقصيراً يربط المستمع بالذكر أو بفضله فقط (مثلاً: "ردّد معي هذا الذكر بخشوع وحضور قلب...").
+- اجعل `meaning_note` توضيحاً بسيطاً لمعنى الذكر وأثره في جملة إلى جملتين.
+
+أعد JSON فقط بحيث يكون عدد عناصر `items` مساوياً لعدد الأذكار ({len(picked_list)}):
 {{
   "title": "عنوان مختصر أقل من 45 حرفاً يبدأ بـ {slot_label}",
-  "intro": "مدخل قريب للقلب من جملتين يلامس الحاجة النفسية لهذه الأذكار بدون مقدمات جامدة.",
+  "intro": "مدخل دافئ من جملة أو جملتين لـ {slot_label}.",
   "items": [
     {{
-      "lead_in": "تمهيد قصير من جملة إلى جملتين يذكر وقت الذكر وعدد تكراره بالكلمات وفضله.",
+      "lead_in": "تمهيد قصير من جملة واحدة دون ذكر عدد التكرار.",
       "dhikr_exact": "نص الذكر الأصلي كما هو بدون أقواس.",
-      "meaning_note": "تبسيط معنى الكلمات الصعبة في الذكر وأثره النفسي بلغة سهلة جداً في جملتين."
+      "meaning_note": "تبسيط معنى الذكر وأثره في القلب في جملة أو جملتين."
     }}
   ],
-  "closing": "خاتمة عملية تذكّر بمكان هذه الأذكار في حصن المسلم."
+  "closing": "خاتمة لطيفة تذكر ببركة المداومة على {slot_label} من حصن المسلم."
 }}"""
 
     res = call_llm_json(prompt)
@@ -886,17 +885,20 @@ def build_adhkar_episode(used_ids: list[str], state: dict, hook_style: str) -> t
 
     title = make_title_safe(res.get("title", ""), f"{slot_label} المباركة")
     segments = [
-        {"type": "intro", "voice": "Puck", "text": make_tts_safe(res.get("intro", f"كثيرون يرددون {slot_label} بسرعة دون التوقف عند معانيها المدهشة."))}
+        {"type": "intro", "voice": "Puck", "text": make_tts_safe(res.get("intro", f"هيا نردّد معاً من {slot_label} بحضور قلب وخشوع."))}
     ]
     for idx, src_item in enumerate(picked_list):
         gen_item = res["items"][idx] if idx < len(res["items"]) else {}
-        rep = int(src_item.get("repeat", 1) or 1)
-        rep_txt = format_repeat_ar(rep)
-        fallback_lead = f"يُقال هذا الذكر {rep_txt}." if rep_txt else ""
-        lead = make_tts_safe(gen_item.get("lead_in") or fallback_lead)
+        rep = min(4, max(1, int(src_item.get("repeat", 1) or 1)))
+        lead = make_tts_safe(gen_item.get("lead_in", ""))
         if lead:
             segments.append({"type": "narration", "voice": "Charon", "text": lead})
-        segments.append({"type": "adhkar", "voice": "Algieba", "text": make_tts_safe(src_item["text"])})
+        segments.append({
+            "type": "adhkar",
+            "voice": "Algieba",
+            "repeat": rep,
+            "text": make_tts_safe(src_item["text"]),
+        })
         note = make_tts_safe(gen_item.get("meaning_note", ""))
         if note:
             segments.append({"type": "narration", "voice": "Charon", "text": note})
