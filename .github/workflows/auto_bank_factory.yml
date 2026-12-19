@@ -1,0 +1,91 @@
+name: "⚡ مصنع الشرائح الخارق التلقائي (بدون كاجال)"
+
+on:
+  workflow_dispatch:
+    inputs:
+      batch_size:
+        description: "عدد شرائح الفيديو بالدفعة (الموصى به 3)"
+        required: false
+        default: "3"
+      batch_mode:
+        description: "نوع الشرائح (auto / wrath / miracles / worlds)"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - wrath
+          - miracles
+          - worlds
+      use_deapi_fallback:
+        description: "استخدام رصيد deAPI كاحتياط إذا نفدت توكنات HF مؤقتاً"
+        required: false
+        default: false
+        type: boolean
+  schedule:
+    # يعمل تلقائياً كل 4 ساعات (6 مرات يومياً) بدون أي تدخل يدوي
+    - cron: "20 */4 * * *"
+
+concurrency:
+  group: auto-bank-factory
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  produce_bank_clips:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - name: "📥 سحب المستودع"
+        uses: actions/checkout@v4
+
+      - name: "🐍 إعداد Python"
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: "🛠 تثبيت الأدوات"
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara
+          pip install -q "numpy==1.26.4" requests==2.32.3 "Pillow>=10.0.0,<11.0.0" "opencv-python-headless==4.10.0.84" "huggingface_hub>=0.24.0,<1.0.0" "gradio_client>=1.10.0,<2.0.0"
+
+      - name: "⚡ توليد شرائح فيديو القصص آلياً وحفظها بالبنك"
+        env:
+          HF_TOKENS: ${{ secrets.HF_TOKENS }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DEAPI_API_KEY: ${{ secrets.DEAPI_API_KEY }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_BANK_CHAT_ID: ${{ secrets.TELEGRAM_BANK_CHAT_ID }}
+          TELEGRAM_REPORT_CHAT_ID: ${{ secrets.TELEGRAM_REPORT_CHAT_ID }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          AUTO_BANK_BATCH_SIZE: ${{ github.event.inputs.batch_size || inputs.batch_size || '3' }}
+          AUTO_BANK_MODE: ${{ github.event.inputs.batch_mode || inputs.batch_mode || 'auto' }}
+          AUTO_USE_DEAPI: ${{ (github.event_name == 'workflow_dispatch' && (inputs.use_deapi_fallback == true || github.event.inputs.use_deapi_fallback == 'true')) && '1' || '0' }}
+        run: |
+          python -u scripts/auto_bank_factory.py
+          python -u scripts/telegram_bank.py status
+
+      - name: "💾 حفظ فهرس البنك"
+        if: always()
+        run: |
+          git config --global http.version HTTP/1.1
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f state/bank_manifest.json state/telegram_bank.json || true
+          if ! git diff --staged --quiet; then
+            git commit -m "chore(bank): auto-generated high-quality story clips [skip ci]"
+            for attempt in 1 2 3; do
+              git pull --rebase --autostash || true
+              if git push; then
+                echo "✅ تم حفظ فهرس بنك تلجرام بنجاح"
+                exit 0
+              fi
+              sleep $((attempt * 8))
+            done
+            exit 1
+          fi
