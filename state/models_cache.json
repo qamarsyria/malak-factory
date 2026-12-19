@@ -6,6 +6,7 @@
     "gemini-3.1-flash-lite",
     "gemini-4-argon",
     "gemini-4-carbon",
+    "gemini-4-helium",
     "gemini-4-hydrogen",
     "gemini-4-neon",
     "gemini-3-flash-preview",
@@ -22,14 +23,13 @@
     "gemini-omni-1.2-flash",
     "gemini-pro-latest",
     "gemini-flash-lite-latest",
+    "gemini-helium",
     "lyria-3.5",
+    "lyria-4",
     "gemini-omni-flash-preview",
     "lyria-3-pro-preview",
     "antigravity-preview-05-2026",
-    "antigravity-preview-09-2026",
-    "antigravity-preview-latest",
-    "deep-research-max-preview-04-2026",
     "lyria-3-clip-preview"
   ],
-  "timestamp": 1797254862.935914
+  "timestamp": 1797657285.1872897
 }

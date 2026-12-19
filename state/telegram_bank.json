@@ -76,6 +76,26 @@
         "stock_id": "pixabay:49981",
         "audio_profile": "none",
         "vhash": "0c1cae9993b33331"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBFFrJiRQ5kh5xVlk9ByuyC5ULJLCGAAClyEAAruQMVGUq9XSFKm7wj0E",
+        "msg_id": 1105,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:305657",
+        "md5": "4a5bb741be560259d225cb29c0f2e224",
+        "keywords_ar": "أشعة شمس، غابة صامتة، هدوء"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBFprJinPrAPNDX0D5WES-mU2BMtpqQACsSEAAruQMVHCFJ_IfqoWBD0E",
+        "msg_id": 1114,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "audio_profile": "water_spring",
+        "md5": "7f9735d04a20e5da1733720acfd827c8",
+        "keywords_ar": "أشجار، غابة، غدير، ضوء الشمس"
       }
     ],
     "fx_butterflies_colorful": [
@@ -132,6 +152,17 @@
         "msg_id": 162,
         "duration": 6.0,
         "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBFJrJicXbEjVp5S6STNPn6EfpKlJZQACnyEAAruQMVEdGO_yqEKSeT0E",
+        "msg_id": 1106,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:213425",
+        "audio_profile": "water_spring",
+        "md5": "a22dc4ddc6908cea27df3b6425bfa999",
+        "keywords_ar": "شلال، أورورا، نقاء، ماء"
       }
     ],
     "world_miracle_bioluminescent_canyon": [
@@ -187,6 +218,27 @@
         "audio_profile": "none",
         "vhash": "0229fbf13ad36107",
         "keywords_ar": "حدائق، سحاب، جمال"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBFVrJihDLNIqWXcwlXc78XjYrILzJgACpiEAAruQMVGzCeZE1hkXeT0E",
+        "msg_id": 1109,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:14121",
+        "audio_profile": "water_spring",
+        "md5": "5b1193cecb5d9885ffa3ec878bec6606",
+        "keywords_ar": "واحة، نخيل، مجرى مائي، هداية، سكينة"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBFlrJimtX8XwM97iQZyygnSJFY1_nQACsCEAAruQMVGrXEmnDdzLPj0E",
+        "msg_id": 1113,
+        "duration": 8.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "audio_profile": "water_spring",
+        "md5": "07830c9a3ce8da3f45f9c762781b4cd5",
+        "keywords_ar": "حدائق، سحاب، جمال، طمأنينة"
       }
     ],
     "world_miracle_golden_desert_galaxy": [
@@ -246,6 +298,16 @@
         "audio_profile": "none",
         "vhash": "010777fdfc7e6efc",
         "keywords_ar": "مجرة، صحراء، سماء، نجوم"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBFdrJilZ5kK-WRhU4ny7Ake1wYMPtgACrCEAAruQMVF2Y7lG5XcCvz0E",
+        "msg_id": 1111,
+        "duration": 7.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "audio_profile": "wind",
+        "md5": "47f30e5658015d1540af8a1fc4a7afe9",
+        "keywords_ar": "مجرة، سماء، نجوم، صحراء، سكون"
       }
     ],
     "world_miracle_golden_peacock_feather_prism": [
@@ -735,6 +797,17 @@
         "duration": 6.0,
         "source": "stock:pixabay",
         "origin": "stock"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBFZrJijciU1MQWGx-hfURCAOvjkw-QACqCEAAruQMVGUHSIRT3pL7T0E",
+        "msg_id": 1110,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:165042",
+        "audio_profile": "volcano",
+        "md5": "c74d12d152cdc2564c7eef00cd532b75",
+        "keywords_ar": "صخور بركانية، حمم، رهبة، هاوية"
       }
     ],
     "islamic_ababil_elephant": [
@@ -1045,6 +1118,16 @@
         "stock_id": "pixabay:242824",
         "audio_profile": "none",
         "vhash": "20e3e3ccfcfcf2f2"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBFhrJimFc97_8WBQeZ6DSNtY-4kcqgACriEAAruQMVFEYZA3V1CDKz0E",
+        "msg_id": 1112,
+        "duration": 8.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "audio_profile": "wind",
+        "md5": "a18accc0325acb38449b07d43a61557c",
+        "keywords_ar": "صحراء، سكون، رياح، جبال"
       }
     ],
     "story_creation_angel_vast_horizon": [
@@ -1316,6 +1399,27 @@
         "audio_profile": "wind",
         "vhash": "8022724600547445",
         "keywords_ar": "جبال، صحراء، أفق"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBFRrJifFNc3RtblBCcAWmiro5AbJrwACoiEAAruQMVF0rlPwikXcsj0E",
+        "msg_id": 1108,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:126815",
+        "audio_profile": "hellfire",
+        "md5": "3469ebdee547c288bf1e21a85a27a640",
+        "keywords_ar": "حجارة، صخور قاحلة، تيه"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBFxrJipiWqPFqGbW8Y9bg49UXQWnvwACtCEAAruQMVE1B5-SbrRc7T0E",
+        "msg_id": 1116,
+        "duration": 11.0,
+        "source": "hf:linoyts/wan2-2-i2v-rCM",
+        "origin": "ai_drawn",
+        "audio_profile": "wind",
+        "md5": "08282c943f6e784c2f0af21cc82a4c47",
+        "keywords_ar": "صحراء قديمة، جبال، سكون"
       }
     ],
     "story_creation_jinn_cosmic_terrestrial_creation": [
@@ -1384,6 +1488,16 @@
         "audio_profile": "none",
         "vhash": "ffffffffff1c3e0a",
         "keywords_ar": "أرض قديمة، فوهات، سماء"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBFtrJioMAYVvYwSf9J5pLaf3NCqx6gACsyEAAruQMVEf-IL6JcUgyD0E",
+        "msg_id": 1115,
+        "duration": 10.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "audio_profile": "volcano",
+        "md5": "b35b0d9de3d18cd7ac5751ba60cc9467",
+        "keywords_ar": "أرض قديمة، فوهات بركانية، سماء عاصفة"
       }
     ],
     "story_creation_jinn_serene_cosmic_glory": [
@@ -1461,6 +1575,17 @@
         "md5": "4024e9e8e88fa41f3b0781490f2d72e1",
         "audio_profile": "none",
         "vhash": "1f8e8606ccef7e30"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBFNrJidTmWDblTi70G2o7jxKz1Z89AACoSEAAruQMVHab6WPbVawyD0E",
+        "msg_id": 1107,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:53358",
+        "audio_profile": "hellfire",
+        "md5": "69444e84a3f869c69edb3823b1efddcf",
+        "keywords_ar": "جبال صماء، قسوة، صخور"
       }
     ],
     "islamic_ark_flood": [
