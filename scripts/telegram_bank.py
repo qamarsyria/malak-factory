@@ -2,10 +2,9 @@
 """
 scripts/telegram_bank.py
 ========================
-مدير «بنك الشرائح الموحّد» على تلجرام — متوافق بالكامل مع cinema_engine.py و story_video.py:
-- يقرأ الفهرس المثبّت (Pinned bank_index.json) + يلتقط الشرائح المرفوعة يدوياً عبر getUpdates (مع auto_tagger).
-- يميز أصل كل شريحة (manual / ai_drawn / stock) لمنح الأولوية للشرائح اليدوية والمخزنة.
-- يمنع تكرار الرفع عبر بصمة MD5 و vhash و stock_id.
+مدير «بنك الشرائح الموحّد» على تلجرام:
+- يرفع الشرائح مع وسم مفصل + الوصف العربي + الوصف الإنجليزي في كابشن تلجرام وفي state/telegram_bank.json.
+- متوافق بالكامل مع cinema_engine.py و auto_bank_factory.py.
 """
 
 from __future__ import annotations
@@ -40,7 +39,7 @@ def _get_bank_chat_id() -> str:
     return (os.getenv("TELEGRAM_BANK_CHAT_ID") or os.getenv("TELEGRAM_CHAT_ID") or "").strip()
 
 
-def _get_media_dur(path: Path, fallback: float = 5.0) -> float:
+def _get_media_dur(path: Path, fallback: float = 8.0) -> float:
     try:
         r = subprocess.run(
             ["ffprobe", "-v", "error", "-show_entries", "format=duration",
@@ -108,7 +107,7 @@ def infer_entry_origin(entry: dict | str, tag: str = "") -> str:
             return "manual"
         if src.startswith("stock:") or "pexels" in src or "pixabay" in src or entry.get("stock_id"):
             return "stock"
-        if any(k in src for k in ("deapi", "hf:", "kaggle", "wan", "ltx", "ai")):
+        if any(k in src for k in ("deapi", "hf:", "kaggle", "wan", "ltx", "ai", "auto")):
             return "ai_drawn"
     return "manual" if str(tag).startswith("islamic_manual_") else "ai_drawn"
 
@@ -148,7 +147,7 @@ def register_clip_entry(
     tag: str,
     file_id: str,
     msg_id: int = 0,
-    duration: float = 5.0,
+    duration: float = 8.0,
     source: str = "ai",
     origin: str = "",
     stock_id: str = "",
@@ -156,6 +155,7 @@ def register_clip_entry(
     md5: str = "",
     vhash: str = "",
     keywords_ar: str = "",
+    prompt_en: str = "",
     replace: bool = False,
 ):
     clips = state.setdefault("clips", {})
@@ -177,7 +177,7 @@ def register_clip_entry(
     item: dict = {
         "file_id": file_id,
         "msg_id": int(msg_id or 0),
-        "duration": round(float(duration or 5.0), 2),
+        "duration": round(float(duration or 8.0), 2),
         "source": source,
         "origin": origin or infer_entry_origin({"source": source, "stock_id": stock_id}, tag),
     }
@@ -190,7 +190,9 @@ def register_clip_entry(
     if vhash:
         item["vhash"] = vhash
     if keywords_ar:
-        item["keywords_ar"] = keywords_ar[:180]
+        item["keywords_ar"] = keywords_ar[:220]
+    if prompt_en:
+        item["prompt_en"] = prompt_en[:280]
 
     entries.append(item)
 
@@ -200,7 +202,7 @@ def upload_clip_to_bank(
     tag: str,
     scope: str = "shared",
     kind: str = "world",
-    duration: float = 5.0,
+    duration: float = 8.0,
     source: str = "ai",
     save_state: bool = True,
     replace: bool = False,
@@ -209,6 +211,7 @@ def upload_clip_to_bank(
     origin: str = "",
     vhash: str = "",
     keywords_ar: str = "",
+    prompt_en: str = "",
 ) -> dict | None:
     tok = _get_bot_token()
     cid = _get_bank_chat_id()
@@ -217,7 +220,7 @@ def upload_clip_to_bank(
         print("⚠️ تعذر الرفع للبنك: تأكد من TELEGRAM_BOT_TOKEN و TELEGRAM_BANK_CHAT_ID وملف الفيديو.", flush=True)
         return None
 
-    clean_tag = re.sub(r"[^a-zA-Z0-9_]", "", tag.strip()) or f"clip_{int(vp.stat().st_mtime)}"
+    clean_tag = re.sub(r"[^a-zA-Z0-9_]", "_", tag.strip()).strip("_") or f"clip_{int(vp.stat().st_mtime)}"
     md5 = _compute_md5(vp)
     eff_origin = origin or infer_entry_origin({"source": source, "stock_id": stock_id}, clean_tag)
 
@@ -227,15 +230,19 @@ def upload_clip_to_bank(
         if md5 in used_md5s or (stock_id and stock_id in used_sids):
             return None
 
-    caption = f"#{clean_tag} | scope:{scope} | kind:{kind} | origin:{eff_origin} | src:{source}"
-    if audio_profile and audio_profile != "none":
-        caption += f" | sfx:{audio_profile}"
+    cap_lines = [f"#{clean_tag}"]
+    if keywords_ar:
+        cap_lines.append(f"📝 {keywords_ar[:200]}")
+    if prompt_en:
+        cap_lines.append(f"🎬 {prompt_en[:220]}")
+    cap_lines.append(f"scope:{scope} | kind:{kind} | origin:{eff_origin} | sfx:{audio_profile or 'none'} | src:{source}")
+    caption = "\n".join(cap_lines)[:1000]
 
     try:
         with open(vp, "rb") as vf:
             r = requests.post(
                 f"https://api.telegram.org/bot{tok}/sendVideo",
-                data={"chat_id": cid, "caption": caption[:1000], "supports_streaming": "true", "disable_notification": "true"},
+                data={"chat_id": cid, "caption": caption, "supports_streaming": "true", "disable_notification": "true"},
                 files={"video": vf},
                 timeout=120,
             )
@@ -248,7 +255,7 @@ def upload_clip_to_bank(
         vid_obj = msg.get("video") or msg.get("document") or {}
         file_id = vid_obj.get("file_id")
         msg_id = msg.get("message_id", 0)
-        vid_dur = float(vid_obj.get("duration") or duration or _get_media_dur(vp, 5.0))
+        vid_dur = float(vid_obj.get("duration") or duration or _get_media_dur(vp, 8.0))
         if not file_id:
             return None
 
@@ -267,6 +274,7 @@ def upload_clip_to_bank(
                 md5=md5,
                 vhash=vhash,
                 keywords_ar=keywords_ar,
+                prompt_en=prompt_en,
                 replace=replace,
             )
             save_bank_state(state)
@@ -293,7 +301,7 @@ def merge_uploaded_records(records: list[dict]) -> int:
                 tag=tag,
                 file_id=fid,
                 msg_id=rec.get("msg_id", 0),
-                duration=rec.get("duration", 5.0),
+                duration=rec.get("duration", 8.0),
                 source=rec.get("source", "ai"),
                 origin=rec.get("origin", ""),
                 stock_id=rec.get("stock_id", ""),
@@ -301,6 +309,7 @@ def merge_uploaded_records(records: list[dict]) -> int:
                 md5=rec.get("md5", ""),
                 vhash=rec.get("vhash", ""),
                 keywords_ar=rec.get("keywords_ar", ""),
+                prompt_en=rec.get("prompt_en", ""),
             )
             if len(state.get("clips", {}).get(tag, [])) > before:
                 added += 1
@@ -370,7 +379,7 @@ def sync_pinned_index_from_telegram() -> int:
 
 
 def sync_from_bot_updates(prune_deleted: bool = False, auto_tagger=None) -> int:
-    """يزامن الفهرس المثبّت + أي شرائح مرفوعة يدوياً عبر getUpdates (مع الوسم التلقائي عند الحاجة)."""
+    """يزامن الفهرس المثبّت + أي شرائح مرفوعة يدوياً عبر getUpdates (مع الوسم التفصيلي التلقائي)."""
     added = sync_pinned_index_from_telegram()
     tok = _get_bot_token()
     bank_cid = _get_bank_chat_id()
@@ -411,6 +420,7 @@ def sync_from_bot_updates(prune_deleted: bool = False, auto_tagger=None) -> int:
                 cap = msg.get("caption") or ""
                 tags = re.findall(r"#([a-zA-Z0-9_]+)", cap)
                 kw_ar = ""
+                pr_en = ""
                 ap = "none"
 
                 if not tags and callable(auto_tagger):
@@ -422,6 +432,7 @@ def sync_from_bot_updates(prune_deleted: bool = False, auto_tagger=None) -> int:
                             if meta.get("tag"):
                                 tags = [re.sub(r"[^a-zA-Z0-9_]", "_", str(meta["tag"]).lower()).strip("_")]
                                 kw_ar = str(meta.get("keywords_ar") or "")
+                                pr_en = str(meta.get("prompt_en") or "")
                                 ap = str(meta.get("audio_profile") or "none")
                     except Exception:
                         pass
@@ -438,11 +449,12 @@ def sync_from_bot_updates(prune_deleted: bool = False, auto_tagger=None) -> int:
                         tag=tg,
                         file_id=fid,
                         msg_id=msg.get("message_id", 0),
-                        duration=float(vid_obj.get("duration") or 5.0),
+                        duration=float(vid_obj.get("duration") or 8.0),
                         source="telegram_sync",
                         origin="manual",
                         audio_profile=ap,
-                        keywords_ar=kw_ar or cap[:120],
+                        keywords_ar=kw_ar or cap[:160],
+                        prompt_en=pr_en,
                     )
                     if len(state.get("clips", {}).get(tg, [])) > before:
                         added += 1
@@ -511,32 +523,21 @@ def compose_world_with_fx(
         return False
 
     try:
-        w_dur = _get_media_dur(wp, 5.0)
+        w_dur = _get_media_dur(wp, 8.0)
         if w_dur >= target_dur - 0.10:
             bg_expr = f"[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps={fps},format=gbrp[bg]"
-        elif target_dur <= w_dur * 1.25:
-            pts_f = target_dur / w_dur
-            bg_expr = f"[0:v]setpts={pts_f:.4f}*PTS,scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps={fps},format=gbrp[bg]"
         else:
-            bg_expr = (
-                f"[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps={fps},format=gbrp[fwd];"
-                f"[fwd]split[a][b];[b]reverse[rev];[a][rev]concat=n=2:v=1:a=0[bg]"
-            )
+            pts_f = min(1.65, target_dur / max(1.0, w_dur))
+            bg_expr = f"[0:v]setpts={pts_f:.4f}*PTS,framerate=fps={fps},scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},format=gbrp[bg]"
 
         cfr = _ffmpeg_cfr_args()
         if fx_mp4 and Path(fx_mp4).exists():
-            fx_dur = _get_media_dur(Path(fx_mp4), 5.0)
-            if fx_dur >= target_dur - 0.10:
-                fx_expr = (
-                    f"[1:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps={fps},format=gbrp,"
-                    f"colorchannelmixer=rr={fx_opacity:.2f}:gg={fx_opacity:.2f}:bb={fx_opacity:.2f}[fx]"
-                )
-            else:
-                fx_expr = (
-                    f"[1:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps={fps},format=gbrp,"
-                    f"colorchannelmixer=rr={fx_opacity:.2f}:gg={fx_opacity:.2f}:bb={fx_opacity:.2f}[fxf];"
-                    f"[fxf]split[fa][fb];[fb]reverse[fxr];[fa][fxr]concat=n=2:v=1:a=0[fx]"
-                )
+            fx_dur = _get_media_dur(Path(fx_mp4), 8.0)
+            pts_fx = 1.0 if fx_dur >= target_dur - 0.10 else min(1.65, target_dur / max(1.0, fx_dur))
+            fx_expr = (
+                f"[1:v]setpts={pts_fx:.4f}*PTS,framerate=fps={fps},scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},format=gbrp,"
+                f"colorchannelmixer=rr={fx_opacity:.2f}:gg={fx_opacity:.2f}:bb={fx_opacity:.2f}[fx]"
+            )
             fc = f"{bg_expr};{fx_expr};[bg][fx]blend=all_mode=screen:shortest=1,format=yuv420p,setsar=1[v]"
             cmd = [
                 "ffmpeg", "-y", "-loglevel", "error", "-i", str(wp), "-i", str(fx_mp4),
