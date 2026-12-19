@@ -791,6 +791,18 @@
         "md5": "d09fd5df80b58eba7f05b374d3a0c9e1",
         "keywords_ar": "تضاريس صخرية، حدود الغابة، أرض وعرة، شمس ساطعة"
       }
+    ],
+    "islamic_angels_light": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBGFrJxEHbfRazM5Y_7uT0z3tj7d9hQACOyYAAtiWOFFraPNsfyDecD0E",
+        "msg_id": 1121,
+        "duration": 9.0,
+        "source": "auto_wan22_14b",
+        "origin": "ai_drawn",
+        "md5": "4b3fc8dc04d1bb33e6547ae7aa7b6e75",
+        "keywords_ar": "مشهد سينمائي عمودي يظهر أشعة شمس ذهبية ساطعة تخترق غيوم العاصفة المتفرقة لتسقط على قمم جبال صحراوية صامتة، مع تركيز على التباين بين الضوء والظلال في بيئة طبيعية مهيبة.",
+        "prompt_en": "Vertical 9:16 shot, IMAX 70mm film, ARRI Alexa 65 lens. Bright white-gold sunlight shafts piercing through heavy, fast-moving storm clouds. The light illuminates rugged, barren desert mountain peaks. High-contrast natural lighting, sharp textures on rock surfa"
+      }
     ]
   },
   "last_update_id": 0
