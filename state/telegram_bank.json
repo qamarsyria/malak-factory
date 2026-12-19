@@ -1935,6 +1935,30 @@
         "source": "stock:pixabay_hd",
         "origin": "stock"
       }
+    ],
+    "islamic_okhdood_trench": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBF1rJmHuN_Zi5EiKCUwrEEiGL5skQwACgSIAAruQMVHtNH9EdbOrej0E",
+        "msg_id": 1117,
+        "duration": 5.0,
+        "source": "hf:linoyts/wan2-2-i2v-rCM",
+        "origin": "ai_drawn",
+        "audio_profile": "hellfire",
+        "md5": "26d962d0aea65d9270ad57c6625c85cf",
+        "keywords_ar": "أصحاب الأخدود، أخدود، نار، ثبات"
+      }
+    ],
+    "islamic_battle_horizon": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBF5rJmMbG8g4cljTK7QYTWtGeo5RyAACgyIAAruQMVEAAUbJ6EmrOlY9BA",
+        "msg_id": 1118,
+        "duration": 5.0,
+        "source": "hf:r3gm/wan2-2-fp8da-aoti-preview",
+        "origin": "ai_drawn",
+        "audio_profile": "wind",
+        "md5": "014819096b2b24e64f3e4b8d1e694930",
+        "keywords_ar": "معركة، غزوة، بدر، أحد، خندق، فتح"
+      }
     ]
   },
   "last_update_id": 268979204,
