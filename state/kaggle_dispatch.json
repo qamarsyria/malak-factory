@@ -1,7 +1,7 @@
 {
   "kernel_ref": "emadhlaweh/malak-factory-bank-worker",
-  "pushed_at": 1797618981.4212337,
-  "queued_since": 1797618981.421234,
+  "pushed_at": 1797658441.109779,
+  "queued_since": 1797658441.1097796,
   "last_status": "queued",
   "batch_mode": "auto",
   "accelerator": "NvidiaTeslaT4",
