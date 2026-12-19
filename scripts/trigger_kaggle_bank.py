@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-scripts/trigger_kaggle_bank.py (v2.1)
+scripts/trigger_kaggle_bank.py (v3.0)
 =====================================
 مدير مصنع شرائح فيديو القصص على Kaggle GPU:
-- يفحص كل الجلسات المفتوحة على الحساب (kaggle kernels list --mine --csv) ورصيد الـ GPU لكشف أي تعارض فوراً.
-- يحافظ على دور الجلسة في الطابور ولا يحذفها إلا بعد تجاوز MAX_QUEUE_MIN (افتراضياً 360 دقيقة = 6 ساعات).
-- يسحب النتائج فور انتهاء الجلسة ويدمجها مع فهرس تلجرام.
+- بدون حذف تلقائي للطابور: يترك الجلسة في QUEUED/RUNNING حتى تكتمل لحفظ دورها.
+- قارئ أخطاء شامل: يسحب ملفات .log و worker_error.log من مخرجات كاجال عند أي فشل أو اكتمال فارغ ويرسل الخلاصة لتلجرام.
+- يفحص الجلسات المنافسة على الحساب ورصيد الـ GPU قبل الدفع.
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ import csv
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -36,10 +37,9 @@ BATCH_SIZE = max(1, min(6, int(os.getenv("KAGGLE_BANK_BATCH_SIZE", "2") or "2"))
 BATCH_MODE = (os.getenv("KAGGLE_BATCH_MODE", "auto") or "auto").strip().lower()
 ACCELERATOR = (os.getenv("KAGGLE_ACCELERATOR", "NvidiaTeslaT4") or "NvidiaTeslaT4").strip()
 FORCE_RESET = os.getenv("KAGGLE_FORCE_RESET", "0") == "1"
-WAIT_FOR_COMPLETION = os.getenv("KAGGLE_WAIT", "1") == "1"
+WAIT_FOR_COMPLETION = os.getenv("KAGGLE_WAIT", "0") == "1"
 POLL_INTERVAL_SEC = 30
 MAX_WAIT_SEC = int(os.getenv("KAGGLE_BANK_MAX_WAIT_SEC", "2400"))
-MAX_QUEUE_SEC = int(os.getenv("KAGGLE_MAX_QUEUE_MIN", "360")) * 60
 KERNEL_TIMEOUT_SEC = int(os.getenv("KAGGLE_KERNEL_TIMEOUT_SEC", "5400"))
 KERNEL_SLUG = os.getenv("KAGGLE_KERNEL_SLUG", "malak-factory-bank-worker").strip().lower()
 
@@ -144,7 +144,6 @@ def _get_kernel_status(kernel_ref: str) -> tuple[str, str]:
 
 
 def _preflight_account_probe(own_ref: str) -> tuple[list[str], str]:
-    """يفحص كل النوتبوكات النشطة على الحساب ورصيد GPU لكشف أي نوتبوك آخر يحجز الكرت."""
     busy_others: list[str] = []
     quota_txt = ""
     try:
@@ -175,17 +174,46 @@ def _preflight_account_probe(own_ref: str) -> tuple[list[str], str]:
     return busy_others, quota_txt
 
 
-def _delete_kernel_and_cool(kernel_ref: str, reason: str):
-    _send_tg_report(f"🧹 [معالج Kaggle] {reason}\nجاري حذف الجلسة {kernel_ref} والانتظار 60 ثانية لتحرير الكرت...")
-    res = subprocess.run(["kaggle", "kernels", "delete", "-y", kernel_ref], capture_output=True, text=True, timeout=60)
-    print((res.stdout or res.stderr or "").strip(), flush=True)
-    time.sleep(60)
+def _extract_error_digest(out_dir: Path) -> str:
+    parts: list[str] = []
+    err_file = out_dir / "worker_error.log"
+    if err_file.exists():
+        txt = err_file.read_text(encoding="utf-8", errors="ignore").strip()
+        if txt:
+            parts.append(f"[worker_error.log]\n{txt[-1400:]}")
+
+    log_files = sorted(out_dir.glob("*.log"))
+    for lf in log_files:
+        if lf.name == "worker_error.log":
+            continue
+        raw = lf.read_text(encoding="utf-8", errors="ignore")
+        lines = raw.splitlines()
+        hit_lines = [
+            ln for ln in lines
+            if re.search(r"(error|exception|traceback|cuda|out of memory|oom|killed|failed|401|403|no space|runtimeerror)", ln, re.I)
+            and not ln.strip().startswith("ERROR: pip's dependency")
+        ]
+        tail = "\n".join(lines[-25:])
+        snippet = "\n".join(hit_lines[-12:])
+        combined = f"[{lf.name}]\n"
+        if snippet:
+            combined += f"أهم سطور الخطأ:\n{snippet[-900:]}\n"
+        combined += f"آخر السجل:\n{tail[-900:]}"
+        parts.append(combined)
+
+    return "\n\n".join(parts)[:2800]
 
 
 def _pull_previous_output(kernel_ref: str, status_kind: str, raw_status: str):
     tmp_out = Path(tempfile.mkdtemp(prefix="kg_prev_"))
     try:
-        subprocess.run(["kaggle", "kernels", "output", kernel_ref, "-p", str(tmp_out)], capture_output=True, text=True, timeout=180)
+        out_res = subprocess.run(
+            ["kaggle", "kernels", "output", kernel_ref, "-p", str(tmp_out)],
+            capture_output=True, text=True, timeout=180,
+        )
+        print((out_res.stdout or out_res.stderr or "").strip(), flush=True)
+
+        added = 0
         rec_file = tmp_out / "kaggle_uploaded.json"
         if rec_file.exists():
             recs = json.loads(rec_file.read_text(encoding="utf-8"))
@@ -193,17 +221,13 @@ def _pull_previous_output(kernel_ref: str, status_kind: str, raw_status: str):
             if added:
                 _send_tg_report(f"📥 [مزامنة Kaggle] تم استلام +{added} شريحة جديدة إلى فهرس المستودع.")
 
-        if status_kind == "error":
-            log_files = list(tmp_out.glob("*.log"))
-            tail = ""
-            if log_files:
-                tail = log_files[0].read_text(encoding="utf-8", errors="ignore")[-1400:]
-            _send_tg_report(
-                f"⚠️ [تقرير Kaggle] الدفعة السابقة انتهت بحالة: {raw_status}\n"
-                f"آخر سطور السجل:\n{tail or '(لم يتوفر ملف سجل)'}"
-            )
+        digest = _extract_error_digest(tmp_out)
+        if status_kind == "error" or (status_kind == "complete" and added == 0 and digest):
+            header = f"🚨 [أخطاء Kaggle] الحالة: {raw_status}" if status_kind == "error" else "⚠️ [تقرير Kaggle] انتهت الجلسة بدون رفع شرائح جديدة:"
+            dl_err = (out_res.stderr or "").strip() if out_res.returncode != 0 else ""
+            _send_tg_report(f"{header}\n{digest or dl_err or '(لم تتوفر تفاصيل في ملف السجل)'}")
     except Exception as e:
-        print(f"⚠️ تعذر قراءة مخرجات Kaggle السابقة: {e}", flush=True)
+        _send_tg_report(f"⚠️ تعذر قراءة مخرجات/أخطاء Kaggle: {str(e)[:250]}")
     finally:
         shutil.rmtree(tmp_out, ignore_errors=True)
 
@@ -214,7 +238,9 @@ def _handle_existing_kernel(kernel_ref: str, dispatch: dict) -> str:
     now = time.time()
 
     if FORCE_RESET and kind in ("queued", "running", "error", "unknown"):
-        _delete_kernel_and_cool(kernel_ref, "تم تفعيل force_reset يدوياً.")
+        _send_tg_report(f"🧹 [إعادة ضبط يدوية] جاري حذف {kernel_ref} والانتظار 60 ثانية...")
+        subprocess.run(["kaggle", "kernels", "delete", "-y", kernel_ref], capture_output=True, text=True, timeout=60)
+        time.sleep(60)
         dispatch.clear()
         _save_dispatch(dispatch)
         return "idle"
@@ -227,17 +253,10 @@ def _handle_existing_kernel(kernel_ref: str, dispatch: dict) -> str:
         return "idle"
 
     if kind == "queued":
-        q_since = float(dispatch.get("queued_since") or now)
         if not dispatch.get("queued_since"):
-            dispatch["queued_since"] = q_since
-            dispatch["last_status"] = "queued"
-            _save_dispatch(dispatch)
-        waited_min = (now - q_since) / 60.0
-        if (now - q_since) >= MAX_QUEUE_SEC:
-            _delete_kernel_and_cool(kernel_ref, f"الجلسة عالقة في QUEUED منذ {waited_min:.0f} دقيقة (> {MAX_QUEUE_SEC//60} د).")
-            dispatch.clear()
-            _save_dispatch(dispatch)
-            return "idle"
+            dispatch["queued_since"] = now
+        dispatch["last_status"] = "queued"
+        _save_dispatch(dispatch)
         return "queued"
 
     if kind == "running":
@@ -341,12 +360,11 @@ def _build_kernel_dir(work: Path, username: str, batch: list[dict]) -> Path:
     return kdir
 
 
-def _poll_until_done(kernel_ref: str, dispatch: dict, start_ts: float, busy_others: list[str]):
+def _poll_until_done(kernel_ref: str, dispatch: dict, start_ts: float):
     while (time.time() - start_ts) < MAX_WAIT_SEC:
         time.sleep(POLL_INTERVAL_SEC)
         kind, raw = _get_kernel_status(kernel_ref)
         print(f"⏱ [{int((time.time()-start_ts)/60)}م] الحالة: {raw}", flush=True)
-
         if kind in ("complete", "error"):
             _pull_previous_output(kernel_ref, kind, raw)
             telegram_bank.sync_from_bot_updates()
@@ -354,24 +372,14 @@ def _poll_until_done(kernel_ref: str, dispatch: dict, start_ts: float, busy_othe
             dispatch["queued_since"] = 0
             _save_dispatch(dispatch)
             return
-
         if kind == "running" and dispatch.get("last_status") != "running":
             dispatch["last_status"] = "running"
             dispatch["queued_since"] = 0
             _save_dispatch(dispatch)
 
-    kind, raw = _get_kernel_status(kernel_ref)
-    if kind == "queued":
-        q_since = float(dispatch.get("queued_since") or start_ts)
-        waited_min = (time.time() - q_since) / 60.0
-        extra = f"\n⚠️ ملاحظة: يوجد نوتبوك آخر مشغول على حسابك: {', '.join(busy_others)}" if busy_others else ""
-        _send_tg_report(
-            f"⏳ [Kaggle] الدفعة ما زالت في الطابور ({waited_min:.0f} دقيقة) — تم الإبقاء عليها لحفظ دورها حتى تبدأ وتكتمل تلقائياً.{extra}"
-        )
-
 
 def main():
-    print("🚀 trigger_kaggle_bank v2.1 (Queue-Preserving + Account Probe)", flush=True)
+    print("🚀 trigger_kaggle_bank v3.0 (No-Delete Queue + Full Error Reader)", flush=True)
     start_ts = time.time()
     username = _setup_kaggle_auth()
     _ensure_kaggle_cli()
@@ -391,17 +399,15 @@ def main():
         q_min = int((time.time() - float(dispatch.get("queued_since") or time.time())) / 60)
         extra = f"\n⚠️ نوتبوك منافس على نفس الحساب: {', '.join(busy_others)}" if busy_others else ""
         _send_tg_report(
-            f"⏳ [Kaggle] الجلسة الحالية في حالة {kaggle_state.upper()} (منذ {q_min} د)؛ نتابعها ولا ندفع جلسة جديدة حتى لا يضيع الدور.{extra}"
+            f"⏳ [Kaggle] الدفعة الحالية في حالة {kaggle_state.upper()} (منذ {q_min} د) — محفوظة في دورها بدون حذف.{extra}"
         )
         if WAIT_FOR_COMPLETION:
-            _poll_until_done(kernel_ref, dispatch, start_ts, busy_others)
+            _poll_until_done(kernel_ref, dispatch, start_ts)
         return
 
     if busy_others:
         _send_tg_report(
-            f"⚠️ [تعارض حساب Kaggle] هناك جلسة أخرى شغالة أو معلقة على حساب {username}:\n"
-            f"{', '.join(busy_others)}\n"
-            f"سيتم دفع الدفعة، لكن قد تتأخر حتى تنتهي تلك الجلسة."
+            f"⚠️ [تعارض حساب Kaggle] هناك جلسة أخرى على حساب {username}: {', '.join(busy_others)}"
         )
 
     batch = _pick_batch(manifest, bank_state, BATCH_SIZE, BATCH_MODE)
@@ -427,7 +433,7 @@ def main():
 
         print(push_res.stdout.strip(), flush=True)
         if push_res.returncode != 0:
-            err_msg = (push_res.stderr or push_res.stdout or "")[:600]
+            err_msg = (push_res.stderr or push_res.stdout or "")[:800]
             _send_tg_report(f"❌ [GitHub -> Kaggle] فشل دفع الدفعة:\n{err_msg}")
             raise RuntimeError(f"❌ فشل دفع مهمة Kaggle:\n{err_msg}")
 
@@ -452,7 +458,7 @@ def main():
         )
 
         if WAIT_FOR_COMPLETION:
-            _poll_until_done(kernel_ref, dispatch, start_ts, busy_others)
+            _poll_until_done(kernel_ref, dispatch, start_ts)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
