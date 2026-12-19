@@ -2,13 +2,11 @@
 """
 scripts/auto_bank_factory.py
 ============================
-مصنع شرائح فيديو القصص التلقائي 100% (بدون كاجال وبدون عمل يدوي):
-- يرسم صور مفتاح بجودة IMAX 70mm / ARRI Alexa 65 عبر:
-  1) HF ZeroGPU (Z-Image-Turbo / FLUX.2-dev / FLUX.2-klein-9B / FLUX.1-dev) مع تدوير كل HF_TOKENS.
-  2) Gemini Image (gemini-3.1-flash-image-preview / gemini-2.5-flash-image) مع تدوير GEMINI_API_KEYS.
-  3) NVIDIA NIM (FLUX.1-dev) إذا وُجد NVIDIA_API_KEY.
-- يفحص الصورة بالـ Vision Guard ثم يحرّكها عبر Wan 2.2 14B MoE على ZeroGPU (24fps + Lanczos).
-- يرفع كل شريحة ناجحة لبنك تلجرام ويرسل ملخصاً فورياً على تلجرام.
+مصنع شرائح فيديو القصص التلقائي 100%:
+- يختار المشاهد المدققة شرعياً من bank_manifest.py.
+- يصفّي كل مشهد بقاعدة عدسة الكاميرا المادية عبر Gemini + motion_en مخصص + وسم مفصل وواضح.
+- يرسم بأعلى دقة (Z-Image-Turbo / FLUX.2 / Gemini Image / NVIDIA NIM)، يفحصها بالـ Vision Guard،
+  ويحرّكها بـ Wan 2.2 14B (ومدّها بنعومة إلى 8-10 ثوانٍ بدون عكس الحركة)، ثم يرفعها لبنك تلجرام بكابشن كامل واضح.
 """
 
 from __future__ import annotations
@@ -16,6 +14,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -32,7 +31,6 @@ import bank_manifest
 import cinema_engine
 import telegram_bank
 
-# ترقية قائمة السبيسات لأقوى نماذج الرسم و Wan 2.2 14B السريعة
 cinema_engine._DEFAULT_IMAGE_SPACES = [
     "Tongyi-MAI/Z-Image-Turbo",
     "mrfakename/Z-Image-Turbo",
@@ -159,12 +157,38 @@ def _infer_mood(task: dict) -> str:
     return "ancient_civilization"
 
 
-def _build_worldclass_prompt(task: dict, mood: str) -> str:
-    raw = str(task.get("prompt_en") or "").strip()
-    if "IMAX" in raw and "ARRI" in raw:
-        return raw
+def _refine_task_with_camera_lens(task: dict, mood: str) -> tuple[str, str, str, str]:
+    """يحوّل الوصف إلى برومبت عدسة كاميرا مادي + motion_en مخصص + وصف عربي واضح + وسم مفصل."""
+    base_tag = re.sub(r"[^a-z0-9_]", "_", str(task.get("tag") or "").lower()).strip("_")
+    base_ar = str(task.get("keywords_ar") or "").strip()
+    base_en = str(task.get("prompt_en") or "").strip()
+
+    prompt = f"""أنت مخرج أفلام وثائقية إسلامية. راجع هذا المشهد لصناعة شريحة فيديو مستقلة عالية الدقة للمخزن:
+الوسم الأساسي: "{base_tag}"
+الموضوع بالعربي: "{base_ar}"
+الوصف الأولي: "{base_en}"
+
+أخرج JSON فيه:
+1. detailed_tag: نفس الوسم الأساسي أو نسخة أوضح وأكثر تفصيلاً بالإنجليزية بحروف صغيرة وشرطة سفلية (يصف المشهد بدقة، مثلاً: islamic_musa_sinai_burning_bush_night).
+2. scene_ar: جملة عربية واضحة ومفصلة تصف ما في الرسمة بالضبط (تُحفظ تحت الفيديو في تلجرام).
+3. camera_prompt_en: وصف بصري مادي تلتقطه عدسة كاميرا سينمائية IMAX 70mm (ممنوع تماماً الكلمات المعنوية مثل miracle/wrath/divine/holy/curse/doom وممنوع البشر/النساء/الملائكة إلا إذا كان مشهداً لتعذيب الكفار المباح في نص المهمة).
+4. motion_en: وصف حركة العناصر الموجودة فعلاً داخل camera_prompt_en فقط (ثبات الصخور والمباني بدون اختراع أي عناصر جديدة).
+
+JSON فقط:
+{{"detailed_tag": "...", "scene_ar": "...", "camera_prompt_en": "...", "motion_en": "..."}}"""
+
+    res = cinema_engine._call_gemini_json([{"text": prompt}], timeout=30, max_tokens=1024, think=True)
     style = cinema_engine.STYLE_BY_MOOD.get(mood, cinema_engine.STYLE_BY_MOOD["ancient_civilization"])
-    return f"{raw}, {style}"
+    if isinstance(res, dict) and res.get("camera_prompt_en"):
+        d_tag = base_tag or re.sub(r"[^a-z0-9_]", "_", str(res.get("detailed_tag") or "").lower()).strip("_")
+        s_ar = str(res.get("scene_ar") or base_ar).strip()
+        cam_p = f"{str(res['camera_prompt_en']).strip()}, {style}"
+        mot_p = str(res.get("motion_en") or "steady cinematic camera glide keeping all solid structures stable").strip()
+        return d_tag, s_ar, cam_p, mot_p
+
+    cam_p = base_en if "IMAX" in base_en else f"{base_en}, {style}"
+    mot_p = "steady smooth cinematic camera glide over the exact existing landscape without morphing"
+    return base_tag, base_ar, cam_p, mot_p
 
 
 def main():
@@ -188,14 +212,13 @@ def main():
 
     try:
         for idx, task in enumerate(batch, 1):
-            tag = task["tag"]
             mood = _infer_mood(task)
-            prompt_en = _build_worldclass_prompt(task, mood)
-            neg_prompt = cinema_engine.NO_HUMANS_ADDON + cinema_engine.NO_ANIMALS_ADDON + cinema_engine.NEGATIVE_BY_MOOD.get(mood, "") + cinema_engine.BASE_NEGATIVE
+            tag, scene_ar, prompt_en, motion_en = _refine_task_with_camera_lens(task, mood)
+            neg_prompt = cinema_engine.NO_HUMANS_NEGATIVE + cinema_engine.NO_ANIMALS_NEGATIVE + cinema_engine.SHARIA_NEGATIVE_BASE
             seed = int(hashlib.md5(tag.encode("utf-8")).hexdigest()[:8], 16) % 2147483000
 
             kf_path = work_dir / f"kf_{tag}.jpg"
-            print(f"\n🎨 [{idx}/{len(batch)}] رسم صورة مفتاح عالمية لـ #{tag}...", flush=True)
+            print(f"\n🎨 [{idx}/{len(batch)}] رسم #{tag} | {scene_ar}", flush=True)
 
             drawn = False
             for attempt in range(2):
@@ -211,8 +234,8 @@ def main():
                         allow_humans=False,
                         allow_animals=False,
                         expected_scene=prompt_en,
-                        narration_ar=task.get("keywords_ar", ""),
-                        require_gemini=False,
+                        narration_ar=scene_ar,
+                        require_gemini=True,
                     )
                     if ok_v and not cinema_engine._frames_have_burned_text([kf_path]):
                         drawn = True
@@ -221,21 +244,21 @@ def main():
                     kf_path.unlink(missing_ok=True)
 
             if not drawn:
-                # احتياط deAPI فيديو مباشر فقط إذا مفعّل
                 if USE_DEAPI_FB:
                     de_mp4 = work_dir / f"de_{tag}.mp4"
-                    if cinema_engine._call_deapi_video(prompt_en, seed, de_mp4) and cinema_engine._verify_video_motion(de_mp4):
+                    if cinema_engine._call_deapi_video(prompt_en, seed, de_mp4, target_dur=10.0) and cinema_engine._verify_video_motion(de_mp4):
                         rec = telegram_bank.upload_clip_to_bank(
                             de_mp4,
                             tag=tag,
                             scope=task.get("scope", "islamic"),
                             kind="world",
-                            duration=5.0,
+                            duration=round(cinema_engine._get_vid_dur(de_mp4) or 8.0, 1),
                             source="deapi_ltx25",
                             save_state=True,
                             audio_profile=task.get("audio_profile", "none"),
                             origin="ai_drawn",
-                            keywords_ar=task.get("keywords_ar", "")[:160],
+                            keywords_ar=scene_ar[:200],
+                            prompt_en=prompt_en[:260],
                         )
                         if rec:
                             ok_tags.append(tag)
@@ -246,35 +269,48 @@ def main():
             shot_obj = {
                 "mood": mood,
                 "prompt_en": prompt_en,
-                "narration_ar": task.get("keywords_ar", ""),
+                "motion_en": motion_en,
+                "narration_ar": scene_ar,
                 "draw_tag": tag,
                 "sfx_type": task.get("audio_profile", "none"),
-                "keywords_ar": task.get("keywords_ar", ""),
+                "keywords_ar": scene_ar,
                 "allow_humans": False,
                 "allow_animals": False,
             }
 
-            print(f"🎬 [{idx}/{len(batch)}] تحريك #{tag} عبر Wan 2.2 14B...", flush=True)
-            vid_mp4 = cinema_engine.try_upgrade_hero_i2v(
-                kf_path, shot_obj, f"auto_{tag}", target_dur=4.5, W=720, H=1280, work_dir=work_dir
-            )
+            print(f"🎬 [{idx}/{len(batch)}] تحريك #{tag} عبر Wan 2.2 14B (تمديد ناعم 8-10ث)...", flush=True)
+            old_skip = os.getenv("SKIP_TELEGRAM_BANK", "0")
+            os.environ["SKIP_TELEGRAM_BANK"] = "1"
+            try:
+                vid_mp4 = cinema_engine.try_upgrade_hero_i2v(
+                    kf_path, shot_obj, f"auto_{tag}", target_dur=8.0, W=720, H=1280, work_dir=work_dir
+                )
+            finally:
+                os.environ["SKIP_TELEGRAM_BANK"] = old_skip
+
             if vid_mp4 and vid_mp4.exists():
-                # try_upgrade_hero_i2v يرفعها تلقائياً عبر _store_clip_to_bank، ونتأكد من حفظها
-                st_now = telegram_bank.load_bank_state()
-                if tag not in st_now.get("clips", {}):
-                    telegram_bank.upload_clip_to_bank(
-                        vid_mp4,
-                        tag=tag,
-                        scope=task.get("scope", "islamic"),
-                        kind="world",
-                        duration=4.5,
-                        source="auto_wan22",
-                        save_state=True,
-                        audio_profile=task.get("audio_profile", "none"),
-                        origin="ai_drawn",
-                        keywords_ar=task.get("keywords_ar", "")[:160],
-                    )
-                ok_tags.append(tag)
+                final_mp4 = work_dir / f"bank_{tag}.mp4"
+                cinema_engine._render_seamless_video_subclip(
+                    vid_mp4, final_mp4, render_dur=9.0, W=720, H=1280, fallback_img=kf_path, move="dolly_in", seed=seed
+                )
+                upload_p = final_mp4 if (final_mp4.exists() and final_mp4.stat().st_size > 20000) else vid_mp4
+                rec = telegram_bank.upload_clip_to_bank(
+                    upload_p,
+                    tag=tag,
+                    scope=task.get("scope", "islamic"),
+                    kind="world",
+                    duration=round(cinema_engine._get_vid_dur(upload_p) or 9.0, 1),
+                    source="auto_wan22_14b",
+                    save_state=True,
+                    audio_profile=task.get("audio_profile", "none"),
+                    origin="ai_drawn",
+                    keywords_ar=scene_ar[:200],
+                    prompt_en=prompt_en[:260],
+                )
+                if rec:
+                    ok_tags.append(tag)
+                else:
+                    fail_notes.append(f"#{tag} (فشل الرفع لتلجرام)")
             else:
                 fail_notes.append(f"#{tag} (نجح رسم الصورة وتعذر تحريك Wan 2.2)")
     finally:
