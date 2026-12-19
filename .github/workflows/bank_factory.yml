@@ -19,20 +19,26 @@ on:
           - worlds
           - overlay
       accelerator:
-        description: "نوع كرت كاجل (NvidiaTeslaT4 مجاني | NvidiaL4 إذا كان متاحاً بحسابك)"
+        description: "نوع كرت كاجل"
         required: false
         default: "NvidiaTeslaT4"
         type: choice
         options:
           - NvidiaTeslaT4
           - NvidiaL4
+      wait_for_finish:
+        description: "انتظار انتهاء كاجال داخل هذه الجلسة (اتركه false لتوفير وقت GitHub)"
+        required: false
+        default: false
+        type: boolean
       force_reset:
-        description: "إجبار حذف الجلسة السابقة في كاجل وإعادة الدفع فوراً"
+        description: "إجبار حذف الجلسة السابقة في كاجال وإعادة الدفع فوراً"
         required: false
         default: false
         type: boolean
   schedule:
-    - cron: "30 */3 * * *"
+    # يفحص كل ساعتين: يسحب النتائج أو الأخطاء من كاجال ويدفع الدفعة التالية
+    - cron: "0 */2 * * *"
 
 concurrency:
   group: kaggle-bank-factory
@@ -59,7 +65,7 @@ jobs:
           pip install --upgrade -q pip
           pip install -q requests kaggle six
 
-      - name: "🏭 تشغيل ومتابعة مصنع شرائح فيديو القصص على Kaggle"
+      - name: "🏭 مزامنة النتائج وقراءة الأخطاء ودفع Kaggle"
         env:
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
           KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
@@ -72,10 +78,9 @@ jobs:
           KAGGLE_BANK_BATCH_SIZE: ${{ github.event.inputs.batch_size || inputs.batch_size || '2' }}
           KAGGLE_BATCH_MODE: ${{ github.event.inputs.batch_mode || inputs.batch_mode || 'auto' }}
           KAGGLE_ACCELERATOR: ${{ github.event.inputs.accelerator || inputs.accelerator || 'NvidiaTeslaT4' }}
+          KAGGLE_WAIT: ${{ (github.event_name == 'workflow_dispatch' && (inputs.wait_for_finish == true || github.event.inputs.wait_for_finish == 'true')) && '1' || '0' }}
           KAGGLE_FORCE_RESET: ${{ (github.event_name == 'workflow_dispatch' && (inputs.force_reset == true || github.event.inputs.force_reset == 'true')) && '1' || '0' }}
-          KAGGLE_WAIT: "1"
           KAGGLE_BANK_MAX_WAIT_SEC: "2400"
-          KAGGLE_MAX_QUEUE_MIN: "360"
         run: |
           python -u scripts/trigger_kaggle_bank.py
           python -u scripts/telegram_bank.py status
