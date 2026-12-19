@@ -1,4 +1,12 @@
 {
-  "queued_since": 1797670158.639092,
-  "last_status": "queued"
+  "queued_since": 1797693869.6400514,
+  "last_status": "queued",
+  "kernel_ref": "emadhlaweh/malak-factory-bank-worker",
+  "pushed_at": 1797693869.640051,
+  "batch_mode": "auto",
+  "accelerator": "NvidiaTeslaT4",
+  "batch_tags": [
+    "islamic_paradise_gates",
+    "islamic_angels_light"
+  ]
 }
