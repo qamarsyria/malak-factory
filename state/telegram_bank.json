@@ -1,5 +1,18 @@
 {
-  "clips": {},
+  "clips": {
+    "islamic_angels_light": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBGZrKAQIhl-uKnCzKc2gxy_shgPJTQACkSQAAtiWQFFHIVaX5pWdDT0E",
+        "msg_id": 1126,
+        "duration": 9.0,
+        "source": "auto_wan22_14b",
+        "origin": "ai_drawn",
+        "md5": "c07cf3914cf8e9ec82f7fbec97d1a0a3",
+        "keywords_ar": "أشعة ساطع من النور الذهبي الأبيض تخترق السحب العاصفة المتحركة نحو قمم الجبال الصحراوية الصامتة، بمشهد طبيعي مهيب يخلو تماماً من البشر والكائنات المجنحة.",
+        "prompt_en": "Awe-inspiring natural shafts of bright white-gold sunlight piercing dynamically through fast-parting storm clouds toward silent desert mountain peaks, pure natural sky and cloud majesty with strictly zero human figures and zero winged creatures, shot on IMAX 7"
+      }
+    ]
+  },
   "last_update_id": 0,
   "ignored_pinned_fids": [
     "BQACAgQAAyEGAAMBWIzFhwACATdrJ1FTx8k36o8-h3PhIcv18LqEzAACQB8AAs-tyVDQVwhdxg6MRj0E",
