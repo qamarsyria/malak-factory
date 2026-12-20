@@ -1,5 +1,8 @@
 """
-cinema_engine.py — محرك الفهم العميق والتفسير الدقيق بدون هلوسات (10-15 ثانية للشريحة | قاعدة عدسة الكاميرا | motion_en مخصص | إغلاق الستوك العشوائي)
+cinema_engine.py — محرك الفهم العميق والتفسير الدقيق (v19.0)
+- تمديد الشريحة من آخر إطار حقيقي (_extract_last_frame) بدون تكرار (-stream_loop) وبدون عكس (Ping-Pong).
+- إزالة تضارب الإضاءة بين prompt_en و STYLE_BY_MOOD.
+- وسوم وصفية مفصلة (draw_tag) وحفظ prompt_en و keywords_ar في بنك تلجرام.
 """
 
 from __future__ import annotations
@@ -74,7 +77,7 @@ except Exception:
 
 CINEMA_AVAILABLE = HAS_CV2 and (np is not None)
 CINEMA_FPS = max(12, int(os.getenv("CINEMA_FPS", "24")))
-UA_HEADER = {"User-Agent": "MalakAlMarifa/18.0 (https://github.com/qamarsyria/malak-factory)"}
+UA_HEADER = {"User-Agent": "MalakAlMarifa/19.0 (https://github.com/qamarsyria/malak-factory)"}
 
 _STATE_LOCK = threading.Lock()
 _CLIENT_INIT_LOCK = threading.Lock()
@@ -83,30 +86,27 @@ _BANK_LOCK = threading.Lock()
 _SFX_LOCK = threading.Lock()
 _LAST_VISION_TS = 0.0
 
+# أسلوب عدسة وفيلم فقط — دون فرض ليل أو نهار حتى لا يتعارض مع توقيت المشهد في prompt_en
 STYLE_BY_MOOD = {
     "serenity_quran": (
         "shot on IMAX 70mm film ARRI Alexa 65 anamorphic lens, authentic real-world physical photography, "
-        "natural lighting, crisp atmospheric depth, vertical 9:16 portrait composition, 8k raw cinema photograph, "
-        "no text, no watermark, no CGI, no 3D render look"
+        "crisp atmospheric depth, vertical 9:16 portrait composition, 8k raw cinema photograph, no text, no watermark, no CGI, no 3D render look"
     ),
     "sacred_heritage": (
         "shot on IMAX 70mm film ARRI Alexa 65 lens, authentic historical Middle Eastern photography, "
-        "warm natural directional sunlight, crisp natural textures, vertical 9:16 portrait composition, 8k raw cinema photograph, "
-        "no text, no watermark, no CGI, no 3D render look"
+        "crisp natural physical textures, vertical 9:16 portrait composition, 8k raw cinema photograph, no text, no watermark, no CGI, no 3D render look"
     ),
     "cosmic_awe": (
-        "shot on medium format full-frame astrophotography cinema lens, crisp realistic deep night sky and natural horizon, "
+        "shot on medium format full-frame cinema lens, monumental physical scale and crisp natural depth, "
         "vertical 9:16 portrait composition, 8k raw cinema photograph, no text, no watermark, no CGI"
     ),
     "ancient_civilization": (
         "shot on IMAX 70mm film ARRI Alexa 65 lens, National Geographic historical documentary photography, "
-        "authentic pre-modern physical setting, natural directional sunlight and realistic shadows, "
-        "vertical 9:16 portrait composition, 8k raw cinema photograph, no text, no watermark, no CGI, no 3D render look"
+        "authentic pre-modern physical setting, vertical 9:16 portrait composition, 8k raw cinema photograph, no text, no watermark, no CGI, no 3D render look"
     ),
     "storm_trial": (
         "shot on IMAX 70mm film ARRI Alexa 65 lens, authentic real-world weather documentary photography, "
-        "high dynamic range natural lighting, vertical 9:16 portrait composition, 8k raw cinema photograph, "
-        "no text, no watermark, no CGI"
+        "high dynamic range natural lighting, vertical 9:16 portrait composition, 8k raw cinema photograph, no text, no watermark, no CGI"
     ),
     "wrath_torment": (
         "shot on IMAX 70mm film ARRI Alexa 65 low-angle monumental camera, raw physical realism, "
@@ -401,10 +401,11 @@ def _infer_matching_sfx(c_text: str, planned_sfx: str, mood: str, prompt_en: str
     if not norm:
         return sfx
 
-    if any(w in norm for w in ("نار", "جهنم", "جحيم", "سعير", "حريق", "لهب", "شواظ")):
+    # لا نفرض صوت جهنم عند ذكر نار موسى أو الشجرة المضيئة، بل فقط في مشاهد جهنم/العذاب
+    if mood == "wrath_torment" and any(w in norm for w in ("جهنم", "جحيم", "سعير", "حريق", "لهب", "شواظ")):
         if sfx in ("none", "wind", "water_spring", "waterfall"):
             return "hellfire"
-    if any(w in norm for w in ("زلزل", "زلزلت", "رجفه", "صيحه", "دكا", "خسف", "عهن")):
+    if mood != "sacred_heritage" and any(w in norm for w in ("زلزل", "زلزلت", "رجفه", "صيحه", "دكا", "خسف", "عهن")):
         if sfx in ("none",):
             return "earthquake"
     if any(w in norm for w in ("رعد", "برق", "صاعقه", "صواعق")):
@@ -434,6 +435,20 @@ def _get_vid_dur(path: Path) -> float:
         return float((r.stdout or "").strip() or 0)
     except Exception:
         return 0.0
+
+
+def _extract_last_frame(src_vid: Path, out_jpg: Path) -> bool:
+    """يستخرج آخر إطار حقيقي من الفيديو لإكمال الحركة منه للأمام بدون تكرار أو عكس."""
+    try:
+        dur = _get_vid_dur(src_vid)
+        ss = max(0.0, dur - 0.12) if dur > 0.25 else 0.0
+        subprocess.run(
+            ["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{ss:.3f}", "-i", str(src_vid), "-frames:v", "1", "-q:v", "2", str(out_jpg)],
+            check=True, capture_output=True, timeout=20,
+        )
+        return out_jpg.exists() and out_jpg.stat().st_size > 5000
+    except Exception:
+        return False
 
 
 def _cache_root() -> Path:
@@ -762,7 +777,7 @@ def _auto_tag_manual_bridge(video_path: Path, raw_cap: str = "") -> dict | None:
             ][:80]
         prompt = (
             f"The owner manually uploaded and pre-approved this video clip to the bank.\n"
-            f"User caption: '{raw_cap}'\nPick the closest tag from catalog OR create a new tag starting with 'islamic_manual_'.\n"
+            f"User caption: '{raw_cap}'\nPick the closest tag from catalog OR create a new descriptive tag starting with 'islamic_manual_'.\n"
             f"Catalog:\n" + "\n".join(manifest_tags) + "\n"
             'Return JSON: {"tag": "islamic_...", "scope": "islamic|shared", "keywords_ar": "كلمات، عربية", '
             '"audio_profile": "hellfire|volcano|earthquake|thunder|rain|wind|flood|water_spring|waterfall|birds|none", "prompt_en": "short description"}'
@@ -835,8 +850,8 @@ def _get_bank_drawn_catalog_summary() -> list[str]:
             continue
         it = item_map.get(tg, {})
         kws = it.get("keywords_ar") or next((str(e.get("keywords_ar") or "") for e in lst if isinstance(e, dict) and e.get("keywords_ar")), "")
-        desc_en = str(it.get("prompt_en") or "")[:140]
-        lines.append(f"- {tg}: {kws} | {desc_en}" if desc_en else f"- {tg}: {kws}")
+        desc_en = str(it.get("prompt_en") or "") or next((str(e.get("prompt_en") or "") for e in lst if isinstance(e, dict) and e.get("prompt_en")), "")
+        lines.append(f"- {tg}: {kws} | {desc_en[:140]}" if desc_en else f"- {tg}: {kws}")
     return lines[:100]
 
 
@@ -1131,6 +1146,7 @@ def _store_clip_to_bank(
     source: str,
     stock_id: str = "",
     keywords_ar: str = "",
+    prompt_en: str = "",
 ):
     if telegram_bank is None or os.getenv("SKIP_TELEGRAM_BANK", "0") == "1":
         return
@@ -1154,7 +1170,8 @@ def _store_clip_to_bank(
                 stock_id=stock_id,
                 audio_profile=sfx_profile or "none",
                 origin=origin,
-                keywords_ar=keywords_ar[:160] if keywords_ar else "",
+                keywords_ar=keywords_ar[:200] if keywords_ar else "",
+                prompt_en=prompt_en[:260] if prompt_en else "",
             )
             if rec and rec.get("file_id"):
                 _RUNTIME_STATE["run_used_fids"].add(rec["file_id"])
@@ -1165,7 +1182,6 @@ def _store_clip_to_bank(
 
 
 def _target_shots_for_duration(c_dur: float, is_quran: bool) -> int:
-    # مشاهد طبيعية بطول 10-15 ثانية (لا تقطيع كل 5 ثوانٍ)
     if c_dur <= 18.0:
         return 1
     if c_dur <= 32.0:
@@ -1262,7 +1278,6 @@ def _fallback_shots_for_chunk(
 
 
 def _clean_shot_metadata(shot: dict, c_text: str, stype: str, seg_idx: int = 0, c_idx: int = 0, story_id: str = "") -> dict:
-    """يضبط الميتاداتا والضوابط الشرعية بدون أي تشويه أو استبدال كلمات من وصف المخرج."""
     is_quran = (stype == "quran")
     allow_h = _allows_ordinary_humans(c_text, stype, story_id)
     allow_anim = (not is_quran) and _detect_allowed_animals(c_text)
@@ -1368,7 +1383,6 @@ def _measure_spoken_anchors_with_gemini(
 
 
 def _deep_understand_episode(ep_title: str, story_id: str, meta: dict, segments: list[dict], tafsir_by_seg: dict[int, str]) -> dict:
-    """يقرأ الحلقة كاملة مع التفاسير الثلاثة (السعدي + الميسر + ابن كثير) مع تفعيل التفكير العميق."""
     full_script = []
     for s_idx, seg in enumerate(segments):
         stype = seg.get("type", "narration")
@@ -1419,7 +1433,7 @@ def plan_episode_shots(meta: dict, audio_path: str | None = None) -> dict:
     bank_catalog_lines = _get_bank_drawn_catalog_summary()
 
     sig_parts = [f"{s.get('type')}:{len(s.get('chunks', []))}" for s in segments]
-    plan_key = hashlib.md5(f"v18_nothink0_{story_id}:{ep_title}:{'|'.join(sig_parts)}".encode("utf-8")).hexdigest()[:10]
+    plan_key = hashlib.md5(f"v19_deep_{story_id}:{ep_title}:{'|'.join(sig_parts)}".encode("utf-8")).hexdigest()[:10]
     shared_plan_file = _cache_root() / f"cinema_plan_{plan_key}.json"
 
     cached_chunks_plan: dict[str, dict] = {}
@@ -1528,9 +1542,10 @@ def plan_episode_shots(meta: dict, audio_path: str | None = None) -> dict:
 
 قواعد الإخراج ومنع الهلوسة البصرية:
 1. **الضوابط الشرعية القطعية:** ممنوع مطلقاً تجسيد الذات الإلهية، الملائكة، الأنبياء والرسل، الصحابة وأمهات المؤمنين، أهل الجنة، والنساء عموماً. عندما `allow_ordinary_men=false`: صفر بشر/وجوه/أجنحة. عندما `allow_ordinary_men=true`: رجال تاريخيون عاديون بلباس قديم محتشم فقط.
-2. **قاعدة عدسة الكاميرا (مهم جداً لمنع هلوسة الرسم):** اكتب في `prompt_en` **فقط أشياء مادية ملموسة تلتقطها عدسة كاميرا وثائقية** (تضاريس، مواد، ضوء شمس، طقس، ماء، نار، صخور). **ممنوع تماماً** وضع كلمات معنوية/غيبية داخل `prompt_en` مثل (`miracle`, `wrath`, `divine`, `holy`, `sacred`, `curse`, `doom`, `magic`, `spiritual`, `heavenly`).
-3. **وصف حركة مخصص (`motion_en`):** لكل شريحة اكتب في `motion_en` حركة العناصر المادية الموجودة **بالفعل** داخل `prompt_en` فقط (مثلاً: تحرك الرمال أو الأمواج أو الدخان مع ثبات الصخور)، لمنع الموديل من اختراع عناصر جديدة أثناء التحريك!
-4. **تنويع الزوايا (`10-15` ثانية لكل شريحة):** صمم زاوية وتكويناً فريداً لكل شريحة مختلفاً عما سبقه. وإذا كان `n_shots > 1` أضف `anchor_phrase` = 2-4 كلمات عربية متتالية بالضبط من `text`.
+2. **قاعدة عدسة الكاميرا:** اكتب في `prompt_en` **فقط أشياء مادية ملموسة تلتقطها عدسة كاميرا وثائقية** (تضاريس، مواد، إضاءة، طقس، ماء، نار، صخور). ممنوع وضع كلمات معنوية/غيبية مثل (`miracle`, `wrath`, `divine`, `holy`, `sacred`, `curse`, `doom`, `magic`, `spiritual`, `heavenly`).
+3. **وصف حركة مخصص (`motion_en`):** اكتب في `motion_en` حركة العناصر المادية الموجودة **بالفعل** داخل `prompt_en` للأمام فقط (بدون اختراع عناصر جديدة).
+4. **وسم وصفي مفصل (`draw_tag`):** اكتب اسماً إنجليزياً وصفياً واضحاً بالشرطة السفلية يصف موضوع الرسمة ومكانها وتوقيتها بدقة (مثال: `islamic_musa_sinai_burning_bush_night`) وليس أرقاماً مبهمة!
+5. **المؤثر الصوتي (`sfx_type`):** في مشاهد شجرة موسى أو الليل الهادئ اختر `none` أو `wind`، ولا تختر `hellfire` إلا لمشاهد النار والعذاب فقط.
 
 المدخلات:
 {batch_desc}
@@ -1547,13 +1562,13 @@ def plan_episode_shots(meta: dict, audio_path: str | None = None) -> dict:
           "mood": "cosmic_awe|ancient_civilization|storm_trial|serenity_quran|sacred_heritage|wrath_torment",
           "sfx_type": "hellfire|volcano|earthquake|thunder|rain|wind|flood|water_spring|waterfall|birds|none",
           "bank_tags": [],
-          "draw_tag": "story_{re.sub(r'[^a-z0-9_]', '_', story_id)[:12]}_s0_c0_0",
-          "keywords_ar": "كلمات عربية",
+          "draw_tag": "islamic_descriptive_scene_tag_name",
+          "keywords_ar": "وصف عربي واضح ومفصل للرسمة",
           "allow_humans": false,
           "is_hero_climax": true,
           "duration": 10.0,
           "prompt_en": "concrete camera-visible documentary description faithful to Tafsir and episode geography...",
-          "motion_en": "concrete physical motion of ONLY the elements present in prompt_en, keeping solid structures stable",
+          "motion_en": "concrete forward physical motion of ONLY the elements present in prompt_en, keeping solid structures stable",
           "fallback_query": "desert canyon sunlight"
         }}
       ]
@@ -2425,7 +2440,7 @@ def _fallback_stock_media(
                                 if not bad:
                                     shutil.move(str(clip_hd), str(out_vid_path))
                                     _RUNTIME_STATE["bank_stock_ids"].add(c["sid"])
-                                    _store_clip_to_bank(out_vid_path, draw_tag, "stock", sfx_prof, "stock:pexels_hd", stock_id=c["sid"], keywords_ar=kw_ar)
+                                    _store_clip_to_bank(out_vid_path, draw_tag, "stock", sfx_prof, "stock:pexels_hd", stock_id=c["sid"], keywords_ar=kw_ar, prompt_en=expected_scene)
                                     return out_vid_path
                                 clip_hd.unlink(missing_ok=True)
                     except Exception:
@@ -2494,7 +2509,7 @@ def _fallback_stock_media(
                                 if not bad:
                                     shutil.move(str(clip_hd), str(out_vid_path))
                                     _RUNTIME_STATE["bank_stock_ids"].add(c["sid"])
-                                    _store_clip_to_bank(out_vid_path, draw_tag, "stock", sfx_prof, "stock:pixabay_hd", stock_id=c["sid"], keywords_ar=kw_ar)
+                                    _store_clip_to_bank(out_vid_path, draw_tag, "stock", sfx_prof, "stock:pixabay_hd", stock_id=c["sid"], keywords_ar=kw_ar, prompt_en=expected_scene)
                                     return out_vid_path
                                 clip_hd.unlink(missing_ok=True)
                     except Exception:
@@ -2507,7 +2522,7 @@ def _fallback_stock_media(
 
 
 def _animate_keyframe_cinematic(img_path: Path, out_mp4: Path, duration: float, W: int, H: int, move: str, seed: int):
-    """يحرّك اللوحة المرسومة بدقة التفسير بالطول الكامل المطلوب (10-15+ ثانية متواصلة) بدون قص ولا عكس."""
+    """يحرّك اللوحة المرسومة بالطول الكامل المطلوب (10-15+ ثانية متواصلة) بدون قص ولا تكرار."""
     if HAS_FX8D and render_8d_animation_clip is not None:
         try:
             render_8d_animation_clip(
@@ -2663,7 +2678,8 @@ def generate_and_guard_shot(
                     origin="ai_drawn",
                     sfx_profile=shot.get("sfx_type", "none"),
                     source="deapi_ltx25",
-                    keywords_ar=shot.get("keywords_ar", narration_ar[:60]),
+                    keywords_ar=shot.get("keywords_ar", narration_ar[:120]),
+                    prompt_en=expected_scene[:260],
                 )
                 return out_vid, False
             out_vid.unlink(missing_ok=True)
@@ -2745,7 +2761,6 @@ def try_upgrade_hero_i2v(
     narration_ar = str(shot.get("narration_ar", ""))
 
     out_mp4 = cached_i2v if _share_enabled() else (work_dir / f"hero_i2v_{shot_id}.mp4")
-    # نستخدم motion_en الخاص باللقطة فقط لتجنب اختراع عناصر مناخية غير موجودة في الصورة
     shot_motion = str(shot.get("motion_en") or "").strip()
     motion_prompt = (
         f"{shot_motion}, strictly preserve existing landscape and objects without morphing or spawning new objects, 24fps"
@@ -2833,7 +2848,8 @@ def try_upgrade_hero_i2v(
                             origin="ai_drawn",
                             sfx_profile=shot.get("sfx_type", "none"),
                             source=f"hf:{space_id}",
-                            keywords_ar=shot.get("keywords_ar", narration_ar[:60]),
+                            keywords_ar=shot.get("keywords_ar", narration_ar[:120]),
+                            prompt_en=expected_scene[:260],
                         )
                         return out_mp4
                     out_mp4.unlink(missing_ok=True)
@@ -2866,7 +2882,12 @@ def try_upgrade_hero_i2v(
     return None
 
 
-def _render_seamless_video_subclip(src_vid: Path, out_mp4: Path, render_dur: float, W: int, H: int, fallback_img: Path | None = None, move: str = "dolly_in", seed: int = 42):
+def _render_seamless_video_subclip(src_vid: Path, out_mp4: Path, render_dur: float, W: int, H: int, move: str = "dolly_in", seed: int = 42):
+    """
+    يمدّد الشريحة للأمام فقط بدون أي تكرار (-stream_loop) وبدون عكس (Ping-Pong):
+    - إذا قصيرة قليلاً (<= 1.65×): تبطيء بصري سلس للأمام.
+    - إذا أطول من ذلك: تمديد ناعم 1.50× ثم استخراج آخر إطار حقيقي وإكمال المدة المتبقية بحركة كاميرا هادئة من آخر إطار!
+    """
     vf_base = (
         f"scale={W}:{H}:flags=lanczos:force_original_aspect_ratio=increase,crop={W}:{H},"
         f"fps={CINEMA_FPS},settb=AVTB,format=yuv420p,setsar=1"
@@ -2896,23 +2917,24 @@ def _render_seamless_video_subclip(src_vid: Path, out_mp4: Path, render_dur: flo
         )
         return
 
-    if fallback_img and fallback_img.exists() and vid_dur >= 1.5:
-        ext_dur = min(render_dur, vid_dur * 1.55)
-        tail_dur = max(0.0, render_dur - ext_dur)
-        if tail_dur >= 1.0:
-            part1 = out_mp4.with_suffix(".p1.mp4")
-            part2 = out_mp4.with_suffix(".p2.mp4")
-            fade_d = min(0.6, ext_dur * 0.25, tail_dur * 0.4)
-            try:
+    last_jpg = out_mp4.with_suffix(".last_kf.jpg")
+    part1 = out_mp4.with_suffix(".p1.mp4")
+    part2 = out_mp4.with_suffix(".p2.mp4")
+    try:
+        if _extract_last_frame(src_vid, last_jpg) and vid_dur >= 1.2:
+            ext_dur = min(render_dur, vid_dur * 1.50)
+            tail_dur = max(0.0, render_dur - ext_dur)
+            if tail_dur >= 0.8:
+                fade_d = min(0.50, ext_dur * 0.25, tail_dur * 0.45)
                 subprocess.run(
                     [
                         "ffmpeg", "-y", "-loglevel", "error", "-i", str(src_vid),
-                        "-vf", f"setpts=1.55*PTS,framerate=fps={CINEMA_FPS},{vf_base}",
+                        "-vf", f"setpts=1.50*PTS,framerate=fps={CINEMA_FPS},{vf_base}",
                         "-t", f"{ext_dur + fade_d:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-an", str(part1),
                     ],
                     check=True, capture_output=True, timeout=120,
                 )
-                _animate_keyframe_cinematic(fallback_img, part2, tail_dur + fade_d, W, H, move, seed)
+                _animate_keyframe_cinematic(last_jpg, part2, tail_dur + fade_d, W, H, move, seed)
                 subprocess.run(
                     [
                         "ffmpeg", "-y", "-loglevel", "error", "-i", str(part1), "-i", str(part2),
@@ -2923,19 +2945,20 @@ def _render_seamless_video_subclip(src_vid: Path, out_mp4: Path, render_dur: flo
                     check=True, capture_output=True, timeout=120,
                 )
                 return
-            except Exception:
-                pass
-            finally:
-                part1.unlink(missing_ok=True)
-                part2.unlink(missing_ok=True)
+    except Exception:
+        pass
+    finally:
+        last_jpg.unlink(missing_ok=True)
+        part1.unlink(missing_ok=True)
+        part2.unlink(missing_ok=True)
 
-    pts_f = min(1.5, max(1.0, render_dur / max(1.0, vid_dur)))
+    # ملاذ أخير: تجميد الإطار الأخير بنعومة (tpad clone) بدلاً من تكرار/عكس الحركة أبداً
+    pts_f = min(1.65, max(1.0, render_dur / max(1.0, vid_dur)))
     subprocess.run(
         [
-            "ffmpeg", "-y", "-loglevel", "error",
-            "-stream_loop", "-1", "-i", str(src_vid),
-            "-t", f"{render_dur:.3f}", "-vf", f"setpts={pts_f:.3f}*PTS,{vf_base}",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-an", str(out_mp4),
+            "ffmpeg", "-y", "-loglevel", "error", "-i", str(src_vid),
+            "-vf", f"setpts={pts_f:.3f}*PTS,framerate=fps={CINEMA_FPS},{vf_base},tpad=stop_mode=clone:stop_duration={max(1.0, render_dur):.2f}",
+            "-t", f"{render_dur:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-an", str(out_mp4),
         ],
         check=True, capture_output=True, timeout=120,
     )
@@ -2967,7 +2990,7 @@ def prepare_and_render_episode_chunks(
                 shot_id = f"{plan_key}_{seg_idx}_{c_idx}_{s_idx}"
                 jobs.append((seg_idx, c_idx, s_idx, sh, shot_id, is_quran))
 
-    print(f"🎨 تجهيز {len(jobs)} مشهد فيديو (10-15 ثانية | فهم عميق + رسم مادي + I2V مخصص)...", flush=True)
+    print(f"🎨 تجهيز {len(jobs)} مشهد فيديو (10-15 ثانية للأمام فقط | بدون تكرار أو عكس)...", flush=True)
     shot_assets: dict[tuple[int, int, int], dict] = {}
     i2v_candidates: list[tuple[int, int, int, float]] = []
 
@@ -3063,10 +3086,9 @@ def prepare_and_render_episode_chunks(
                 seed_val = int(hashlib.md5(asset["shot_id"].encode("utf-8")).hexdigest()[:8], 16) % 99999
 
                 if asset["i2v_path"]:
-                    fb_img = asset["media_path"] if asset["media_path"].suffix.lower() in (".jpg", ".jpeg", ".png") else None
                     _render_seamless_video_subclip(
                         asset["i2v_path"], sub_mp4, render_dur, W, H,
-                        fallback_img=fb_img, move=sh.get("camera_move", "dolly_in"), seed=seed_val,
+                        move=sh.get("camera_move", "dolly_in"), seed=seed_val,
                     )
                 elif asset["media_path"].exists():
                     _animate_keyframe_cinematic(
