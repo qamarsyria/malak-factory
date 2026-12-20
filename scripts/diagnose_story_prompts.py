@@ -2,14 +2,7 @@
 """
 scripts/diagnose_story_prompts.py
 =================================
-ملف تشخيصي واحد (Dry-Run) يحاكي بناء القصة ومصنع الشرائح بالكامل:
-- لا ينشئ أي صور ولا فيديو ولا صوت.
-- يرسل قصة تجريبية متنوعة ("من كل قطر أغنية": جن + آيات كونية + موسى في سيناء + عبرة وعظية + طوفان نوح + عذاب جهنم).
-- يكشف بدقة:
-  1) هل استيراد cinema_engine و telegram_bank يعمل بدون أخطاء صامتة؟
-  2) هل Gemini API نجح في الفهم العميق أم سقط للـ Fallback؟
-  3) ما هو exact prompt_en و negative_prompt و motion_en و bank_tags و fallback_query لكل شريحة؟
-  4) هل هناك تكرار في الوسوم أو سحب خاطئ من البنك أو ستوك؟
+ملف تشخيصي واحد (Dry-Run) يكشف مصدر أي شرائح في البنك ويحاكي فهم القصة وأوامر الرسم.
 """
 
 from __future__ import annotations
@@ -45,7 +38,6 @@ def _send_tg_summary(text: str):
 
 
 def build_diverse_test_episode() -> dict:
-    """قصة تجريبية شاملة متنوعة ("من كل قطر أغنية") لاختبار كل البيئات والضوابط."""
     return {
         "story_id": "diag-diverse-test",
         "title": "من آيات الله في الخلق والقصص: الجان والأنبياء والعبر",
@@ -131,7 +123,6 @@ def main():
     log("🔍 تقرير فحص فهم القصة وأوامر الرسم (Dry-Run — بدون توليد صور/فيديو)")
     log("=" * 72)
 
-    # 1) فحص المفاتيح والاستيراد
     hf_raw = os.getenv("HF_TOKENS", "") or os.getenv("HF_TOKEN", "")
     gem_raw = os.getenv("GEMINI_API_KEYS", "") or os.getenv("GEMINI_API_KEY", "")
     gem_cnt = len([x for x in re.split(r"[\s,;]+", gem_raw) if len(x) > 15])
@@ -141,38 +132,26 @@ def main():
     has_pb = bool((os.getenv("PIXABAY_API_KEY") or os.getenv("PIXABAY_KEY") or "").strip())
     allow_stock_env = os.getenv("ALLOW_STOCK_FALLBACK", "غير مضبوط (الافتراضي)")
 
-    log(f"🔑 مفاتيح Gemini: {gem_cnt}")
-    log(f"🤗 توكنات HF: {hf_cnt}")
-    log(f"🎬 DEAPI_API_KEY موجود: {has_deapi}")
-    log(f"🎞️ PEXELS موجود: {has_pxl} | PIXABAY موجود: {has_pb}")
-    log(f"⚙️ ALLOW_STOCK_FALLBACK = {allow_stock_env}")
+    log(f"🔑 مفاتيح Gemini: {gem_cnt} | 🤗 توكنات HF: {hf_cnt} | DEAPI: {has_deapi}")
+    log(f"🎞️ PEXELS: {has_pxl} | PIXABAY: {has_pb} | ALLOW_STOCK_FALLBACK={allow_stock_env}")
 
-    try:
-        import telegram_bank
-        log("✅ تم استيراد telegram_bank بنجاح")
-    except Exception as e:
-        log(f"❌ فشل استيراد telegram_bank: {e}")
-        return
+    import telegram_bank
+    ch_info = telegram_bank.inspect_bank_channel()
+    log(f"📡 قناة البنك الفعلية (TELEGRAM_BANK_CHAT_ID): '{ch_info['title']}' (@{ch_info['username']}) | pinned_index={ch_info['has_pinned_index']} ({ch_info['pinned_name']})")
 
-    try:
-        import cinema_engine
-        ua = cinema_engine.UA_HEADER.get("User-Agent", "")
-        log(f"✅ تم استيراد cinema_engine بنجاح | CINEMA_AVAILABLE={cinema_engine.CINEMA_AVAILABLE} | Version={ua}")
-        log(f"   • _deep_understand_episode موجود: {hasattr(cinema_engine, '_deep_understand_episode')}")
-        log(f"   • _clean_shot_metadata موجود: {hasattr(cinema_engine, '_clean_shot_metadata')}")
-        log(f"   • _enforce_shot_safety موجود: {hasattr(cinema_engine, '_enforce_shot_safety')}")
-    except Exception as e:
-        log(f"❌ خطأ قاتل في استيراد cinema_engine (هذا يسبب هبوط story_video للوضع الكلاسيكي!): {e}")
-        _send_tg_summary("❌ فشل استيراد cinema_engine:\n" + str(e))
-        return
+    if os.getenv("RESET_TELEGRAM_BANK") == "1":
+        telegram_bank.reset_bank_completely()
+        log("🧹 تم تنفيذ RESET_TELEGRAM_BANK=1: فك التثبيت وتصفير الفهرس والتحديثات!")
 
-    # 2) فحص حالة بنك تلجرام
+    import cinema_engine
+    ua = cinema_engine.UA_HEADER.get("User-Agent", "")
+    log(f"✅ cinema_engine: CINEMA_AVAILABLE={cinema_engine.CINEMA_AVAILABLE} | {ua}")
+
     bank_state = cinema_engine._sync_bank_once()
     clips = bank_state.get("clips") or {}
     total_versions = sum(len(v) if isinstance(v, list) else 1 for v in clips.values())
     log(f"📦 حالة بنك تلجرام الحالية: {len(clips)} وسم | إجمالي النسخ: {total_versions}")
 
-    # 3) فحص نماذج Gemini وتجسس على مكالمات _call_gemini_json
     pool, breaker, models = cinema_engine._get_gemini_pool_and_models()
     models_str = ", ".join(models) if models else "لا يوجد!"
     log(f"🤖 نماذج Gemini المكتشفة ({len(models)}): {models_str}")
@@ -182,23 +161,16 @@ def main():
 
     def _spy_gemini(parts, timeout=45, max_tokens=4096, **kwargs):
         res = orig_call_gemini(parts, timeout=timeout, max_tokens=max_tokens, **kwargs)
-        preview = ""
-        for p in parts:
-            if isinstance(p, dict) and p.get("text"):
-                preview = p["text"][:100].replace("\n", " ")
-                break
         gemini_calls.append({
             "ok": bool(res),
             "think": kwargs.get("think", False),
             "keys": list(res.keys()) if isinstance(res, dict) else [],
-            "prompt_head": preview,
             "raw_sample": json.dumps(res, ensure_ascii=False)[:600] if res else "None (FAILED -> FALLBACK!)",
         })
         return res
 
     cinema_engine._call_gemini_json = _spy_gemini
 
-    # 4) تشغيل التخطيط على القصة المتنوعة
     test_ep = build_diverse_test_episode()
     log("\n" + "-" * 72)
     log("🧠 تشغيل plan_episode_shots على القصة المتنوعة...")
@@ -213,11 +185,10 @@ def main():
     log("\n" + "=" * 72)
     log("🎯 تحليل كل شريحة وما سيُرسل لمحركات الرسم والتحريك:")
     log("=" * 72)
-    log(f"🌍 episode_anchor (قواعد العالم): {plan.get('episode_anchor', '')}")
-    log(f"📖 holistic_summary (فهم الحلقة): {plan.get('holistic_summary', '')}")
+    log(f"🌍 episode_anchor: {plan.get('episode_anchor', '')}")
+    log(f"📖 holistic_summary: {plan.get('holistic_summary', '')}")
 
     seen_bank_tags = []
-
     for seg_idx, seg in enumerate(test_ep["segments"]):
         stype = seg["type"]
         for c_idx, ch in enumerate(seg["chunks"]):
@@ -229,21 +200,13 @@ def main():
                 allow_h = bool(sh.get("allow_humans", False))
                 allow_a = bool(sh.get("allow_animals", False))
                 expected_scene = str(sh.get("prompt_en", ""))
-                style_suffix = (
-                    cinema_engine.CINEMATIC_HUMAN_STYLE
-                    if allow_h
-                    else cinema_engine.STYLE_BY_MOOD.get(mood, "")
-                )
+                style_suffix = cinema_engine.CINEMATIC_HUMAN_STYLE if allow_h else cinema_engine.STYLE_BY_MOOD.get(mood, "")
                 full_draw_prompt = f"{expected_scene}, {style_suffix}"
-
-                if hasattr(cinema_engine, "SHARIA_NEGATIVE_BASE"):
-                    neg = cinema_engine.SHARIA_NEGATIVE_BASE
-                    if not allow_a:
-                        neg = cinema_engine.NO_ANIMALS_NEGATIVE + neg
-                    if not allow_h:
-                        neg = cinema_engine.NO_HUMANS_NEGATIVE + neg
-                else:
-                    neg = getattr(cinema_engine, "BASE_NEGATIVE", "")
+                neg = cinema_engine.SHARIA_NEGATIVE_BASE
+                if not allow_a:
+                    neg = cinema_engine.NO_ANIMALS_NEGATIVE + neg
+                if not allow_h:
+                    neg = cinema_engine.NO_HUMANS_NEGATIVE + neg
 
                 bts = sh.get("bank_tags") or []
                 dtag = sh.get("draw_tag", "")
@@ -251,58 +214,25 @@ def main():
                 dup_flag = [t for t in matched_in_bank if t in seen_bank_tags]
                 seen_bank_tags.extend(matched_in_bank)
                 warn_dup = "⚠️ مكررة!" if dup_flag else ""
-                motion_val = sh.get("motion_en", "(غير موجود - يستخدم MOTION_BY_MOOD)")
+                motion_val = sh.get("motion_en", "(غير موجود)")
 
                 log(f"  ├─ لقطة #{s_idx} ({sh.get('duration')}ث | {sh.get('shot_type')} | {sh.get('camera_move')} | mood={mood} | sfx={sh.get('sfx_type')})")
-                log(f"  │  • allow_humans={allow_h} | allow_animals={allow_a} | climax={sh.get('is_hero_climax')}")
                 log(f"  │  • draw_tag={dtag} | bank_tags={bts} | موجودة بالبنك={matched_in_bank} {warn_dup}")
-                log("  │  • 📝 أمر الرسم الكامل (prompt_en + style):")
-                log(f"  │    {full_draw_prompt}")
-                log(f"  │  • 🎬 أمر التحريك (motion_en): {motion_val}")
-                log(f"  │  • 🚫 الممنوعات (negative): {neg[:220]}...")
-                log(f"  │  • 🔎 fallback_query: {sh.get('fallback_query')}")
-
-    # 5) فحص مصنع الشرائح التلقائي (auto_bank_factory) بدون توليد
-    if Path(_REPO_ROOT / "scripts" / "auto_bank_factory.py").exists():
-        log("\n" + "=" * 72)
-        log("⚡ فحص أوامر الرسم في auto_bank_factory.py (3 مهام بدون توليد):")
-        log("=" * 72)
-        try:
-            import bank_manifest
-            import auto_bank_factory
-            mf = bank_manifest.build_manifest()
-            ab_batch = auto_bank_factory._pick_story_batch(mf, bank_state, 3, "auto")
-            for idx, task in enumerate(ab_batch, 1):
-                m_mood = auto_bank_factory._infer_mood(task)
-                if hasattr(auto_bank_factory, "_refine_task_with_camera_lens"):
-                    tg, sar, pen, men = auto_bank_factory._refine_task_with_camera_lens(task, m_mood)
-                else:
-                    tg, sar, pen, men = task["tag"], task.get("keywords_ar", ""), auto_bank_factory._build_worldclass_prompt(task, m_mood), "(قديم)"
-                log(f"  [{idx}] #{tg} ({m_mood})")
-                log(f"      • عربي: {sar}")
-                log(f"      • رسم: {pen}")
-                log(f"      • حركة: {men}")
-        except Exception as e:
-            log(f"  ⚠️ تعذر فحص auto_bank_factory: {e}")
+                log(f"  │  • 📝 أمر الرسم: {full_draw_prompt}")
+                log(f"  │  • 🎬 أمر التحريك: {motion_val}")
 
     out_dir = _REPO_ROOT / "out"
     out_dir.mkdir(parents=True, exist_ok=True)
-    report_path = out_dir / "prompt_diagnosis_report.txt"
-    report_path.write_text("\n".join(lines), encoding="utf-8")
+    (out_dir / "prompt_diagnosis_report.txt").write_text("\n".join(lines), encoding="utf-8")
 
     gem_ok = sum(1 for g in gemini_calls if g["ok"])
     gem_fail = sum(1 for g in gemini_calls if not g["ok"])
-    summary_h = str(plan.get("holistic_summary") or "فارغ!")[:260]
-    anchor_h = str(plan.get("episode_anchor") or "فارغ!")[:260]
-    tg_msg = (
+    _send_tg_summary(
         f"🔍 [تشخيص الفهم وأوامر الرسم]\n"
-        f"• cinema_engine: {cinema_engine.UA_HEADER.get('User-Agent')}\n"
-        f"• البنك الحالي: {len(clips)} وسم\n"
-        f"• استدعاءات Gemini: ✅ {gem_ok} | ❌ {gem_fail}\n"
-        f"• الفهم العام: {summary_h}\n"
-        f"• قواعد العالم: {anchor_h}"
+        f"• القناة: {ch_info['title']} | pinned_index={ch_info['has_pinned_index']}\n"
+        f"• البنك بعد المزامنة: {len(clips)} وسم ({total_versions} نسخة)\n"
+        f"• Gemini: ✅ {gem_ok} | ❌ {gem_fail}"
     )
-    _send_tg_summary(tg_msg)
 
 
 if __name__ == "__main__":
