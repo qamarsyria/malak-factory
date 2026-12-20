@@ -1,6 +1,7 @@
 """
-cinema_engine.py — محرك الفهم العميق والتفسير الدقيق (v19.0)
+cinema_engine.py — محرك الفهم العميق والتفسير الدقيق (v19.1)
 - تمديد الشريحة من آخر إطار حقيقي (_extract_last_frame) بدون تكرار (-stream_loop) وبدون عكس (Ping-Pong).
+- تكيّف تلقائي مع الحد الأقصى لمدة السبيس في ZeroGPU (مثل 5.0 ثوانٍ في linoyts/wan2-2-i2v-rCM).
 - إزالة تضارب الإضاءة بين prompt_en و STYLE_BY_MOOD.
 - وسوم وصفية مفصلة (draw_tag) وحفظ prompt_en و keywords_ar في بنك تلجرام.
 """
@@ -77,7 +78,7 @@ except Exception:
 
 CINEMA_AVAILABLE = HAS_CV2 and (np is not None)
 CINEMA_FPS = max(12, int(os.getenv("CINEMA_FPS", "24")))
-UA_HEADER = {"User-Agent": "MalakAlMarifa/19.0 (https://github.com/qamarsyria/malak-factory)"}
+UA_HEADER = {"User-Agent": "MalakAlMarifa/19.1 (https://github.com/qamarsyria/malak-factory)"}
 
 _STATE_LOCK = threading.Lock()
 _CLIENT_INIT_LOCK = threading.Lock()
@@ -86,7 +87,6 @@ _BANK_LOCK = threading.Lock()
 _SFX_LOCK = threading.Lock()
 _LAST_VISION_TS = 0.0
 
-# أسلوب عدسة وفيلم فقط — دون فرض ليل أو نهار حتى لا يتعارض مع توقيت المشهد في prompt_en
 STYLE_BY_MOOD = {
     "serenity_quran": (
         "shot on IMAX 70mm film ARRI Alexa 65 anamorphic lens, authentic real-world physical photography, "
@@ -401,7 +401,6 @@ def _infer_matching_sfx(c_text: str, planned_sfx: str, mood: str, prompt_en: str
     if not norm:
         return sfx
 
-    # لا نفرض صوت جهنم عند ذكر نار موسى أو الشجرة المضيئة، بل فقط في مشاهد جهنم/العذاب
     if mood == "wrath_torment" and any(w in norm for w in ("جهنم", "جحيم", "سعير", "حريق", "لهب", "شواظ")):
         if sfx in ("none", "wind", "water_spring", "waterfall"):
             return "hellfire"
@@ -438,7 +437,6 @@ def _get_vid_dur(path: Path) -> float:
 
 
 def _extract_last_frame(src_vid: Path, out_jpg: Path) -> bool:
-    """يستخرج آخر إطار حقيقي من الفيديو لإكمال الحركة منه للأمام بدون تكرار أو عكس."""
     try:
         dur = _get_vid_dur(src_vid)
         ss = max(0.0, dur - 0.12) if dur > 0.25 else 0.0
@@ -1433,7 +1431,7 @@ def plan_episode_shots(meta: dict, audio_path: str | None = None) -> dict:
     bank_catalog_lines = _get_bank_drawn_catalog_summary()
 
     sig_parts = [f"{s.get('type')}:{len(s.get('chunks', []))}" for s in segments]
-    plan_key = hashlib.md5(f"v19_deep_{story_id}:{ep_title}:{'|'.join(sig_parts)}".encode("utf-8")).hexdigest()[:10]
+    plan_key = hashlib.md5(f"v19_1_deep_{story_id}:{ep_title}:{'|'.join(sig_parts)}".encode("utf-8")).hexdigest()[:10]
     shared_plan_file = _cache_root() / f"cinema_plan_{plan_key}.json"
 
     cached_chunks_plan: dict[str, dict] = {}
@@ -1966,8 +1964,15 @@ def _build_gradio_kwargs(space_id: str, prompt: str, neg_prompt: str, seed: int,
         elif pname == "aspect_ratio":
             kwargs[p["parameter_name"]] = "9:16"
         elif "duration" in pname and image_file is not None:
-            pmax = float((p.get("type") or {}).get("maximum") or 8.0) if isinstance((p.get("type") or {}).get("maximum"), (int, float)) else 8.0
-            kwargs[p["parameter_name"]] = round(min(pmax, max(5.0, float(target_dur))), 1)
+            raw_max = (
+                (p.get("type") or {}).get("maximum")
+                or (p.get("python_type") or {}).get("maximum")
+                or (p.get("component_props") or {}).get("maximum")
+                or (p.get("constraints") or {}).get("maximum")
+            )
+            default_cap = 8.0 if ("r3gm" in sl or "dream" in sl) else 5.0
+            pmax = float(raw_max) if isinstance(raw_max, (int, float)) else default_cap
+            kwargs[p["parameter_name"]] = round(min(pmax, max(4.5, float(target_dur))), 1)
         elif pname == "mode" and image_file is not None:
             kwargs[p["parameter_name"]] = "image-to-video"
         elif "parameter_default" in p and p.get("parameter_has_default", True):
@@ -2522,7 +2527,6 @@ def _fallback_stock_media(
 
 
 def _animate_keyframe_cinematic(img_path: Path, out_mp4: Path, duration: float, W: int, H: int, move: str, seed: int):
-    """يحرّك اللوحة المرسومة بالطول الكامل المطلوب (10-15+ ثانية متواصلة) بدون قص ولا تكرار."""
     if HAS_FX8D and render_8d_animation_clip is not None:
         try:
             render_8d_animation_clip(
@@ -2804,7 +2808,18 @@ def try_upgrade_hero_i2v(
 
             ex = ThreadPoolExecutor(max_workers=1)
             try:
-                res = ex.submit(_invoke).result(timeout=120)
+                try:
+                    res = ex.submit(_invoke).result(timeout=120)
+                except Exception as e1:
+                    m_max = re.search(r"maximum\s+value\s+([\d.]+)", str(e1), re.I)
+                    if m_max:
+                        cap_v = float(m_max.group(1))
+                        for dk in list(kwargs.keys()):
+                            if "duration" in dk.lower() and isinstance(kwargs[dk], (int, float)):
+                                kwargs[dk] = cap_v
+                        res = ex.submit(_invoke).result(timeout=120)
+                    else:
+                        raise
                 vid = _extract_media_path(res, work_dir, f"raw_i2v_{shot_id}")
                 if vid and vid.exists() and vid.stat().st_size > 25000:
                     raw_dur = max(3.0, _get_vid_dur(vid) or 5.0)
@@ -2882,11 +2897,20 @@ def try_upgrade_hero_i2v(
     return None
 
 
-def _render_seamless_video_subclip(src_vid: Path, out_mp4: Path, render_dur: float, W: int, H: int, move: str = "dolly_in", seed: int = 42):
+def _render_seamless_video_subclip(
+    src_vid: Path,
+    out_mp4: Path,
+    render_dur: float,
+    W: int,
+    H: int,
+    fallback_img: Path | None = None,
+    move: str = "dolly_in",
+    seed: int = 42,
+):
     """
     يمدّد الشريحة للأمام فقط بدون أي تكرار (-stream_loop) وبدون عكس (Ping-Pong):
     - إذا قصيرة قليلاً (<= 1.65×): تبطيء بصري سلس للأمام.
-    - إذا أطول من ذلك: تمديد ناعم 1.50× ثم استخراج آخر إطار حقيقي وإكمال المدة المتبقية بحركة كاميرا هادئة من آخر إطار!
+    - إذا أطول من ذلك: تمديد ناعم 1.50× ثم استخراج آخر إطار حقيقي وإكمال المدة المتبقية بحركة كاميرا هادئة من آخر إطار.
     """
     vf_base = (
         f"scale={W}:{H}:flags=lanczos:force_original_aspect_ratio=increase,crop={W}:{H},"
@@ -2952,7 +2976,6 @@ def _render_seamless_video_subclip(src_vid: Path, out_mp4: Path, render_dur: flo
         part1.unlink(missing_ok=True)
         part2.unlink(missing_ok=True)
 
-    # ملاذ أخير: تجميد الإطار الأخير بنعومة (tpad clone) بدلاً من تكرار/عكس الحركة أبداً
     pts_f = min(1.65, max(1.0, render_dur / max(1.0, vid_dur)))
     subprocess.run(
         [
