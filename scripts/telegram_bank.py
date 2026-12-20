@@ -3,8 +3,8 @@
 scripts/telegram_bank.py
 ========================
 مدير «بنك الشرائح الموحّد» على تلجرام:
-- يرفع الشرائح مع وسم مفصل + الوصف العربي + الوصف الإنجليزي في كابشن تلجرام وفي state/telegram_bank.json.
-- يدعم reset_bank_completely() لفك تثبيت أي فهرس قديم وتصفير التحديثات والبداية من الصفر.
+- يدعم ignored_pinned_fids لتجاهل أي فهرس قديم عالق في سيرفرات تيليجرام للأبد بعد التصفير.
+- يرفع الشرائح بوسم مفصل ووصف عربي وإنجليزي واضح.
 """
 
 from __future__ import annotations
@@ -77,10 +77,11 @@ def load_bank_state() -> dict:
             if isinstance(data, dict):
                 data.setdefault("clips", {})
                 data.setdefault("last_update_id", 0)
+                data.setdefault("ignored_pinned_fids", [])
                 return data
         except Exception:
             pass
-    return {"clips": {}, "last_update_id": 0}
+    return {"clips": {}, "last_update_id": 0, "ignored_pinned_fids": []}
 
 
 def save_bank_state(state: dict):
@@ -89,22 +90,24 @@ def save_bank_state(state: dict):
 
 
 def inspect_bank_channel() -> dict:
-    """يرجع معلومات قناة البنك الحالية (الاسم، المعرف، وهل يوجد فهرس مثبت)."""
     tok = _get_bot_token()
     cid = _get_bank_chat_id()
-    info = {"chat_id": cid, "title": "", "username": "", "has_pinned_index": False, "pinned_name": ""}
+    info = {"chat_id": cid, "type": "", "title": "", "username": "", "has_pinned_index": False, "pinned_name": "", "pinned_fid": "", "pinned_mid": 0}
     if not tok or not cid:
         return info
     try:
         r = requests.get(f"https://api.telegram.org/bot{tok}/getChat", params={"chat_id": cid}, timeout=15)
         if r.status_code == 200 and r.json().get("ok"):
             res = r.json().get("result") or {}
+            info["type"] = res.get("type") or ""
             info["title"] = res.get("title") or res.get("first_name") or ""
             info["username"] = res.get("username") or ""
             pinned = res.get("pinned_message") or {}
             doc = pinned.get("document") or {}
             pname = doc.get("file_name") or ""
             info["pinned_name"] = pname
+            info["pinned_fid"] = doc.get("file_id") or ""
+            info["pinned_mid"] = int(pinned.get("message_id") or 0)
             info["has_pinned_index"] = ("bank_index" in pname.lower())
     except Exception:
         pass
@@ -112,34 +115,46 @@ def inspect_bank_channel() -> dict:
 
 
 def reset_bank_completely() -> dict:
-    """يفك تثبيت الفهرس القديم من قناة البنك ويتجاوز كل التحديثات السابقة ويصفّر state/telegram_bank.json."""
+    """يفك التثبيت + يحفظ أي فهرس قديم عالق في ignored_pinned_fids + يتجاوز كل getUpdates القديمة."""
     tok = _get_bot_token()
     cid = _get_bank_chat_id()
-    latest_uid = 0
+    old_st = load_bank_state()
+    ignored_fids = list(old_st.get("ignored_pinned_fids") or [])
+    latest_uid = int(old_st.get("last_update_id") or 0)
+
     if tok and cid:
         try:
             r = requests.get(f"https://api.telegram.org/bot{tok}/getChat", params={"chat_id": cid}, timeout=15)
             if r.status_code == 200 and r.json().get("ok"):
                 pinned = (r.json().get("result") or {}).get("pinned_message") or {}
                 pid = pinned.get("message_id")
+                doc = pinned.get("document") or {}
+                pfid = doc.get("file_id") or ""
+                pfuid = doc.get("file_unique_id") or ""
+                if pfid and pfid not in ignored_fids:
+                    ignored_fids.append(pfid)
+                if pfuid and pfuid not in ignored_fids:
+                    ignored_fids.append(pfuid)
                 if pid:
-                    requests.post(f"https://api.telegram.org/bot{tok}/unpinChatMessage", data={"chat_id": cid, "message_id": pid}, timeout=15)
-                    requests.post(f"https://api.telegram.org/bot{tok}/deleteMessage", data={"chat_id": cid, "message_id": pid}, timeout=15)
+                    u1 = requests.post(f"https://api.telegram.org/bot{tok}/unpinChatMessage", data={"chat_id": cid, "message_id": pid}, timeout=15)
+                    d1 = requests.post(f"https://api.telegram.org/bot{tok}/deleteMessage", data={"chat_id": cid, "message_id": pid}, timeout=15)
+                    print(f"   🧹 unpin={u1.status_code} | delete={d1.status_code}", flush=True)
             requests.post(f"https://api.telegram.org/bot{tok}/unpinAllChatMessages", data={"chat_id": cid}, timeout=15)
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"   ⚠️ reset telegram warning: {e}", flush=True)
+
     if tok:
         try:
             u = requests.get(f"https://api.telegram.org/bot{tok}/getUpdates", params={"offset": -1, "limit": 1}, timeout=15)
             if u.status_code == 200 and u.json().get("ok"):
                 res = u.json().get("result") or []
                 if res:
-                    latest_uid = int(res[-1].get("update_id") or 0)
+                    latest_uid = max(latest_uid, int(res[-1].get("update_id") or 0))
                     requests.get(f"https://api.telegram.org/bot{tok}/getUpdates", params={"offset": latest_uid + 1, "limit": 1}, timeout=15)
         except Exception:
             pass
 
-    clean = {"clips": {}, "last_update_id": latest_uid}
+    clean = {"clips": {}, "last_update_id": latest_uid, "ignored_pinned_fids": ignored_fids}
     save_bank_state(clean)
     return clean
 
@@ -408,15 +423,20 @@ def sync_pinned_index_from_telegram() -> int:
     bank_cid = _get_bank_chat_id()
     if not tok or not bank_cid:
         return 0
+    state = load_bank_state()
+    ignored = set(state.get("ignored_pinned_fids") or [])
     try:
         r = requests.get(f"https://api.telegram.org/bot{tok}/getChat", params={"chat_id": bank_cid}, timeout=20)
         if r.status_code != 200 or not r.json().get("ok"):
             return 0
         pinned = (r.json().get("result") or {}).get("pinned_message") or {}
         doc = pinned.get("document") or {}
-        fid = doc.get("file_id")
+        fid = doc.get("file_id") or ""
+        fuid = doc.get("file_unique_id") or ""
         fname = (doc.get("file_name") or "").lower()
         if not fid or "bank_index" not in fname:
+            return 0
+        if fid in ignored or (fuid and fuid in ignored):
             return 0
 
         tmp_dir = Path(tempfile.mkdtemp(prefix="tg_idx_"))
@@ -618,7 +638,7 @@ def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
     if cmd == "reset":
         reset_bank_completely()
-        print("🧹 تم تصفير بنك تلجرام بالكامل (0 وسم | 0 نسخة).", flush=True)
+        print("🧹 تم تصفير بنك تلجرام وتجاهل أي فهرس قديم عالق.", flush=True)
     elif cmd == "sync":
         added = sync_from_bot_updates()
         st = load_bank_state()
