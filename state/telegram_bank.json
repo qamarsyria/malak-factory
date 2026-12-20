@@ -803,6 +803,42 @@
         "keywords_ar": "مشهد سينمائي عمودي يظهر أشعة شمس ذهبية ساطعة تخترق غيوم العاصفة المتفرقة لتسقط على قمم جبال صحراوية صامتة، مع تركيز على التباين بين الضوء والظلال في بيئة طبيعية مهيبة.",
         "prompt_en": "Vertical 9:16 shot, IMAX 70mm film, ARRI Alexa 65 lens. Bright white-gold sunlight shafts piercing through heavy, fast-moving storm clouds. The light illuminates rugged, barren desert mountain peaks. High-contrast natural lighting, sharp textures on rock surfa"
       }
+    ],
+    "story_primordial_basalt_red_clay_landscape": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBGJrJ1WEGag_-njrvFul9HbIMevW9gACTiYAAtiWOFFvohY8sVoE3D0E",
+        "msg_id": 1122,
+        "duration": 9.0,
+        "source": "hf:r3gm/wan2-2-fp8da-aoti-preview",
+        "origin": "ai_drawn",
+        "audio_profile": "wind",
+        "md5": "c862fc9b2bfac6d0a6d35f01e1e4ff52",
+        "keywords_ar": "أرض بكر، بازلت بركاني، طين أحمر، سحب داكنة، شفق، طبيعة"
+      }
+    ],
+    "creation_adam_clay_earth_wide_01": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBGNrJ1X2B_K8uHxCt3a5sMYUnR05TgACUCYAAtiWOFGVtW9DQaWQSz0E",
+        "msg_id": 1123,
+        "duration": 9.0,
+        "source": "hf:r3gm/wan2-2-fp8da-aoti-preview",
+        "origin": "ai_drawn",
+        "audio_profile": "wind",
+        "md5": "cfa82a9bf3e992835ec2c287c78dcc51",
+        "keywords_ar": "طين، صلصال، أرض بكر، شروق شمس"
+      }
+    ],
+    "creation_adam_sunlight_reverence_med_02": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBGRrJ1lx6N9bkM_LSrK5iu_pUuQy9gACUSYAAtiWOFFpeuhiFRmwQj0E",
+        "msg_id": 1124,
+        "duration": 6.0,
+        "source": "hf:r3gm/wan2-2-fp8da-aoti-preview",
+        "origin": "ai_drawn",
+        "audio_profile": "wind",
+        "md5": "e86a7e6171677a61485b58e1d0b8554c",
+        "keywords_ar": "أشعة شمس، جبال، تراب معلق، سكون"
+      }
     ]
   },
   "last_update_id": 0

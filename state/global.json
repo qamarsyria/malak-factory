@@ -1,15 +1,15 @@
 {
   "system_version": "2.0",
-  "current_story_id": "creation-jinn",
-  "current_story_index": 5,
+  "current_story_id": "creation-iblis",
+  "current_story_index": 6,
   "current_story_phase": "collecting",
   "current_era": "creation",
-  "current_era_episodes_published": 23,
+  "current_era_episodes_published": 24,
   "reviewed_eras": [
     "creation"
   ],
   "completed_stories": [],
-  "total_episodes_published": 23,
+  "total_episodes_published": 24,
   "project_cycle": 1,
-  "last_updated": "2026-12-19T13:31:11.631778+00:00"
+  "last_updated": "2026-12-20T04:30:09.015748+00:00"
 }
