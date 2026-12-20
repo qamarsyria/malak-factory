@@ -839,6 +839,19 @@
         "md5": "e86a7e6171677a61485b58e1d0b8554c",
         "keywords_ar": "أشعة شمس، جبال، تراب معلق، سكون"
       }
+    ],
+    "islamic_battle_horizon": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBGVrJ2YCjJ-Cy3J2PWtqPLrIoC-BOQACViYAAtiWOFGPMpp6gCN77j0E",
+        "msg_id": 1125,
+        "duration": 9.0,
+        "source": "auto_wan22_14b",
+        "origin": "ai_drawn",
+        "audio_profile": "wind",
+        "md5": "719c5023de550edfaaeb97e1ad826686",
+        "keywords_ar": "أفق صحراوي قاحل وقت الفجر مع سحب غبار كثيفة تتطاير بفعل الرياح، ورايات قماشية داكنة مهترئة ترفرف بقوة، مع إضاءة درامية تبرز تفاصيل الصخور والرمال دون وجود أي أشخاص.",
+        "prompt_en": "Wide-angle shot, IMAX 70mm film, low-angle perspective of a barren desert canyon at dawn. Thick swirling dust clouds filling the air. Weathered dark fabric banners attached to wooden poles snapping violently in the wind. Dramatic rim lighting from distant fire"
+      }
     ]
   },
   "last_update_id": 0
