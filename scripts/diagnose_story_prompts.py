@@ -122,6 +122,7 @@ def build_diverse_test_episode() -> dict:
 
 def main():
     lines: list[str] = []
+
     def log(s: str = ""):
         print(s, flush=True)
         lines.append(s)
@@ -133,11 +134,18 @@ def main():
     # 1) فحص المفاتيح والاستيراد
     hf_raw = os.getenv("HF_TOKENS", "") or os.getenv("HF_TOKEN", "")
     gem_raw = os.getenv("GEMINI_API_KEYS", "") or os.getenv("GEMINI_API_KEY", "")
-    log(f"🔑 مفاتيح Gemini: {len([x for x in re.split(r'[\\s,;]+', gem_raw) if len(x) > 15])}")
-    log(f"🤗 توكنات HF: {len([x for x in re.split(r'[\\s,;]+', hf_raw) if x.strip()])}")
-    log(f"🎬 DEAPI_API_KEY موجود: {bool((os.getenv('DEAPI_API_KEY') or '').strip())}")
-    log(f"🎞️ PEXELS موجود: {bool((os.getenv('PEXELS_API_KEY') or '').strip())} | PIXABAY موجود: {bool((os.getenv('PIXABAY_API_KEY') or os.getenv('PIXABAY_KEY') or '').strip())}")
-    log(f"⚙️ ALLOW_STOCK_FALLBACK = {os.getenv('ALLOW_STOCK_FALLBACK', 'غير مضبوط (الافتراضي)')}")
+    gem_cnt = len([x for x in re.split(r"[\s,;]+", gem_raw) if len(x) > 15])
+    hf_cnt = len([x for x in re.split(r"[\s,;]+", hf_raw) if x.strip()])
+    has_deapi = bool((os.getenv("DEAPI_API_KEY") or "").strip())
+    has_pxl = bool((os.getenv("PEXELS_API_KEY") or "").strip())
+    has_pb = bool((os.getenv("PIXABAY_API_KEY") or os.getenv("PIXABAY_KEY") or "").strip())
+    allow_stock_env = os.getenv("ALLOW_STOCK_FALLBACK", "غير مضبوط (الافتراضي)")
+
+    log(f"🔑 مفاتيح Gemini: {gem_cnt}")
+    log(f"🤗 توكنات HF: {hf_cnt}")
+    log(f"🎬 DEAPI_API_KEY موجود: {has_deapi}")
+    log(f"🎞️ PEXELS موجود: {has_pxl} | PIXABAY موجود: {has_pb}")
+    log(f"⚙️ ALLOW_STOCK_FALLBACK = {allow_stock_env}")
 
     try:
         import telegram_bank
@@ -148,7 +156,8 @@ def main():
 
     try:
         import cinema_engine
-        log(f"✅ تم استيراد cinema_engine بنجاح | CINEMA_AVAILABLE={cinema_engine.CINEMA_AVAILABLE} | Version={cinema_engine.UA_HEADER.get('User-Agent')}")
+        ua = cinema_engine.UA_HEADER.get("User-Agent", "")
+        log(f"✅ تم استيراد cinema_engine بنجاح | CINEMA_AVAILABLE={cinema_engine.CINEMA_AVAILABLE} | Version={ua}")
         log(f"   • _deep_understand_episode موجود: {hasattr(cinema_engine, '_deep_understand_episode')}")
         log(f"   • _clean_shot_metadata موجود: {hasattr(cinema_engine, '_clean_shot_metadata')}")
         log(f"   • _enforce_shot_safety موجود: {hasattr(cinema_engine, '_enforce_shot_safety')}")
@@ -160,11 +169,13 @@ def main():
     # 2) فحص حالة بنك تلجرام
     bank_state = cinema_engine._sync_bank_once()
     clips = bank_state.get("clips") or {}
-    log(f"📦 حالة بنك تلجرام الحالية: {len(clips)} وسم | إجمالي النسخ: {sum(len(v) if isinstance(v, list) else 1 for v in clips.values())}")
+    total_versions = sum(len(v) if isinstance(v, list) else 1 for v in clips.values())
+    log(f"📦 حالة بنك تلجرام الحالية: {len(clips)} وسم | إجمالي النسخ: {total_versions}")
 
     # 3) فحص نماذج Gemini وتجسس على مكالمات _call_gemini_json
     pool, breaker, models = cinema_engine._get_gemini_pool_and_models()
-    log(f"🤖 نماذج Gemini المكتشفة ({len(models)}): {', '.join(models) or 'لا يوجد!'}")
+    models_str = ", ".join(models) if models else "لا يوجد!"
+    log(f"🤖 نماذج Gemini المكتشفة ({len(models)}): {models_str}")
 
     gemini_calls = []
     orig_call_gemini = cinema_engine._call_gemini_json
@@ -206,7 +217,6 @@ def main():
     log(f"📖 holistic_summary (فهم الحلقة): {plan.get('holistic_summary', '')}")
 
     seen_bank_tags = []
-    seen_prompts = []
 
     for seg_idx, seg in enumerate(test_ep["segments"]):
         stype = seg["type"]
@@ -240,16 +250,17 @@ def main():
                 matched_in_bank = [t for t in [*bts, dtag] if t and t in clips]
                 dup_flag = [t for t in matched_in_bank if t in seen_bank_tags]
                 seen_bank_tags.extend(matched_in_bank)
-                seen_prompts.append(expected_scene[:80])
+                warn_dup = "⚠️ مكررة!" if dup_flag else ""
+                motion_val = sh.get("motion_en", "(غير موجود - يستخدم MOTION_BY_MOOD)")
 
                 log(f"  ├─ لقطة #{s_idx} ({sh.get('duration')}ث | {sh.get('shot_type')} | {sh.get('camera_move')} | mood={mood} | sfx={sh.get('sfx_type')})")
                 log(f"  │  • allow_humans={allow_h} | allow_animals={allow_a} | climax={sh.get('is_hero_climax')}")
-                log(f"  │  • draw_tag={dtag} | bank_tags={bts} | موجودة بالبنك={matched_in_bank} {'⚠️ مكررة!' if dup_flag else ''}")
-                log(f"  │  • 📝 أمر الرسم الكامل (prompt_en + style):")
+                log(f"  │  • draw_tag={dtag} | bank_tags={bts} | موجودة بالبنك={matched_in_bank} {warn_dup}")
+                log("  │  • 📝 أمر الرسم الكامل (prompt_en + style):")
                 log(f"  │    {full_draw_prompt}")
-                log(f"  │  • 🎬 أمر التحريك (motion_en): {sh.get('motion_en', '(غير موجود - يستخدم MOTION_BY_MOOD)')}")
+                log(f"  │  • 🎬 أمر التحريك (motion_en): {motion_val}")
                 log(f"  │  • 🚫 الممنوعات (negative): {neg[:220]}...")
-                log(f"  │  • 🔎 fallback_query (لولا الرسم): {sh.get('fallback_query')}")
+                log(f"  │  • 🔎 fallback_query: {sh.get('fallback_query')}")
 
     # 5) فحص مصنع الشرائح التلقائي (auto_bank_factory) بدون توليد
     if Path(_REPO_ROOT / "scripts" / "auto_bank_factory.py").exists():
@@ -279,16 +290,17 @@ def main():
     report_path = out_dir / "prompt_diagnosis_report.txt"
     report_path.write_text("\n".join(lines), encoding="utf-8")
 
-    # ملخص سريع لتلجرام
     gem_ok = sum(1 for g in gemini_calls if g["ok"])
     gem_fail = sum(1 for g in gemini_calls if not g["ok"])
+    summary_h = str(plan.get("holistic_summary") or "فارغ!")[:260]
+    anchor_h = str(plan.get("episode_anchor") or "فارغ!")[:260]
     tg_msg = (
         f"🔍 [تشخيص الفهم وأوامر الرسم]\n"
         f"• cinema_engine: {cinema_engine.UA_HEADER.get('User-Agent')}\n"
         f"• البنك الحالي: {len(clips)} وسم\n"
         f"• استدعاءات Gemini: ✅ {gem_ok} | ❌ {gem_fail}\n"
-        f"• الفهم العام: {str(plan.get('holistic_summary') or 'فارغ!')[:260]}\n"
-        f"• قواعد العالم: {str(plan.get('episode_anchor') or 'فارغ!')[:260]}"
+        f"• الفهم العام: {summary_h}\n"
+        f"• قواعد العالم: {anchor_h}"
     )
     _send_tg_summary(tg_msg)
 
