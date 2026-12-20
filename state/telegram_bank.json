@@ -11,6 +11,19 @@
         "keywords_ar": "أشعة ساطع من النور الذهبي الأبيض تخترق السحب العاصفة المتحركة نحو قمم الجبال الصحراوية الصامتة، بمشهد طبيعي مهيب يخلو تماماً من البشر والكائنات المجنحة.",
         "prompt_en": "Awe-inspiring natural shafts of bright white-gold sunlight piercing dynamically through fast-parting storm clouds toward silent desert mountain peaks, pure natural sky and cloud majesty with strictly zero human figures and zero winged creatures, shot on IMAX 7"
       }
+    ],
+    "islamic_okhdood_trench": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBGdrKGkp7MSny7QJFyW_PkynZ4JS1QACZCUAAtiWQFHaAYJZAnRTSj0E",
+        "msg_id": 1127,
+        "duration": 8.0,
+        "source": "auto_wan22_14b",
+        "origin": "ai_drawn",
+        "audio_profile": "hellfire",
+        "md5": "f8cf35d93a3cf81113daa6a84c46199a",
+        "keywords_ar": "أخدود عميق وواسع محفور في أرض صحراوية داكنة، ممتلئ تماماً بألسنة لهب برتقالية وحمراء متأججة وعالية، مع تصاعد دخان أسود كثيف نحو سماء الليل، وإضاءة نارية قوية تضيء حواف الأخدود الصخرية بوضوح تام بدون أ",
+        "prompt_en": "Deep wide rectangular trench dug into dark desert earth filled completely with towering roaring walls of furious orange-crimson flames and thick black smoke billowing into the night sky, intense glowing firelight illuminating the rocky trench edges clearly, st"
+      }
     ]
   },
   "last_update_id": 0,
