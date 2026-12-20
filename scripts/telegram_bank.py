@@ -4,7 +4,7 @@ scripts/telegram_bank.py
 ========================
 مدير «بنك الشرائح الموحّد» على تلجرام:
 - يرفع الشرائح مع وسم مفصل + الوصف العربي + الوصف الإنجليزي في كابشن تلجرام وفي state/telegram_bank.json.
-- متوافق بالكامل مع cinema_engine.py و auto_bank_factory.py.
+- يدعم reset_bank_completely() لفك تثبيت أي فهرس قديم وتصفير التحديثات والبداية من الصفر.
 """
 
 from __future__ import annotations
@@ -86,6 +86,62 @@ def load_bank_state() -> dict:
 def save_bank_state(state: dict):
     BANK_STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
     BANK_STATE_FILE.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def inspect_bank_channel() -> dict:
+    """يرجع معلومات قناة البنك الحالية (الاسم، المعرف، وهل يوجد فهرس مثبت)."""
+    tok = _get_bot_token()
+    cid = _get_bank_chat_id()
+    info = {"chat_id": cid, "title": "", "username": "", "has_pinned_index": False, "pinned_name": ""}
+    if not tok or not cid:
+        return info
+    try:
+        r = requests.get(f"https://api.telegram.org/bot{tok}/getChat", params={"chat_id": cid}, timeout=15)
+        if r.status_code == 200 and r.json().get("ok"):
+            res = r.json().get("result") or {}
+            info["title"] = res.get("title") or res.get("first_name") or ""
+            info["username"] = res.get("username") or ""
+            pinned = res.get("pinned_message") or {}
+            doc = pinned.get("document") or {}
+            pname = doc.get("file_name") or ""
+            info["pinned_name"] = pname
+            info["has_pinned_index"] = ("bank_index" in pname.lower())
+    except Exception:
+        pass
+    return info
+
+
+def reset_bank_completely() -> dict:
+    """يفك تثبيت الفهرس القديم من قناة البنك ويتجاوز كل التحديثات السابقة ويصفّر state/telegram_bank.json."""
+    tok = _get_bot_token()
+    cid = _get_bank_chat_id()
+    latest_uid = 0
+    if tok and cid:
+        try:
+            r = requests.get(f"https://api.telegram.org/bot{tok}/getChat", params={"chat_id": cid}, timeout=15)
+            if r.status_code == 200 and r.json().get("ok"):
+                pinned = (r.json().get("result") or {}).get("pinned_message") or {}
+                pid = pinned.get("message_id")
+                if pid:
+                    requests.post(f"https://api.telegram.org/bot{tok}/unpinChatMessage", data={"chat_id": cid, "message_id": pid}, timeout=15)
+                    requests.post(f"https://api.telegram.org/bot{tok}/deleteMessage", data={"chat_id": cid, "message_id": pid}, timeout=15)
+            requests.post(f"https://api.telegram.org/bot{tok}/unpinAllChatMessages", data={"chat_id": cid}, timeout=15)
+        except Exception:
+            pass
+    if tok:
+        try:
+            u = requests.get(f"https://api.telegram.org/bot{tok}/getUpdates", params={"offset": -1, "limit": 1}, timeout=15)
+            if u.status_code == 200 and u.json().get("ok"):
+                res = u.json().get("result") or []
+                if res:
+                    latest_uid = int(res[-1].get("update_id") or 0)
+                    requests.get(f"https://api.telegram.org/bot{tok}/getUpdates", params={"offset": latest_uid + 1, "limit": 1}, timeout=15)
+        except Exception:
+            pass
+
+    clean = {"clips": {}, "last_update_id": latest_uid}
+    save_bank_state(clean)
+    return clean
 
 
 def _load_manifest_items() -> list[dict]:
@@ -379,7 +435,6 @@ def sync_pinned_index_from_telegram() -> int:
 
 
 def sync_from_bot_updates(prune_deleted: bool = False, auto_tagger=None) -> int:
-    """يزامن الفهرس المثبّت + أي شرائح مرفوعة يدوياً عبر getUpdates (مع الوسم التفصيلي التلقائي)."""
     added = sync_pinned_index_from_telegram()
     tok = _get_bot_token()
     bank_cid = _get_bank_chat_id()
@@ -561,7 +616,10 @@ def compose_world_with_fx(
 
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
-    if cmd == "sync":
+    if cmd == "reset":
+        reset_bank_completely()
+        print("🧹 تم تصفير بنك تلجرام بالكامل (0 وسم | 0 نسخة).", flush=True)
+    elif cmd == "sync":
         added = sync_from_bot_updates()
         st = load_bank_state()
         print(f"🔄 تمت المزامنة: +{added} شريحة جديدة | إجمالي الوسوم المخزنة: {len(st.get('clips', {}))}", flush=True)
