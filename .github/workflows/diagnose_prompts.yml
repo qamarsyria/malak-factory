@@ -1,0 +1,39 @@
+name: "🔍 فحص فهم القصة وأوامر الرسم (بدون توليد)"
+
+on:
+  workflow_dispatch:
+
+jobs:
+  diagnose_prompts:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - name: "📥 سحب المستودع"
+        uses: actions/checkout@v4
+
+      - name: "🐍 إعداد Python"
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: "📦 تثبيت الاعتماديات الخفيفة فقط"
+        run: |
+          pip install -q "numpy==1.26.4" requests==2.32.3 "Pillow>=10.0.0,<11.0.0" "opencv-python-headless==4.10.0.84"
+
+      - name: "🔍 تشغيل محاكاة فهم القصة وطباعة أوامر الرسم"
+        env:
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          HF_TOKENS: ${{ secrets.HF_TOKENS }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          DEAPI_API_KEY: ${{ secrets.DEAPI_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          PIXABAY_KEY: ${{ secrets.PIXABAY_API_KEY || secrets.PIXABAY_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_BANK_CHAT_ID: ${{ secrets.TELEGRAM_BANK_CHAT_ID }}
+          TELEGRAM_REPORT_CHAT_ID: ${{ secrets.TELEGRAM_REPORT_CHAT_ID }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          ALLOW_STOCK_FALLBACK: "0"
+        run: |
+          python -u scripts/diagnose_story_prompts.py
