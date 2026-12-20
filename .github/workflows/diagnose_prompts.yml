@@ -2,6 +2,15 @@ name: "🔍 فحص فهم القصة وأوامر الرسم (بدون تولي�
 
 on:
   workflow_dispatch:
+    inputs:
+      reset_bank_first:
+        description: "تصفير بنك تلجرام بالكامل وفك تثبيت الفهرس القديم قبل الفحص"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
 
 jobs:
   diagnose_prompts:
@@ -35,5 +44,18 @@ jobs:
           TELEGRAM_REPORT_CHAT_ID: ${{ secrets.TELEGRAM_REPORT_CHAT_ID }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           ALLOW_STOCK_FALLBACK: "0"
+          RESET_TELEGRAM_BANK: ${{ (inputs.reset_bank_first == true || github.event.inputs.reset_bank_first == 'true') && '1' || '0' }}
         run: |
           python -u scripts/diagnose_story_prompts.py
+
+      - name: "💾 حفظ حالة البنك إذا تم التصفير"
+        if: inputs.reset_bank_first == true || github.event.inputs.reset_bank_first == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f state/telegram_bank.json || true
+          if ! git diff --staged --quiet; then
+            git commit -m "chore(bank): clean reset telegram bank state [skip ci]"
+            git pull --rebase --autostash || true
+            git push
+          fi
