@@ -283,12 +283,14 @@ jobs:
           SHARE_EPISODE_MEDIA: "1"
           CINEMA_ANIME_MODE: "1"
           AI_DRAW_FIRST: "1"
-          MAX_AI_DRAWS_PER_EP: "6"
+          ALLOW_STOCK_FALLBACK: "0"
+          MAX_AI_DRAWS_PER_EP: "18"
+          MAX_DEAPI_VIDEOS_PER_EP: "2"
           ENABLE_HALAL_SFX: "1"
           ENABLE_QURAN_SFX: "1"
           USE_ISLAMIC_CARDS: "1"
           ENABLE_HERO_I2V: "1"
-          MAX_HERO_I2V_SHOTS: "6"
+          MAX_HERO_I2V_SHOTS: "8"
           ENABLE_8D_RAYS: "0"
           ENABLE_8D_PARTICLES: "0"
         run: |
@@ -371,7 +373,7 @@ jobs:
               -F "caption=${LABEL} — $(basename "$f")" \
               -F "supports_streaming=true")
 
-            [ -n "$CLEANUP_COMP" ] && rm -f "$CLEANUP_COMP"
+            [ -n "$CLEANUP_COMP" ] && rm -f "$COMPRESSED"
 
             if echo "$RESPONSE" | grep -q '"ok":true'; then
               echo "✅ رُفع: $(basename "$f")"
