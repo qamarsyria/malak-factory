@@ -24,6 +24,19 @@
         "keywords_ar": "أخدود عميق وواسع محفور في أرض صحراوية داكنة، ممتلئ تماماً بألسنة لهب برتقالية وحمراء متأججة وعالية، مع تصاعد دخان أسود كثيف نحو سماء الليل، وإضاءة نارية قوية تضيء حواف الأخدود الصخرية بوضوح تام بدون أ",
         "prompt_en": "Deep wide rectangular trench dug into dark desert earth filled completely with towering roaring walls of furious orange-crimson flames and thick black smoke billowing into the night sky, intense glowing firelight illuminating the rocky trench edges clearly, st"
       }
+    ],
+    "islamic_battle_horizon": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBGhrKWwDtqYxfKjyeVKReS4SwQg8IQAC_R8AAky_SFGa2rSjtBWzTj0E",
+        "msg_id": 1128,
+        "duration": 9.0,
+        "source": "auto_wan22_14b",
+        "origin": "ai_drawn",
+        "audio_profile": "wind",
+        "md5": "278bd66208fd984d310a1191dbdb38f5",
+        "keywords_ar": "مشهد سينمائي واسع لوادي صحراوي قاحل عند الفجر، حيث تتطاير سحب الغبار الكثيفة بفعل الرياح، وتخفق رايات قماشية داكنة مهترئة على أطراف الأفق، مع إضاءة برتقالية درامية تبرز تفاصيل الصخور والرمال دون وجود ",
+        "prompt_en": "Wide-angle low-angle shot on IMAX 70mm film, barren desert canyon landscape at orange dawn, thick swirling dust clouds blowing across the frame, weathered dark fabric standards attached to wooden poles flapping violently in the wind, sharp focus on textured ro"
+      }
     ]
   },
   "last_update_id": 0,
