@@ -53,7 +53,7 @@ on:
       candidates:
         description: "عدد المحاولات (1 سريع ويوفر الرصيد | 2 لاختيار أعلى تطابق)"
         required: false
-        default: "1"
+        default: "2"
 
 permissions:
   contents: write
@@ -99,7 +99,7 @@ jobs:
 
           def call_gemini(prompt_text, temperature=0.1):
               for api_key in keys_pool[:4]:
-                  for model in ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-2.5-flash"]:
+                  for model in ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"]:
                       try:
                           url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
                           resp = requests.post(
@@ -120,12 +120,69 @@ jobs:
                           print(f"Gemini ({model}) warning: {e}")
               return None
 
-          # 1. Auto-resolve face_lock
+          # 1. Smart Hair / Beard / Expression Detection & face_lock Resolution
+          preserve_hair_re = r"(حافظ على|نفس|بدون تغيير|لا تغير|أبق|ابقي|ابقِ|تثبيت|ثبت|keep|preserve|same|unchanged|lock)\s+(?:\S+\s+){0,4}(?:ال|و|وال|ب)?(شعر|لحية|ذقن|شارب|تسريحة|hair|beard|mustache|hairstyle)"
+          cleaned_for_hair = re.sub(preserve_hair_re, " ", low_prompt)
+
+          hair_edit_kws = ("شعر", "تسريحة", "قص", "أطول", "اطول", "طول", "تطويل", "أقصر", "اقصر", "تقصير", "صبغ", "أصلع", "صلع",
+                           "hair", "hairstyle", "trim", "cut", "longer", "shorter", "grow", "bald", "bangs", "fringe", "dye")
+          beard_edit_kws = ("لحية", "ذقن", "شارب", "دقن", "حلق", "تشذيب", "beard", "mustache", "stubble", "goatee", "shave")
+          expr_occl_kws = ("ابتسم", "ابتسامة", "ضحك", "يضحك", "مبتسم", "غاضب", "غضب", "حزين", "مغمض", "غمز", "نظارة", "نظارات",
+                           "كمامة", "قناع", "مكياج", "يلتفت", "جانب", "بروفيل",
+                           "smile", "smiling", "laugh", "angry", "sad", "frown", "closed eyes", "wink", "glasses",
+                           "sunglasses", "mask", "makeup", "side profile", "looking away", "turn head")
+
+          editing_hair = any(k in cleaned_for_hair for k in hair_edit_kws)
+          editing_beard = any(k in cleaned_for_hair for k in beard_edit_kws)
+          changes_expr_or_occl = any(k in low_prompt for k in expr_occl_kws)
+
           resolved_face_lock = face_lock
           if face_lock == "auto":
-              hair_kws = ("شعر", "لحية", "ذقن", "شارب", "تسريحة", "قص", "أطول", "اطول", "أقصر", "اقصر", "صبغ",
-                          "hair", "beard", "mustache", "hairstyle", "shave", "trim", "bald")
-              resolved_face_lock = "edit_only" if any(k in low_prompt for k in hair_kws) else "head_and_face"
+              resolved_face_lock = "edit_only" if (editing_hair or editing_beard) else "head_and_face"
+
+          # 1b. Calibrate Hair Length Ratio & Hair Color/Texture Preservation
+          hair_calibration_note = ""
+          if editing_hair:
+              pct_match = re.search(r"(\d{1,3})\s*(?:%|بالمئة|بالميه|في المئة|percent)", low_prompt)
+              pct = int(pct_match.group(1)) if pct_match else None
+
+              wants_longer = any(k in cleaned_for_hair for k in ("أطول", "اطول", "طول", "تطويل", "نمو", "مد", "longer", "grow", "extend", "lengthen"))
+              wants_shorter = any(k in cleaned_for_hair for k in ("أقصر", "اقصر", "قصر", "تقصير", "قص", "خفف", "تخفيف", "shorter", "shorten", "trim", "cut", "buzz", "crop"))
+              wants_color_or_style = any(k in cleaned_for_hair for k in (
+                  "صبغ", "لون", "أشقر", "اشقر", "أسود", "اسود", "بني", "أحمر", "احمر", "أبيض", "شيب", "رمادي", "أزرق",
+                  "كيرلي", "مجعد", "مفرود", "أملس", "ناعم", "تسريحة", "تغيير شكل",
+                  "dye", "color", "blonde", "black", "brown", "red", "white", "gray", "grey", "blue",
+                  "curly", "straight", "wavy", "afro", "braids", "ponytail", "bun", "change hairstyle"
+              ))
+              slight_words = any(k in low_prompt for k in ("قليلا", "قليلاً", "شوي", "شوية", "بسيط", "خفيف", "slightly", "a bit", "little", "subtle"))
+              heavy_words = any(k in low_prompt for k in ("كثيرا", "كثيراً", "جدا", "جداً", "طويل جدا", "قصير جدا", "much", "very", "dramatically", "way"))
+
+              length_instruction = ""
+              if wants_longer and not wants_shorter:
+                  if (pct is not None and pct <= 20) or (pct is None and slight_words):
+                      length_instruction = "Slightly lengthen the existing hair by only about 2 to 3 cm past its current ends (subtle natural growth, keeping almost the same silhouette)."
+                  elif (pct is not None and pct <= 45) or (pct is None and not heavy_words):
+                      length_instruction = "Moderately lengthen the existing hair by about 5 to 8 cm (roughly one anatomical step longer, e.g., reaching mid-neck or lower jawline/collar)."
+                  elif pct is not None and pct <= 75:
+                      length_instruction = "Noticeably lengthen the existing hair down to shoulder/collarbone length."
+                  else:
+                      length_instruction = "Significantly lengthen the existing hair down to upper-chest or mid-back length."
+              elif wants_shorter and not wants_longer:
+                  if (pct is not None and pct <= 20) or (pct is None and slight_words):
+                      length_instruction = "Slightly trim the existing hair shorter by only about 2 to 3 cm (subtle tidy trim keeping the exact same hairstyle and volume)."
+                  elif (pct is not None and pct <= 45) or (pct is None and not heavy_words):
+                      length_instruction = "Moderately shorten the existing hair by about a third of its current length while keeping the same top shape, parting, and style."
+                  elif pct is not None and pct <= 75:
+                      length_instruction = "Cut the existing hair clearly shorter into a neat short style above the ears and collar."
+                  else:
+                      length_instruction = "Cut the hair very short into a tight crew/buzz cut close to the scalp."
+
+              color_lock = "" if wants_color_or_style else (
+                  "CRITICAL HAIR IDENTITY LOCK: Keep the EXACT original hair color, exact shade/highlights, exact original hair texture "
+                  "(straight/wavy/curly/coily), exact natural parting, and hairline. Do NOT dye, lighten, darken, or change hair curl pattern."
+              )
+              if length_instruction or color_lock:
+                  hair_calibration_note = f"{length_instruction} {color_lock}".strip()
 
           # 2. Auto-resolve operation_mode
           video_kws = ("فيديو", "فديو", "حرك", "تحريك", "متحرك", "متحركة", "حركة", "انيميشن", "أنيميشن", "مقطع",
@@ -167,22 +224,22 @@ jobs:
           else:
               resolved_mode = op_mode
 
-          print(f"Auto-Plan -> raw_mode={op_mode}, resolved_mode={resolved_mode}, face_lock={resolved_face_lock}, has_second={has_second}, also_animate={also_animate}")
+          print(f"Auto-Plan -> raw_mode={op_mode}, resolved_mode={resolved_mode}, face_lock={resolved_face_lock}, editing_hair={editing_hair}, editing_beard={editing_beard}, also_animate={also_animate}")
 
           # 3. Build prompts for image and/or video
           final_prompt = raw_prompt
-          video_prompt = raw_prompt or "Subtle natural breathing, gentle natural eye blink and expression, soft cinematic camera motion, smooth realistic movement, preserve exact facial identity."
+          video_prompt = raw_prompt or "Subtle natural breathing, gentle natural eye blink, soft cinematic camera motion, preserve exact facial identity."
 
           if resolved_mode in ("animate_video",) or also_animate:
               if keys_pool:
                   vid_sys = (
-                      "You are an expert prompt engineer for Wan 2.2 Image-to-Video and FLUX image editing.\n"
+                      "You are an expert prompt engineer for Wan 2.2 Image-to-Video and FLUX/Qwen image editing.\n"
                       "Analyze the user request and output ONLY valid JSON (no markdown fences) with keys:\n"
                       '{"needs_image_edit": boolean, "image_prompt": "string", "video_prompt": "string"}\n'
                       "Rules:\n"
-                      "1. If the user asks ONLY for motion/animation/camera/rain/smile/talking/wind on the existing photo, set needs_image_edit to false.\n"
-                      "2. If the user ALSO asks to change clothes, hairstyle, background, or weather/outfit before animating, set needs_image_edit to true and put the static photo edit instruction in image_prompt (preserving exact face and eye color).\n"
-                      "3. In video_prompt, write concise, vivid English motion instructions for Image-to-Video (24fps cinematic motion, natural human micro-expressions, blinking, breathing, hair/clothing/rain physics), explicitly keeping the subject's exact face identity stable.\n"
+                      "1. If the user asks ONLY for motion/animation/camera/rain/wind on the existing photo, set needs_image_edit to false.\n"
+                      "2. If the user ALSO asks to change clothes, hairstyle/hair length, background, or weather/outfit before animating, set needs_image_edit to true and put the static photo edit instruction in image_prompt (preserving exact face, eye color, and original hair color/texture unless asked).\n"
+                      "3. In video_prompt, write concise English motion instructions for Image-to-Video (gentle blinking, subtle breathing, smooth rain/hair motion, keep head steady and exact facial features locked without morphing).\n"
                       f"User request:\n{raw_prompt}"
                   )
                   res_txt = call_gemini(vid_sys, 0.15)
@@ -201,7 +258,7 @@ jobs:
               else:
                   has_non_ascii = any(ord(c) > 127 for c in raw_prompt)
                   if has_non_ascii or not raw_prompt:
-                      video_prompt = "Natural subtle movement, gentle breathing and eye blink, soft breeze, smooth cinematic 24fps motion, keep exact same person and face identity."
+                      video_prompt = "Natural subtle movement, gentle breathing and eye blink, soft breeze, smooth cinematic motion, keep exact same person and facial landmarks locked."
 
           if resolved_mode in ("edit_person", "place_in_background", "replace_person_in_scene") or (resolved_mode == "animate_video" and needs_image_edit):
               if resolved_mode == "place_in_background" and has_second:
@@ -218,26 +275,29 @@ jobs:
               else:
                   mode_instruction = (
                       "MODE: Single-image photographic edit. "
-                      "START the prompt IMMEDIATELY with strong, direct imperative instructions for the requested changes. "
-                      "AFTER stating the edits clearly, add: 'Keep the exact same person, preserving their exact facial structure, exact original eye color (do not alter iris color), eyebrows, nose, lips, natural skin tone, and exact original camera framing and crop.'"
+                      "START the prompt IMMEDIATELY with direct, localized edit instructions for ONLY the requested changes. "
+                      "AFTER stating the edits clearly, add: 'Keep the exact same person, preserving their exact facial structure, exact eye shape and iris color, eyebrows, nose, lips, natural skin tone, head pose, and exact camera framing.'"
                   )
 
               has_non_ascii = any(ord(c) > 127 for c in final_prompt)
-              if keys_pool and (has_non_ascii or resolved_mode != "edit_person"):
+              if keys_pool and (has_non_ascii or resolved_mode != "edit_person" or hair_calibration_note):
                   system_instruction = (
-                      "You are an expert prompt engineer for FLUX.2 and FLUX.1-Kontext photorealistic image editing.\n"
+                      "You are an expert prompt engineer for Qwen-Image-Edit, FLUX.1-Kontext, and FLUX.2 photorealistic image editing.\n"
                       f"{mode_instruction}\n"
                       "CRITICAL RULES:\n"
-                      "1. Put the requested edits FIRST in clear, direct English verbs. Only preserve hair/beard if the user did NOT ask to change them.\n"
-                      "2. HAIR & BEARD LENGTH CALIBRATION: NEVER write percentages like '100% longer'. Use conservative anatomical landmarks.\n"
-                      "3. ALWAYS explicitly state to keep the exact original eye color unchanged.\n"
+                      "1. Put the requested edits FIRST in clear, direct English verbs. Preserve original hair unless hair change is requested.\n"
+                      "2. HAIR LENGTH & COLOR CALIBRATION: NEVER write percentages like '30% longer' or '100% longer' directly into the image prompt. Translate any requested length change into exact physical hair length landmarks while strictly locking original hair color, highlights, curl/wave texture, and parting unless color/style change was explicitly requested.\n"
+                      "3. ALWAYS explicitly preserve the exact original eye color, eyebrows, nose bridge, lip shape, and jawline.\n"
                       "4. RAIN vs SNOW: If RAIN without snow: visible falling liquid rain streaks, wet glistening ground and puddles, damp clothes, 'liquid rain only, NO snow, NO ice, NO frost'.\n"
-                      "5. End with natural DSLR details: 'natural skin pores, realistic fabric weave, authentic lighting, 50mm f/2.0 lens.'\n"
+                      "5. Do NOT add lens specs like '50mm' or 'bokeh' that re-generate the portrait. End with: 'authentic lighting and realistic texture, keeping the person's exact original facial features intact.'\n"
                       "Output ONLY the final English prompt as one plain paragraph."
                   )
-                  translated = call_gemini(f"{system_instruction}\n\nUser request:\n{final_prompt}", 0.15)
+                  extra_ctx = f"\n\nCalibrated Hair Rule to follow strictly:\n{hair_calibration_note}" if hair_calibration_note else ""
+                  translated = call_gemini(f"{system_instruction}{extra_ctx}\n\nUser request:\n{final_prompt}", 0.1)
                   if translated:
                       final_prompt = translated
+              elif hair_calibration_note:
+                  final_prompt = f"{final_prompt}. {hair_calibration_note}"
 
           print("=== FINAL IMAGE PROMPT ===", final_prompt)
           print("=== FINAL VIDEO PROMPT ===", video_prompt)
@@ -251,6 +311,9 @@ jobs:
                   "resolved_face_lock": resolved_face_lock,
                   "needs_image_edit": needs_image_edit,
                   "also_animate": also_animate,
+                  "editing_hair": editing_hair,
+                  "editing_beard": editing_beard,
+                  "changes_expr_or_occl": changes_expr_or_occl,
               }, f)
 
           gh_out = os.environ.get("GITHUB_OUTPUT")
@@ -391,7 +454,7 @@ jobs:
           print("REAL_COMPOSITE_DONE")
           EOF
 
-      - name: Run Fast Pro Pipeline (Image Edit + Studio Face/Head Swap + Video Animation)
+      - name: Run Fast Pro Pipeline (Image Edit + Studio Face/Head Lock + Video Animation)
         if: ${{ steps.plan.outputs.resolved_mode != 'real_composite' && (github.event.inputs.engine == 'fast_hf' || steps.plan.outputs.resolved_mode == 'animate_video' || steps.plan.outputs.resolved_mode == 'direct_head_swap' || steps.plan.outputs.resolved_mode == 'expressive_face_swap') }}
         env:
           HF_TOKENS: ${{ secrets.HF_TOKENS }}
@@ -410,7 +473,7 @@ jobs:
           from PIL import Image, ImageOps
           from gradio_client import Client, handle_file
 
-          MIN_SIMILARITY = 0.45
+          MIN_SIMILARITY = 0.48
           MODEL_DIR = "/tmp/studio_models"
           os.makedirs(MODEL_DIR, exist_ok=True)
 
@@ -423,6 +486,9 @@ jobs:
           face_lock = os.environ.get("FACE_LOCK", "head_and_face").strip()
           needs_image_edit = bool(plan_meta.get("needs_image_edit", False))
           also_animate = bool(plan_meta.get("also_animate", False))
+          editing_hair = bool(plan_meta.get("editing_hair", False))
+          editing_beard = bool(plan_meta.get("editing_beard", False))
+          changes_expr_or_occl = bool(plan_meta.get("changes_expr_or_occl", False))
 
           def load_image_source(src):
               src = (src or "").strip()
@@ -462,7 +528,6 @@ jobs:
           else:
               target_w, target_h = orig_pil.size
 
-          # Fast early check before downloading heavy models
           if op_mode in ("direct_head_swap", "expressive_face_swap", "place_in_background", "replace_person_in_scene") and second_pil is None:
               raise RuntimeError(f"{op_mode} requires second_image! Use operation_mode='auto' or 'edit_person' for single-image edits.")
 
@@ -476,7 +541,7 @@ jobs:
               with open("final_prompt.txt", "r", encoding="utf-8") as f:
                   final_prompt = f.read().strip()
 
-          video_prompt = final_prompt or "Natural subtle motion, gentle eye blink, soft breeze, smooth 24fps cinematic video, preserve exact face identity."
+          video_prompt = final_prompt or "Natural subtle motion, gentle eye blink, soft breeze, smooth cinematic video, preserve exact face identity."
           if os.path.exists("video_prompt.txt"):
               with open("video_prompt.txt", "r", encoding="utf-8") as f:
                   vp = f.read().strip()
@@ -558,6 +623,30 @@ jobs:
                   return None
               return max(fs, key=lambda f: (f.bbox[2]-f.bbox[0])*(f.bbox[3]-f.bbox[1]))
 
+          def face_identity_score(f_ref, cand_bgr):
+              if f_ref is None:
+                  return -1.0, None
+              f_c = main_face(cand_bgr)
+              if f_c is None:
+                  return -1.0, None
+              sim = float(np.dot(f_ref.normed_embedding, f_c.normed_embedding))
+              return sim, f_c
+
+          def normalized_kps_drift(f_a, f_b):
+              if f_a is None or f_b is None or not hasattr(f_a, "kps") or not hasattr(f_b, "kps"):
+                  return 1.0, None
+              M, _ = cv2.estimateAffinePartial2D(f_a.kps.astype(np.float32), f_b.kps.astype(np.float32), method=cv2.LMEDS)
+              if M is None:
+                  return 1.0, None
+              scale = float(np.hypot(M[0, 0], M[0, 1]))
+              if scale < 0.80 or scale > 1.25:
+                  return 1.0, None
+              kps_a_h = np.hstack([f_a.kps.astype(np.float32), np.ones((len(f_a.kps), 1), dtype=np.float32)])
+              proj = (M @ kps_a_h.T).T
+              fw = max(16.0, float(f_b.bbox[2] - f_b.bbox[0]))
+              err = float(np.mean(np.linalg.norm(proj - f_b.kps.astype(np.float32), axis=1))) / fw
+              return err, M
+
           try:
               from insightface.app import FaceAnalysis
               os.makedirs("/tmp/insightface", exist_ok=True)
@@ -608,7 +697,7 @@ jobs:
               seg = np.argmax(logits, axis=0).astype(np.uint8)
               return cv2.resize(seg, (W, H), interpolation=cv2.INTER_NEAREST)
 
-          def gpen_pore_restore(bgr, face, skin_mask, detail_weight=0.52):
+          def gpen_pore_restore(bgr, face, pure_skin_mask, detail_weight=0.20):
               sess = ensure_gpen()
               if sess is None or face is None:
                   return bgr
@@ -634,7 +723,7 @@ jobs:
                   restored = cv2.warpAffine(out_bgr, M_inv, (W, H), flags=cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REFLECT_101).astype(np.float32)
                   base_f = bgr.astype(np.float32)
                   enhanced = base_f * (1.0 - detail_weight) + restored * detail_weight
-                  mk = np.clip(cv2.GaussianBlur(skin_mask.astype(np.float32), (11, 11), 0), 0.0, 1.0)[..., None]
+                  mk = np.clip(cv2.GaussianBlur(pure_skin_mask.astype(np.float32), (11, 11), 0), 0.0, 1.0)[..., None]
                   return np.clip(base_f * (1.0 - mk) + enhanced * mk, 0.0, 255.0).astype(np.uint8)
               except Exception:
                   return bgr
@@ -776,7 +865,7 @@ jobs:
                               elif low == "prompt":
                                   call_kwargs[pname] = v_prompt
                               elif "negative" in low:
-                                  call_kwargs[pname] = p.get("parameter_default") if p.get("parameter_has_default") else "low quality, blurry, distorted face, extra limbs, static, text, watermark"
+                                  call_kwargs[pname] = p.get("parameter_default") if p.get("parameter_has_default") else "low quality, blurry, distorted face, morphing face, changing eyes, extra limbs, text, watermark"
                               elif low in ("width", "output_width"):
                                   call_kwargs[pname] = vw
                               elif low in ("height", "output_height"):
@@ -786,7 +875,7 @@ jobs:
                                   call_kwargs[pname] = min(float(dval), 3.0) if isinstance(dval, (int, float)) else 3.0
                               elif low == "num_frames":
                                   fval = p.get("parameter_default") if p.get("parameter_has_default") else 49
-                                  call_kwargs[pname] = min(int(fval), 73) if isinstance(fval, (int, float)) else 49
+                                  call_kwargs[pname] = min(int(fval), 49) if isinstance(fval, (int, float)) else 49
                               elif low == "seed":
                                   call_kwargs[pname] = seed
                               elif low == "randomize_seed":
@@ -958,40 +1047,89 @@ jobs:
                   out = cv2.pyrUp(out, dstsize=(w, h)) + LS[i]
               return np.clip(out, 0.0, 255.0).astype(np.uint8)
 
-          def studio_photometric_composite(ref_crop_bgr, tgt_crop_bgr, sw_crop_bgr, face_only_mode=False, use_gpen=False):
+          def intrinsic_relight_to_target(ref_aligned_bgr, tgt_crop_bgr, skin_mask):
+              ref_lab = cv2.cvtColor(ref_aligned_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
+              tgt_lab = cv2.cvtColor(tgt_crop_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
+              m_bool = skin_mask > 0.35
+              if np.sum(m_bool) > 50:
+                  for ch_i, w_m, w_s in ((0, 0.70, 0.55), (1, 0.85, 0.65), (2, 0.85, 0.65)):
+                      tm, ts = float(np.mean(tgt_lab[m_bool, ch_i])), max(1.0, float(np.std(tgt_lab[m_bool, ch_i])))
+                      rm, rs = float(np.mean(ref_lab[m_bool, ch_i])), max(1.0, float(np.std(ref_lab[m_bool, ch_i])))
+                      ref_lab[..., ch_i] = np.clip((ref_lab[..., ch_i] - rm) * (1.0 + w_s * (ts / rs - 1.0)) + rm + w_m * (tm - rm), 0.0, 255.0)
+              lab_matched = cv2.cvtColor(ref_lab.astype(np.uint8), cv2.COLOR_LAB2BGR)
+              ch, cw = tgt_crop_bgr.shape[:2]
+              sigma = max(12.0, min(cw, ch) * 0.09)
+              lab_m_f = cv2.cvtColor(lab_matched, cv2.COLOR_BGR2LAB).astype(np.float32)
+              tgt_l = tgt_lab[..., 0]
+              ref_l = lab_m_f[..., 0]
+              tgt_low = cv2.GaussianBlur(tgt_l, (0, 0), sigma)
+              ref_low = cv2.GaussianBlur(ref_l, (0, 0), sigma)
+              ratio = np.clip((tgt_low + 25.0) / (ref_low + 25.0), 0.65, 1.45)
+              lab_m_f[..., 0] = np.clip(ref_l * (0.35 + 0.65 * ratio), 0.0, 255.0)
+              return cv2.cvtColor(lab_m_f.astype(np.uint8), cv2.COLOR_LAB2BGR)
+
+          def studio_photometric_composite(ref_crop_bgr, tgt_crop_bgr, sw_crop_bgr, face_only_mode=False, use_gpen=False, is_orig_anchor=False, protect_beard=False):
               ch, cw = tgt_crop_bgr.shape[:2]
               if sw_crop_bgr.shape[:2] != (ch, cw):
-                  sw_crop_bgr = cv2.resize(sw_crop_bgr, (cw, ch), interpolation=cv2.INTER_AREA)
-              f_tgt_crop, f_sw_crop, f_ref_crop = main_face(tgt_crop_bgr), main_face(sw_crop_bgr), main_face(ref_crop_bgr)
+                  sw_crop_bgr = cv2.resize(sw_crop_bgr, (cw, ch), interpolation=cv2.INTER_LANCZOS4 if is_orig_anchor else cv2.INTER_AREA)
+              f_tgt_crop, f_sw_crop = main_face(tgt_crop_bgr), main_face(sw_crop_bgr)
+
+              # Exact pixel alignment via 5-point landmarks before BiSeNet masking
+              if f_tgt_crop is not None and f_sw_crop is not None:
+                  drift, M_align = normalized_kps_drift(f_sw_crop, f_tgt_crop)
+                  if M_align is not None and drift < 0.12:
+                      sw_crop_bgr = cv2.warpAffine(sw_crop_bgr, M_align, (cw, ch), flags=cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REFLECT_101)
+                      f_sw_crop = main_face(sw_crop_bgr)
+
               seg_tgt, seg_sw = parse_face_19(tgt_crop_bgr), parse_face_19(sw_crop_bgr)
 
-              skin_mask = np.zeros((ch, cw), dtype=np.float32)
+              pure_skin_mask = np.zeros((ch, cw), dtype=np.float32)
               blend_mask = np.zeros((ch, cw), dtype=np.float32)
               if seg_sw is not None and np.any(seg_sw == 1):
-                  sw_skin = np.isin(seg_sw, [1, 2, 3, 10, 11, 12, 13]).astype(np.float32)
-                  sw_eyes = np.isin(seg_sw, [4, 5]).astype(np.float32)
+                  # Face core: skin(1), brows(2,3), eyes(4,5), glasses(6), nose(10), mouth/lips(11,12,13)
+                  sw_face_core = np.isin(seg_sw, [1, 2, 3, 4, 5, 6, 10, 11, 12, 13]).astype(np.float32)
                   sw_hair = np.isin(seg_sw, [17]).astype(np.float32)
                   if np.any(sw_hair > 0):
                       sw_hair = cv2.dilate(cv2.morphologyEx(sw_hair, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8)), np.ones((3, 3), np.uint8), iterations=1)
-                  skin_mask = sw_skin.copy()
+                  pure_skin_mask = (seg_sw == 1).astype(np.float32)
+
                   if face_only_mode:
-                      blend_mask = cv2.GaussianBlur(np.clip(sw_skin + sw_eyes, 0.0, 1.0), (15, 15), 0)
+                      # Slightly tighten outer jaw/forehead perimeter and protect edited hair strands (seg_tgt == 17)
+                      core_tight = cv2.erode(sw_face_core, np.ones((3, 3), np.uint8), iterations=1)
+                      blend_mask = cv2.GaussianBlur(core_tight, (13, 13), 0)
+                      if seg_tgt is not None:
+                          tgt_hair = cv2.GaussianBlur(np.isin(seg_tgt, [17]).astype(np.float32), (7, 7), 0)
+                          blend_mask *= (1.0 - 0.90 * tgt_hair)
                   else:
-                      blend_mask = np.maximum(cv2.GaussianBlur(np.clip(sw_skin + sw_eyes, 0.0, 1.0), (13, 13), 0), cv2.GaussianBlur(sw_hair, (5, 5), 0))
+                      sw_ears = np.isin(seg_sw, [7, 8]).astype(np.float32)
+                      blend_mask = np.maximum(cv2.GaussianBlur(np.clip(sw_face_core + sw_ears, 0.0, 1.0), (13, 13), 0), cv2.GaussianBlur(sw_hair, (5, 5), 0))
                       if seg_tgt is not None:
                           blend_mask *= (1.0 - cv2.GaussianBlur(np.isin(seg_tgt, [16]).astype(np.float32), (7, 7), 0))
+
+                  # Protect edited beard area if user requested beard changes (keep upper face: eyes, brows, nose locked)
+                  if protect_beard and f_tgt_crop is not None and hasattr(f_tgt_crop, "kps"):
+                      nose_y = int(round(float(f_tgt_crop.kps[2][1])))
+                      fh = max(20.0, float(f_tgt_crop.bbox[3] - f_tgt_crop.bbox[1]))
+                      cut_y = min(ch - 1, max(1, nose_y + int(round(0.10 * fh))))
+                      upper_mask = np.zeros((ch, cw), dtype=np.float32)
+                      upper_mask[:cut_y, :] = 1.0
+                      upper_mask = cv2.GaussianBlur(upper_mask, (21, 21), 0)
+                      blend_mask *= upper_mask
+
               elif (f_sw_crop or f_tgt_crop) is not None:
                   rf = f_sw_crop or f_tgt_crop
                   bx1, by1, bx2, by2 = rf.bbox[:4]
                   fw, fh = max(16.0, float(bx2 - bx1)), max(16.0, float(by2 - by1))
                   fcx, fcy = int(round(0.5 * (bx1 + bx2))), int(round(0.5 * (by1 + by2)))
-                  cv2.ellipse(skin_mask, (fcx, fcy), (max(8, int(0.48 * fw)), max(8, int(0.50 * fh))), 0, 0, 360, 1.0, -1)
-                  blend_mask = skin_mask.copy() if face_only_mode else cv2.ellipse(np.zeros((ch, cw), dtype=np.float32), (fcx, int(round(fcy - 0.16 * fh))), (max(10, int(0.64 * fw)), max(10, int(0.74 * fh))), 0, 0, 360, 1.0, -1)
+                  cv2.ellipse(pure_skin_mask, (fcx, fcy), (max(8, int(0.45 * fw)), max(8, int(0.48 * fh))), 0, 0, 360, 1.0, -1)
+                  blend_mask = pure_skin_mask.copy() if face_only_mode else cv2.ellipse(np.zeros((ch, cw), dtype=np.float32), (fcx, int(round(fcy - 0.16 * fh))), (max(10, int(0.64 * fw)), max(10, int(0.74 * fh))), 0, 0, 360, 1.0, -1)
 
-              if use_gpen:
-                  sw_crop_bgr = gpen_pore_restore(sw_crop_bgr, f_sw_crop, skin_mask, detail_weight=0.52)
+              if use_gpen and not is_orig_anchor:
+                  sw_crop_bgr = gpen_pore_restore(sw_crop_bgr, f_sw_crop, pure_skin_mask, detail_weight=0.20)
 
-              if f_tgt_crop is not None and f_sw_crop is not None:
+              if is_orig_anchor:
+                  sw_crop_bgr = intrinsic_relight_to_target(sw_crop_bgr, tgt_crop_bgr, pure_skin_mask)
+              elif f_tgt_crop is not None and f_sw_crop is not None:
                   tgt_lab = cv2.cvtColor(tgt_crop_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
                   sw_lab = cv2.cvtColor(sw_crop_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
                   bx1, by1, bx2, by2 = [max(0, int(round(v))) for v in f_tgt_crop.bbox[:4]]
@@ -1004,7 +1142,7 @@ jobs:
                           sm, ss = float(np.mean(s_px[:, ch_i])), max(1.0, float(np.std(s_px[:, ch_i])))
                           sw_lab[..., ch_i] = np.clip((sw_lab[..., ch_i] - sm) * (1.0 + w_s * (ts / ss - 1.0)) + sm + w_m * (tm - sm), 0.0, 255.0)
                       sw_matched = cv2.cvtColor(sw_lab.astype(np.uint8), cv2.COLOR_LAB2BGR)
-                      fc_mk = np.clip(cv2.GaussianBlur(skin_mask, (15, 15), 0), 0.0, 1.0)[..., None]
+                      fc_mk = np.clip(cv2.GaussianBlur(pure_skin_mask, (15, 15), 0), 0.0, 1.0)[..., None]
                       sw_crop_bgr = np.clip(sw_crop_bgr.astype(np.float32) * (1.0 - fc_mk) + sw_matched.astype(np.float32) * fc_mk, 0, 255).astype(np.uint8)
 
               border_fade = np.ones((ch, cw), dtype=np.float32)
@@ -1072,7 +1210,32 @@ jobs:
               res_bgr = swapper.get(tgt_bgr.copy(), f_tgt, f_ref, paste_back=True)
               return cv2.resize(res_bgr, (tw, th), interpolation=cv2.INTER_LANCZOS4) if res_bgr is not None else None
 
-          def studio_vfx_head_swap(orig_bgr, target_bgr, token_list, seed=42):
+          def studio_orig_anchor_lock(orig_bgr, target_bgr, face_only_mode=False, protect_beard=False):
+              f_orig_full, f_tgt_full = main_face(orig_bgr), main_face(target_bgr)
+              if f_orig_full is None or f_tgt_full is None:
+                  return None, None
+              drift, _ = normalized_kps_drift(f_orig_full, f_tgt_full)
+              if drift > 0.045:
+                  print(f"Orig-Anchor skipped (pose/expr drift={drift:.4f} > 0.045)")
+                  return None, None
+              tx1, ty1, tx2, ty2 = compute_head_crop_box(target_bgr, f_tgt_full)
+              tgt_crop_bgr = target_bgr[ty1:ty2, tx1:tx2]
+              ch, cw = tgt_crop_bgr.shape[:2]
+              f_tgt_crop = main_face(tgt_crop_bgr)
+              if f_tgt_crop is None:
+                  return None, None
+              ref_crop_bgr = build_matched_ref_crop(orig_bgr, f_orig_full, cw, ch, f_tgt_crop)
+              out_bgr = target_bgr.copy()
+              out_bgr[ty1:ty2, tx1:tx2] = studio_photometric_composite(
+                  ref_crop_bgr, tgt_crop_bgr, ref_crop_bgr,
+                  face_only_mode=face_only_mode,
+                  use_gpen=False,
+                  is_orig_anchor=True,
+                  protect_beard=protect_beard
+              )
+              return Image.fromarray(cv2.cvtColor(out_bgr, cv2.COLOR_BGR2RGB)), "Intrinsic-Orig-Anchor"
+
+          def studio_vfx_head_swap(orig_bgr, target_bgr, token_list, seed=42, face_only_mode=False, protect_beard=False):
               f_orig_full, f_tgt_full = main_face(orig_bgr), main_face(target_bgr)
               tx1, ty1, tx2, ty2 = compute_head_crop_box(target_bgr, f_tgt_full)
               tgt_crop_bgr = target_bgr[ty1:ty2, tx1:tx2]
@@ -1089,10 +1252,16 @@ jobs:
                           sw_bgr = cv2.cvtColor(np.array(cand_pil), cv2.COLOR_RGB2BGR)
                           if f_orig_full is not None:
                               f_chk = main_face(sw_bgr)
-                              if f_chk is None or float(np.dot(f_orig_full.normed_embedding, f_chk.normed_embedding)) < 0.40:
+                              if f_chk is None or float(np.dot(f_orig_full.normed_embedding, f_chk.normed_embedding)) < 0.55:
                                   continue
                           out_bgr = target_bgr.copy()
-                          out_bgr[ty1:ty2, tx1:tx2] = studio_photometric_composite(ref_crop_bgr, tgt_crop_bgr, sw_bgr, face_only_mode=False)
+                          out_bgr[ty1:ty2, tx1:tx2] = studio_photometric_composite(
+                              ref_crop_bgr, tgt_crop_bgr, sw_bgr,
+                              face_only_mode=face_only_mode,
+                              use_gpen=False,
+                              is_orig_anchor=False,
+                              protect_beard=protect_beard
+                          )
                           return Image.fromarray(cv2.cvtColor(out_bgr, cv2.COLOR_BGR2RGB)), swap_space
                       except Exception as e:
                           print(f"Skipped {swap_space}: {e}")
@@ -1108,7 +1277,10 @@ jobs:
               if sw_crop_bgr is None:
                   return None, None
               out_bgr = target_bgr.copy()
-              out_bgr[ty1:ty2, tx1:tx2] = studio_photometric_composite(ref_crop_bgr, tgt_crop_bgr, sw_crop_bgr, face_only_mode=True, use_gpen=True)
+              out_bgr[ty1:ty2, tx1:tx2] = studio_photometric_composite(
+                  ref_crop_bgr, tgt_crop_bgr, sw_crop_bgr,
+                  face_only_mode=True, use_gpen=True, is_orig_anchor=False
+              )
               return Image.fromarray(cv2.cvtColor(out_bgr, cv2.COLOR_BGR2RGB)), "Local-ONNX-Inswapper+GPEN"
 
           orig_bgr = cv2.cvtColor(np.array(orig_pil), cv2.COLOR_RGB2BGR)
@@ -1128,9 +1300,9 @@ jobs:
                   ok, frame_bgr = cap.read()
                   cap.release()
                   if ok and f_orig is not None:
-                      f_v = main_face(frame_bgr)
-                      if f_v is not None:
-                          best_sim = float(np.dot(f_orig.normed_embedding, f_v.normed_embedding))
+                      sim_v, _ = face_identity_score(f_orig, frame_bgr)
+                      if sim_v > 0:
+                          best_sim = sim_v
               except Exception:
                   pass
               with open("kaggle_out/meta.txt", "w") as mf:
@@ -1146,31 +1318,39 @@ jobs:
               tgt_bgr = cv2.cvtColor(np.array(second_pil), cv2.COLOR_RGB2BGR)
               got, eng = studio_expressive_face_swap(orig_bgr, tgt_bgr, tokens)
               if got is None:
-                  got, eng = studio_vfx_head_swap(orig_bgr, tgt_bgr, tokens, seed=42)
+                  got, eng = studio_vfx_head_swap(orig_bgr, tgt_bgr, tokens, seed=42, face_only_mode=True)
               if got is None:
                   raise RuntimeError("Expressive FaceSwap failed.")
               best_pil = got
               used_engine_name = f"{op_mode} | {eng}"
-              face_lock = "edit_only"
           elif op_mode == "direct_head_swap":
               tgt_bgr = cv2.cvtColor(np.array(second_pil), cv2.COLOR_RGB2BGR)
-              got, eng = studio_vfx_head_swap(orig_bgr, tgt_bgr, tokens, seed=42)
+              got, eng = studio_vfx_head_swap(orig_bgr, tgt_bgr, tokens, seed=42, face_only_mode=False)
               if got is None:
                   got, eng = studio_expressive_face_swap(orig_bgr, tgt_bgr, tokens)
               if got is None:
                   raise RuntimeError("Direct HeadSwap failed.")
               best_pil = got
               used_engine_name = f"{op_mode} | {eng}"
-              face_lock = "edit_only"
           else:
-              spaces_to_try = [
-                  ("black-forest-labs/FLUX.2-klein-9B", False),
-                  ("black-forest-labs/FLUX.1-Kontext-Dev", False) if second_pil is None else ("black-forest-labs/FLUX.2-dev", False),
-                  ("black-forest-labs/FLUX.2-dev", False),
-                  ("Qwen/Qwen-Image-Edit-2511", False),
-                  ("black-forest-labs/FLUX.2-klein-9B", True),
-                  ("linoyts/Qwen-Image-Edit-2511-Fast", False),
-              ]
+              if second_pil is None:
+                  spaces_to_try = [
+                      ("Qwen/Qwen-Image-Edit-2511", False),
+                      ("black-forest-labs/FLUX.1-Kontext-Dev", False),
+                      ("black-forest-labs/FLUX.2-dev", False),
+                      ("black-forest-labs/FLUX.2-klein-9B", False),
+                      ("black-forest-labs/FLUX.2-klein-9B", True),
+                      ("linoyts/Qwen-Image-Edit-2511-Fast", False),
+                  ]
+              else:
+                  spaces_to_try = [
+                      ("black-forest-labs/FLUX.2-dev", False),
+                      ("Qwen/Qwen-Image-Edit-2511", False),
+                      ("black-forest-labs/FLUX.2-klein-9B", False),
+                      ("black-forest-labs/FLUX.2-klein-9B", True),
+                      ("linoyts/Qwen-Image-Edit-2511-Fast", False),
+                  ]
+
               num_cands = max(1, min(2, int(os.environ.get("CANDIDATES") or 1)))
               candidates = []
               for idx, seed in enumerate([42, 137][:num_cands]):
@@ -1180,31 +1360,68 @@ jobs:
                           try:
                               got = call_edit_space(space_id, tok, seed, prefer_distilled=use_dist)
                               working_token_idx = tok_i
-                              used_engine_name = f"{op_mode} | {space_id}"
+                              candidates.append((got, space_id))
                               break
                           except Exception as e:
                               print(f"Skipped {space_id} (tok #{tok_i+1}): {e}")
                       if got is not None:
                           break
-                  if got is not None:
-                      candidates.append(got)
               if not candidates:
                   raise RuntimeError("All Hugging Face ZeroGPU tokens/spaces failed or hit quota.")
-              best_pil = candidates[0]
 
-          if f_orig is not None:
-              f_c = main_face(cv2.cvtColor(np.array(best_pil), cv2.COLOR_RGB2BGR))
-              if f_c is not None:
-                  best_sim = float(np.dot(f_orig.normed_embedding, f_c.normed_embedding))
+              # Pick best candidate using ArcFace similarity + geometric landmark stability
+              best_pil, best_space = candidates[0]
+              if f_orig is not None:
+                  best_score = -999.0
+                  for cand_pil, cand_space in candidates:
+                      cand_bgr = cv2.cvtColor(np.array(cand_pil), cv2.COLOR_RGB2BGR)
+                      sim_c, f_c = face_identity_score(f_orig, cand_bgr)
+                      drift_c, _ = normalized_kps_drift(f_orig, f_c) if f_c is not None else (0.5, None)
+                      score_c = sim_c - 0.35 * min(drift_c, 0.5)
+                      print(f"Candidate [{cand_space}] -> sim={sim_c*100:.1f}%, kps_drift={drift_c:.4f}, score={score_c:.4f}")
+                      if score_c > best_score:
+                          best_score = score_c
+                          best_pil = cand_pil
+                          best_space = cand_space
+                          best_sim = sim_c
+              used_engine_name = f"{op_mode} | {best_space}"
 
-          if face_lock == "head_and_face" and op_mode not in ("direct_head_swap", "expressive_face_swap"):
+          if f_orig is not None and best_sim < 0:
+              best_sim, _ = face_identity_score(f_orig, cv2.cvtColor(np.array(best_pil), cv2.COLOR_RGB2BGR))
+
+          # --- High-Precision Dual-Stage Facial Identity Lock ---
+          if op_mode not in ("direct_head_swap", "expressive_face_swap"):
+              best_bgr = cv2.cvtColor(np.array(best_pil), cv2.COLOR_RGB2BGR)
+              use_face_only = (face_lock == "edit_only") or editing_hair or editing_beard
               rotated_tokens = tokens[working_token_idx:] + tokens[:working_token_idx]
-              swapped_pil, eng2 = studio_vfx_head_swap(orig_bgr, cv2.cvtColor(np.array(best_pil), cv2.COLOR_RGB2BGR), rotated_tokens, seed=42)
-              if swapped_pil is not None and f_orig is not None:
-                  f_sw = main_face(cv2.cvtColor(np.array(swapped_pil), cv2.COLOR_RGB2BGR))
-                  if f_sw is not None:
-                      sim_sw = float(np.dot(f_orig.normed_embedding, f_sw.normed_embedding))
-                      if sim_sw >= best_sim - 0.08 or best_sim < 0.75:
+
+              # Stage 1: Intrinsic Relit Original-Face Anchor (only when pose matches & no expression/glasses change)
+              if (not changes_expr_or_occl) and op_mode in ("edit_person", "animate_video") and best_sim < 0.88:
+                  anchored_pil, eng_anchor = studio_orig_anchor_lock(
+                      orig_bgr, best_bgr,
+                      face_only_mode=use_face_only,
+                      protect_beard=editing_beard
+                  )
+                  if anchored_pil is not None and f_orig is not None:
+                      sim_anc, _ = face_identity_score(f_orig, cv2.cvtColor(np.array(anchored_pil), cv2.COLOR_RGB2BGR))
+                      print(f"Orig-Anchor ID match: {sim_anc*100:.1f}% (vs raw edit {best_sim*100:.1f}%)")
+                      if sim_anc > best_sim:
+                          best_pil = anchored_pil
+                          used_engine_name = f"{used_engine_name} + {eng_anchor}"
+                          best_sim = sim_anc
+
+              # Stage 2: Generative Relit Face/Head Swap if still below high fidelity (0.80) or if pose/expression changed
+              if best_sim < 0.80:
+                  best_bgr_now = cv2.cvtColor(np.array(best_pil), cv2.COLOR_RGB2BGR)
+                  swapped_pil, eng2 = studio_vfx_head_swap(
+                      orig_bgr, best_bgr_now, rotated_tokens, seed=42,
+                      face_only_mode=use_face_only,
+                      protect_beard=editing_beard
+                  )
+                  if swapped_pil is not None and f_orig is not None:
+                      sim_sw, _ = face_identity_score(f_orig, cv2.cvtColor(np.array(swapped_pil), cv2.COLOR_RGB2BGR))
+                      print(f"VFX-Swap ID match: {sim_sw*100:.1f}% (vs current {best_sim*100:.1f}%)")
+                      if sim_sw > best_sim:
                           best_pil = swapped_pil
                           used_engine_name = f"{used_engine_name} + {eng2}"
                           best_sim = sim_sw
