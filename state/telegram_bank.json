@@ -49,6 +49,49 @@
         "md5": "7fa7e3d75d08b9545a4ef00be1532803",
         "keywords_ar": "مشهد سينمائي عمودي يصور هوة سحيقة من نار جهنم، حيث تتصاعد ألسنة لهب سوداء بقلب متوهج باللون القرمزي والكهرماني، وتتطاير الجمرات نحو الأعلى بجانب منحدرات صخرية حادة من حجر الأوبسيديان، مع دخان كثيف أسو",
         "prompt_en": "Vertical 9:16 shot, IMAX 70mm film, ARRI Alexa 65, low-angle monumental perspective of a bottomless chasm, roaring flames with pitch-black cores and deep-crimson and molten amber edges leaping 400 feet upward, jagged obsidian rock cliffs, thick billowing black"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBHhrLEAj852dPpJymfhx2i9MAAHDjeYAAlQkAAKamWBRp634ftVro5s9BA",
+        "msg_id": 1144,
+        "duration": 9.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:262905",
+        "audio_profile": "hellfire",
+        "md5": "b0fd41e8c52e8554368241107f699e1a"
+      }
+    ],
+    "islamic_quran_night_qadr": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBHVrLD9ndMzLfmQ4iaidgHNM-3lXBQACUSQAApqZYFGBvD5-G1L5Zz0E",
+        "msg_id": 1141,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:169951",
+        "md5": "d807b173bc9a1f60416fec9534f95e49"
+      }
+    ],
+    "islamic_volcano_eruption": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBHZrLD_Aj5SC43YLdIm7ll2uEcs8MQACUiQAApqZYFEJDMizonQnmT0E",
+        "msg_id": 1142,
+        "duration": 6.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:130156",
+        "audio_profile": "volcano",
+        "md5": "5c067febac39b4dde401c1c1dd32ae97"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBHdrLD_wNFGzmT-N3vP6CAbPtvZslQACUyQAApqZYFGj5MpZpzd9nT0E",
+        "msg_id": 1143,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:152174",
+        "audio_profile": "volcano",
+        "md5": "79d73b237923c678a8223b2f6e3801f8"
       }
     ]
   },

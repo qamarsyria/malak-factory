@@ -1,5 +1,5 @@
 {
-  "reciter_idx": 1,
+  "reciter_idx": 2,
   "used_passages": [
     "thunder_13_12",
     "hellfire_67_6",
@@ -28,7 +28,8 @@
     "araf_7_133",
     "fajr_89_27",
     "anbiya_21_83",
-    "rahman_55_46"
+    "rahman_55_46",
+    "muddathir_74_26"
   ],
   "used_passages_hawqala": [
     "fil_105_1",
@@ -85,12 +86,6 @@
     "BAACAgQAAyEGAAMBWIzFhwAD5WsX9HQlhs9qoraoBB1X1tERmbQnAAJ2IgACz63BUONkyZvdvgytPQQ"
   ],
   "used_hashes": [
-    "5dd6cd80c3e0f21fba1a9e269c5c9595",
-    "79596fb2448a5803efdece1ff62b8338",
-    "7dfd40f29bda3c4ba5658c3fec79a25c",
-    "89dbed6fd6bcd8ab767b78d14c416ec6",
-    "b2ca5d0481243b6ab09898b450b45fc9",
-    "da28233c4bf2d3fc64a26596d90b9bf6",
     "dd21af233bf8d8ef1fa5e3b023a38c41",
     "1c370bbbec980060a9f50f406ad6098b",
     "2321fcef7d60e3b162aa0e8aec9b2f32",
@@ -132,7 +127,13 @@
     "698449b48b6de9675a7bf10711929496",
     "9e77d4f85710353cadaf09dc04e0480f",
     "a9c0ea61e17fa40b9536065057937acf",
-    "b2a9911d8219dbe494ca69fdeaac2880"
+    "b2a9911d8219dbe494ca69fdeaac2880",
+    "05badce8ea70fcebdf6140951eadfa6a",
+    "64530cb9fb0d25eaa955cd7eb3b9279f",
+    "7fa7e3d75d08b9545a4ef00be1532803",
+    "91237f637cf8ec7270f4774216002bcc",
+    "b79e0d4ba1487d122a0bbaa9d17da29b",
+    "f8cf35d93a3cf81113daa6a84c46199a"
   ],
   "history": [
     {
@@ -556,6 +557,16 @@
       "reciter": "abdulbasit",
       "clips_count": 9,
       "duration": 51.4
+    },
+    {
+      "date": "2026-12-23 21:44",
+      "variant": "malak",
+      "passage_id": "muddathir_74_26",
+      "surah": 74,
+      "ayahs": "26-31",
+      "reciter": "dussary",
+      "clips_count": 6,
+      "duration": 88.4
     }
   ]
 }
