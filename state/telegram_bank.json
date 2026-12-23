@@ -37,6 +37,19 @@
         "keywords_ar": "مشهد سينمائي واسع لوادي صحراوي قاحل عند الفجر، حيث تتطاير سحب الغبار الكثيفة بفعل الرياح، وتخفق رايات قماشية داكنة مهترئة على أطراف الأفق، مع إضاءة برتقالية درامية تبرز تفاصيل الصخور والرمال دون وجود ",
         "prompt_en": "Wide-angle low-angle shot on IMAX 70mm film, barren desert canyon landscape at orange dawn, thick swirling dust clouds blowing across the frame, weathered dark fabric standards attached to wooden poles flapping violently in the wind, sharp focus on textured ro"
       }
+    ],
+    "islamic_hellfire_warning": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBGlrKxjEUN1M-_O7Ubf1mCwufcifuQACGCMAApqZWFGk1jPF76zyBz0E",
+        "msg_id": 1129,
+        "duration": 8.0,
+        "source": "auto_wan22_14b",
+        "origin": "ai_drawn",
+        "audio_profile": "hellfire",
+        "md5": "7fa7e3d75d08b9545a4ef00be1532803",
+        "keywords_ar": "مشهد سينمائي عمودي يصور هوة سحيقة من نار جهنم، حيث تتصاعد ألسنة لهب سوداء بقلب متوهج باللون القرمزي والكهرماني، وتتطاير الجمرات نحو الأعلى بجانب منحدرات صخرية حادة من حجر الأوبسيديان، مع دخان كثيف أسو",
+        "prompt_en": "Vertical 9:16 shot, IMAX 70mm film, ARRI Alexa 65, low-angle monumental perspective of a bottomless chasm, roaring flames with pitch-black cores and deep-crimson and molten amber edges leaping 400 feet upward, jagged obsidian rock cliffs, thick billowing black"
+      }
     ]
   },
   "last_update_id": 0,
