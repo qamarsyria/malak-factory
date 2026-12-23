@@ -133,7 +133,7 @@ jobs:
           pip install -q requests gradio_client huggingface_hub pillow numpy opencv-python-headless
           for attempt in 1 2 3; do
             sudo apt-get clean
-            if sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg pango1.0-tools fonts-hosny-amiri tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara; then
+            if sudo-get_cmd=$(sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg pango1.0-tools fonts-hosny-amiri tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara); then
               break
             fi
             echo "⚠️ إعادة محاولة تثبيت الحزم ($attempt/3)..."
@@ -252,6 +252,17 @@ jobs:
           fi
           python -u scripts/youtube_publisher.py --video "$YT_FILE" --privacy "public"
           rm -f "daily_quran_reel_malak_yt.mp4"
+
+      - name: "📣 نشر نسخة ملاك المعرفة على (فيسبوك + إنستغرام + تيك توك)"
+        if: steps.check_schedule.outputs.should_run == 'true'
+        continue-on-error: true
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_REPORT_CHAT_ID: ${{ secrets.TELEGRAM_REPORT_CHAT_ID }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python -u scripts/buffer_publisher.py --video "daily_quran_reel_malak.mp4"
 
       - name: "🔍 فحص هل بقيت رسومات معلقة لم تُستكمل بعد"
         if: steps.check_schedule.outputs.should_run == 'true'
