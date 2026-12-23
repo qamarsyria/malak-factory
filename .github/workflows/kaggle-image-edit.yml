@@ -331,7 +331,7 @@ jobs:
           open("kaggle_out/meta.txt", "w").write("100.0"); open("kaggle_out/engine.txt", "w").write("real_composite")
           EOF
 
-      - name: Run Fast Pro Pipeline (Camera-Matched Sharpness + Auto-Closed Eyelids + Clean Hair)
+      - name: Run Fast Pro Pipeline (Preserve Target Messy Hair + Auto-Close Eyes + Camera Sharpness Match)
         if: ${{ steps.plan.outputs.resolved_mode != 'real_composite' && (github.event.inputs.engine == 'fast_hf' || steps.plan.outputs.resolved_mode == 'animate_video' || steps.plan.outputs.resolved_mode == 'direct_head_swap' || steps.plan.outputs.resolved_mode == 'expressive_face_swap') }}
         env:
           HF_TOKENS: ${{ secrets.HF_TOKENS }}
@@ -502,33 +502,26 @@ jobs:
               fw = max(16.0, float(f_b.bbox[2] - f_b.bbox[0]))
               return float(np.mean(np.linalg.norm(proj - f_b.kps.astype(np.float32), axis=1))) / fw, M
 
-          def eye_sclera_score(bgr, face):
-              """Measure visible white sclera around eye keypoints to detect closed vs open eyes reliably."""
+          def eye_open_metrics(bgr, face, seg=None):
+              """Measure eye contrast (pupil vs sclera/skin) + BiSeNet eye pixel ratio."""
               if face is None or not hasattr(face, "kps"):
-                  return 0.1
+                  return 50.0, 0.01
               H, W = bgr.shape[:2]
               fw = max(24.0, float(face.bbox[2] - face.bbox[0]))
               fh = max(24.0, float(face.bbox[3] - face.bbox[1]))
-              # Cheek skin luminance reference around nose tip
-              nx, ny = int(round(float(face.kps[2][0]))), int(round(float(face.kps[2][1])))
-              cy1, cy2 = max(0, ny - int(0.1 * fh)), min(H, ny + int(0.15 * fh))
-              cx1, cx2 = max(0, nx - int(0.25 * fw)), min(W, nx + int(0.25 * fw))
-              lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)
-              hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
-              ref_l = float(np.mean(lab[cy1:cy2, cx1:cx2, 0])) if (cy2 > cy1 and cx2 > cx1) else 120.0
-              scores = []
-              rx, ry = max(6, int(round(0.17 * fw))), max(4, int(round(0.09 * fh)))
+              lab_l = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)[..., 0].astype(np.float32)
+              contrasts = []
+              rx, ry = max(6, int(round(0.16 * fw))), max(4, int(round(0.08 * fh)))
               for ek in (face.kps[0], face.kps[1]):
                   ex, ey = int(round(float(ek[0]))), int(round(float(ek[1])))
                   x1, x2 = max(0, ex - rx), min(W, ex + rx)
                   y1, y2 = max(0, ey - ry), min(H, ey + ry)
-                  if x2 <= x1 or y2 <= y1:
-                      continue
-                  ep_l = lab[y1:y2, x1:x2, 0].astype(np.float32)
-                  ep_s = hsv[y1:y2, x1:x2, 1].astype(np.float32)
-                  white_px = (ep_s < 46.0) & (ep_l > max(125.0, ref_l + 8.0))
-                  scores.append(float(np.mean(white_px)))
-              return float(np.mean(scores)) if scores else 0.1
+                  if x2 > x1 and y2 > y1:
+                      patch = lab_l[y1:y2, x1:x2]
+                      contrasts.append(float(np.percentile(patch, 92) - np.percentile(patch, 8)))
+              c_val = float(np.mean(contrasts)) if contrasts else 50.0
+              e_ratio = float(np.sum(np.isin(seg, [4, 5]))) / max(1.0, fw * fh) if seg is not None else 0.01
+              return c_val, e_ratio
 
           def make_upright_canvas(bgr, face, scale_mult=3.0):
               if face is None:
@@ -894,7 +887,6 @@ jobs:
               return cv2.cvtColor(src_lab.astype(np.uint8), cv2.COLOR_LAB2BGR)
 
           def match_camera_sharpness(sw_bgr, tgt_bgr, seg_sw, seg_tgt):
-              """Softens an overly crisp AI-generated face slightly to match the phone camera sharpness of the target body/neck."""
               try:
                   g_sw = cv2.cvtColor(sw_bgr, cv2.COLOR_BGR2GRAY)
                   g_tg = cv2.cvtColor(tgt_bgr, cv2.COLOR_BGR2GRAY)
@@ -902,14 +894,17 @@ jobs:
                   lap_tg = np.abs(cv2.Laplacian(g_tg, cv2.CV_32F, ksize=3))
                   m_sw = (seg_sw == 1) if (seg_sw is not None and np.sum(seg_sw == 1) > 100) else np.ones(g_sw.shape, dtype=bool)
                   m_tg = (seg_tgt == 1) if (seg_tgt is not None and np.sum(seg_tgt == 1) > 100) else np.ones(g_tg.shape, dtype=bool)
-                  v_sw = float(np.mean(lap_sw[m_sw]))
-                  v_tg = float(np.mean(lap_tg[m_tg]))
-                  if v_sw > v_tg * 1.12 and v_tg > 0.5:
+                  v_sw, v_tg = float(np.mean(lap_sw[m_sw])), float(np.mean(lap_tg[m_tg]))
+                  if v_sw > v_tg * 1.08 and v_tg > 0.5:
                       ratio = v_sw / v_tg
-                      alpha = min(0.58, 0.30 * float(np.log2(ratio)))
-                      sigma = min(1.15, 0.45 + 0.35 * float(np.log2(ratio)))
+                      alpha = min(0.72, 0.58 * float(np.log2(ratio)))
+                      sigma = min(1.35, 0.65 + 0.45 * float(np.log2(ratio)))
                       blurred = cv2.GaussianBlur(sw_bgr, (0, 0), sigma).astype(np.float32)
-                      matched = np.clip(sw_bgr.astype(np.float32) * (1.0 - alpha) + blurred * alpha, 0, 255).astype(np.uint8)
+                      matched = sw_bgr.astype(np.float32) * (1.0 - alpha) + blurred * alpha
+                      # Subtle natural phone sensor grain so face matches neck texture
+                      rng = np.random.default_rng(42)
+                      grain = rng.normal(0.0, 1.35, sw_bgr.shape).astype(np.float32)
+                      matched = np.clip(matched + grain, 0, 255).astype(np.uint8)
                       print(f"Sharpness Match -> sw={v_sw:.2f}, tgt={v_tg:.2f}, soft_alpha={alpha:.2f}, sigma={sigma:.2f}")
                       return matched
               except Exception:
@@ -917,24 +912,25 @@ jobs:
               return sw_bgr
 
           def apply_closed_eyelids_if_needed(sw_bgr, tgt_bgr, f_sw, f_tgt, seg_sw, seg_tgt):
-              """If target eyes are naturally closed and the swap opened them, gently transfer target's closed eyelids (~88% closed) without touching brows/nose."""
               try:
                   if f_sw is None or f_tgt is None or not hasattr(f_sw, "kps") or not hasattr(f_tgt, "kps"):
                       return sw_bgr
-                  tgt_sc = eye_sclera_score(tgt_bgr, f_tgt)
-                  sw_sc = eye_sclera_score(sw_bgr, f_sw)
-                  print(f"Eye Sclera Check -> tgt={tgt_sc:.3f}, sw={sw_sc:.3f}")
-                  if not (tgt_sc < 0.045 and sw_sc > tgt_sc + 0.045):
+                  tgt_c, tgt_er = eye_open_metrics(tgt_bgr, f_tgt, seg_tgt)
+                  sw_c, sw_er = eye_open_metrics(sw_bgr, f_sw, seg_sw)
+                  print(f"Eye Metrics -> tgt(contrast={tgt_c:.1f}, ratio={tgt_er:.4f}) vs sw(contrast={sw_c:.1f}, ratio={sw_er:.4f})")
+                  # Trigger when target eyes are closed/sleeping and swap opened them
+                  tgt_closed = (tgt_c < 58.0) or (tgt_er < 0.009)
+                  sw_opened = (sw_c > tgt_c + 10.0) or (sw_er > tgt_er * 1.28)
+                  if not (tgt_closed and sw_opened):
                       return sw_bgr
 
                   ch, cw = sw_bgr.shape[:2]
-                  # Align target eyelids precisely onto swapped eye sockets using eyes + nose tip
                   M_eye, _ = cv2.estimateAffinePartial2D(f_tgt.kps[:3].astype(np.float32), f_sw.kps[:3].astype(np.float32), method=cv2.LMEDS)
                   if M_eye is None:
                       return sw_bgr
                   tgt_aligned = cv2.warpAffine(tgt_bgr, M_eye, (cw, ch), flags=cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REFLECT_101)
                   seg_ta = cv2.warpAffine(seg_tgt, M_eye, (cw, ch), flags=cv2.INTER_NEAREST, borderMode=cv2.BORDER_CONSTANT, borderValue=0) if seg_tgt is not None else None
-                  tgt_matched = match_skin_lab(tgt_aligned, sw_bgr, seg_ta, seg_sw, strength_l=0.80, strength_ab=0.88)
+                  tgt_matched = match_skin_lab(tgt_aligned, sw_bgr, seg_ta, seg_sw, strength_l=0.82, strength_ab=0.90)
 
                   fw = max(24.0, float(f_sw.bbox[2] - f_sw.bbox[0]))
                   fh = max(24.0, float(f_sw.bbox[3] - f_sw.bbox[1]))
@@ -945,11 +941,10 @@ jobs:
                   if seg_sw is not None:
                       eye_seg = cv2.dilate(np.isin(seg_sw, [4, 5]).astype(np.float32), np.ones((7, 7), np.uint8), iterations=1)
                       eyelid_mk = np.maximum(eyelid_mk, eye_seg)
-                      # Strictly protect Zayd's eyebrows (2,3) and nose bridge (10)
                       brows = cv2.dilate(np.isin(seg_sw, [2, 3]).astype(np.float32), np.ones((5, 5), np.uint8), iterations=1)
                       eyelid_mk *= (1.0 - cv2.GaussianBlur(brows, (7, 7), 0))
-                  eyelid_mk = np.clip(cv2.GaussianBlur(eyelid_mk, (11, 11), 0) * 0.90, 0.0, 0.92)
-                  print("Applied Natural Closed-Eyelid Transfer (~90% closed)")
+                  eyelid_mk = np.clip(cv2.GaussianBlur(eyelid_mk, (11, 11), 0) * 0.88, 0.0, 0.90)
+                  print("Applied Natural Closed-Eyelid Transfer (~88% closed)")
                   return laplacian_pyramid_blend(sw_bgr, tgt_matched, eyelid_mk, levels=4)
               except Exception as e:
                   print("Closed-eyelid transfer warning:", e)
@@ -996,18 +991,15 @@ jobs:
               f_sw = main_face(sw_crop_bgr)
               f_tgt = main_face(tgt_crop_bgr)
               seg_sw = parse_face_19(sw_crop_bgr)
-              seg_tgt = parse_face_19(tgt_crop_bgr)
+              seg_tgt, hp_tgt = parse_face_19(tgt_crop_bgr, return_hair_prob=True)
 
-              # 1) Match camera sharpness so the swapped face is never sharper/more HD than the neck/clothes
               sw_crop_bgr = match_camera_sharpness(sw_crop_bgr, tgt_crop_bgr, seg_sw, seg_tgt)
 
-              # 2) Match global skin tone
               if f_sw is not None and f_tgt is not None and seg_sw is not None:
                   sw_matched = match_skin_lab(sw_crop_bgr, tgt_crop_bgr, seg_sw, seg_tgt, strength_l=0.45, strength_ab=0.70)
                   skin_mk = np.clip(cv2.GaussianBlur((seg_sw == 1).astype(np.float32), (25, 25), 0), 0.0, 1.0)[..., None]
                   sw_crop_bgr = np.clip(sw_crop_bgr.astype(np.float32) * (1.0 - skin_mk) + sw_matched.astype(np.float32) * skin_mk, 0, 255).astype(np.uint8)
 
-              # 3) Close eyelids (~90%) if target person has closed eyes
               sw_crop_bgr = apply_closed_eyelids_if_needed(sw_crop_bgr, tgt_crop_bgr, f_sw, f_tgt, seg_sw, seg_tgt)
 
               rf = f_sw or f_tgt
@@ -1016,10 +1008,10 @@ jobs:
                   bx1, by1, bx2, by2 = rf.bbox[:4]
                   fw, fh = max(24.0, float(bx2 - bx1)), max(24.0, float(by2 - by1))
                   fcx, fcy = int(round(0.5 * (bx1 + bx2))), int(round(0.5 * (by1 + by2)))
-                  rad_x = int(round(0.95 * fw)) if face_only_mode else int(round(1.15 * fw))
-                  rad_y = int(round(1.05 * fh)) if face_only_mode else int(round(1.25 * fh))
+                  rad_x = int(round(0.88 * fw)) if face_only_mode else int(round(1.15 * fw))
+                  rad_y = int(round(0.92 * fh)) if face_only_mode else int(round(1.25 * fh))
                   blend_mask = np.zeros((ch, cw), dtype=np.float32)
-                  cv2.ellipse(blend_mask, (fcx, int(round(fcy - 0.08 * fh))), (max(24, rad_x), max(24, rad_y)), 0, 0, 360, 1.0, -1)
+                  cv2.ellipse(blend_mask, (fcx, int(round(fcy - 0.04 * fh))), (max(24, rad_x), max(24, rad_y)), 0, 0, 360, 1.0, -1)
                   blend_mask = cv2.GaussianBlur(blend_mask, (35, 35), 0)
 
               if seg_tgt is not None:
@@ -1027,6 +1019,14 @@ jobs:
                   b_ch, r_ch = tgt_crop_bgr[..., 0].astype(np.float32), tgt_crop_bgr[..., 2].astype(np.float32)
                   blue_bg = ((b_ch - r_ch) > 22.0) & (~np.isin(seg_tgt, [1, 2, 3, 4, 5, 6, 10, 11, 12, 13]))
                   blend_mask *= (1.0 - cv2.GaussianBlur(blue_bg.astype(np.float32), (11, 11), 0))
+
+                  # In face_only_mode, protect target's messy scalp hair ABOVE eyebrows so sleeping hair stays natural!
+                  if face_only_mode and rf is not None and hp_tgt is not None:
+                      fh_r = max(24.0, float(rf.bbox[3] - rf.bbox[1]))
+                      brow_y = int(round(float(min(rf.kps[0][1], rf.kps[1][1]) - 0.22 * fh_r))) if hasattr(rf, "kps") else int(round(rf.bbox[1] + 0.18 * fh_r))
+                      scalp_zone = np.zeros((ch, cw), dtype=np.float32); scalp_zone[:max(1, brow_y), :] = 1.0
+                      tgt_scalp_hair = cv2.erode(np.clip((hp_tgt - 0.45) / 0.45, 0.0, 1.0), np.ones((5, 5), np.uint8), iterations=1) * scalp_zone
+                      blend_mask *= (1.0 - cv2.GaussianBlur(tgt_scalp_hair, (15, 15), 0))
 
               border_fade = np.ones((ch, cw), dtype=np.float32)
               px, py = max(8, int(cw * 0.08)), max(8, int(ch * 0.08))
@@ -1131,10 +1131,12 @@ jobs:
               cv2.imwrite("studio_ref_crop.jpg", cv2.resize(ref_crop_bgr, (sw, sh), interpolation=cv2.INTER_LANCZOS4))
               cv2.imwrite("studio_tgt_crop.jpg", cv2.resize(tgt_crop_bgr, (sw, sh), interpolation=cv2.INTER_LANCZOS4))
 
-              tgt_is_closed = (eye_sclera_score(tgt_crop_bgr, f_tgt_crop) < 0.045)
-              eye_clause = ", keeping both eyelids gently closed as in the target image" if tgt_is_closed else ""
+              seg_tgt_c = parse_face_19(tgt_crop_bgr)
+              tgt_c, tgt_er = eye_open_metrics(tgt_crop_bgr, f_tgt_crop, seg_tgt_c)
+              tgt_is_closed = (tgt_c < 58.0) or (tgt_er < 0.009)
+              eye_clause = ", keeping both eyelids gently closed as if sleeping" if tgt_is_closed else ""
               swap_prompt = (
-                  f"Replace ONLY the face naturally matching reference facial features{eye_clause} while preserving target hairstyle, natural hairline, warm matte skin tone, and foreground objects."
+                  f"Replace ONLY the face naturally matching reference facial features{eye_clause} while strictly keeping the messy disheveled target hairstyle unchanged, warm matte skin lighting, and foreground tubes intact."
                   if face_only_mode else
                   f"Replace the head and hair naturally matching reference facial identity and hair color/density{eye_clause} while preserving target lighting and foreground objects."
               )
