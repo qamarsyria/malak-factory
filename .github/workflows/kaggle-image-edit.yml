@@ -92,7 +92,7 @@ jobs:
           SECOND_IMG: ${{ github.event.inputs.second_image }}
         run: |
           python - << 'EOF'
-          import os, re, json, requests
+          import os, re, json, urllib.request, urllib.error
 
           raw_prompt = os.environ.get("USER_PROMPT", "").strip()
           low_prompt = raw_prompt.lower()
@@ -110,20 +110,26 @@ jobs:
                       keys_pool.append(k)
 
           def call_gemini(prompt_text, temperature=0.1):
+              payload = json.dumps({
+                  "contents": [{"parts": [{"text": prompt_text}]}],
+                  "generationConfig": {"temperature": temperature}
+              }).encode("utf-8")
               for api_key in keys_pool[:4]:
                   for model in ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"]:
                       try:
                           url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-                          resp = requests.post(
+                          req = urllib.request.Request(
                               url,
+                              data=payload,
                               headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
-                              json={"contents": [{"parts": [{"text": prompt_text}]}], "generationConfig": {"temperature": temperature}},
-                              timeout=25,
+                              method="POST"
                           )
-                          if resp.status_code == 200:
-                              txt = resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
-                              if txt:
-                                  return txt
+                          with urllib.request.urlopen(req, timeout=25) as resp:
+                              if resp.status == 200:
+                                  data = json.loads(resp.read().decode("utf-8"))
+                                  txt = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+                                  if txt:
+                                      return txt
                       except Exception as e:
                           print(f"Gemini ({model}) warning: {e}")
               return None
@@ -351,13 +357,9 @@ jobs:
               if not src:
                   return None
               if src.startswith(("http://", "https://")):
-                  m = re.search(r"drive\.google\.com/file/d/([^/]+)", src)
+                  m = re.search(r"drive\.google\.com/file/d/([^/]+)", src) or re.search(r"drive\.google\.com/open\?id=([^&]+)", src)
                   if m:
                       src = f"https://drive.google.com/uc?export=download&id={m.group(1)}"
-                  else:
-                      m2 = re.search(r"drive\.google\.com/open\?id=([^&]+)", src)
-                      if m2:
-                          src = f"https://drive.google.com/uc?export=download&id={m2.group(1)}"
                   resp = requests.get(src, headers={"User-Agent": "Mozilla/5.0"}, timeout=45)
                   resp.raise_for_status()
                   return ImageOps.exif_transpose(Image.open(io.BytesIO(resp.content))).convert("RGB")
@@ -628,7 +630,6 @@ jobs:
               return cv2.resize(np.argmax(logits, axis=0).astype(np.uint8), (W, H), interpolation=cv2.INTER_NEAREST)
 
           def match_hair_color_and_density(tgt_bgr, seg_tgt, ref_bgr, seg_ref):
-              """Transfer exact hair color, darkness, and contrast/density from ref hair (seg==17) onto tgt hair (seg==17)."""
               if seg_tgt is None or seg_ref is None:
                   return tgt_bgr
               t_hair = (seg_tgt == 17)
@@ -639,7 +640,6 @@ jobs:
               r_lab = cv2.cvtColor(ref_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
               t_px, r_px = t_lab[t_hair], r_lab[r_hair]
               matched_lab = t_lab.copy()
-              # Strong transfer of L (darkness/density) and a,b (exact hair hue)
               for ch_i, w_m, w_s in ((0, 0.85, 0.80), (1, 0.92, 0.75), (2, 0.92, 0.75)):
                   tm, ts = float(np.mean(t_px[:, ch_i])), max(1.5, float(np.std(t_px[:, ch_i])))
                   rm, rs = float(np.mean(r_px[:, ch_i])), max(1.5, float(np.std(r_px[:, ch_i])))
@@ -938,41 +938,40 @@ jobs:
               return cv2.cvtColor(lab_m_f.astype(np.uint8), cv2.COLOR_LAB2BGR)
 
           def local_onnx_inswapper(ref_bgr, tgt_bgr, tw, th):
-              import insightface
-              inswapper_path = download_cached([
-                  "https://huggingface.co/ezioruan/inswapper_128.onnx/resolve/main/inswapper_128.onnx",
-                  "https://huggingface.co/thebiglaskowski/inswapper_128.onnx/resolve/main/inswapper_128.onnx",
-              ], "inswapper_128.onnx", primary_tok)
-              if not inswapper_path:
+              try:
+                  import insightface
+                  inswapper_path = download_cached([
+                      "https://huggingface.co/ezioruan/inswapper_128.onnx/resolve/main/inswapper_128.onnx",
+                      "https://huggingface.co/thebiglaskowski/inswapper_128.onnx/resolve/main/inswapper_128.onnx",
+                  ], "inswapper_128.onnx", primary_tok)
+                  if not inswapper_path:
+                      return None
+                  f_ref, f_tgt = main_face(ref_bgr), main_face(tgt_bgr)
+                  if f_ref is None or f_tgt is None:
+                      return None
+                  swapper = insightface.model_zoo.get_model(inswapper_path, download=False, download_zip=False, providers=["CPUExecutionProvider"])
+                  res_bgr = swapper.get(tgt_bgr.copy(), f_tgt, f_ref, paste_back=True)
+                  return cv2.resize(res_bgr, (tw, th), interpolation=cv2.INTER_LANCZOS4) if res_bgr is not None else None
+              except Exception as e:
+                  print("Inswapper fallback warning:", e)
                   return None
-              f_ref, f_tgt = main_face(ref_bgr), main_face(tgt_bgr)
-              if f_ref is None or f_tgt is None:
-                  return None
-              swapper = insightface.model_zoo.get_model(inswapper_path, download=False, download_zip=False, providers=["CPUExecutionProvider"])
-              res_bgr = swapper.get(tgt_bgr.copy(), f_tgt, f_ref, paste_back=True)
-              return cv2.resize(res_bgr, (tw, th), interpolation=cv2.INTER_LANCZOS4) if res_bgr is not None else None
 
           def frequency_hybrid_refine(ref_crop_bgr, sw_crop_bgr, f_orig_ref):
-              """Fuse crisp 1024px high-freq texture from BFS/Flux2 with high-ID facial structure from Inswapper or Orig-Anchor."""
               ch, cw = sw_crop_bgr.shape[:2]
               f_sw = main_face(sw_crop_bgr)
               if f_sw is None or f_orig_ref is None:
                   return sw_crop_bgr
               sim_before = float(np.dot(f_orig_ref.normed_embedding, f_sw.normed_embedding))
-
-              # Try Inswapper on top of sw_crop_bgr + keep high-freq crispness
               ins_bgr = local_onnx_inswapper(ref_crop_bgr, sw_crop_bgr, cw, ch)
               if ins_bgr is None:
                   return sw_crop_bgr
               fw = max(24.0, float(f_sw.bbox[2] - f_sw.bbox[0]))
               sigma_hf = max(2.5, fw * 0.022)
-              sw_f = sw_crop_bgr.astype(np.float32)
-              ins_f = ins_bgr.astype(np.float32)
+              sw_f, ins_f = sw_crop_bgr.astype(np.float32), ins_bgr.astype(np.float32)
               sw_low = cv2.GaussianBlur(sw_f, (0, 0), sigma_hf)
               sw_high = sw_f - sw_low
               ins_low = cv2.GaussianBlur(ins_f, (0, 0), sigma_hf)
               hybrid = np.clip(0.35 * sw_low + 0.65 * ins_low + sw_high, 0.0, 255.0).astype(np.uint8)
-
               seg_sw = parse_face_19(sw_crop_bgr)
               if seg_sw is not None and np.any(seg_sw == 1):
                   inner_mk = np.isin(seg_sw, [1, 2, 3, 4, 5, 10, 11, 12, 13]).astype(np.float32)
@@ -980,7 +979,6 @@ jobs:
                   refined = laplacian_pyramid_blend(sw_crop_bgr, hybrid, inner_mk, levels=4)
               else:
                   refined = hybrid
-
               sim_after, _ = face_identity_score(f_orig_ref, refined)
               print(f"Freq-Hybrid Refine -> before={sim_before*100:.1f}%, after={sim_after*100:.1f}%")
               return refined if sim_after > sim_before else sw_crop_bgr
@@ -998,15 +996,11 @@ jobs:
                       f_sw_crop = main_face(sw_crop_bgr)
 
               seg_tgt, seg_sw = parse_face_19(tgt_crop_bgr), parse_face_19(sw_crop_bgr)
-              seg_ref = parse_face_19(cv2.resize(ref_crop_bgr, (cw, ch), interpolation=cv2.INTER_AREA)) if (match_hair_from_ref or hair_mode == "image2_style_match_color") else None
-
-              # Lock original hair color & density onto swapped hair (image1_hair mode)
-              if (not face_only_mode) and match_hair_from_ref and seg_sw is not None and seg_ref is not None and (not is_orig_anchor):
-                  sw_crop_bgr = match_hair_color_and_density(sw_crop_bgr, seg_sw, cv2.resize(ref_crop_bgr, (cw, ch), interpolation=cv2.INTER_AREA), seg_ref)
-
-              # Apply original hair color & density onto target hairstyle (image2_style_match_color mode)
-              if face_only_mode and hair_mode == "image2_style_match_color" and seg_tgt is not None and seg_ref is not None:
-                  tgt_crop_bgr = match_hair_color_and_density(tgt_crop_bgr, seg_tgt, cv2.resize(ref_crop_bgr, (cw, ch), interpolation=cv2.INTER_AREA), seg_ref)
+              if (not face_only_mode) and match_hair_from_ref and seg_sw is not None and (not is_orig_anchor):
+                  ref_resized = cv2.resize(ref_crop_bgr, (cw, ch), interpolation=cv2.INTER_AREA)
+                  seg_ref = parse_face_19(ref_resized)
+                  if seg_ref is not None:
+                      sw_crop_bgr = match_hair_color_and_density(sw_crop_bgr, seg_sw, ref_resized, seg_ref)
 
               pure_skin_mask = np.zeros((ch, cw), dtype=np.float32)
               blend_mask = np.zeros((ch, cw), dtype=np.float32)
@@ -1150,7 +1144,6 @@ jobs:
                           sim_raw, f_chk = face_identity_score(f_orig_full, sw_bgr)
                           if f_orig_full is not None and (f_chk is None or sim_raw < 0.45):
                               continue
-                          # Frequency-Hybrid Identity Refinement if generative swap drifted slightly
                           if sim_raw < 0.80:
                               sw_bgr = frequency_hybrid_refine(ref_crop_bgr, sw_bgr, f_orig_full)
 
@@ -1176,17 +1169,14 @@ jobs:
 
           def studio_expressive_face_swap(orig_bgr, target_bgr, token_list, try_multi=False):
               f_orig_full, f_tgt_full = main_face(orig_bgr), main_face(target_bgr)
-              # 1) Try high-res VFX face-only swap first (1024px) with Freq-Hybrid refinement & hair color match
               got_vfx, eng_vfx = studio_vfx_head_swap(orig_bgr, target_bgr, token_list, seed=42, face_only_mode=True, try_multi=try_multi)
               sim_vfx = face_identity_score(f_orig_full, cv2.cvtColor(np.array(got_vfx), cv2.COLOR_RGB2BGR))[0] if got_vfx is not None else -1.0
 
-              # 2) If pose matches closely & no expression conflict, test Intrinsic-Orig-Anchor (with hair color/density matching if requested)
               got_anc, eng_anc = (None, None)
               if not changes_expr_or_occl:
                   got_anc, eng_anc = studio_orig_anchor_lock(orig_bgr, target_bgr, face_only_mode=True)
               sim_anc = face_identity_score(f_orig_full, cv2.cvtColor(np.array(got_anc), cv2.COLOR_RGB2BGR))[0] if got_anc is not None else -1.0
 
-              # 3) Fallback local Inswapper+FreqHybrid if remote spaces failed
               if got_vfx is None and got_anc is None:
                   ox1, oy1, ox2, oy2 = compute_head_crop_box(orig_bgr, f_orig_full)
                   tx1, ty1, tx2, ty2 = compute_head_crop_box(target_bgr, f_tgt_full)
@@ -1224,27 +1214,30 @@ jobs:
 
           # --- Case B: 2-Image Swap or Edit ---
           working_token_idx = 0
-          if op_mode == "expressive_face_swap":
+          if op_mode in ("expressive_face_swap", "direct_head_swap"):
               tgt_bgr = cv2.cvtColor(np.array(second_pil), cv2.COLOR_RGB2BGR)
-              got, eng = studio_expressive_face_swap(orig_bgr, tgt_bgr, tokens, try_multi=(num_cands > 1))
-              if got is None:
-                  raise RuntimeError("Expressive FaceSwap failed.")
-              best_pil, used_engine_name = got, f"{op_mode} ({hair_mode}) | {eng}"
-          elif op_mode == "direct_head_swap":
-              tgt_bgr = cv2.cvtColor(np.array(second_pil), cv2.COLOR_RGB2BGR)
-              face_only_flag = (hair_mode != "image1_hair")
-              got, eng = studio_vfx_head_swap(orig_bgr, tgt_bgr, tokens, seed=42, face_only_mode=face_only_flag, try_multi=(num_cands > 1))
-              # If pose matches closely and VFX swap similarity < 0.80, compare with Intrinsic-Orig-Anchor
-              sim_vfx = face_identity_score(f_orig, cv2.cvtColor(np.array(got), cv2.COLOR_RGB2BGR))[0] if got is not None else -1.0
-              if (not changes_expr_or_occl) and sim_vfx < 0.80:
-                  got_anc, eng_anc = studio_orig_anchor_lock(orig_bgr, tgt_bgr, face_only_mode=face_only_flag)
-                  sim_anc = face_identity_score(f_orig, cv2.cvtColor(np.array(got_anc), cv2.COLOR_RGB2BGR))[0] if got_anc is not None else -1.0
-                  if sim_anc > sim_vfx + 0.04:
-                      got, eng = got_anc, eng_anc
-              if got is None:
-                  got, eng = studio_expressive_face_swap(orig_bgr, tgt_bgr, tokens, try_multi=False)
-              if got is None:
-                  raise RuntimeError("Direct HeadSwap failed.")
+              # Full-image hair color & density transfer when keeping Image 2's hairstyle
+              if hair_mode == "image2_style_match_color":
+                  seg_full_tgt = parse_face_19(tgt_bgr)
+                  seg_full_orig = parse_face_19(orig_bgr)
+                  tgt_bgr = match_hair_color_and_density(tgt_bgr, seg_full_tgt, orig_bgr, seg_full_orig)
+
+              if op_mode == "expressive_face_swap" or hair_mode != "image1_hair":
+                  got, eng = studio_expressive_face_swap(orig_bgr, tgt_bgr, tokens, try_multi=(num_cands > 1))
+                  if got is None:
+                      raise RuntimeError("FaceSwap failed.")
+              else:
+                  got, eng = studio_vfx_head_swap(orig_bgr, tgt_bgr, tokens, seed=42, face_only_mode=False, try_multi=(num_cands > 1))
+                  sim_vfx = face_identity_score(f_orig, cv2.cvtColor(np.array(got), cv2.COLOR_RGB2BGR))[0] if got is not None else -1.0
+                  if (not changes_expr_or_occl) and sim_vfx < 0.80:
+                      got_anc, eng_anc = studio_orig_anchor_lock(orig_bgr, tgt_bgr, face_only_mode=False)
+                      sim_anc = face_identity_score(f_orig, cv2.cvtColor(np.array(got_anc), cv2.COLOR_RGB2BGR))[0] if got_anc is not None else -1.0
+                      if sim_anc > sim_vfx + 0.04:
+                          got, eng = got_anc, eng_anc
+                  if got is None:
+                      got, eng = studio_expressive_face_swap(orig_bgr, tgt_bgr, tokens, try_multi=False)
+                  if got is None:
+                      raise RuntimeError("Direct HeadSwap failed.")
               best_pil, used_engine_name = got, f"{op_mode} ({hair_mode}) | {eng}"
           else:
               spaces_to_try = [
