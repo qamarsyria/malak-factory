@@ -271,8 +271,10 @@ jobs:
 
       - name: Install Dependencies
         run: |
-          pip install -q -U pillow requests numpy opencv-python-headless gradio_client huggingface_hub kaggle six rembg
-          if [ "${{ steps.plan.outputs.resolved_mode }}" != "real_composite" ]; then
+          pip install -q -U pillow requests numpy opencv-python-headless gradio_client huggingface_hub kaggle six
+          if [ "${{ steps.plan.outputs.resolved_mode }}" = "real_composite" ]; then
+            pip install -q -U rembg
+          else
             pip install -q -U cython insightface onnxruntime || echo "InsightFace optional fallback"
           fi
 
@@ -329,7 +331,7 @@ jobs:
           open("kaggle_out/meta.txt", "w").write("100.0"); open("kaggle_out/engine.txt", "w").write("real_composite")
           EOF
 
-      - name: Run Fast Pro Pipeline (BiRefNet Precision Cutout + LAB Relight + Freq-Hybrid)
+      - name: Run Fast Pro Pipeline (Seamless Skin-Matched Swap + Clean Softmax Hair)
         if: ${{ steps.plan.outputs.resolved_mode != 'real_composite' && (github.event.inputs.engine == 'fast_hf' || steps.plan.outputs.resolved_mode == 'animate_video' || steps.plan.outputs.resolved_mode == 'direct_head_swap' || steps.plan.outputs.resolved_mode == 'expressive_face_swap') }}
         env:
           HF_TOKENS: ${{ secrets.HF_TOKENS }}
@@ -470,24 +472,6 @@ jobs:
           except Exception as e:
               print("InsightFace init warning:", e)
 
-          rembg_sess = None
-          def get_person_alpha(bgr):
-              """Exact strand-level head/person segmentation via BiRefNet-Portrait so background/pillow is NEVER touched."""
-              global rembg_sess
-              try:
-                  from rembg import remove, new_session
-                  if rembg_sess is None:
-                      try:
-                          rembg_sess = new_session("birefnet-portrait")
-                      except Exception:
-                          rembg_sess = new_session("isnet-general-use")
-                  pil_in = Image.fromarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
-                  rgba = remove(pil_in, session=rembg_sess, post_process_mask=True).convert("RGBA")
-                  return np.array(rgba)[..., 3].astype(np.float32) / 255.0
-              except Exception as e:
-                  print("BiRefNet warning:", e)
-                  return None
-
           def main_face(bgr):
               if fa is None:
                   return None
@@ -565,49 +549,39 @@ jobs:
               hair_p = cv2.resize((exp_l[17] / np.sum(exp_l, axis=0)).astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR)
               return seg, hair_p
 
-          def build_strict_hair_mask(tgt_bgr, seg_tgt, hair_prob_tgt=None, person_alpha=None):
-              """Strictly bounded inside BiRefNet person_alpha so pillow/background is NEVER stained!"""
-              if seg_tgt is None:
+          def build_clean_hair_mask(tgt_bgr, seg_tgt, hair_prob_tgt):
+              """Smooth anti-aliased hair mask that NEVER spills onto the pillow/background!"""
+              if seg_tgt is None or hair_prob_tgt is None:
                   return None
-              t_hair_core = (seg_tgt == 17)
-              if np.sum(t_hair_core) < 120:
+              if np.sum(seg_tgt == 17) < 120:
                   return None
-              non_skin = (~np.isin(seg_tgt, [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 16])).astype(np.float32)
+              # Use smooth continuous probability (> 0.45), eroded slightly from outer background + blue bg guard
               b_ch, r_ch = tgt_bgr[..., 0].astype(np.float32), tgt_bgr[..., 2].astype(np.float32)
-              not_blue_bg = ((b_ch - r_ch) < 15.0).astype(np.float32)
-              near_hair = cv2.dilate(t_hair_core.astype(np.uint8), np.ones((21, 21), np.uint8), iterations=1).astype(np.float32)
-              if person_alpha is not None:
-                  # Strict strand-level person guard: zero pillow leakage!
-                  person_guard = np.clip((person_alpha - 0.25) / 0.50, 0.0, 1.0)
-                  edge_strands = near_hair * non_skin * person_guard * not_blue_bg
-                  comb = np.maximum(t_hair_core.astype(np.float32) * person_guard, edge_strands)
-              elif hair_prob_tgt is not None:
-                  soft_p = (hair_prob_tgt > 0.14).astype(np.float32)
-                  comb = np.maximum(t_hair_core.astype(np.float32), near_hair * non_skin * not_blue_bg * soft_p)
-              else:
-                  comb = t_hair_core.astype(np.float32)
-              return np.clip(cv2.GaussianBlur(comb, (5, 5), 0), 0.0, 1.0)
+              not_blue = ((b_ch - r_ch) < 10.0).astype(np.float32)
+              core = np.clip((hair_prob_tgt - 0.35) / 0.45, 0.0, 1.0)
+              core = cv2.erode(core, np.ones((3, 3), np.uint8), iterations=1)
+              return np.clip(cv2.GaussianBlur(core * not_blue, (9, 9), 0), 0.0, 1.0)
 
-          def match_hair_color_and_density(tgt_bgr, seg_tgt, ref_bgr, seg_ref, hair_prob_tgt=None, person_alpha=None):
-              if seg_tgt is None or seg_ref is None:
+          def match_hair_color_and_density(tgt_bgr, seg_tgt, ref_bgr, seg_ref, hair_prob_tgt=None):
+              if seg_tgt is None or seg_ref is None or hair_prob_tgt is None:
                   return tgt_bgr
               t_hair_core, r_hair = (seg_tgt == 17), (seg_ref == 17)
               if np.sum(t_hair_core) < 120 or np.sum(r_hair) < 120:
                   return tgt_bgr
-              t_hair_mask = build_strict_hair_mask(tgt_bgr, seg_tgt, hair_prob_tgt, person_alpha)
+              t_hair_mask = build_clean_hair_mask(tgt_bgr, seg_tgt, hair_prob_tgt)
               if t_hair_mask is None:
                   return tgt_bgr
               t_lab = cv2.cvtColor(tgt_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
               r_lab = cv2.cvtColor(ref_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
               t_px, r_px = t_lab[t_hair_core], r_lab[r_hair]
               matched_lab = t_lab.copy()
-              for ch_i, w_m, w_s in ((0, 0.92, 0.82), (1, 0.95, 0.75), (2, 0.95, 0.75)):
+              for ch_i, w_m, w_s in ((0, 0.90, 0.80), (1, 0.94, 0.75), (2, 0.94, 0.75)):
                   tm, ts = float(np.mean(t_px[:, ch_i])), max(1.5, float(np.std(t_px[:, ch_i])))
                   rm, rs = float(np.mean(r_px[:, ch_i])), max(1.5, float(np.std(r_px[:, ch_i])))
                   matched_lab[..., ch_i] = np.clip((t_lab[..., ch_i] - tm) * (1.0 + w_s * (rs / ts - 1.0)) + tm + w_m * (rm - tm), 0.0, 255.0)
                   if ch_i == 0 and rm < 110.0:
                       l_cap = rm + 0.95 * rs
-                      matched_lab[..., 0] = np.clip(matched_lab[..., 0] - 0.92 * np.maximum(0.0, matched_lab[..., 0] - l_cap), 0.0, 255.0)
+                      matched_lab[..., 0] = np.clip(matched_lab[..., 0] - 0.90 * np.maximum(0.0, matched_lab[..., 0] - l_cap), 0.0, 255.0)
               matched_bgr = cv2.cvtColor(matched_lab.astype(np.uint8), cv2.COLOR_LAB2BGR).astype(np.float32)
               h_mk = t_hair_mask[..., None]
               return np.clip(tgt_bgr.astype(np.float32) * (1.0 - h_mk) + matched_bgr * h_mk, 0.0, 255.0).astype(np.uint8)
@@ -876,18 +850,26 @@ jobs:
                   out = cv2.pyrUp(out, dstsize=(w, h)) + LS[i]
               return np.clip(out, 0.0, 255.0).astype(np.uint8)
 
+          def match_skin_lab(src_bgr, dst_bgr, seg_src=None, seg_dst=None, strength_l=0.60, strength_ab=0.82):
+              """Seamlessly match skin tone and brightness of src_bgr onto dst_bgr."""
+              src_lab = cv2.cvtColor(src_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
+              dst_lab = cv2.cvtColor(dst_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
+              s_mask = (seg_src == 1) if (seg_src is not None and np.sum(seg_src == 1) > 80) else np.ones(src_bgr.shape[:2], dtype=bool)
+              d_mask = (seg_dst == 1) if (seg_dst is not None and np.sum(seg_dst == 1) > 80) else np.ones(dst_bgr.shape[:2], dtype=bool)
+              s_px, d_px = src_lab[s_mask], dst_lab[d_mask]
+              if len(s_px) < 20 or len(d_px) < 20:
+                  return src_bgr
+              for ch_i, w_m, w_s in ((0, strength_l, 0.55), (1, strength_ab, 0.72), (2, strength_ab, 0.72)):
+                  dm, ds = float(np.mean(d_px[:, ch_i])), max(1.0, float(np.std(d_px[:, ch_i])))
+                  sm, ss = float(np.mean(s_px[:, ch_i])), max(1.0, float(np.std(s_px[:, ch_i])))
+                  src_lab[..., ch_i] = np.clip((src_lab[..., ch_i] - sm) * (1.0 + w_s * (ds / ss - 1.0)) + sm + w_m * (dm - sm), 0.0, 255.0)
+              return cv2.cvtColor(src_lab.astype(np.uint8), cv2.COLOR_LAB2BGR)
+
           def intrinsic_relight_to_target(ref_aligned_bgr, tgt_crop_bgr, skin_mask):
-              ref_lab = cv2.cvtColor(ref_aligned_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
-              tgt_lab = cv2.cvtColor(tgt_crop_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
-              m_bool = skin_mask > 0.35
-              if np.sum(m_bool) > 50:
-                  for ch_i, w_m, w_s in ((0, 0.70, 0.55), (1, 0.85, 0.65), (2, 0.85, 0.65)):
-                      tm, ts = float(np.mean(tgt_lab[m_bool, ch_i])), max(1.0, float(np.std(tgt_lab[m_bool, ch_i])))
-                      rm, rs = float(np.mean(ref_lab[m_bool, ch_i])), max(1.0, float(np.std(ref_lab[m_bool, ch_i])))
-                      ref_lab[..., ch_i] = np.clip((ref_lab[..., ch_i] - rm) * (1.0 + w_s * (ts / rs - 1.0)) + rm + w_m * (tm - rm), 0.0, 255.0)
-              lab_matched = cv2.cvtColor(ref_lab.astype(np.uint8), cv2.COLOR_LAB2BGR)
+              lab_matched = match_skin_lab(ref_aligned_bgr, tgt_crop_bgr, strength_l=0.70, strength_ab=0.85)
               ch, cw = tgt_crop_bgr.shape[:2]
               sigma = max(12.0, min(cw, ch) * 0.09)
+              tgt_lab = cv2.cvtColor(tgt_crop_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
               lab_m_f = cv2.cvtColor(lab_matched, cv2.COLOR_BGR2LAB).astype(np.float32)
               tgt_low, ref_low = cv2.GaussianBlur(tgt_lab[..., 0], (0, 0), sigma), cv2.GaussianBlur(lab_m_f[..., 0], (0, 0), sigma)
               ratio = np.clip((tgt_low + 25.0) / (ref_low + 25.0), 0.65, 1.45)
@@ -919,23 +901,28 @@ jobs:
               ins_bgr = local_onnx_inswapper(ref_crop_bgr, sw_crop_bgr, cw, ch)
               if ins_bgr is None:
                   return sw_crop_bgr
+              seg_sw = parse_face_19(sw_crop_bgr)
+              seg_ins = parse_face_19(ins_bgr)
+              # CRITICAL: Match Inswapper skin color & exposure to Flux2-Klein BEFORE blending so NO cheek seam forms!
+              ins_bgr = match_skin_lab(ins_bgr, sw_crop_bgr, seg_ins, seg_sw, strength_l=0.85, strength_ab=0.90)
+
               fw = max(24.0, float(f_sw.bbox[2] - f_sw.bbox[0]))
               sigma_hf = max(2.5, fw * 0.022)
               sw_f, ins_f = sw_crop_bgr.astype(np.float32), ins_bgr.astype(np.float32)
               sw_low = cv2.GaussianBlur(sw_f, (0, 0), sigma_hf)
               hybrid = np.clip(0.45 * sw_low + 0.55 * cv2.GaussianBlur(ins_f, (0, 0), sigma_hf) + (sw_f - sw_low), 0.0, 255.0).astype(np.uint8)
-              seg_sw = parse_face_19(sw_crop_bgr)
               if seg_sw is not None and np.any(seg_sw == 1):
                   safe_core = np.isin(seg_sw, [1, 2, 3, 10]).astype(np.float32)
                   safe_core *= (1.0 - cv2.GaussianBlur(cv2.dilate(np.isin(seg_sw, [4, 5, 11, 12, 13]).astype(np.float32), np.ones((7, 7), np.uint8), iterations=1), (9, 9), 0))
-                  refined = laplacian_pyramid_blend(sw_crop_bgr, hybrid, cv2.GaussianBlur(cv2.erode(safe_core, np.ones((3, 3), np.uint8), iterations=1), (13, 13), 0), levels=4)
+                  inner_mk = cv2.GaussianBlur(cv2.erode(safe_core, np.ones((3, 3), np.uint8), iterations=1), (29, 29), 0)
+                  refined = laplacian_pyramid_blend(sw_crop_bgr, hybrid, inner_mk, levels=4)
               else:
                   return sw_crop_bgr
               sim_after, _ = face_identity_score(f_orig_ref, refined)
               print(f"Safe Freq-Hybrid Refine -> before={sim_before*100:.1f}%, after={sim_after*100:.1f}%")
               return refined if sim_after > sim_before + 0.015 else sw_crop_bgr
 
-          def studio_photometric_composite(ref_crop_bgr, tgt_crop_bgr, sw_crop_bgr, face_only_mode=False, is_orig_anchor=False, protect_beard=False, match_hair_from_ref=False, person_alpha_tgt=None, return_mask=False):
+          def studio_photometric_composite(ref_crop_bgr, tgt_crop_bgr, sw_crop_bgr, face_only_mode=False, is_orig_anchor=False, protect_beard=False, match_hair_from_ref=False, return_mask=False):
               ch, cw = tgt_crop_bgr.shape[:2]
               if sw_crop_bgr.shape[:2] != (ch, cw):
                   sw_crop_bgr = cv2.resize(sw_crop_bgr, (cw, ch), interpolation=cv2.INTER_LANCZOS4 if is_orig_anchor else cv2.INTER_AREA)
@@ -951,8 +938,8 @@ jobs:
               if (not face_only_mode) and match_hair_from_ref and seg_sw is not None and (not is_orig_anchor):
                   ref_resized = cv2.resize(ref_crop_bgr, (cw, ch), interpolation=cv2.INTER_AREA)
                   seg_ref = parse_face_19(ref_resized)
-                  if seg_ref is not None:
-                      sw_crop_bgr = match_hair_color_and_density(sw_crop_bgr, seg_sw, ref_resized, seg_ref, person_alpha=get_person_alpha(sw_crop_bgr))
+                  seg_sw2, hp_sw2 = parse_face_19(sw_crop_bgr, return_hair_prob=True)
+                  sw_crop_bgr = match_hair_color_and_density(sw_crop_bgr, seg_sw2, ref_resized, seg_ref, hair_prob_tgt=hp_sw2)
 
               pure_skin_mask = np.zeros((ch, cw), dtype=np.float32)
               blend_mask = np.zeros((ch, cw), dtype=np.float32)
@@ -965,54 +952,41 @@ jobs:
                   pure_skin_mask = (seg_sw == 1).astype(np.float32)
 
                   if face_only_mode:
-                      # Exact anatomical cutout of swapped face (dilated 7px to include jawline/beard edge cleanly)
-                      sw_dil = cv2.dilate(sw_face_core, np.ones((9, 9), np.uint8), iterations=1)
-                      blend_mask = cv2.GaussianBlur(sw_dil, (19, 19), 0)
-                      if person_alpha_tgt is not None:
-                          blend_mask *= np.clip((person_alpha_tgt - 0.25) / 0.45, 0.0, 1.0)
+                      # Ultra-smooth (41x41) anatomical mask: seamless across cheek & forehead!
+                      sw_dil = cv2.dilate(sw_face_core, np.ones((11, 11), np.uint8), iterations=1)
+                      blend_mask = cv2.GaussianBlur(sw_dil, (41, 41), 0)
                       if seg_tgt is not None and rf is not None:
                           fh = max(20.0, float(rf.bbox[3] - rf.bbox[1]))
                           eye_top_y = int(round(float(min(rf.kps[0][1], rf.kps[1][1]) - 0.16 * fh))) if hasattr(rf, "kps") else int(round(rf.bbox[1] + 0.22 * fh))
                           scalp_zone = np.zeros((ch, cw), dtype=np.float32); scalp_zone[:max(1, eye_top_y), :] = 1.0
                           upper_hair = cv2.erode(np.isin(seg_tgt, [17]).astype(np.float32), np.ones((3, 3), np.uint8), iterations=1) * scalp_zone
-                          blend_mask *= (1.0 - cv2.GaussianBlur(upper_hair, (11, 11), 0))
-                          blend_mask *= (1.0 - cv2.GaussianBlur(np.isin(seg_tgt, [16]).astype(np.float32), (9, 9), 0))
-                          # Protect white medical straps/tubes ONLY below nose (never touch shiny forehead skin!)
+                          blend_mask *= (1.0 - cv2.GaussianBlur(upper_hair, (15, 15), 0))
+                          blend_mask *= (1.0 - cv2.GaussianBlur(np.isin(seg_tgt, [16]).astype(np.float32), (11, 11), 0))
                           nose_y = int(round(float(rf.kps[2][1]))) if hasattr(rf, "kps") else int(round(rf.bbox[1] + 0.55 * fh))
                           lower_zone = np.zeros((ch, cw), dtype=np.float32); lower_zone[max(0, nose_y):, :] = 1.0
                           tgt_hsv = cv2.cvtColor(tgt_crop_bgr, cv2.COLOR_BGR2HSV)
                           bright_occl = ((tgt_hsv[..., 2] > 195) & (tgt_hsv[..., 1] < 45) & (seg_tgt != 1)).astype(np.float32) * lower_zone
-                          blend_mask *= (1.0 - 0.90 * cv2.GaussianBlur(bright_occl, (7, 7), 0))
+                          blend_mask *= (1.0 - 0.90 * cv2.GaussianBlur(bright_occl, (9, 9), 0))
                   else:
                       sw_hair = np.isin(seg_sw, [17]).astype(np.float32)
                       if np.any(sw_hair > 0):
                           sw_hair = cv2.dilate(cv2.morphologyEx(sw_hair, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8)), np.ones((3, 3), np.uint8), iterations=1)
                       sw_ears = np.isin(seg_sw, [7, 8]).astype(np.float32)
-                      blend_mask = np.maximum(cv2.GaussianBlur(np.clip(sw_face_core + sw_ears, 0.0, 1.0), (15, 15), 0), cv2.GaussianBlur(sw_hair, (7, 7), 0))
+                      blend_mask = np.maximum(cv2.GaussianBlur(np.clip(sw_face_core + sw_ears, 0.0, 1.0), (21, 21), 0), cv2.GaussianBlur(sw_hair, (9, 9), 0))
                       if seg_tgt is not None:
-                          blend_mask *= (1.0 - cv2.GaussianBlur(np.isin(seg_tgt, [16]).astype(np.float32), (7, 7), 0))
+                          blend_mask *= (1.0 - cv2.GaussianBlur(np.isin(seg_tgt, [16]).astype(np.float32), (9, 9), 0))
 
               if protect_beard and rf is not None and hasattr(rf, "kps"):
                   cut_y = min(ch - 1, max(1, int(round(float(rf.kps[2][1]))) + int(round(0.10 * max(20.0, float(rf.bbox[3] - rf.bbox[1]))))))
                   upper_mask = np.zeros((ch, cw), dtype=np.float32); upper_mask[:cut_y, :] = 1.0
-                  blend_mask *= cv2.GaussianBlur(upper_mask, (21, 21), 0)
+                  blend_mask *= cv2.GaussianBlur(upper_mask, (25, 25), 0)
 
-              # Always match LAB skin color & exposure seamlessly onto target scene skin!
               if is_orig_anchor:
                   sw_crop_bgr = intrinsic_relight_to_target(sw_crop_bgr, tgt_crop_bgr, pure_skin_mask)
               elif f_tgt_crop is not None and f_sw_crop is not None:
-                  tgt_lab = cv2.cvtColor(tgt_crop_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
-                  sw_lab = cv2.cvtColor(sw_crop_bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
-                  t_px = tgt_lab[seg_tgt == 1] if (seg_tgt is not None and np.sum(seg_tgt == 1) > 80) else tgt_lab.reshape(-1, 3)
-                  s_px = sw_lab[seg_sw == 1] if (seg_sw is not None and np.sum(seg_sw == 1) > 80) else sw_lab.reshape(-1, 3)
-                  if len(t_px) > 10 and len(s_px) > 10:
-                      for ch_i, w_m, w_s in ((0, 0.55, 0.55), (1, 0.80, 0.70), (2, 0.80, 0.70)):
-                          tm, ts = float(np.mean(t_px[:, ch_i])), max(1.0, float(np.std(t_px[:, ch_i])))
-                          sm, ss = float(np.mean(s_px[:, ch_i])), max(1.0, float(np.std(s_px[:, ch_i])))
-                          sw_lab[..., ch_i] = np.clip((sw_lab[..., ch_i] - sm) * (1.0 + w_s * (ts / ss - 1.0)) + sm + w_m * (tm - sm), 0.0, 255.0)
-                      sw_matched = cv2.cvtColor(sw_lab.astype(np.uint8), cv2.COLOR_LAB2BGR)
-                      fc_mk = np.clip(cv2.GaussianBlur(pure_skin_mask, (19, 19), 0), 0.0, 1.0)[..., None]
-                      sw_crop_bgr = np.clip(sw_crop_bgr.astype(np.float32) * (1.0 - fc_mk) + sw_matched.astype(np.float32) * fc_mk, 0, 255).astype(np.uint8)
+                  sw_matched = match_skin_lab(sw_crop_bgr, tgt_crop_bgr, seg_sw, seg_tgt, strength_l=0.65, strength_ab=0.82)
+                  fc_mk = np.clip(cv2.GaussianBlur(pure_skin_mask, (25, 25), 0), 0.0, 1.0)[..., None]
+                  sw_crop_bgr = np.clip(sw_crop_bgr.astype(np.float32) * (1.0 - fc_mk) + sw_matched.astype(np.float32) * fc_mk, 0, 255).astype(np.uint8)
 
               border_fade = np.ones((ch, cw), dtype=np.float32)
               px, py = max(8, int(cw * 0.06)), max(8, int(ch * 0.06))
@@ -1111,7 +1085,6 @@ jobs:
                   f_tgt_crop = main_face(tgt_crop_bgr)
 
               ch, cw = tgt_crop_bgr.shape[:2]
-              person_alpha_tgt = get_person_alpha(tgt_crop_bgr)
               ref_crop_bgr = build_matched_ref_crop(ref_work_bgr, f_ref_work, cw, ch, f_tgt_crop)
               sw, sh = safe_scale_dims(cw, ch, max_side=1024, min_long_side=896, mult=16)
               cv2.imwrite("studio_ref_crop.jpg", cv2.resize(ref_crop_bgr, (sw, sh), interpolation=cv2.INTER_LANCZOS4))
@@ -1121,7 +1094,7 @@ jobs:
               tgt_has_glasses = (seg_tgt_check is not None and np.sum(seg_tgt_check == 6) > 50)
 
               swap_prompt = (
-                  "Replace ONLY the face seamlessly matching reference skin pores, matte natural skin texture, eyebrows, nose, and beard while strictly keeping target hairstyle, lighting, and any medical tubes or straps intact. Do NOT add eyeglasses."
+                  "Replace ONLY the face seamlessly matching reference eyebrows, nose, and beard while strictly keeping target hairstyle, matte warm hospital skin lighting, and medical tubes or straps intact. Do NOT add eyeglasses."
                   if face_only_mode else
                   "Replace the head and hair naturally matching reference facial identity and hair color/density while preserving target lighting and foreground tubes or straps. Do NOT add eyeglasses."
               )
@@ -1149,7 +1122,7 @@ jobs:
                               ref_crop_bgr, tgt_crop_bgr, sw_bgr,
                               face_only_mode=face_only_mode, is_orig_anchor=False,
                               protect_beard=protect_beard, match_hair_from_ref=(not face_only_mode),
-                              person_alpha_tgt=person_alpha_tgt, return_mask=True
+                              return_mask=True
                           )
                           sim_eval = face_identity_score(f_ref_work, comp_crop)[0]
                           print(f"Final Composite [{swap_space}] -> sim={sim_eval*100:.1f}%")
@@ -1185,7 +1158,7 @@ jobs:
               sw_crop = local_onnx_inswapper(ref_work, tgt_crop, tgt_crop.shape[1], tgt_crop.shape[0])
               if sw_crop is None:
                   return None, None
-              comp_crop, final_mk = studio_photometric_composite(ref_work, tgt_crop, sw_crop, face_only_mode=True, person_alpha_tgt=get_person_alpha(tgt_crop), return_mask=True)
+              comp_crop, final_mk = studio_photometric_composite(ref_work, tgt_crop, sw_crop, face_only_mode=True, return_mask=True)
               out_bgr = warp_upright_back(target_bgr, comp_crop, final_mk, M_up) if M_up is not None else target_bgr.copy()
               if M_up is None:
                   out_bgr[ty1:ty2, tx1:tx2] = comp_crop
@@ -1218,16 +1191,14 @@ jobs:
                   up_full, M_full = make_upright_canvas(tgt_bgr, f_tgt_full, scale_mult=3.2)
                   seg_orig = parse_face_19(orig_bgr)
                   if up_full is not None:
-                      pa_up = get_person_alpha(up_full)
                       seg_up, hp_up = parse_face_19(up_full, return_hair_prob=True)
-                      up_recolored = match_hair_color_and_density(up_full, seg_up, orig_bgr, seg_orig, hair_prob_tgt=hp_up, person_alpha=pa_up)
-                      h_mk = build_strict_hair_mask(up_full, seg_up, hp_up, pa_up)
+                      up_recolored = match_hair_color_and_density(up_full, seg_up, orig_bgr, seg_orig, hair_prob_tgt=hp_up)
+                      h_mk = build_clean_hair_mask(up_full, seg_up, hp_up)
                       if h_mk is not None:
                           tgt_bgr = warp_upright_back(tgt_bgr, up_recolored, h_mk, M_full)
                   else:
-                      pa_t = get_person_alpha(tgt_bgr)
                       seg_t, hp_t = parse_face_19(tgt_bgr, return_hair_prob=True)
-                      tgt_bgr = match_hair_color_and_density(tgt_bgr, seg_t, orig_bgr, seg_orig, hair_prob_tgt=hp_t, person_alpha=pa_t)
+                      tgt_bgr = match_hair_color_and_density(tgt_bgr, seg_t, orig_bgr, seg_orig, hair_prob_tgt=hp_t)
 
               if op_mode == "expressive_face_swap" or hair_mode != "image1_hair":
                   got, eng = studio_expressive_face_swap(orig_bgr, tgt_bgr, tokens, try_multi=(num_cands > 1))
