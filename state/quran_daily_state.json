@@ -1,5 +1,5 @@
 {
-  "reciter_idx": 2,
+  "reciter_idx": 3,
   "used_passages": [
     "thunder_13_12",
     "hellfire_67_6",
@@ -29,7 +29,8 @@
     "fajr_89_27",
     "anbiya_21_83",
     "rahman_55_46",
-    "muddathir_74_26"
+    "muddathir_74_26",
+    "dukhan_44_43"
   ],
   "used_passages_hawqala": [
     "fil_105_1",
@@ -48,10 +49,6 @@
     "saffat_37_62"
   ],
   "used_fids": [
-    "BAACAgQAAyEGAAMBWIzFhwACAhhrGT0FSmlsZGs8FMM4ScAnEEdNIwAC4CcAAkjp0VDm0WeeoL9L-D0E",
-    "BAACAgQAAyEGAAMBWIzFhwACAhprGT0hbQLII_FjK4m8FrUGU8VqwQAC4ScAAkjp0VCa-7H7sJhZUT0E",
-    "BAACAgQAAyEGAAMBWIzFhwACAhxrGT1XW-G37qnl7qmWN3Q2GyFFIwAC4icAAkjp0VCFsrUwJsDQnz0E",
-    "BAACAgQAAyEGAAMBWIzFhwACAr1rGnhw5zYbC-hcN2Xda62vrDSa9QACFiQAAkjp2VBeCpteFEBtvT0E",
     "BAACAgQAAyEGAAMBWIzFhwACAr5rGniMkTADNmGAqYxJyGlLFdGPcwACFyQAAkjp2VBn086Nz13HpT0E",
     "BAACAgQAAyEGAAMBWIzFhwACArRrGncH6XIsSCUsMmjxvkVtuFgD7AACCyQAAkjp2VCPg8phMkA4SD0E",
     "BAACAgQAAyEGAAMBWIzFhwACArlrGnhAXBHLWQHKGlQpqrgrlDItRQACEiQAAkjp2VBb3Wz1LXdVFT0E",
@@ -83,16 +80,13 @@
     "BAACAgQAAyEGAAMBWIzFhwACBC5rI-lrWIeFP1LL2heIr-egSa-FuQACjSQAAoKOIVGt8aH8EPLzLD0E",
     "BAACAgQAAyEGAAMBWIzFhwACBC9rI-l2AiXROs5DSIoCmUGr5CwfDQACjiQAAoKOIVFfalLZew80DD0E",
     "BAACAgQAAyEGAAMBWIzFhwACBDBrI-l95E_0EylRn__hkqyZkdJMUwACjyQAAoKOIVF2mYJmBxpO1z0E",
-    "BAACAgQAAyEGAAMBWIzFhwAD5WsX9HQlhs9qoraoBB1X1tERmbQnAAJ2IgACz63BUONkyZvdvgytPQQ"
+    "BAACAgQAAyEGAAMBWIzFhwAD5WsX9HQlhs9qoraoBB1X1tERmbQnAAJ2IgACz63BUONkyZvdvgytPQQ",
+    "BAACAgQAAyEGAAMBWIzFhwACBHVrLD9ndMzLfmQ4iaidgHNM-3lXBQACUSQAApqZYFGBvD5-G1L5Zz0E",
+    "BAACAgQAAyEGAAMBWIzFhwACBHZrLD_Aj5SC43YLdIm7ll2uEcs8MQACUiQAApqZYFEJDMizonQnmT0E",
+    "BAACAgQAAyEGAAMBWIzFhwACBHdrLD_wNFGzmT-N3vP6CAbPtvZslQACUyQAApqZYFGj5MpZpzd9nT0E",
+    "BAACAgQAAyEGAAMBWIzFhwACBHhrLEAj852dPpJymfhx2i9MAAHDjeYAAlQkAAKamWBRp634ftVro5s9BA"
   ],
   "used_hashes": [
-    "dd21af233bf8d8ef1fa5e3b023a38c41",
-    "1c370bbbec980060a9f50f406ad6098b",
-    "2321fcef7d60e3b162aa0e8aec9b2f32",
-    "27c09d07f217a90465540961b37b1aa0",
-    "3d51e5fcda7b60dcf9221813d9dd6f85",
-    "4549f0684fe30ac4bc6ebecde429e602",
-    "5223b9b72d5767e8199f5e659698e9c3",
     "9cdc177f0a972b875ebe483d8f22a830",
     "a414bbd311f3ff5a7bca86a4df719c87",
     "ab52b737b9724d2f8ceb8f565e8e77fb",
@@ -133,7 +127,14 @@
     "7fa7e3d75d08b9545a4ef00be1532803",
     "91237f637cf8ec7270f4774216002bcc",
     "b79e0d4ba1487d122a0bbaa9d17da29b",
-    "f8cf35d93a3cf81113daa6a84c46199a"
+    "f8cf35d93a3cf81113daa6a84c46199a",
+    "0bbddc56036ccaca0e4786d04455adde",
+    "0bd0baaaab9270a7767e08dc2148b992",
+    "0f92ef9d6d00d157b183545e6c6fbda6",
+    "2e46508e129cd2499a9e448e0d2c1a84",
+    "61a9df8ce14828facc92470e9b8b5ae2",
+    "e6257780c1bb5f53fa07b61beca16418",
+    "fba696514182e9846ccb55851f967049"
   ],
   "history": [
     {
@@ -567,6 +568,16 @@
       "reciter": "dussary",
       "clips_count": 6,
       "duration": 88.4
+    },
+    {
+      "date": "2026-12-24 20:31",
+      "variant": "malak",
+      "passage_id": "dukhan_44_43",
+      "surah": 44,
+      "ayahs": "43-52",
+      "reciter": "dussary",
+      "clips_count": 10,
+      "duration": 58.4
     }
   ]
 }

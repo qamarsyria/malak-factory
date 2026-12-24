@@ -59,6 +59,26 @@
         "stock_id": "pixabay:262905",
         "audio_profile": "hellfire",
         "md5": "b0fd41e8c52e8554368241107f699e1a"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBI5rLX4Uj22QwJQgUWbxx2ImbfmVtgACPCQAAmlsaFHGXKidfy-ALD0E",
+        "msg_id": 1166,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:92265",
+        "audio_profile": "hellfire",
+        "md5": "173b5f016cc4fa74579618714a366ecc"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBI9rLX4_50Hp11dX_ed1yuNatb9HGwACPSQAAmlsaFHlNl7g-oTzXj0E",
+        "msg_id": 1167,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:92288",
+        "audio_profile": "hellfire",
+        "md5": "b7e7580b6911f8041f4770114d13d5ea"
       }
     ],
     "islamic_quran_night_qadr": [
@@ -70,6 +90,24 @@
         "origin": "stock",
         "stock_id": "pixabay:169951",
         "md5": "d807b173bc9a1f60416fec9534f95e49"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBIprLXxWYHaDxKoPueDNgfS5G64cPwACMyQAAmlsaFHm3t-NuMVasz0E",
+        "msg_id": 1162,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:10339",
+        "md5": "f1da1e31961ab8625ac9a9dd6e253bbf"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBJFrLX78eC0gKejUnBCKtiS-rEIizgACQiQAAmlsaFHr32AKMtbIoD0E",
+        "msg_id": 1169,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:267473",
+        "md5": "0cc7d7de426d9dcad681a98d219373f9"
       }
     ],
     "islamic_volcano_eruption": [
@@ -92,6 +130,16 @@
         "stock_id": "pixabay:152174",
         "audio_profile": "volcano",
         "md5": "79d73b237923c678a8223b2f6e3801f8"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBI1rLX3-bpJYzHZKrXG71c8ME2NzGgACOyQAAmlsaFHGNK-1Dem9RD0E",
+        "msg_id": 1165,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:144678",
+        "audio_profile": "volcano",
+        "md5": "561d367ada4bdaf77897fae59e1c6159"
       }
     ],
     "islamic_pharaoh_palace": [
@@ -118,6 +166,40 @@
         "md5": "506eb72623f3c0fd0bb1a33b41df9e6f",
         "keywords_ar": "قلعة بابلية قديمة شاهقة مبنية من الطوب اللبن والحجارة ترتفع بحدة وسط سحب عاصفة داكنة تضيئها نيران المشاعل المتوهجة على طول الشرفات فوق سهول صحراوية تعصف بها الرياح، دون أشخاص، تصوير سينمائي واقعي بوضو",
         "prompt_en": "Towering ancient Babylonian mudbrick and stone fortress rising starkly into dark rolling storm clouds lit by fierce torch fires along the battlements across windswept desert plains, no people, shot on IMAX 70mm film ARRI Alexa 65 low-angle monumental camera, t"
+      }
+    ],
+    "islamic_q_s44_a43_sub1": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBItrLXzBAAHDT2dX_3Nxpm1PVjkxv5cAAjYkAAJpbGhRpxRWjaAi3HM9BA",
+        "msg_id": 1163,
+        "duration": 4.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "audio_profile": "hellfire",
+        "md5": "0bd0baaaab9270a7767e08dc2148b992"
+      }
+    ],
+    "islamic_q_s44_a47_sub1": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBIxrLX3FgdbZNfj3MVr_4JCsfAXzHAACOiQAAmlsaFHO1uy1c-wx0z0E",
+        "msg_id": 1164,
+        "duration": 4.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "audio_profile": "hellfire",
+        "md5": "0f92ef9d6d00d157b183545e6c6fbda6"
+      }
+    ],
+    "islamic_ababil_elephant": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBJBrLX7l0-j67LakVZRHNpDYu3UefwACQSQAAmlsaFFD0-LPdDzUXj0E",
+        "msg_id": 1168,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:8623",
+        "audio_profile": "water_spring",
+        "md5": "9d6a079d25f7994fe45b1082fda7e5a5"
       }
     ]
   },

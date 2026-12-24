@@ -84,6 +84,34 @@
       "prompt_en": "Photorealistic IMAX 9:16 solemn ancient barren desert canyon cliffs under dramatic twilight storm clouds with wind-swept sand (zero people, zero buildings, zero books).. Dramatic terrifying lighting revealing foreground and background cleanly (never pitch-black), zero books, zero text, zero fireworks, zero palace doors.",
       "motion_prompt_en": "Slow majestic aerial drift over ancient desert canyon cliffs and shifting sand dunes under dramatic clouds",
       "requested_for": "surah_21_ayah_86"
+    },
+    {
+      "tag": "islamic_q_s44_a43_sub1",
+      "scope": "islamic",
+      "kind": "world",
+      "strict_islamic": true,
+      "allow_disbelievers_torment": true,
+      "is_wrath": true,
+      "prefer_ai": true,
+      "audio_profile": "hellfire",
+      "keywords_ar": "شجرة الزقوم، نار جهنم، عذاب",
+      "prompt_en": "Photorealistic literal IMAX 9:16 vertical cinematic shot of the monstrous thorny Zaqqum tree inside intense pitch-black hellfire, suffocating black Yahmum smoke, palace-sized flying sparks, glowing red-hot iron chains, terrifying atmospheric wrath.. Verified Tafsir/Sunnah physical details: Hellfire intense torment: pitch-black charred terrified disbelievers in garments of boiling black tar (awrah covered), bound in glowing 70-cubit red-hot iron chains and collars, crushed by glowing iron maces, boiling scalding Hameem poured over heads melting skin, thorny monstrous Zaqqum tree, suffocating black Yahmum smoke and palace-sized flying sparks.. Dramatic terrifying lighting revealing foreground and background cleanly (never pitch-black), zero books, zero text, zero fireworks, zero palace doors.",
+      "motion_prompt_en": "Camera slowly pans up revealing the thorny branches of the Zaqqum tree amidst violent roaring flames and swirling black smoke.",
+      "requested_for": "surah_44_ayah_43"
+    },
+    {
+      "tag": "islamic_q_s44_a47_sub1",
+      "scope": "islamic",
+      "kind": "world",
+      "strict_islamic": true,
+      "allow_disbelievers_torment": true,
+      "is_wrath": true,
+      "prefer_ai": true,
+      "audio_profile": "hellfire",
+      "keywords_ar": "سواء الجحيم، عذاب جهنم، سلاسل",
+      "prompt_en": "Photorealistic literal IMAX 9:16 vertical cinematic shot of glowing 70-cubit red-hot iron chains dragging toward the center of Hellfire, dark terrifying abyss, roaring flames.. Verified Tafsir/Sunnah physical details: Hellfire intense torment: pitch-black charred terrified disbelievers in garments of boiling black tar (awrah covered), bound in glowing 70-cubit red-hot iron chains and collars, crushed by glowing iron maces, boiling scalding Hameem poured over heads melting skin, thorny monstrous Zaqqum tree, suffocating black Yahmum smoke and palace-sized flying sparks. | Musa Sea Parting: completely DRY firm corridor (yabasan) between two vertical towering ocean walls — or drowning Pharaoh's armored army.. Dramatic terrifying lighting revealing foreground and background cleanly (never pitch-black), zero books, zero text, zero fireworks, zero palace doors.",
+      "motion_prompt_en": "Camera sweeps aggressively across dark iron chains pulling towards a blazing vortex of fire.",
+      "requested_for": "surah_44_ayah_47"
     }
   ]
 }
