@@ -79,6 +79,46 @@
         "stock_id": "pixabay:92288",
         "audio_profile": "hellfire",
         "md5": "b7e7580b6911f8041f4770114d13d5ea"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBJhrLZRxvQABUbH3Z9iKSycUoiMhepQAAmMkAAJpbGhRT63Sl4FUgVo9BA",
+        "msg_id": 1176,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:218910",
+        "audio_profile": "hellfire",
+        "md5": "82150de20193f13ac40905aefc858073"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBJlrLZTbj8VS14jf0W8IExlXpsWreQACZCQAAmlsaFFA85UY149IDD0E",
+        "msg_id": 1177,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:22070",
+        "audio_profile": "hellfire",
+        "md5": "a5e53b993707b1366607749aa187aa7b"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBJprLZUF4J3rELEYpiz1YW83ZNKX4gACZSQAAmlsaFHJDLUGJ7FX4T0E",
+        "msg_id": 1178,
+        "duration": 6.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:278750",
+        "audio_profile": "hellfire",
+        "md5": "3e5d6cc638def2390729d7cf4b419e8a"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBJtrLZUMTQnvSmhnAxdeGtpsP1Yn0AACZiQAAmlsaFHt5TExp4RYAz0E",
+        "msg_id": 1179,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:50",
+        "audio_profile": "hellfire",
+        "md5": "2ac162c19bb5ae9a364f33ac19b6635f"
       }
     ],
     "islamic_quran_night_qadr": [
@@ -108,6 +148,15 @@
         "origin": "stock",
         "stock_id": "pixabay:267473",
         "md5": "0cc7d7de426d9dcad681a98d219373f9"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBJdrLZP7Psu7Md562h6gz38So7S94wACYiQAAmlsaFG2i3dBLBjyJD0E",
+        "msg_id": 1175,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:1099",
+        "md5": "ccc5699abe218a8695dcc768067b76fc"
       }
     ],
     "islamic_volcano_eruption": [
@@ -200,6 +249,28 @@
         "stock_id": "pixabay:8623",
         "audio_profile": "water_spring",
         "md5": "9d6a079d25f7994fe45b1082fda7e5a5"
+      }
+    ],
+    "islamic_hellfire_black_darkness": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBJxrLZVEGKGZbH5T_X0FPNn_rypkCAACZyQAAmlsaFGRBGJXMVJy3z0E",
+        "msg_id": 1180,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:91363",
+        "audio_profile": "hellfire",
+        "md5": "22dafe7b45229a583159890df7cc9fc6"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBJ1rLZVjoFWo7dejhX_52GrUdv9jXQACaCQAAmlsaFFF1N3GvxySCz0E",
+        "msg_id": 1181,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:92285",
+        "audio_profile": "hellfire",
+        "md5": "55921e02fd60a690f1bf6abf0beb034c"
       }
     ]
   },
