@@ -93,6 +93,19 @@
         "audio_profile": "volcano",
         "md5": "79d73b237923c678a8223b2f6e3801f8"
       }
+    ],
+    "islamic_pharaoh_palace": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBH1rLQauCKNl_v1GnRZHoVCpbGlmxgACkSIAAmlsaFFuGuzHf7FY8z0E",
+        "msg_id": 1149,
+        "duration": 8.0,
+        "source": "auto_wan22_14b",
+        "origin": "ai_drawn",
+        "audio_profile": "wind",
+        "md5": "e7174bbc2331c7ceda54de401c9e9fd6",
+        "keywords_ar": "مشهد سينمائي لقصر فرعوني ضخم مبني من الحجر الرملي، يظهر فيه صف من الأعمدة الحجرية العملاقة بجانب نهر النيل تحت سماء ملبدة بغيوم رعدية داكنة وعواصف رملية، مع إضاءة درامية ناتجة عن البرق، دون وجود أي أص",
+        "prompt_en": "Cinematic 9:16 vertical shot, IMAX 70mm, low-angle view of a colossal ancient Egyptian sandstone palace colonnade, massive stone pillars with intricate carvings, dark Nile river flowing in the background, ominous heavy thunderclouds overhead, swirling desert d"
+      }
     ]
   },
   "last_update_id": 0,
