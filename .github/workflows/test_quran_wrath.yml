@@ -71,7 +71,7 @@ permissions:
 
 jobs:
   build_daily_quran_reel:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     timeout-minutes: 45
     outputs:
       has_gemini_requests: ${{ steps.check_req.outputs.has_req }}
@@ -124,16 +124,16 @@ jobs:
         if: steps.check_schedule.outputs.should_run == 'true'
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.10"
 
       - name: "📦 تثبيت أدوات المونتاج والرسم والخط وكاشف الكتابة"
         if: steps.check_schedule.outputs.should_run == 'true'
         run: |
-          pip install --upgrade -q pip
-          pip install -q requests gradio_client huggingface_hub pillow numpy opencv-python-headless
+          pip install -q "pip<24.1" "setuptools<81"
+          pip install -q "numpy==1.26.4" requests gradio_client huggingface_hub pillow opencv-python-headless
           for attempt in 1 2 3; do
             sudo apt-get clean
-            if sudo-get_cmd=$(sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg pango1.0-tools fonts-hosny-amiri tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara); then
+            if sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg git wget pango1.0-tools fonts-hosny-amiri tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara; then
               break
             fi
             echo "⚠️ إعادة محاولة تثبيت الحزم ($attempt/3)..."
@@ -141,7 +141,72 @@ jobs:
           done
           fc-cache -f
 
-      - name: "🎨🎙️ تفسير الآيات + رسم الشرائح + إنتاج نسخة ملاك المعرفة"
+      - name: "🎙️ تجهيز محرك RVC وبصمتك (v4.0-clean + ملك)"
+        if: steps.check_schedule.outputs.should_run == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
+        run: |
+          pip install -q torch==2.5.0 torchvision==0.20.0 torchaudio==2.5.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q scipy librosa==0.10.2 soundfile transformers==4.39.3 onnxruntime av praat-parselmouth faiss-cpu==1.7.3 pyworld torchcrepe omegaconf ffmpeg-python
+          pip install -q fairseq==0.12.2 || echo "⚠️ fairseq skipped"
+
+          rm -rf rvc
+          git clone --depth 1 https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI.git rvc
+          cd rvc
+          grep -rl "torch.load(" --include="*.py" . | xargs -r sed -i 's/torch\.load(\([^)]*\)map_location="cpu")/torch.load(\1map_location="cpu", weights_only=False)/g'
+          mkdir -p assets/hubert_base assets/rmvpe assets/weights assets/pretrained_v2
+          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base/config.json -O assets/hubert_base/config.json
+          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base/preprocessor_config.json -O assets/hubert_base/preprocessor_config.json
+          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base/pytorch_model.bin -O assets/hubert_base/pytorch_model.bin
+          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/rmvpe.pt -O assets/rmvpe/rmvpe.pt
+          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/pretrained_v2/f0G48k.pth -O assets/pretrained_v2/f0G48k.pth
+          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/pretrained_v2/f0D48k.pth -O assets/pretrained_v2/f0D48k.pth
+
+          wget -q https://github.com/qamarsyria/malak-factory/releases/download/v4.0-clean/my_clean_voice.pth -O assets/weights/clean.pth
+          wget -q https://github.com/qamarsyria/malak-factory/resolve/main/clean.index -O clean.index 2>/dev/null || \
+          wget -q https://github.com/qamarsyria/malak-factory/releases/download/v4.0-clean/added_my_clean_voice.index -O clean.index
+          cd ..
+
+          [ -f "malak_voice.pth" ] && cp -f "malak_voice.pth" "rvc/assets/weights/malak.pth"
+          [ -f "added_malak_voice.index" ] && cp -f "added_malak_voice.index" "rvc/malak.index"
+
+          python - <<'EOF'
+          import os, requests
+          from pathlib import Path
+
+          pth_dst = Path("rvc/assets/weights/malak.pth")
+          idx_dst = Path("rvc/malak.index")
+          if pth_dst.exists() and idx_dst.exists():
+              raise SystemExit(0)
+
+          repo = os.getenv("GITHUB_REPOSITORY", "")
+          token = os.getenv("GITHUB_TOKEN", "")
+          headers = {"Accept": "application/vnd.github+json"}
+          if token:
+              headers["Authorization"] = f"Bearer {token}"
+
+          r = requests.get(f"https://api.github.com/repos/{repo}/releases", headers=headers, timeout=30)
+          if r.status_code != 200:
+              raise SystemExit(0)
+
+          for rel in r.json():
+              for asset in rel.get("assets", []):
+                  name = asset.get("name", "").lower()
+                  url = asset.get("url")
+                  if not url:
+                      continue
+                  if "malak" in name and name.endswith(".pth") and not pth_dst.exists():
+                      dl = requests.get(url, headers={**headers, "Accept": "application/octet-stream"}, timeout=120)
+                      if dl.status_code == 200:
+                          pth_dst.write_bytes(dl.content)
+                  elif "malak" in name and name.endswith(".index") and not idx_dst.exists():
+                      dl = requests.get(url, headers={**headers, "Accept": "application/octet-stream"}, timeout=120)
+                      if dl.status_code == 200:
+                          idx_dst.write_bytes(dl.content)
+          print(f"📦 RVC Ready: clean={Path('rvc/assets/weights/clean.pth').exists()} | malak={pth_dst.exists()}")
+          EOF
+
+      - name: "🎨🎙️ تفسير الآيات + رسم الشرائح + تطبيق البصمة الصوتية + إنتاج الريل"
         if: steps.check_schedule.outputs.should_run == 'true'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -158,6 +223,14 @@ jobs:
           FREESOUND_API_KEY: ${{ secrets.FREESOUND_API_KEY }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           HF_HARD_TIMEOUT_SEC: "105"
+          RVC_CLEAN_RATIO: "0.30"
+          RVC_MALAK_RATIO: "0.05"
+          RVC_MY_PITCH: "-4"
+          RVC_MALAK_PITCH: "6"
+          OMP_NUM_THREADS: "4"
+          MKL_NUM_THREADS: "4"
+          OPENBLAS_NUM_THREADS: "4"
+          NUMEXPR_NUM_THREADS: "4"
         run: |
           python - << 'PY'
           import json
@@ -190,17 +263,17 @@ jobs:
           if [ "${{ inputs.include_hawqala }}" != "true" ]; then
             EXTRA_FLAGS="$EXTRA_FLAGS --only-malak"
           fi
-          python -u scripts/daily_quran_reel.py \
+          python -u scripts/run_quran_reel_with_rvc.py \
             --preset "${{ inputs.preset || 'auto' }}" \
             --reciter "${{ inputs.reciter || 'auto' }}" \
             --surah "${{ inputs.surah || '0' }}" \
             --start-ayah "${{ inputs.start_ayah || '0' }}" \
             --sfx-vol "${{ inputs.sfx_vol || '0.24' }}" \
-            --target-dur "48" \
+            --target-dur "58" \
             $EXTRA_FLAGS \
             --out-prefix "daily_quran_reel"
 
-      - name: "📺 ضبط المدة (< 57ث) + نشر نسخة ملاك المعرفة على يوتيوب Shorts"
+      - name: "📺 نشر نسخة ملاك المعرفة على يوتيوب Shorts (بالسرعة الطبيعية)"
         if: steps.check_schedule.outputs.should_run == 'true'
         continue-on-error: true
         env:
@@ -211,47 +284,7 @@ jobs:
           TELEGRAM_REPORT_CHAT_ID: ${{ secrets.TELEGRAM_REPORT_CHAT_ID }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
-          python - << 'PY'
-          import subprocess
-          from pathlib import Path
-
-          src = Path("daily_quran_reel_malak.mp4")
-          yt_src = Path("daily_quran_reel_malak_yt.mp4")
-          r = subprocess.run(
-              ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(src)],
-              capture_output=True, text=True, check=True,
-          )
-          dur = float(r.stdout.strip())
-          print(f"⏱️ مدة الفيديو الأصلية: {dur:.2f} ثانية")
-
-          if dur > 57.0:
-              target = 56.0
-              speed = dur / target
-              rem = speed
-              tempos = []
-              while rem > 1.9:
-                  tempos.append("atempo=1.9")
-                  rem /= 1.9
-              tempos.append(f"atempo={rem:.4f}")
-              af = ",".join(tempos)
-              print(f"⚡ تسريع لطيف ({speed:.2f}x) ليصبح {target:.0f} ثانية بدون قص الآيات أو تغيير النبرة...")
-              subprocess.run([
-                  "ffmpeg", "-y", "-loglevel", "error", "-i", str(src),
-                  "-vf", f"setpts={1.0/speed:.6f}*PTS", "-af", af,
-                  "-c:v", "libx264", "-preset", "medium", "-crf", "24",
-                  "-maxrate", "950k", "-bufsize", "1900k", "-movflags", "+faststart",
-                  "-c:a", "aac", "-b:a", "128k", "-ar", "44100", str(yt_src)
-              ], check=True)
-          else:
-              print("✅ المدة أقل من 57 ثانية: سيتم الرفع كما هو بدون أي تسريع.")
-          PY
-
-          YT_FILE="daily_quran_reel_malak.mp4"
-          if [ -f "daily_quran_reel_malak_yt.mp4" ]; then
-            YT_FILE="daily_quran_reel_malak_yt.mp4"
-          fi
-          python -u scripts/youtube_publisher.py --video "$YT_FILE" --privacy "public"
-          rm -f "daily_quran_reel_malak_yt.mp4"
+          python -u scripts/youtube_publisher.py --video "daily_quran_reel_malak.mp4" --privacy "public"
 
       - name: "📣 نشر نسخة ملاك المعرفة على (فيسبوك + إنستغرام + تيك توك)"
         if: steps.check_schedule.outputs.should_run == 'true'
@@ -298,6 +331,7 @@ jobs:
       - name: "💾 حفظ سجل التدوير ومنع التكرار وفهرس البنك"
         if: steps.check_schedule.outputs.should_run == 'true'
         run: |
+          rm -rf rvc
           git config --global http.version HTTP/1.1
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -343,7 +377,7 @@ jobs:
           pip install -q requests gradio_client huggingface_hub pillow numpy opencv-python-headless
           for attempt in 1 2 3; do
             sudo apt-get clean
-            if sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg pango1.0-tools fonts-hosny-amiri tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara; then
+            if sudo-get_cmd=$(sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg pango1.0-tools fonts-hosny-amiri tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara); then
               break
             fi
             sleep 5
