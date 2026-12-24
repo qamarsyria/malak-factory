@@ -106,6 +106,19 @@
         "keywords_ar": "مشهد سينمائي لقصر فرعوني ضخم مبني من الحجر الرملي، يظهر فيه صف من الأعمدة الحجرية العملاقة بجانب نهر النيل تحت سماء ملبدة بغيوم رعدية داكنة وعواصف رملية، مع إضاءة درامية ناتجة عن البرق، دون وجود أي أص",
         "prompt_en": "Cinematic 9:16 vertical shot, IMAX 70mm, low-angle view of a colossal ancient Egyptian sandstone palace colonnade, massive stone pillars with intricate carvings, dark Nile river flowing in the background, ominous heavy thunderclouds overhead, swirling desert d"
       }
+    ],
+    "islamic_nimrod_babylon": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBH9rLWv3_Dn925JYqUqhhCMsJCCQsgACuSMAAmlsaFFOd4hJAzmloz0E",
+        "msg_id": 1151,
+        "duration": 8.0,
+        "source": "auto_wan22_14b",
+        "origin": "ai_drawn",
+        "audio_profile": "wind",
+        "md5": "506eb72623f3c0fd0bb1a33b41df9e6f",
+        "keywords_ar": "قلعة بابلية قديمة شاهقة مبنية من الطوب اللبن والحجارة ترتفع بحدة وسط سحب عاصفة داكنة تضيئها نيران المشاعل المتوهجة على طول الشرفات فوق سهول صحراوية تعصف بها الرياح، دون أشخاص، تصوير سينمائي واقعي بوضو",
+        "prompt_en": "Towering ancient Babylonian mudbrick and stone fortress rising starkly into dark rolling storm clouds lit by fierce torch fires along the battlements across windswept desert plains, no people, shot on IMAX 70mm film ARRI Alexa 65 low-angle monumental camera, t"
+      }
     ]
   },
   "last_update_id": 0,
