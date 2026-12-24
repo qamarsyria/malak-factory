@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scripts/run_quran_reel_with_rvc.py — تشغيل الريل القرآني مع بصمات RVC + معالجة صوتية + حماية كاملة ضد توقف الشرائح."""
+"""scripts/run_quran_reel_with_rvc.py — تشغيل الريل القرآني مع بصمات RVC + معالجة صوتية + حماية الشرائح وتوافق FFmpeg."""
 import os
 import random
 import shutil
@@ -20,6 +20,31 @@ dqr.AYAH_SCENE_PROFILES["cosmos"]["fallback_themes"] = ["stories", "apocalypse_s
 
 _ORIG_RENDER_HEADER = dqr._render_header_png
 _ORIG_FETCH_CLIPS = dqr._fetch_clips
+_ORIG_RUN = dqr._run
+
+
+def _ffmpeg_supports_fps_mode() -> bool:
+    try:
+        out = subprocess.run(["ffmpeg", "-h", "full"], capture_output=True, text=True, timeout=10).stdout
+        return "-fps_mode" in (out or "")
+    except Exception:
+        return False
+
+
+_HAS_FPS_MODE = _ffmpeg_supports_fps_mode()
+
+
+def _patched_run(cmd: list[str], timeout: int = 60):
+    fixed_cmd = list(cmd)
+    if not _HAS_FPS_MODE and "-fps_mode" in fixed_cmd:
+        fixed_cmd = ["-vsync" if x == "-fps_mode" else x for x in fixed_cmd]
+    try:
+        return _ORIG_RUN(fixed_cmd, timeout=timeout)
+    except subprocess.CalledProcessError as e:
+        err_txt = (e.stderr or "").strip()
+        if err_txt:
+            print(f"❌ [FFmpeg Error] {err_txt[-900:]}", flush=True)
+        raise
 
 
 def _make_starry_fallback_mp4(out_mp4: Path, dur: float = 4.5) -> Path:
@@ -40,7 +65,6 @@ def _make_starry_fallback_mp4(out_mp4: Path, dur: float = 4.5) -> Path:
         sz = rng.choice([1, 1, 1, 2])
         col = rng.choice([(255, 250, 220), (210, 225, 255), (245, 230, 180)])
         draw.ellipse([x - sz, y - sz, x + sz, y + sz], fill=col)
-    # تلال صحراوية داكنة صامتة أسفل السماء
     pts = [(0, H), (0, int(H * 0.80))]
     for x in range(0, W + 40, 40):
         pts.append((x, int(H * 0.80 + rng.randint(-18, 18))))
@@ -72,13 +96,12 @@ def _safe_fetch_clips(*args, **kwargs):
     work_dir = kwargs.get("work_dir") if "work_dir" in kwargs else args[2]
     is_ist = bool(plan.get("is_istiadha") or plan.get("ayah") == 0)
 
-    # محاولة إعادة استخدام شريحة مناسبة من بنك تلجرام بتجاهل سجل المنع القديم عند الطوارئ
     if len(args) >= 12 and not kwargs:
         args_rec = list(args)
-        args_rec[6] = set()   # stock_hist_fids
-        args_rec[7] = set()   # u_hashes
+        args_rec[6] = set()
+        args_rec[7] = set()
         if len(args_rec) >= 14:
-            args_rec[13] = False  # allow_ai=False لسرعة السحب من البنك فقط
+            args_rec[13] = False
         recycled = _ORIG_FETCH_CLIPS(*args_rec)
         if recycled:
             print(f"   ♻️ [تدوير ذكي] أُعيد استخدام شريحة مطابقة من المخزن ({plan.get('theme')}).", flush=True)
@@ -167,6 +190,7 @@ def _patched_render_header_png(surah_name: str, reciter_name: str, out_png: Path
     return _ORIG_RENDER_HEADER(surah_name, reciter_name, out_png)
 
 
+dqr._run = _patched_run
 dqr._fetch_clips = _safe_fetch_clips
 dqr._render_header_png = _patched_render_header_png
 
