@@ -2,8 +2,8 @@
   "version": 11,
   "total_clips": 140,
   "gemini_custom_count": 8,
-  "existing_in_telegram": 11,
-  "pending_count": 129,
+  "existing_in_telegram": 12,
+  "pending_count": 128,
   "pending_tags": [
     "world_enchanted_forest",
     "world_crystal_waterfall",
@@ -37,7 +37,6 @@
     "islamic_fire_to_roses",
     "islamic_stone_well",
     "islamic_river_basket",
-    "islamic_hellfire_black_darkness",
     "islamic_hellfire_sparks_smoke",
     "islamic_hellfire_chains_abyss",
     "islamic_hellfire_faces_tar",
