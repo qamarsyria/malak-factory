@@ -1,31 +1,30 @@
-name: 🎯☕ تحريك Jhad10 (تخفيف الشيب طبيعياً + شرب القهوة)
+name: 👧🌹🦋 تحريك البنت (بتلات الورد + فراشة حقيقية)
 
 on:
   workflow_dispatch:
     inputs:
       image_path:
-        description: 'مسار الصورة في المستودع'
+        description: 'مسار صورة البنت في المستودع'
         required: true
-        default: 'assets/characters/Jhad10.jpg'
-      gray_hair_mode:
-        description: 'تخفيف الشيب في الرأس واللحية'
+        default: 'assets/characters/girl.jpg'
+      scene_prep:
+        description: 'تجهيز الكادر قبل التحريك'
         required: true
-        default: 'subtle_reduce'
+        default: 'direct_original'
         type: choice
         options:
-          - subtle_reduce
-          - mostly_dark
-          - keep_original
+          - direct_original
+          - extend_for_arms
       motion_preset:
-        description: 'نوع الحركة'
+        description: 'تفاصيل الحركة'
         required: true
-        default: 'drink_coffee_glass'
+        default: 'petals_rain_butterfly'
         type: choice
         options:
-          - drink_coffee_glass
-          - lively_natural_charisma
+          - petals_rain_butterfly
+          - subtle_arms_butterfly
       aspect_mode:
-        description: 'الأبعاد (keep_original = نفس أبعاد صورتك بدون قص)'
+        description: 'الأبعاد (يفضل keep_original لكي لا تنقص اليدان أفقياً)'
         required: true
         default: 'keep_original'
         type: choice
@@ -38,7 +37,7 @@ on:
         default: '0'
 
 jobs:
-  animate-exact-face:
+  animate-exact-girl:
     runs-on: ubuntu-22.04
     timeout-minutes: 30
 
@@ -62,7 +61,7 @@ jobs:
           pip install -q requests "Pillow>=10.0.0,<11.0.0" \
             "huggingface_hub>=0.24.0,<1.0.0" "gradio_client>=1.10.0,<2.0.0"
 
-      - name: Natural Gray Reduction + Lively Coffee Animation
+      - name: Animate Girl with Rose Petals & Real Butterfly
         env:
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -72,21 +71,21 @@ jobs:
           TELEGRAM_BANK_CHAT_ID: ${{ secrets.TELEGRAM_BANK_CHAT_ID }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           IMAGE_PATH: ${{ github.event.inputs.image_path }}
-          GRAY_HAIR_MODE: ${{ github.event.inputs.gray_hair_mode }}
+          SCENE_PREP: ${{ github.event.inputs.scene_prep }}
           MOTION_PRESET: ${{ github.event.inputs.motion_preset }}
           ASPECT_MODE: ${{ github.event.inputs.aspect_mode }}
           USER_SEED: ${{ github.event.inputs.seed }}
         run: |
           mkdir -p out_face
           python - << 'EOF'
-          import os, io, re, sys, base64, random, inspect, pathlib, subprocess
+          import os, re, sys, base64, random, inspect, pathlib, subprocess
           from concurrent.futures import ThreadPoolExecutor
           import requests
           from PIL import Image, ImageOps
           from huggingface_hub import InferenceClient
           from gradio_client import Client as GradioClient, handle_file as gradio_handle_file
 
-          img_rel = os.getenv("IMAGE_PATH", "assets/characters/Jhad10.jpg").strip()
+          img_rel = os.getenv("IMAGE_PATH", "assets/characters/girl.jpg").strip()
           src_path = pathlib.Path(img_rel)
           if not src_path.exists() and src_path.parent.exists():
               matches = [p for p in src_path.parent.iterdir() if p.name.lower() == src_path.name.lower()]
@@ -96,8 +95,8 @@ jobs:
               print(f"❌ الصورة غير موجودة في: {img_rel}")
               sys.exit(1)
 
-          gray_mode = os.getenv("GRAY_HAIR_MODE", "subtle_reduce")
-          motion_key = os.getenv("MOTION_PRESET", "drink_coffee_glass")
+          scene_prep = os.getenv("SCENE_PREP", "direct_original")
+          motion_key = os.getenv("MOTION_PRESET", "petals_rain_butterfly")
           aspect_mode = os.getenv("ASPECT_MODE", "keep_original")
           raw_seed = int(os.getenv("USER_SEED", "0") or 0)
           seed_val = raw_seed if raw_seed > 0 else random.randint(100, 999999)
@@ -109,7 +108,7 @@ jobs:
           raw_hf = (os.getenv("HF_TOKENS", "") + "," + os.getenv("HF_TOKEN", "")).strip()
           HF_TOKENS = list(dict.fromkeys(t.strip() for t in re.split(r"[\s,;]+", raw_hf) if t.strip()))
           random.shuffle(HF_TOKENS)
-          print(f"📸 الصورة: {src_path} | ✂️ الشيب: {gray_mode} | 🎲 Seed={seed_val}", flush=True)
+          print(f"📸 الصورة: {src_path} | 🖼️ التجهيز: {scene_prep} | 🎲 Seed={seed_val}", flush=True)
 
           prep_img = pathlib.Path("out_face/input_clean.png")
           with Image.open(src_path) as im:
@@ -158,29 +157,20 @@ jobs:
               return None
 
           # =========================================================
-          # 1) تعديل الشيب بشكل طبيعي ومنطقي (بدون تغيير الملامح أبداً)
+          # 1) تجهيز الكادر (اختياري فقط إذا كانت الصورة قريبة للوجه)
           # =========================================================
           work_img = prep_img
-          gray_note = "أصلي"
+          prep_note = "الصورة الأصلية 100%"
           dead_tokens = set()
 
-          if gray_mode != "keep_original":
-              if gray_mode == "subtle_reduce":
-                  gray_prompt = (
-                      "Edit ONLY the hair and beard color subtly: reduce the gray and white hairs on his head and beard by about 65% into natural soft dark espresso-brown hair, "
-                      "while keeping a few subtle natural silver/salt-and-pepper strands so it looks 100% authentic, un-dyed, and realistic (NOT jet-black dyed, NOT artificial). "
-                      "Strictly keep the EXACT same person, exact face structure, wrinkles, eyes, nose, eyebrows, expression, lighting, clothing, and background completely unchanged."
-                  )
-              else:
-                  gray_prompt = (
-                      "Edit ONLY the hair and beard color naturally: reduce almost all gray hairs (about 85%) on his head and beard into natural matte dark brown-black hair with soft realistic hair texture (NOT glossy, NOT pitch-black painted, NOT artificial). "
-                      "Strictly keep the EXACT same person, exact face structure, skin age, eyes, expression, lighting, clothing, and background completely unchanged."
-                  )
-
-              edited_img = pathlib.Path("out_face/hair_edited.png")
+          if scene_prep == "extend_for_arms":
+              prep_prompt = (
+                  "Zoom out slightly and extend the background and framing naturally around the young girl so her upper body and space on both left and right sides are visible for her arms to stretch out horizontally. "
+                  "Strictly preserve the EXACT same little girl, exact face, eyes, nose, lips, expression, hair, clothing, lighting, and natural background seamlessly unchanged."
+              )
+              edited_img = pathlib.Path("out_face/framed_girl.png")
               retouched = False
 
-              # أولاً: Gemini Image Edit
               if GEMINI_KEYS:
                   with open(prep_img, "rb") as f:
                       b64 = base64.b64encode(f.read()).decode("ascii")
@@ -190,7 +180,7 @@ jobs:
                               r = requests.post(
                                   f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent?key={key}",
                                   json={
-                                      "contents": [{"parts": [{"inlineData": {"mimeType": "image/png", "data": b64}}, {"text": gray_prompt}]}],
+                                      "contents": [{"parts": [{"inlineData": {"mimeType": "image/png", "data": b64}}, {"text": prep_prompt}]}],
                                       "generationConfig": {"responseModalities": ["TEXT", "IMAGE"]},
                                   },
                                   timeout=55,
@@ -204,8 +194,8 @@ jobs:
                                           with Image.open(tmp) as eim:
                                               eim.convert("RGB").resize((rw, rh), Image.Resampling.LANCZOS).save(edited_img, "PNG")
                                           retouched = True
-                                          gray_note = f"تخفيف طبيعي ({model_id})"
-                                          print(f"✅ تم تخفيف الشيب عبر {model_id}", flush=True)
+                                          prep_note = f"توسيع الكادر ({model_id})"
+                                          print(f"✅ تم توسيع الكادر عبر {model_id}", flush=True)
                                           break
                               if retouched or r.status_code in (400, 404):
                                   break
@@ -214,7 +204,6 @@ jobs:
                       if retouched:
                           break
 
-              # ثانياً: FLUX.1-Kontext-Dev (حافظ ممتاز للملامح)
               if not retouched:
                   for tok in HF_TOKENS + [None]:
                       if tok and tok in dead_tokens:
@@ -238,7 +227,7 @@ jobs:
                                   if pn in ("image", "input_image", "img"):
                                       kw[p["parameter_name"]] = gradio_handle_file(str(prep_img))
                                   elif pn in ("prompt", "instruction", "caption"):
-                                      kw[p["parameter_name"]] = gray_prompt
+                                      kw[p["parameter_name"]] = prep_prompt
                                   elif pn == "seed":
                                       kw[p["parameter_name"]] = seed_val
                                   elif pn in ("randomize_seed", "random_seed"):
@@ -250,13 +239,13 @@ jobs:
                               ex = ThreadPoolExecutor(max_workers=1)
                               try:
                                   res = ex.submit(lambda c=cl, k=kw, e=ep: c.predict(**k, api_name=e)).result(timeout=95)
-                                  m = extract_media(res, pathlib.Path("out_face"), "kontext_hair")
+                                  m = extract_media(res, pathlib.Path("out_face"), "kontext_frame")
                                   if m and m.exists():
                                       with Image.open(m) as eim:
                                           eim.convert("RGB").resize((rw, rh), Image.Resampling.LANCZOS).save(edited_img, "PNG")
                                       retouched = True
-                                      gray_note = f"تخفيف طبيعي ({sp})"
-                                      print(f"✅ تم تخفيف الشيب عبر {sp}", flush=True)
+                                      prep_note = f"توسيع الكادر ({sp})"
+                                      print(f"✅ تم توسيع الكادر عبر {sp}", flush=True)
                                       break
                               finally:
                                   ex.shutdown(wait=False, cancel_futures=True)
@@ -271,10 +260,9 @@ jobs:
               if retouched and edited_img.exists():
                   work_img = edited_img
               else:
-                  gray_note = "تعذر تعديل الشيب فاستخدمنا الأصل"
-                  print("⚠️ لم يتوفر رصيد لتعديل الشيب، سيتم المتابعة بالصورة الأصلية.", flush=True)
+                  prep_note = "استخدمنا الأصل مباشرة"
+                  print("⚠️ لم يتوفر رصيد لتوسيع الكادر، سيتم التحريك مباشرة على الصورة الأصلية.", flush=True)
 
-          # إرسال معاينة الصورة المعدّلة إلى تيليجرام المخزن
           bot = os.getenv("TELEGRAM_BOT_TOKEN", "")
           bank_chat = (os.getenv("TELEGRAM_BANK_CHAT_ID") or "").strip()
           chat = bank_chat or os.getenv("TELEGRAM_CHAT_ID", "")
@@ -282,32 +270,35 @@ jobs:
               with open(work_img, "rb") as pf:
                   requests.post(
                       f"https://api.telegram.org/bot{bot}/sendPhoto",
-                      data={"chat_id": chat, "caption": f"🖼️ معاينة تخفيف الشيب الطبيعي ({gray_note})"},
+                      data={"chat_id": chat, "caption": f"🖼️ معاينة الكادر قبل التحريك ({prep_note})"},
                       files={"photo": pf},
                       timeout=45,
                   )
 
           # =========================================================
-          # 2) التحريك الحيوي وشرب القهوة بالكاسة الشفافة
+          # 2) تحريك البنت بأدق التفاصيل + بتلات ورد + فراشة حقيقية
           # =========================================================
           PROMPTS = {
-              "drink_coffee_glass": (
-                  "Strictly preserve the exact face, facial features, hair color, beard color, eyes, eyebrows, nose, and clothing of the man in the input image. "
-                  "Fluid, lively, completely natural human movement, relaxed shoulders and realistic head micro-movements, natural eye blinks and warm calm charisma: "
-                  "his hand naturally rises into frame holding a transparent clear glass cup filled with rich dark black coffee (with dark espresso-brown coffee and delicate rising warm steam clearly visible through the clear glass), "
-                  "he smoothly brings the clear glass cup to his lips, takes a calm natural sip of coffee, then gently lowers the glass slightly with a subtle relaxed expression, lifelike 24fps cinema motion."
+              "petals_rain_butterfly": (
+                  "Strictly preserve the exact face, facial features, eyes, eyebrows, nose, lips, cheeks, skin tone, hair, and clothing of the young girl in the input image with 100% identity consistency. "
+                  "Fluid, completely natural lifelike movement: the little girl joyfully raises both of her arms outward horizontally to the sides with open hands and palms turned gently upward, softly moving her arms and swaying lightly as if playing in falling rain. "
+                  "Instead of water rain, delicate real soft pink and red rose petals gently drift and fall downward all around her through the air like gentle rain, with realistic depth and soft motion. "
+                  "A real natural monarch-like butterfly with realistic textured wings flutters smoothly into frame and gently lands and perches calmly on one of her open outstretched hands, delicately flexing its wings. "
+                  "She has natural eye blinks, a soft innocent happy expression, subtle hair movement in a gentle breeze, realistic shadows and lighting, lifelike 24fps cinema realism."
               ),
-              "lively_natural_charisma": (
-                  "Strictly preserve the exact face, identity, hair, beard, and clothing of the man in the input image. "
-                  "Fluid, lively, expressive human movement (never stiff or robotic): natural relaxed breathing, subtle head tilt, natural eye blinks, "
-                  "warm charismatic micro-smile, gentle breeze moving hair slightly, lifelike 24fps film motion."
+              "subtle_arms_butterfly": (
+                  "Strictly preserve the exact face, facial features, eyes, nose, lips, hair, and clothing of the young girl in the input image with zero face change. "
+                  "Gentle realistic motion: she smoothly raises both arms horizontally to the sides with palms slightly upward, gently catching falling real rose petals drifting down around her like soft rain. "
+                  "A small real natural butterfly flies softly in and lands gently on her open hand, slowly opening and closing its wings. "
+                  "Natural eye blinks, subtle breathing, calm joyful expression, soft breeze moving hair strands slightly, lifelike 24fps film realism."
               ),
           }
           NEG_PROMPT = (
-              "robotic, stiff, frozen, statue, mannequin, unnatural jerk, opaque mug, ceramic cup, white cup, paper cup, water, "
-              "turning hair white, extra gray hair, face change, identity change, different person, face morphing, distorted eyes, deformed hand, extra fingers, blurry face, cartoon, anime"
+              "face change, identity change, different child, older person, face morphing, distorted face, distorted eyes, "
+              "stiff, robotic, frozen, mannequin, water rain, water droplets, umbrella, plastic flowers, giant butterfly, CGI butterfly, glowing butterfly, "
+              "deformed hands, extra fingers, missing fingers, fused fingers, deformed arms, extra arms, blurry face, cartoon, anime, 3d render"
           )
-          motion_prompt = PROMPTS.get(motion_key, PROMPTS["drink_coffee_glass"])
+          motion_prompt = PROMPTS.get(motion_key, PROMPTS["petals_rain_butterfly"])
 
           I2V_SPACES = [
               "zerogpu-aoti/wan2-2-fp8da-aoti-faster",
@@ -422,7 +413,7 @@ jobs:
               print("❌ كل محركات I2V مشغولة حالياً.")
               sys.exit(1)
 
-          final_mp4 = pathlib.Path("out_face/Jhad10_coffee.mp4")
+          final_mp4 = pathlib.Path("out_face/girl_petals_butterfly.mp4")
           subprocess.run([
               "ffmpeg", "-y", "-loglevel", "error",
               "-i", str(raw_vid),
@@ -436,7 +427,7 @@ jobs:
                   f"https://api.telegram.org/bot{bot}/sendVideo",
                   data={
                       "chat_id": chat,
-                      "caption": f"☕🎯 Jhad10.jpg ({gray_note} | {used_engine} | seed={seed_val})",
+                      "caption": f"👧🌹🦋 {src_path.name} ({prep_note} | {used_engine} | seed={seed_val})",
                       "supports_streaming": "true",
                   },
                   files={"video": vf},
