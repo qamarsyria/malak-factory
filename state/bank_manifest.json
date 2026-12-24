@@ -2,8 +2,8 @@
   "version": 11,
   "total_clips": 140,
   "gemini_custom_count": 8,
-  "existing_in_telegram": 9,
-  "pending_count": 131,
+  "existing_in_telegram": 11,
+  "pending_count": 129,
   "pending_tags": [
     "world_enchanted_forest",
     "world_crystal_waterfall",
@@ -30,7 +30,6 @@
     "islamic_paradise_gates",
     "islamic_martyrs_ascension",
     "islamic_bilqis_sheba",
-    "islamic_ababil_elephant",
     "islamic_cave_sleepers",
     "islamic_sea_parting",
     "islamic_ark_flood",
@@ -134,8 +133,7 @@
     "islamic_q_s21_a69_sub1",
     "islamic_story_s7_a134",
     "islamic_story_s21_a83",
-    "islamic_story_s21_a86",
-    "islamic_q_s44_a47_sub1"
+    "islamic_story_s21_a86"
   ],
   "items": [
     {
