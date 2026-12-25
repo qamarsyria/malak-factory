@@ -2,8 +2,8 @@ name: 📅 اليوميات (Daily Content)
 
 on:
   schedule:
-    # يعمل الساعة 06:45 مساءً بتوقيت دمشق (15:45 UTC) — ويفحص فارق 62 ساعة + 24 ساعة عن ريل القرآن
-    - cron: '45 15 * * *'
+    # يعمل الساعة 01:30 ظهراً بتوقيت دمشق (10:30 UTC) — ويفحص فارق 62 ساعة + 24 ساعة عن ريل القرآن
+    - cron: '30 10 * * *'
   workflow_dispatch:
     inputs:
       content_type:
@@ -20,11 +20,12 @@ on:
           - dua
 
 env:
-  AUTO_PUBLISH: "true"
+  # متوقف مؤقتاً للتجربة على تلجرام فقط كما طلبت
+  AUTO_PUBLISH: "false"
 
 jobs:
   produce:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 90
     permissions:
       contents: write
@@ -53,7 +54,6 @@ jobs:
           now_dt = datetime.datetime.utcnow()
           should_run = True
 
-          # 1) فحص مرور 62 ساعة على آخر يوميات
           daily_p = Path("state/daily_state.json")
           if daily_p.exists():
               try:
@@ -70,7 +70,6 @@ jobs:
               except Exception as e:
                   print(f"⚠️ تعذر قراءة daily_state.json: {e}")
 
-          # 2) فحص فارق 24 ساعة على الأقل عن ريل القرآن
           if should_run:
               quran_p = Path("state/quran_daily_state.json")
               if quran_p.exists():
@@ -103,13 +102,78 @@ jobs:
         if: steps.check_schedule.outputs.should_run == 'true'
         run: |
           sudo apt-get update && sudo apt-get install -y --no-install-recommends \
-            ffmpeg fonts-hosny-amiri espeak-ng libespeak-ng1 \
+            ffmpeg git wget fonts-hosny-amiri espeak-ng libespeak-ng1 \
             libraqm-dev libfribidi-dev libharfbuzz-dev
-          pip install --upgrade pip
-          pip install "numpy<2" requests edge-tts pillow arabic-reshaper python-bidi \
+          pip install "pip<24.1" "setuptools<81"
+          pip install "numpy==1.26.4" requests edge-tts pillow arabic-reshaper python-bidi \
             huggingface_hub quranic-phonemizer datasets \
             opencv-python-headless onnxruntime "gradio_client>=1.10.0,<2.0.0"
           pip install --force-reinstall phonemizer==3.2.1
+
+      - name: "🎙️ تجهيز محرك RVC وبصمتك (للأذكار وآية وحكاية)"
+        if: steps.check_schedule.outputs.should_run == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
+        run: |
+          pip install -q torch==2.5.0 torchvision==0.20.0 torchaudio==2.5.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q scipy librosa==0.10.2 soundfile transformers==4.39.3 av praat-parselmouth faiss-cpu==1.7.3 pyworld torchcrepe omegaconf ffmpeg-python
+          pip install -q fairseq==0.12.2 || echo "⚠️ fairseq skipped"
+
+          rm -rf rvc
+          git clone --depth 1 https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI.git rvc
+          cd rvc
+          grep -rl "torch.load(" --include="*.py" . | xargs -r sed -i 's/torch\.load(\([^)]*\)map_location="cpu")/torch.load(\1map_location="cpu", weights_only=False)/g'
+          mkdir -p assets/hubert_base assets/rmvpe assets/weights assets/pretrained_v2
+          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base/config.json -O assets/hubert_base/config.json
+          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base/preprocessor_config.json -O assets/hubert_base/preprocessor_config.json
+          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base/pytorch_model.bin -O assets/hubert_base/pytorch_model.bin
+          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/rmvpe.pt -O assets/rmvpe/rmvpe.pt
+          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/pretrained_v2/f0G48k.pth -O assets/pretrained_v2/f0G48k.pth
+          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/pretrained_v2/f0D48k.pth -O assets/pretrained_v2/f0D48k.pth
+
+          wget -q https://github.com/qamarsyria/malak-factory/releases/download/v4.0-clean/my_clean_voice.pth -O assets/weights/clean.pth
+          wget -q https://github.com/qamarsyria/malak-factory/resolve/main/clean.index -O clean.index 2>/dev/null || \
+          wget -q https://github.com/qamarsyria/malak-factory/releases/download/v4.0-clean/added_my_clean_voice.index -O clean.index
+          cd ..
+
+          [ -f "malak_voice.pth" ] && cp -f "malak_voice.pth" "rvc/assets/weights/malak.pth"
+          [ -f "added_malak_voice.index" ] && cp -f "added_malak_voice.index" "rvc/malak.index"
+
+          python - <<'EOF'
+          import os, requests
+          from pathlib import Path
+
+          pth_dst = Path("rvc/assets/weights/malak.pth")
+          idx_dst = Path("rvc/malak.index")
+          if pth_dst.exists() and idx_dst.exists():
+              raise SystemExit(0)
+
+          repo = os.getenv("GITHUB_REPOSITORY", "")
+          token = os.getenv("GITHUB_TOKEN", "")
+          headers = {"Accept": "application/vnd.github+json"}
+          if token:
+              headers["Authorization"] = f"Bearer {token}"
+
+          r = requests.get(f"https://api.github.com/repos/{repo}/releases", headers=headers, timeout=30)
+          if r.status_code != 200:
+              raise SystemExit(0)
+
+          for rel in r.json():
+              for asset in rel.get("assets", []):
+                  name = asset.get("name", "").lower()
+                  url = asset.get("url")
+                  if not url:
+                      continue
+                  if "malak" in name and name.endswith(".pth") and not pth_dst.exists():
+                      dl = requests.get(url, headers={**headers, "Accept": "application/octet-stream"}, timeout=120)
+                      if dl.status_code == 200:
+                          pth_dst.write_bytes(dl.content)
+                  elif "malak" in name and name.endswith(".index") and not idx_dst.exists():
+                      dl = requests.get(url, headers={**headers, "Accept": "application/octet-stream"}, timeout=120)
+                      if dl.status_code == 200:
+                          idx_dst.write_bytes(dl.content)
+          print(f"📦 RVC Ready: clean={Path('rvc/assets/weights/clean.pth').exists()} | malak={pth_dst.exists()}")
+          EOF
 
       - name: Fetch All Libraries (Fiqh, Hadith, Quran, Adhkar)
         if: steps.check_schedule.outputs.should_run == 'true'
@@ -143,6 +207,11 @@ jobs:
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           TTS_ENGINE: "1"
           ENABLE_EN_SUBTITLES: "1"
+          ENABLE_ADHKAR_RVC: "1"
+          RVC_MY_PITCH: "auto"
+          RVC_MOSQUE_REVERB: "0.26"
+          OMP_NUM_THREADS: "4"
+          MKL_NUM_THREADS: "4"
         run: |
           python -u scripts/story_audio.py \
             "${{ steps.gen.outputs.EP_FILE }}" \
@@ -155,6 +224,7 @@ jobs:
         if: steps.check_schedule.outputs.should_run == 'true' && steps.aud.outcome == 'success'
         env:
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           SHARE_EPISODE_MEDIA: "1"
@@ -176,6 +246,7 @@ jobs:
         if: steps.check_schedule.outputs.should_run == 'true' && steps.aud.outcome == 'success'
         env:
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           SHARE_EPISODE_MEDIA: "1"
@@ -233,129 +304,13 @@ jobs:
             python -c "import json, sys; d=json.loads(sys.argv[1]); assert d.get('ok'), f'Telegram Error: {d}'; print('✅ تم الرفع:', d['result']['message_id'])" "$RESP"
           }
 
-          upload_tg "videos/${{ steps.gen.outputs.EP_NAME }}_yt.mp4" "yt" "نسخة اليوتيوب (مضبوطة التلاوة والصوت)"
-          upload_tg "videos/${{ steps.gen.outputs.EP_NAME }}_social.mp4" "social" "نسخة فيسبوك/تيك توك"
-
-          python - << 'EOF'
-          import os, json, re, html, random, requests
-
-          meta_path = f"out/{os.getenv('EP_NAME', '')}_yt_meta.json"
-          ep_path = os.getenv("EP_FILE", "")
-          bot_token = os.getenv("TELEGRAM_BOT_TOKEN", "")
-          chat_id = os.getenv("TELEGRAM_CHAT_ID", "")
-
-          raw_title = "مقطع ديني يومي"
-          raw_type = "general"
-          text_parts = []
-
-          def collect_text(obj):
-              if isinstance(obj, str):
-                  s = obj.strip()
-                  if len(s) > 8 and not s.startswith(("http", "/", "out/", "assets/")):
-                      text_parts.append(s)
-              elif isinstance(obj, dict):
-                  for k, v in obj.items():
-                      if k not in ("audio", "video", "image", "path", "file"):
-                          collect_text(v)
-              elif isinstance(obj, list):
-                  for item in obj:
-                      collect_text(item)
-
-          for path in (meta_path, ep_path):
-              if path and os.path.exists(path):
-                  try:
-                      with open(path, encoding="utf-8") as f:
-                          data = json.load(f)
-                      if isinstance(data, dict):
-                          raw_title = data.get("title") or raw_title
-                          raw_type = data.get("content_type") or data.get("type") or raw_type
-                      collect_text(data)
-                  except Exception:
-                      pass
-
-          snippet = " ".join(text_parts)[:1200]
-          keys = [k.strip() for k in re.split(r"[,\s]+", os.getenv("GEMINI_API_KEYS", "")) if k.strip()]
-          random.shuffle(keys)
-
-          seo = None
-          if keys:
-              prompt = (
-                  "أنت خبير سيو (SEO) للمحتوى الديني الإسلامي على يوتيوب شورتس وتيك توك وريلز.\n"
-                  f"النوع: {raw_type} | العنوان الأولي: {raw_title}\n"
-                  f"محتوى المقطع: {snippet}\n\n"
-                  "أرجع JSON فقط بدون أي كلام إضافي:\n"
-                  "{\n"
-                  '  "yt_title": "عنوان بحث قوي ليوتيوب شورتس (أقل من 55 حرفاً، كلمات يبحث عنها الناس، بدون كذب أو تهويل)",\n'
-                  '  "social_title": "جملة خطاف جذابة لتيك توك وفيسبوك (أقل من 60 حرفاً)",\n'
-                  '  "description": "سطران فيهما خلاصة الفائدة + دعوة لطيفة للمشاركة كصدقة جارية أو الصلاة على النبي ﷺ",\n'
-                  '  "hashtags": ["#وسم1", "#وسم2", "#وسم3", "#وسم4"]\n'
-                  "}"
-              )
-              payload = {
-                  "contents": [{"parts": [{"text": prompt}]}],
-                  "generationConfig": {"temperature": 0.4, "responseMimeType": "application/json"},
-              }
-              models = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"]
-              for key in keys[:2]:
-                  for model in models:
-                      try:
-                          r = requests.post(
-                              f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}",
-                              json=payload, timeout=20
-                          )
-                          if r.status_code == 200:
-                              txt = r.json()["candidates"][0]["content"]["parts"][0]["text"]
-                              txt = re.sub(r"^```json\s*|\s*```$", "", txt.strip())
-                              parsed = json.loads(txt)
-                              if parsed.get("yt_title") and isinstance(parsed.get("hashtags"), list):
-                                  seo = parsed
-                                  break
-                      except Exception:
-                          continue
-                  if seo:
-                      break
-
-          if not seo:
-              seo = {
-                  "yt_title": str(raw_title)[:58],
-                  "social_title": str(raw_title)[:60],
-                  "description": "شارك المقطع مع من تحب لعلّه يكون صدقة جارية لك 🤍\nصلّ على النبي ﷺ في التعليقات.",
-                  "hashtags": ["#إسلاميات", "#تذكير", "#قرآن", "#حديث"],
-              }
-
-          tags = " ".join(str(t) for t in seo["hashtags"][:4])
-          yt_title = html.escape(str(seo["yt_title"]).strip())
-          yt_body = html.escape(f"{str(seo['description']).strip()}\n\n{tags} #Shorts")
-          soc_body = html.escape(f"{str(seo['social_title']).strip()}\n\n{str(seo['description']).strip()}\n\n{tags}")
-
-          msg = (
-              "📋 <b>بيانات النشر الجاهزة (اضغط على النص للنسخ فوراً):</b>\n\n"
-              "🔴 <b>عنوان يوتيوب شورتس:</b>\n"
-              f"<code>{yt_title}</code>\n\n"
-              "🔴 <b>وصف وهاشتاجات يوتيوب:</b>\n"
-              f"<pre>{yt_body}</pre>\n\n"
-              "⚫ <b>وصف وهاشتاجات تيك توك وفيسبوك ريلز:</b>\n"
-              f"<pre>{soc_body}</pre>"
-          )
-
-          try:
-              resp = requests.post(
-                  f"https://api.telegram.org/bot{bot_token}/sendMessage",
-                  json={"chat_id": chat_id, "text": msg, "parse_mode": "HTML"},
-                  timeout=15
-              )
-              print("📋 بطاقة SEO:", resp.status_code)
-          except Exception as e:
-              print("⚠️ تعذر إرسال بطاقة SEO:", e)
-          EOF
+          upload_tg "videos/${{ steps.gen.outputs.EP_NAME }}_yt.mp4" "yt" "نسخة اليوتيوب"
+          upload_tg "videos/${{ steps.gen.outputs.EP_NAME }}_social.mp4" "social" "نسخة فيسبوك/إنستغرام/تيك توك"
 
       - name: Publish to YouTube
         if: steps.check_schedule.outputs.should_run == 'true' && steps.vid_yt.outcome == 'success' && env.AUTO_PUBLISH == 'true'
         continue-on-error: true
         env:
-          YT_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID || secrets.YT_CLIENT_ID }}
-          YT_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET || secrets.YT_CLIENT_SECRET }}
-          YT_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN || secrets.YT_REFRESH_TOKEN }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID || secrets.YT_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET || secrets.YT_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN || secrets.YT_REFRESH_TOKEN }}
@@ -366,16 +321,18 @@ jobs:
               "out/${{ steps.gen.outputs.EP_NAME }}_yt_meta.json"
           fi
 
-      - name: Publish to Facebook & TikTok (Zernio)
+      - name: Publish to Facebook, Instagram & TikTok (Buffer)
         if: steps.check_schedule.outputs.should_run == 'true' && steps.vid_soc.outcome == 'success' && env.AUTO_PUBLISH == 'true'
         continue-on-error: true
         env:
-          ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
-          if [ -n "$ZERNIO_API_KEY" ] && [ -f scripts/publish_zernio.py ]; then
-            python -u scripts/publish_zernio.py \
-              "videos/${{ steps.gen.outputs.EP_NAME }}_social.mp4" \
-              "out/${{ steps.gen.outputs.EP_NAME }}_social_meta.json"
+          if [ -n "$BUFFER_API_KEY" ] && [ -f scripts/buffer_publisher.py ]; then
+            python -u scripts/buffer_publisher.py \
+              --video "videos/${{ steps.gen.outputs.EP_NAME }}_social.mp4" \
+              --meta "out/${{ steps.gen.outputs.EP_NAME }}_social_meta.json"
           fi
 
       - name: Cleanup and Save State
@@ -391,7 +348,7 @@ jobs:
               p.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
           PY
 
-          rm -rf videos out data/daily/generated data/libraries
+          rm -rf videos out data/daily/generated data/libraries rvc
 
           git config --global http.version HTTP/1.1
           git config user.name "github-actions[bot]"
