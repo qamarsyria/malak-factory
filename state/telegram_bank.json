@@ -10,6 +10,56 @@
         "md5": "c07cf3914cf8e9ec82f7fbec97d1a0a3",
         "keywords_ar": "أشعة ساطع من النور الذهبي الأبيض تخترق السحب العاصفة المتحركة نحو قمم الجبال الصحراوية الصامتة، بمشهد طبيعي مهيب يخلو تماماً من البشر والكائنات المجنحة.",
         "prompt_en": "Awe-inspiring natural shafts of bright white-gold sunlight piercing dynamically through fast-parting storm clouds toward silent desert mountain peaks, pure natural sky and cloud majesty with strictly zero human figures and zero winged creatures, shot on IMAX 7"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBKprLhw7u4IuMmhZFxXKpzY29RcYQgAC9h8AAmlscFEr_KiWfoLF2T0E",
+        "msg_id": 1194,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:3186",
+        "audio_profile": "water_spring",
+        "md5": "33d021bb7c7b57752ef1154c877687b2"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBKtrLhygEepdKnBdlGa0Sjke2ZWlngAC9x8AAmlscFH-4mQNplQnjz0E",
+        "msg_id": 1195,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:153976",
+        "audio_profile": "water_spring",
+        "md5": "a30808e7096caff9abac33c2c2054640"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBK1rLhz0UQkG7cLsr79N2-WLWBfAwAAC-R8AAmlscFGZ6wZzr9d94T0E",
+        "msg_id": 1197,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:47656",
+        "audio_profile": "water_spring",
+        "md5": "1492b01a90e749e09977dfb137d12e6f"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBK5rLhz9cJRmhXp4T4IHQSNi7MbIzgAC-h8AAmlscFHbNrqJtBg_LD0E",
+        "msg_id": 1198,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:6399",
+        "audio_profile": "water_spring",
+        "md5": "efb626931e9e47bb6dc19d04c2fbe573"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBK9rLh0IcNwBTBG-lNY5yM6kTxEN0QAC-x8AAmlscFG-90czhXIz9D0E",
+        "msg_id": 1199,
+        "duration": 6.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:185947",
+        "audio_profile": "water_spring",
+        "md5": "98d370b786d4854e9238aefa1465c2e8"
       }
     ],
     "islamic_okhdood_trench": [
@@ -278,6 +328,36 @@
         "stock_id": "pixabay:8623",
         "audio_profile": "water_spring",
         "md5": "9d6a079d25f7994fe45b1082fda7e5a5"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBLBrLh1AB25sXCmmDWB5YzwFXwovkgAC_B8AAmlscFHaDIQZi8akfj0E",
+        "msg_id": 1200,
+        "duration": 6.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:138891",
+        "audio_profile": "birds",
+        "md5": "950405474eddb976b40a1fa9d0b4cc15"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBLFrLh2qaA-aYsqHbDqfZErtnBDiBQAC_R8AAmlscFHX_DjsgrlvPD0E",
+        "msg_id": 1201,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:42088",
+        "audio_profile": "birds",
+        "md5": "6f2043e686dafccc3bb4d09acbcb95ee"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBLJrLh21HzCOaQ6Qk-a47injQN67ggAC_h8AAmlscFHQGa5QVCfK4z0E",
+        "msg_id": 1202,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:140113",
+        "audio_profile": "birds",
+        "md5": "666d6874f25300d0b06b2a63d41d2d59"
       }
     ],
     "islamic_hellfire_black_darkness": [
@@ -313,6 +393,18 @@
         "md5": "836b915a658efbabd674694d49595631",
         "keywords_ar": "شرفة قصر ملكي فخم في مملكة سبأ، الأرضية مكونة من ألواح زجاجية شفافة ومصقولة تكشف عن مياه متدفقة صافية تحتها، مع أقواس حجرية ضخمة منحوتة، إضاءة شمس طبيعية، بدون أشخاص.",
         "prompt_en": "Cinematic IMAX 70mm shot of a grand royal terrace in an ancient kingdom, floor constructed entirely of polished transparent glass panels, deep shimmering water flowing underneath the glass floor, towering carved limestone arches in the background, natural sunl"
+      }
+    ],
+    "islamic_musa_twelve_springs": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBKxrLhy9ShhaivRpg9TCc43y-4DXUgAC-B8AAmlscFHHe4m41JDm4D0E",
+        "msg_id": 1196,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:203768",
+        "audio_profile": "water_spring",
+        "md5": "31d21f9164e6f701e8c912d68d894a99"
       }
     ]
   },
