@@ -169,6 +169,36 @@
         "stock_id": "pixabay:50",
         "audio_profile": "hellfire",
         "md5": "2ac162c19bb5ae9a364f33ac19b6635f"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBMxrLktd1yfziY--gE2_HEo4rQkhZQACNSAAAmlscFGtK9ufOhjLhT0E",
+        "msg_id": 1228,
+        "duration": 6.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:223848",
+        "audio_profile": "hellfire",
+        "md5": "24b6443abd154c1d700e9afb7fb8368f"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBM1rLktxvvWfgm5Um9sUgWD7P0LqDgACNiAAAmlscFEomc3hqBj31D0E",
+        "msg_id": 1229,
+        "duration": 6.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:30142",
+        "audio_profile": "hellfire",
+        "md5": "a91648e4b9da3644d360d9057d9cc9a4"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBM5rLkt7WcGlwYdGr5ypGlB0IJEwbgACOCAAAmlscFF0_yu6_CqLPD0E",
+        "msg_id": 1230,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:276309",
+        "audio_profile": "hellfire",
+        "md5": "37e36d88248ec15d7937435adfb0b6ca"
       }
     ],
     "islamic_quran_night_qadr": [
@@ -312,6 +342,51 @@
         "md5": "506eb72623f3c0fd0bb1a33b41df9e6f",
         "keywords_ar": "قلعة بابلية قديمة شاهقة مبنية من الطوب اللبن والحجارة ترتفع بحدة وسط سحب عاصفة داكنة تضيئها نيران المشاعل المتوهجة على طول الشرفات فوق سهول صحراوية تعصف بها الرياح، دون أشخاص، تصوير سينمائي واقعي بوضو",
         "prompt_en": "Towering ancient Babylonian mudbrick and stone fortress rising starkly into dark rolling storm clouds lit by fierce torch fires along the battlements across windswept desert plains, no people, shot on IMAX 70mm film ARRI Alexa 65 low-angle monumental camera, t"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBNBrLkvxX-TRXQ1Xs4ZWaKd1pwYlJwACOyAAAmlscFEMsdhgF0zrEj0E",
+        "msg_id": 1232,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:70875",
+        "md5": "74f140042ee47b1ce44b6580c7d2845e"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBNFrLkwEMcru4I_aMl9s_lCYOLGrCgACPCAAAmlscFEa7hkiMUWFPj0E",
+        "msg_id": 1233,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:226529",
+        "md5": "7e66bca0b56836b8ed13d15d9de4aa85"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBNJrLkwKt0suBdX8g76bvxhfzuos8wACPSAAAmlscFHiGstihbQrJD0E",
+        "msg_id": 1234,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:226711",
+        "md5": "dc7d53a836cedbe8686cc6b5eabb5e5f"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBNNrLkwXzvWyAq0aVSB_m8aSVGGU4wACPiAAAmlscFGqihPY77K29D0E",
+        "msg_id": 1235,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:313145",
+        "md5": "3533297ed4e503970e45fd807f87b27a"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBNRrLkwdLFv4_kgpAnY2O5GyGO0qkwACPyAAAmlscFGo30jjYJrp1j0E",
+        "msg_id": 1236,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:126815",
+        "md5": "90240faa97cc2f19f2126df43deab90d"
       }
     ],
     "islamic_q_s44_a43_sub1": [
@@ -455,6 +530,18 @@
         "stock_id": "pixabay:222163",
         "audio_profile": "flood",
         "md5": "35386df33ae66dca886d10d2bec9cb3b"
+      }
+    ],
+    "world_crystal_waterfall": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBM9rLkvoNp7-96wJ1vuz74dJvHtdUQACOiAAAmlscFGzKurlvd6OOD0E",
+        "msg_id": 1231,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:386139",
+        "audio_profile": "waterfall",
+        "md5": "00f39c63a8b0a1ad312b3996a3b184e3"
       }
     ]
   },
