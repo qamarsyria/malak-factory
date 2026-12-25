@@ -1,5 +1,5 @@
 {
-  "reciter_idx": 0,
+  "reciter_idx": 1,
   "used_passages": [
     "thunder_13_12",
     "hellfire_67_6",
@@ -24,7 +24,8 @@
     "insan_76_11",
     "anbiya_21_83",
     "buruj_85_1",
-    "anbiya_21_68"
+    "anbiya_21_68",
+    "waqiah_56_41"
   ],
   "used_passages_hawqala": [
     "fil_105_1",
@@ -43,7 +44,6 @@
     "saffat_37_62"
   ],
   "used_fids": [
-    "BAACAgQAAyEGAAMBWIzFhwACARVrGDynjYKfJBVF5d5wQW8h2ol-hQACfSMAAs-twVDioohhhCSzCD0E",
     "BAACAgQAAyEGAAMBWIzFhwAD62sYCOuFgsLb4F7qAAEMMUHvsKgG3QACzSIAAs-twVBsvPeNJfoJMT0E",
     "BAACAgQAAyEGAAMBWIzFhwACAfFrGSoDEi7St2oS5L8LbgTsdRPwGAACwycAAkjp0VA-_oDT2EblFT0E",
     "BAACAgQAAyEGAAMBWIzFhwACBClrI9iRi7Iz9PC7OAGZaxL8_qkLwgACeSQAAoKOIVEbd-EOdnzuuz0E",
@@ -76,9 +76,10 @@
     "BAACAgQAAyEGAAMBWIzFhwACBJ1rLZVjoFWo7dejhX_52GrUdv9jXQACaCQAAmlsaFFF1N3GvxySCz0E",
     "BAACAgQAAyEGAAMBWIzFhwACBKRrLhXezptPd4p8yJUrr4QqXVAaTQAC9B8AAmlscFHQHCIXHySMoD0E",
     "BAACAgQAAyEGAAMBWIzFhwACBKVrLhYHQFu742bmbaQ0blyehczuKwAC9R8AAmlscFGguwpPpg72BT0E",
-    "BAACAgQAAyEGAAMBWIzFhwACBIprLXxWYHaDxKoPueDNgfS5G64cPwACMyQAAmlsaFHm3t-NuMVasz0E",
-    "BAACAgQAAyEGAAMBWIzFhwACBJdrLZP7Psu7Md562h6gz38So7S94wACYiQAAmlsaFG2i3dBLBjyJD0E",
-    "BAACAgQAAyEGAAMBWIzFhwACBLdrLi3P3AknuUKhkyYo87h93gHRMwACCCAAAmlscFGdjDd_2hFfZD0E"
+    "BAACAgQAAyEGAAMBWIzFhwACBLdrLi3P3AknuUKhkyYo87h93gHRMwACCCAAAmlscFGdjDd_2hFfZD0E",
+    "BAACAgQAAyEGAAMBWIzFhwACBM1rLktxvvWfgm5Um9sUgWD7P0LqDgACNiAAAmlscFEomc3hqBj31D0E",
+    "BAACAgQAAyEGAAMBWIzFhwACBM5rLkt7WcGlwYdGr5ypGlB0IJEwbgACOCAAAmlscFF0_yu6_CqLPD0E",
+    "BAACAgQAAyEGAAMBWIzFhwACBMxrLktd1yfziY--gE2_HEo4rQkhZQACNSAAAmlscFGtK9ufOhjLhT0E"
   ],
   "used_hashes": [
     "05badce8ea70fcebdf6140951eadfa6a",
@@ -120,7 +121,6 @@
     "35386df33ae66dca886d10d2bec9cb3b",
     "a834666a9e1f4974c273f253bd5d1b10",
     "c4d35b79ccc0ebabea0701bbd019c785",
-    "131e180166504632e5d9e2d40713eba6",
     "32e8db77b8deda368bde76d6d16a64d3",
     "3a11c9a7f10dbe4573c07afcd796566c",
     "5aefa61c4d22734eda3660f6f1b6d0eb",
@@ -128,7 +128,8 @@
     "66a7ae94643e874dfb778033f4d98138",
     "808ae60bc97125a5b975a6348df7e62c",
     "a7a2abe8ebe3c696baef7a299707109d",
-    "d7a8aa33a90f7583e1f3a10765853405"
+    "d7a8aa33a90f7583e1f3a10765853405",
+    "131e180166504632e5d9e2d40713eba6"
   ],
   "history": [
     {
@@ -652,6 +653,16 @@
       "reciter": "qatami",
       "clips_count": 12,
       "duration": 58.1
+    },
+    {
+      "date": "2026-12-25 11:48",
+      "variant": "malak",
+      "passage_id": "waqiah_56_41",
+      "surah": 56,
+      "ayahs": "41-49",
+      "reciter": "dussary",
+      "clips_count": 10,
+      "duration": 60.6
     }
   ]
 }
