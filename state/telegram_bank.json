@@ -599,6 +599,19 @@
         "audio_profile": "waterfall",
         "md5": "00f39c63a8b0a1ad312b3996a3b184e3"
       }
+    ],
+    "islamic_paradise_gates": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBOtrLpGxQJ62lfN66uOfJaYqZ7HobwACzSAAAmlscFEe6jQ5aIKBFz0E",
+        "msg_id": 1259,
+        "duration": 8.0,
+        "source": "auto_wan22_14b",
+        "origin": "ai_drawn",
+        "audio_profile": "water_spring",
+        "md5": "6ab330f85e46a0e3bad7469939bc5f1d",
+        "keywords_ar": "قصور فخمة مضيئة لأبواب الجنة المبنية من الذهب والفضة، وأنهار صافية تجري بسلاسة على أرض خضراء زمردية مرصعة باللآلئ والياقوت تحت أشجار ظليلة مثمرة بغطاء نباتي كثيف.",
+        "prompt_en": "Monumental luminous Paradise palaces and wide open gates built of alternating gleaming gold and silver bricks, crystal-clear luminous rivers flowing smoothly across the surface of lush emerald ground lined with pearls and rubies beneath soaring shade trees lad"
+      }
     ]
   },
   "last_update_id": 0,
