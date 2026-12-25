@@ -2,8 +2,8 @@
   "version": 11,
   "total_clips": 140,
   "gemini_custom_count": 8,
-  "existing_in_telegram": 13,
-  "pending_count": 127,
+  "existing_in_telegram": 14,
+  "pending_count": 126,
   "pending_tags": [
     "world_enchanted_forest",
     "world_crystal_waterfall",
@@ -67,7 +67,6 @@
     "islamic_ayyub_healing_spring",
     "islamic_musa_burning_bush_tur",
     "islamic_musa_staff_serpent",
-    "islamic_musa_twelve_springs",
     "islamic_musa_manna_salwa",
     "islamic_khidr_two_seas",
     "islamic_dawud_iron_mountains",
