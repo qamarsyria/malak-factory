@@ -376,6 +376,16 @@
         "stock_id": "pixabay:140113",
         "audio_profile": "birds",
         "md5": "666d6874f25300d0b06b2a63d41d2d59"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBL5rLjVE_6JXtW8BKHM7k6nYGO6uowACGCAAAmlscFHQGyd-LkANDT0E",
+        "msg_id": 1214,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:43612",
+        "audio_profile": "birds",
+        "md5": "ec3e52993763027b9b582b78bea2a188"
       }
     ],
     "islamic_hellfire_black_darkness": [
@@ -435,6 +445,16 @@
         "stock_id": "pixabay:304330",
         "audio_profile": "flood",
         "md5": "7cb4646ce9b1662eb1ad80474adc0821"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBL9rLjVpS5AAAasY5T46J7qWRDCdEZwAAhkgAAJpbHBRvdhx-HE1R5A9BA",
+        "msg_id": 1215,
+        "duration": 6.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:222163",
+        "audio_profile": "flood",
+        "md5": "35386df33ae66dca886d10d2bec9cb3b"
       }
     ]
   },

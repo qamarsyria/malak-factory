@@ -1,5 +1,5 @@
 {
-  "reciter_idx": 3,
+  "reciter_idx": 4,
   "used_passages": [
     "thunder_13_12",
     "hellfire_67_6",
@@ -12,29 +12,16 @@
     "naba_78_17",
     "ghashiyah_88_1",
     "fatir_35_36",
-    "waqiah_56_10",
     "haqqah_69_4",
-    "hashr_59_21",
-    "shuara_26_61",
     "ibrahim_14_42",
     "yasin_36_49",
     "mursalat_77_8",
-    "kahf_18_94",
-    "qamar_54_11",
     "hajj_22_1",
-    "qasas_28_78",
-    "anbiya_21_68",
-    "zumar_39_53",
-    "araf_7_133",
-    "fajr_89_27",
-    "anbiya_21_83",
-    "rahman_55_46",
     "muddathir_74_26",
     "dukhan_44_43",
     "naml_27_87",
     "hajj_22_19",
-    "insan_76_11",
-    "hud_11_40"
+    "insan_76_11"
   ],
   "used_passages_hawqala": [
     "fil_105_1",
@@ -53,12 +40,6 @@
     "saffat_37_62"
   ],
   "used_fids": [
-    "BAACAgQAAyEGAAMBWIzFhwACA5xrHy_rDiJOVGZMj5p9-JRjw5DaHgACciEAAjSy-FAc6z2qdZTAsj0E",
-    "BAACAgQAAyEGAAMBWIzFhwACA6xrH4Hvcmi2xs3yXPEQSqqaVAzldwACxyEAAjSy-FB-3OswtZ8YLz0E",
-    "BAACAgQAAyEGAAMBWIzFhwACA79rH6FCB9EPVRQ-U9Utyuh7BYyhzwACBCIAAjSy-FBZKTc6E3TpVT0E",
-    "BAACAgQAAyEGAAMBWIzFhwACAW1rGHPtzj6wvGAgsbfGg9x4CD5HpQACmB8AAs-tyVCbV4JNIWB9cz0E",
-    "BAACAgQAAyEGAAMBWIzFhwACAldrGUUhMuv53vch_Gri7az8r2xMuQACBSgAAkjp0VDmiwVZDVUX-z0E",
-    "BAACAgQAAyEGAAMBWIzFhwADJWsSiCeC5x3JeJXOxMfe5KyuQV_jAAKzHQACpgqZUAlnUUu-F1jyPQQ",
     "BAACAgQAAyEGAAMBWIzFhwACARhrGDzWuEvVfeY1wcFOmh1oy1xBBAACgCMAAs-twVCdImFfJyyiiz0E",
     "BAACAgQAAyEGAAMBWIzFhwACAXZrGHQcG93iTgp3Nx97epXXQwT4igACmh8AAs-tyVA7w0lJZJyJYD0E",
     "BAACAgQAAyEGAAMBWIzFhwACBAhrIS01HPfLelS2I2HQWpvRnzp0wQACxiAAAgVfCVFeGhe5pWnvNT0E",
@@ -87,16 +68,16 @@
     "BAACAgQAAyEGAAMBWIzFhwACBJtrLZUMTQnvSmhnAxdeGtpsP1Yn0AACZiQAAmlsaFHt5TExp4RYAz0E",
     "BAACAgQAAyEGAAMBWIzFhwACBJxrLZVEGKGZbH5T_X0FPNn_rypkCAACZyQAAmlsaFGRBGJXMVJy3z0E",
     "BAACAgQAAyEGAAMBWIzFhwACBJBrLX7l0-j67LakVZRHNpDYu3UefwACQSQAAmlsaFFD0-LPdDzUXj0E",
-    "BAACAgQAAyEGAAMBWIzFhwACBIprLXxWYHaDxKoPueDNgfS5G64cPwACMyQAAmlsaFHm3t-NuMVasz0E",
-    "BAACAgQAAyEGAAMBWIzFhwACBJdrLZP7Psu7Md562h6gz38So7S94wACYiQAAmlsaFG2i3dBLBjyJD0E"
+    "BAACAgQAAyEGAAMBWIzFhwACBHVrLD9ndMzLfmQ4iaidgHNM-3lXBQACUSQAApqZYFGBvD5-G1L5Zz0E",
+    "BAACAgQAAyEGAAMBWIzFhwACBJFrLX78eC0gKejUnBCKtiS-rEIizgACQiQAAmlsaFHr32AKMtbIoD0E",
+    "BAACAgQAAyEGAAMBWIzFhwACBKxrLhy9ShhaivRpg9TCc43y-4DXUgAC-B8AAmlscFHHe4m41JDm4D0E",
+    "BAACAgQAAyEGAAMBWIzFhwACBLBrLh1AB25sXCmmDWB5YzwFXwovkgAC_B8AAmlscFHaDIQZi8akfj0E",
+    "BAACAgQAAyEGAAMBWIzFhwACBLJrLh21HzCOaQ6Qk-a47injQN67ggAC_h8AAmlscFHQGa5QVCfK4z0E",
+    "BAACAgQAAyEGAAMBWIzFhwACBLdrLi3P3AknuUKhkyYo87h93gHRMwACCCAAAmlscFGdjDd_2hFfZD0E",
+    "BAACAgQAAyEGAAMBWIzFhwACBLhrLi3Wvs231fWqmu7qgvVKfN5-_AACCSAAAmlscFFpNX9S6fYUwj0E",
+    "BAACAgQAAyEGAAMBWIzFhwACBLlrLi39RQOJ-xNvAT_l2CTbCM6AaQACCiAAAmlscFH_oJJdCazBYj0E"
   ],
   "used_hashes": [
-    "2d93e1c3351e164e3aef65c526311c19",
-    "4024e9e8e88fa41f3b0781490f2d72e1",
-    "e284e9b9ad17609277815aff041d00db",
-    "5b849aa7bd88ee2572df0b7a4b32aaa1",
-    "6013df4a225511fa995c4a80dc2a8be7",
-    "8ef3c5733f4962c02510452e41cdf84a",
     "a2bdd66934f339203cf12f3a6d6d43b5",
     "dec5670fd0b0daa03c93c099d39bc8a5",
     "3699c951ca9855095e7c5b71b9fe5247",
@@ -138,7 +119,13 @@
     "73dd2b81af282758a59b30d96111fe36",
     "d34537fb882b772f686b6bbda6977f41",
     "ab52b737b9724d2f8ceb8f565e8e77fb",
-    "ce2b1264c6450a25b8268d6d357c1651"
+    "ce2b1264c6450a25b8268d6d357c1651",
+    "05a917c7e1e7443229df5e9b36117160",
+    "31d21f9164e6f701e8c912d68d894a99",
+    "666d6874f25300d0b06b2a63d41d2d59",
+    "758fd8c5120aa3e80586d5089c3bc273",
+    "7cb4646ce9b1662eb1ad80474adc0821",
+    "ff3196f9d495ca064f781b43376c7ce7"
   ],
   "history": [
     {
@@ -622,6 +609,16 @@
       "reciter": "qatami",
       "clips_count": 4,
       "duration": 43.3
+    },
+    {
+      "date": "2026-12-25 09:29",
+      "variant": "malak",
+      "passage_id": "insan_76_11",
+      "surah": 76,
+      "ayahs": "11-18",
+      "reciter": "sudais",
+      "clips_count": 11,
+      "duration": 57.6
     }
   ]
 }
