@@ -2,7 +2,7 @@ name: "🕌 ريل قرآني مهيب (ملاك المعرفة فقط - كل 62
 
 on:
   schedule:
-    # يعمل الساعة 06:30 مساءً بتوقيت دمشق (15:30 UTC) — لينشر ~06:50 م قبل ذروة اليوتيوب (7-9 مساءً)
+    # يعمل الساعة 01:00 ظهراً بتوقيت دمشق (10:00 UTC) — في ذروة المشاهدة (1-4 عصراً)
     - cron: "0 10 * * *"
   workflow_dispatch:
     inputs:
@@ -40,9 +40,9 @@ on:
           - stories
           - paradise
       sfx_vol:
-        description: "مستوى صوت المؤثرات الطبيعية بالخلفية (0.0 صامت إلى 0.30، الافتراضي 0.09)"
+        description: "مستوى صوت المؤثرات الطبيعية بالخلفية (0.0 صامت إلى 0.25، الافتراضي 0.08 هادئ)"
         required: false
-        default: "0.09"
+        default: "0.08"
       include_hawqala:
         description: "إنتاج نسخة الحوقلة (المعيقلي) أيضاً — موقفة مؤقتاً افتراضياً"
         required: false
@@ -206,7 +206,7 @@ jobs:
           print(f"📦 RVC Ready: clean={Path('rvc/assets/weights/clean.pth').exists()} | malak={pth_dst.exists()}")
           EOF
 
-      - name: "🎨🎙️ تفسير الآيات + رسم الشرائح + تطبيق البصمة الصوتية + إنتاج الريل"
+      - name: "🎨🎙️ تفسير الآيات + رسم الشرائح + تطبيق البصمة الصافية + إنتاج الريل"
         if: steps.check_schedule.outputs.should_run == 'true'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -223,13 +223,11 @@ jobs:
           FREESOUND_API_KEY: ${{ secrets.FREESOUND_API_KEY }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           HF_HARD_TIMEOUT_SEC: "105"
-          RVC_CLEAN_RATIO: "0.692"
-          RVC_MALAK_RATIO: "0.038"
-          RVC_ORIG_PAD_RATIO: "0.27"
-          RVC_MOSQUE_REVERB: "0.26"
-          RVC_MASCULINE_BOOST: "1"
+          RVC_ORIG_PAD_RATIO: "0.15"
+          RVC_MALAK_RATIO: "0.05"
           RVC_MY_PITCH: "auto"
           RVC_MALAK_PITCH: "12"
+          RVC_MOSQUE_REVERB: "0.18"
           OMP_NUM_THREADS: "4"
           MKL_NUM_THREADS: "4"
           OPENBLAS_NUM_THREADS: "4"
@@ -271,7 +269,7 @@ jobs:
             --reciter "${{ inputs.reciter || 'auto' }}" \
             --surah "${{ inputs.surah || '0' }}" \
             --start-ayah "${{ inputs.start_ayah || '0' }}" \
-            --sfx-vol "${{ inputs.sfx_vol || '0.09' }}" \
+            --sfx-vol "${{ inputs.sfx_vol || '0.08' }}" \
             --target-dur "58" \
             $EXTRA_FLAGS \
             --out-prefix "daily_quran_reel"
