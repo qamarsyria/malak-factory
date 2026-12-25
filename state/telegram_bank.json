@@ -157,6 +157,15 @@
         "origin": "stock",
         "stock_id": "pixabay:1099",
         "md5": "ccc5699abe218a8695dcc768067b76fc"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBKNrLhSL2x7bPlSvKfpCBWCw9smzkgAC8x8AAmlscFHYUtExiTa1MD0E",
+        "msg_id": 1187,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:205427",
+        "md5": "704912425994b91d895bc9d2cfd0d3a2"
       }
     ],
     "islamic_volcano_eruption": [
@@ -189,6 +198,26 @@
         "stock_id": "pixabay:144678",
         "audio_profile": "volcano",
         "md5": "561d367ada4bdaf77897fae59e1c6159"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBKRrLhXezptPd4p8yJUrr4QqXVAaTQAC9B8AAmlscFHQHCIXHySMoD0E",
+        "msg_id": 1188,
+        "duration": 6.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:97291",
+        "audio_profile": "volcano",
+        "md5": "a834666a9e1f4974c273f253bd5d1b10"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBKVrLhYHQFu742bmbaQ0blyehczuKwAC9R8AAmlscFGguwpPpg72BT0E",
+        "msg_id": 1189,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:92287",
+        "audio_profile": "volcano",
+        "md5": "c4d35b79ccc0ebabea0701bbd019c785"
       }
     ],
     "islamic_pharaoh_palace": [
