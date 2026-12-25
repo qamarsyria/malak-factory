@@ -40,7 +40,7 @@ on:
           - stories
           - paradise
       sfx_vol:
-        description: "مستوى صوت المؤثرات الطبيعية بالخلفية (0.0 صامت إلى 0.30 قوي، الافتراضي 0.09)"
+        description: "مستوى صوت المؤثرات الطبيعية بالخلفية (0.0 صامت إلى 0.30، الافتراضي 0.09)"
         required: false
         default: "0.09"
       include_hawqala:
@@ -223,11 +223,11 @@ jobs:
           FREESOUND_API_KEY: ${{ secrets.FREESOUND_API_KEY }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           HF_HARD_TIMEOUT_SEC: "105"
-          RVC_CLEAN_RATIO: "0.90"
-          RVC_MALAK_RATIO: "0.10"
+          RVC_CLEAN_RATIO: "0.955"
+          RVC_MALAK_RATIO: "0.045"
+          RVC_ORIG_PAD_RATIO: "0.15"
           RVC_MY_PITCH: "auto"
           RVC_MALAK_PITCH: "12"
-          HIDE_RECITER_NAME: "1"
           OMP_NUM_THREADS: "4"
           MKL_NUM_THREADS: "4"
           OPENBLAS_NUM_THREADS: "4"
