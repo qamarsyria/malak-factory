@@ -2,8 +2,8 @@
   "version": 11,
   "total_clips": 140,
   "gemini_custom_count": 8,
-  "existing_in_telegram": 16,
-  "pending_count": 124,
+  "existing_in_telegram": 17,
+  "pending_count": 123,
   "pending_tags": [
     "world_enchanted_forest",
     "world_desert_oasis",
@@ -26,7 +26,6 @@
     "fx_stardust_shimmer",
     "fx_soft_mist",
     "fx_fire_embers_sparks",
-    "islamic_paradise_gates",
     "islamic_martyrs_ascension",
     "islamic_cave_sleepers",
     "islamic_sea_parting",
