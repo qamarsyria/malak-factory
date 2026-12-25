@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scripts/daily_quran_reel.py — الريل القرآني بالمنهج السلفي + مشاركة الشرائح بين النسختين + حماية التلاوة والصوت."""
+"""scripts/daily_quran_reel.py — الريل القرآني بالمنهج السلفي + مشاركة الشرائح + مطابقة المؤثرات وحماية التلاوة."""
 from __future__ import annotations
 
 import argparse, base64, datetime, hashlib, html, io, json, math, os, random, re, shutil, subprocess, sys, tempfile, time
@@ -251,13 +251,15 @@ STORM_THEMES = {"thunder", "wind", "flood", "rain"}
 MERCY_THEMES = {"paradise", "water_spring", "waterfall", "birds"}
 SILENT_CLIP_KEYWORDS = ("moon", "crescent", "moonlight", "lunar", "galaxy", "nebula", "milky_way", "stars", "starry", "aurora", "night_qadr", "night_sky", "istiadha")
 SFX_FALLBACK_CHAIN = {"volcano": ["hellfire", "earthquake"], "earthquake": ["thunder", "volcano"], "hellfire": ["volcano", "earthquake"], "apocalypse_sky": ["earthquake", "thunder"], "waterfall": ["water_spring"], "paradise": ["water_spring", "waterfall", "birds"], "water_spring": ["waterfall", "birds"], "birds": ["water_spring"], "rain": ["thunder", "water_spring"], "flood": ["rain", "thunder"], "wind": ["rain", "thunder"]}
-SFX_REL_GAIN = {"rain": 0.95, "water_spring": 0.95, "waterfall": 0.95, "birds": 0.90, "wind": 1.00, "hellfire": 1.00, "volcano": 1.05, "thunder": 1.02, "earthquake": 1.05, "flood": 0.98}
+SFX_REL_GAIN = {"rain": 0.90, "water_spring": 0.90, "waterfall": 0.88, "birds": 0.85, "wind": 0.95, "hellfire": 0.95, "volcano": 1.00, "thunder": 1.00, "earthquake": 1.00, "flood": 0.92}
 
 BAD_STOCK_WORDS = set("text title intro outro logo subscribe watermark news graphic chart infographic banner template promo typography letter word alphabet font subtitle caption sign billboard screen laptop phone animation cartoon 3d render briefing interview press military army soldier war weapon satellite radar map bonfire campfire fireplace hearth candle candles match lighter sparkler firework fireworks pyrotechnic pyrotechnics celebration festival new year party concert stage spotlight laser disco cigarette cigar torch bbq grill kitchen stove macro close-up birthday romantic cozy toy miniature model countdown timer number numbers digits clock sdo nasa panel book books notebook notepad diary journal paper pages library desk study pen pencil writing handwriting newspaper magazine industrial factory refinery pipeline wood logs twig charcoal coal camping camper tent door doors gate gates palace castle church cathedral interior room hall corridor alpine glacier frozen iceberg ski resort pine spruce christmas".split())
 BAD_AUDIO_GLOBAL = set("music song singing melody guitar piano synth synthesized synthetic artificial ai-generated pad drone chord vocal speech talking voice choir violin flute orchestra instrumental spoken pronunciation wiktionary narrator narration announcer woman female male girl boy man child baby laugh scream crowd people en-us- en-uk- en-gb- de- fr- es- ll-q tts reading alarm siren kitchen sink toilet bathtub shower tap faucet glass tram car traffic highway city indoor window windshield score soundtrack ost bgm binaural chime bell bells windchime gong harp cello string strings brass organ percussion drum beat bpm album band concert symphony sonata prelude nocturne jazz rock pop electronic techno lofi jingle musical melodic harmonic oscillator firework fireworks sine square sawtooth hz khz tone beep frequency waveform calibration signal generator white pink brown".split())
 KNOWN_2CHAR_BADGES = {"4K", "8K", "2K", "HD", "SD", "TV", "CH", "FX", "AI", "3D", "2D", "VS", "NO", "ID"}
 STROKE_NOISE_CHARS = set("Il1|i!.,-_'\";:ا١")
 SURAH_FB = {2: "البقرة", 7: "الأعراف", 11: "هود", 13: "الرعد", 14: "إبراهيم", 18: "الكهف", 21: "الأنبياء", 22: "الحج", 26: "الشعراء", 27: "النمل", 28: "القصص", 35: "فاطر", 36: "يس", 37: "الصافات", 39: "الزمر", 41: "فصلت", 44: "الدخان", 54: "القمر", 55: "الرحمن", 56: "الواقعة", 59: "الحشر", 67: "الملك", 69: "الحاقة", 70: "المعارج", 74: "المدثر", 76: "الإنسان", 77: "المرسلات", 78: "النبأ", 81: "التكوير", 82: "الانفطار", 84: "الانشقاق", 85: "البروج", 88: "الغاشية", 89: "الفجر", 99: "الزلزلة", 101: "القارعة", 104: "الهمزة"}
+
+
 class _GeminiPoolClient:
     def __init__(self):
         raw = "\n".join([os.getenv("GEMINI_API_KEYS", ""), os.getenv("GEMINI_API_KEY", ""), os.getenv("GOOGLE_API_KEY", "")])
@@ -295,12 +297,12 @@ class _GeminiPoolClient:
                 tries += 1
                 try:
                     payload = {"contents": [{"role": "user", "parts": parts}], "safetySettings": self._safety, "generationConfig": {"responseMimeType": "application/json"}}
-                    r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent", headers={"Content-Type": "application/json", "x-goog-api-key": key}, json=payload, timeout=(8, 28))
+                    r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent", headers={"Content-Type": "application/json", "x-goog-api-key": key}, json=payload, timeout=(8, 22))
                     if r.status_code in (401, 403): self.dead.add(key); last_err = f"{m}:{r.status_code}"; break
                     if r.status_code == 404: self.dead_models.add(m); tries = max(0, tries - 1); last_err = f"{m}:404"; continue
                     if r.status_code == 400:
                         last_err = f"{m}:400:{r.text[:90]}"; payload.pop("generationConfig", None)
-                        r2 = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent", headers={"Content-Type": "application/json", "x-goog-api-key": key}, json=payload, timeout=(8, 26))
+                        r2 = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent", headers={"Content-Type": "application/json", "x-goog-api-key": key}, json=payload, timeout=(8, 20))
                         if r2.status_code == 200 and (parsed := self._extract_json((((r2.json().get("candidates") or [{}])[0].get("content") or {}).get("parts") or [{}])[0].get("text", ""))) is not None:
                             return parsed
                         continue
@@ -378,27 +380,56 @@ def _themes_compatible(t1: str, t2: str) -> bool:
     return t2 not in TORMENT_THEMES
 
 
+def _split_src_ap(clip_src: str) -> tuple[str, str]:
+    s = str(clip_src or "")
+    if "|ap=" in s:
+        base, ap_val = s.rsplit("|ap=", 1)
+        return base, ap_val.strip().lower()
+    return s, ""
+
+
 def _resolve_clip_sfx(clip_src: str, planned_ap: str, eff_theme: str) -> str:
     if eff_theme == "cosmos": return "none"
-    src_low = (clip_src or "").lower()
-    if any(k in src_low for k in SILENT_CLIP_KEYWORDS) and not any(k in src_low for k in ("explosion", "thunder", "volcano", "hellfire", "earthquake")): return "none"
+    clean_src, bank_ap = _split_src_ap(clip_src)
+    src_low = clean_src.lower()
+    if any(k in src_low for k in SILENT_CLIP_KEYWORDS) and not any(k in src_low for k in ("explosion", "thunder", "volcano", "hellfire", "earthquake")):
+        return "none"
+
+    # احترام تصنيف الصوت الدقيق المخزن مع الشريحة في البنك إذا كان من ملفات الصوت الصالحة
+    if bank_ap and bank_ap in AYAH_SCENE_PROFILES and _themes_compatible(eff_theme, bank_ap):
+        return bank_ap
+    if bank_ap == "none" and eff_theme in ("cosmos", "stories"):
+        return "none"
+
+    if eff_theme == "stories":
+        if any(k in src_low for k in ("flood", "sea_parting", "drowning", "ark", "ocean", "whale")): return "flood"
+        if any(k in src_low for k in ("spring", "oasis", "river", "healing_spring")): return "water_spring"
+        if any(k in src_low for k in ("fire", "hellfire", "okhdood")): return "hellfire"
+        if any(k in src_low for k in ("earthquake", "qarun", "swallowed_earth", "crumbling")): return "earthquake"
+        if any(k in src_low for k in ("wind", "sandstorm", "yajuj")): return "wind"
+        if any(k in src_low for k in ("birds", "hoopoe")): return "birds"
+        return planned_ap if planned_ap in AYAH_SCENE_PROFILES else "none"
+
     if eff_theme in TORMENT_THEMES:
         if "volcano" in src_low: return "volcano"
         if any(k in src_low for k in ("hellfire", "zaqqum", "okhdood", "chains_abyss", "faces_tar", "sparks_smoke")): return "hellfire"
         if any(k in src_low for k in ("earthquake", "crumbling", "swallowed_earth", "cosmic_explosion", "stars_planets_collision", "solar_flare", "kingdom_ruins", "lut_upside")): return "earthquake"
         if "thunder" in src_low or "saiqah" in src_low: return "thunder"
         return planned_ap if (planned_ap in TORMENT_THEMES or planned_ap in ("thunder", "wind")) else AYAH_SCENE_PROFILES[eff_theme]["default_sfx"]
+
     if eff_theme in MERCY_THEMES:
         if "waterfall" in src_low: return "waterfall"
         if "birds" in src_low or "hoopoe" in src_low: return "birds"
         if any(k in src_low for k in ("spring", "oasis", "river", "lake", "lotus", "paradise", "enchanted_forest", "garden")): return "water_spring"
         return planned_ap if planned_ap in ("water_spring", "waterfall", "birds", "rain") else AYAH_SCENE_PROFILES[eff_theme]["default_sfx"]
+
     if eff_theme in STORM_THEMES:
         if "rain" in src_low and "thunder" not in src_low: return "rain"
         if "thunder" in src_low or "lightning" in src_low or "saiqah" in src_low: return "thunder"
         if any(k in src_low for k in ("flood", "tsunami", "ocean", "drowning", "ark", "sea_parting")): return "flood"
         if any(k in src_low for k in ("tornado", "sandstorm", "blizzard", "hud_wind")): return "wind"
         return planned_ap if planned_ap in ("rain", "thunder", "flood", "wind") else AYAH_SCENE_PROFILES[eff_theme]["default_sfx"]
+
     return planned_ap if planned_ap in AYAH_SCENE_PROFILES else AYAH_SCENE_PROFILES.get(eff_theme, {}).get("default_sfx", "none")
 
 
@@ -628,7 +659,7 @@ def _gemini_audio_pure(audio_path: Path, sfx_profile: str, visual_brief: str, ge
         res = gemini.call_json([
             {"text": f"Audit this audio strictly as a clean outdoor nature field recording for '{sfx_profile}' ({visual_brief[:120]}).\nRULES: has_music=true if music/instrument/singing/chime/bell/drum; has_speech=true if voice/speech; is_artificial_or_ai=true if synth/sine-wave/test-tone/AI/noise-gen/harsh clipping/studio; has_traffic_or_indoor=true if cars/city/tap/sink/indoor; matches_scene=true ONLY if clean real outdoor nature matching '{sfx_profile}'.\nJSON: {{\"has_music\": true, \"has_speech\": false, \"is_artificial_or_ai\": true, \"has_traffic_or_indoor\": false, \"has_birds\": false, \"has_water\": false, \"has_fire\": false, \"matches_scene\": false, \"heard\": \"short\"}}"},
             {"inlineData": {"mimeType": "audio/mpeg", "data": base64.b64encode(tmp_mp3.read_bytes()).decode("ascii")}},
-        ], max_budget_sec=24.0)
+        ], max_budget_sec=14.0)
         if not isinstance(res, dict): print(f"   ⚠️🎵 تعذر فحص الصوت عبر Gemini ({sfx_profile})", flush=True); return False, False
         if res.get("has_music") is not False or res.get("has_speech") is not False or res.get("is_artificial_or_ai") is not False or res.get("has_traffic_or_indoor") is not False or res.get("matches_scene") is not True:
             print(f"   🚫🎵 رُفض صوت ({sfx_profile}): {res.get('heard', res)}", flush=True); return False, True
@@ -637,6 +668,8 @@ def _gemini_audio_pure(audio_path: Path, sfx_profile: str, visual_brief: str, ge
         print(f"   ✅🔊 صوت طبيعي نقي ({sfx_profile}): {res.get('heard', '')}", flush=True); return True, True
     except Exception: return False, False
     finally: tmp_mp3.unlink(missing_ok=True)
+
+
 def _fetch_surah_info(surah: int) -> tuple[str, int]:
     try:
         r = requests.get(f"https://api.alquran.cloud/v1/surah/{surah}", timeout=15)
@@ -687,7 +720,7 @@ def _dl_istiadha_audio(rec_k: str, rec_cfg: dict, out_mp3: Path, gemini: _Gemini
                         if 1.4 <= (en_s - st_s) <= 7.0:
                             _run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{st_s:.2f}", "-t", f"{en_s - st_s:.2f}", "-i", str(tmp_full), "-c:a", "libmp3lame", "-b:a", "128k", str(out_mp3)], 20)
                             if out_mp3.exists() and out_mp3.stat().st_size > 4000:
-                                print(f"   🎙️✅ استُخرجت الاستعاذة الأصلية بصوت القارئ نفسه ({en_s - st_s:.1f}ث)", flush=True); return True
+                                print(f"   🎙️✅ استُخرجت الاستعاذة الأصلية ({en_s - st_s:.1f}ث)", flush=True); return True
         except Exception: pass
         finally: tmp_full.unlink(missing_ok=True); tmp_seg.unlink(missing_ok=True)
     return False
@@ -764,7 +797,8 @@ def _build_logo_png(brand_mode: str, out_png: Path) -> bool:
 def _render_header_png(surah_name: str, reciter_name: str, out_png: Path) -> bool:
     from PIL import Image, ImageFilter
     mp = out_png.with_suffix(".mask.png")
-    if not _render_pango(f"{surah_name} • القارئ {reciter_name}", "Amiri Bold 21", 580, 620, mp, 22): return False
+    # إزالة اسم القارئ من الترويسة مع الإبقاء على نفس اسم الدالة ومعاملاتها لتوافق run_quran_reel_with_rvc
+    if not _render_pango(f"{surah_name} • تلاوة خاشعة", "Amiri Bold 21", 580, 620, mp, 22): return False
     m = Image.open(mp).convert("RGBA"); canvas = Image.new("RGBA", (720, 1280), (0, 0, 0, 0)); tx, ty = (720 - m.width) // 2, 112
     gl = Image.new("RGBA", m.size, (0, 0, 0, 0)); gl.putalpha(m.split()[3].filter(ImageFilter.GaussianBlur(4)).point(lambda p: int(p * 0.85))); canvas.paste(gl, (tx, ty + 2), gl)
     r, g, b, a = m.split(); canvas.paste(Image.merge("RGBA", (r.point(lambda _: 255), g.point(lambda _: 225), b.point(lambda _: 135), a.point(lambda p: int(p * 0.94)))), (tx, ty), m)
@@ -815,9 +849,9 @@ def _choose_reciter(passage: dict, previews: list[str], gemini: _GeminiPoolClien
         cat = passage.get("category", "hellfire")
         return "dussary" if cat in ("hellfire", "earthquake", "thunder", "cosmos", "apocalypse_sky", "volcano") else (random.choice(["abdulbasit", "sudais"]) if cat == "paradise" else "qatami")
     rec_desc = "\n".join(f"- {k}: {v['name_ar']} ({v['voice_style']})" for k, v in RECITERS.items() if k != "muaiqly")
-    res = gemini.call_json([{"text": f"اختر أنسب قارئ لنسخة ملاك المعرفة لهذه الآيات (سورة {SURAH_FB.get(passage['surah'], passage['surah'])}):\n{rec_desc}\n\n" + "\n".join(previews[:4]) + '\nJSON: {"reciter": "dussary|abdulbasit|sudais|qatami", "reason": "مختصر"}'}], max_budget_sec=20.0)
+    res = gemini.call_json([{"text": f"اختر أنسب قارئ لهذه الآيات (سورة {SURAH_FB.get(passage['surah'], passage['surah'])}):\n{rec_desc}\n\n" + "\n".join(previews[:4]) + '\nJSON: {"reciter": "dussary|abdulbasit|sudais|qatami", "reason": "مختصر"}'}], max_budget_sec=20.0)
     if isinstance(res, dict) and res.get("reciter") in RECITERS and res["reciter"] != "muaiqly":
-        print(f"   🤖 [Gemini القارئ] اختار {RECITERS[res['reciter']]['name_ar']}", flush=True); return res["reciter"]
+        print(f"   🤖 [Gemini التوقيت والأداء] اختار {res['reciter']}", flush=True); return res["reciter"]
     return fallback if fallback != "muaiqly" else "dussary"
 
 
@@ -868,38 +902,47 @@ def _fetch_sfx_sample(sfx_profile: str, visual_brief: str, work_dir: Path, cache
     if sfx_profile in cache and cache[sfx_profile] is not None and cache[sfx_profile].exists(): return cache[sfx_profile]
     visited = set(_visited or set()) | {sfx_profile}
     prof = AYAH_SCENE_PROFILES[sfx_profile]; paf = prof.get("sfx_post_af", "anull")
-    sfx_t0, checked, local_backup = time.time(), 0, None
+    sfx_t0, checked, gem_checks, local_backup = time.time(), 0, 0, None
     norm_af = f"silenceremove=start_periods=1:start_silence=0.05:start_threshold=-36dB,areverse,silenceremove=start_periods=1:start_silence=0.10:start_threshold=-38dB,areverse,{paf},aresample=44100,aformat=channel_layouts=stereo,loudnorm=I=-18:TP=-2.5:LRA=9"
     print(f"   🔊 جاري البحث عن صوت طبيعي نقي ({sfx_profile})...", flush=True)
 
     if (fs := (os.getenv("FREESOUND_API_KEY") or _CFG_FREESOUND_KEY or "").strip()) and prof.get("sfx_queries"):
         for q in prof["sfx_queries"]:
-            if checked >= 8 or (time.time() - sfx_t0) > 32: break
+            if checked >= 6 or (time.time() - sfx_t0) > 40: break
             try:
-                r = requests.get("https://freesound.org/apiv2/search/text/", params={"query": q, "filter": "duration:[4 TO 180]", "sort": "downloads_desc", "fields": "id,name,previews,tags,description", "page_size": 40, "token": fs}, timeout=12)
+                r = requests.get("https://freesound.org/apiv2/search/text/", params={"query": q, "filter": "duration:[4 TO 180]", "sort": "downloads_desc", "fields": "id,name,previews,tags,description", "page_size": 30, "token": fs}, timeout=12)
                 for s in (r.json().get("results") or [] if r.status_code == 200 else []):
-                    if checked >= 8 or (time.time() - sfx_t0) > 32: break
+                    if checked >= 6 or (time.time() - sfx_t0) > 40: break
                     if _meta_audio_ok(f"{s.get('name', '')} {s.get('description', '')} {' '.join(s.get('tags') or [])}", prof) and (pv := (s.get("previews") or {}).get("preview-hq-mp3", "")):
                         checked += 1; rm, cw = work_dir / f"fs_{sfx_profile}_{s['id']}.mp3", work_dir / f"sfx_{sfx_profile}.wav"
                         if _dl_file(pv, rm, 14, 15000, 4_500_000) and _get_dur(rm) >= 3.5 and _passes_spectral_audit(rm):
-                            ok_p, gem_ok = _gemini_audio_pure(rm, sfx_profile, visual_brief, gemini)
+                            if gem_checks < 3:
+                                gem_checks += 1
+                                ok_p, gem_ok = _gemini_audio_pure(rm, sfx_profile, visual_brief, gemini)
+                            else:
+                                ok_p, gem_ok = False, False
                             if ok_p or (not gem_ok and _local_halal_audio_audit(rm, sfx_profile)):
                                 _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(rm), "-af", norm_af, str(cw)], 25); rm.unlink(missing_ok=True)
                                 if cw.exists() and cw.stat().st_size > 20000 and _get_dur(cw) >= 3.0 and _measure_band_db(cw, "highpass=f=220,lowpass=f=2600") > -34.0:
                                     mn, mx = _measure_audio_stats(cw)
                                     if ok_p: print(f"   ✅🔊 مؤثر Freesound موثق ({sfx_profile} id={s['id']} | mean={mn:.1f} dB | peak={mx:.1f} dB)", flush=True); cache[sfx_profile] = cw; return cw
-                                    local_backup = cw
+                                    local_backup = local_backup or cw
                         rm.unlink(missing_ok=True)
             except Exception: continue
 
-    if (time.time() - sfx_t0) <= 38 and (prof.get("wiki_cats") or prof.get("wiki_queries")):
-        cands = []
+    if (time.time() - sfx_t0) <= 52 and (prof.get("wiki_cats") or prof.get("wiki_queries")):
+        cands, seen_urls = [], set()
+        req_words = prof.get("sfx_required", set())
         for cat in prof.get("wiki_cats", []):
             try:
                 r = requests.get("https://commons.wikimedia.org/w/api.php", headers=UA_HEADER, params={"action": "query", "generator": "categorymembers", "gcmtitle": cat, "gcmtype": "file", "gcmlimit": "20", "prop": "imageinfo|categories", "iiprop": "url|mime|size", "cllimit": "30", "format": "json"}, timeout=10)
                 for pg in ((r.json().get("query") or {}).get("pages", {}).values() if r.status_code == 200 else []):
                     ii = (pg.get("imageinfo") or [{}])[0]; cats_t = " ".join(str(c.get("title") or "") for c in (pg.get("categories") or [])); mime = str(ii.get("mime") or "").lower()
-                    if _meta_audio_ok(f"{pg.get('title', '')} {cats_t}", prof) and (mime.startswith("audio/") or "ogg" in mime) and 25_000 <= int(ii.get("size") or 0) <= 4_500_000: cands.append((ii["url"], pg.get("title", "")))
+                    u, title = ii.get("url", ""), pg.get("title", "")
+                    blob = f"{title} {cats_t}".lower()
+                    if u and u not in seen_urls and _meta_audio_ok(blob, prof) and (mime.startswith("audio/") or "ogg" in mime) and 25_000 <= int(ii.get("size") or 0) <= 4_500_000:
+                        score = sum(1 for rw in req_words if rw in title.lower())
+                        seen_urls.add(u); cands.append((score, u, title))
             except Exception: pass
         if len(cands) < 3:
             for wq in prof.get("wiki_queries", [])[:2]:
@@ -907,11 +950,15 @@ def _fetch_sfx_sample(sfx_profile: str, visual_brief: str, work_dir: Path, cache
                     r = requests.get("https://commons.wikimedia.org/w/api.php", headers=UA_HEADER, params={"action": "query", "generator": "search", "gsrsearch": f"{wq} filetype:audio", "gsrnamespace": "6", "gsrlimit": "15", "prop": "imageinfo|categories", "iiprop": "url|mime|size", "cllimit": "20", "format": "json"}, timeout=10)
                     for pg in ((r.json().get("query") or {}).get("pages", {}).values() if r.status_code == 200 else []):
                         ii = (pg.get("imageinfo") or [{}])[0]; cats_t = " ".join(str(c.get("title") or "") for c in (pg.get("categories") or [])); mime = str(ii.get("mime") or "").lower()
-                        if _meta_audio_ok(f"{pg.get('title', '')} {cats_t}", prof) and (mime.startswith("audio/") or "ogg" in mime) and 25_000 <= int(ii.get("size") or 0) <= 4_500_000: cands.append((ii["url"], pg.get("title", "")))
+                        u, title = ii.get("url", ""), pg.get("title", "")
+                        blob = f"{title} {cats_t}".lower()
+                        if u and u not in seen_urls and _meta_audio_ok(blob, prof) and (mime.startswith("audio/") or "ogg" in mime) and 25_000 <= int(ii.get("size") or 0) <= 4_500_000:
+                            score = sum(1 for rw in req_words if rw in title.lower())
+                            seen_urls.add(u); cands.append((score, u, title))
                 except Exception: pass
-        cands = list(dict.fromkeys(cands)); random.shuffle(cands)
-        for idx, (url, wtitle) in enumerate(cands[:4]):
-            if (time.time() - sfx_t0) > 44: break
+        cands.sort(key=lambda x: x[0], reverse=True)
+        for idx, (_, url, wtitle) in enumerate(cands[:4]):
+            if (time.time() - sfx_t0) > 62: break
             ra, cw = work_dir / f"wk_{sfx_profile}_{idx}", work_dir / f"sfx_{sfx_profile}.wav"
             try:
                 if _dl_file(url, ra, 14, 15000, 4_500_000) and _get_dur(ra) >= 3.5 and _passes_spectral_audit(ra):
@@ -1010,7 +1057,9 @@ def _try_ai_draw(plan: dict, work_dir: Path, ai_ctx: dict, run_used_fids: set[st
         if bad: hd_mp4.unlink(missing_ok=True); return None
     ai_ctx["drawn"] += 1; u_hashes.add(_file_md5(hd_mp4))
     _store_clip(hd_mp4, raw_tag, scope, plan["theme"], ap, src_used or "ai_draw", "", "ai_drawn", run_used_fids, bank_state, custom_item=task)
-    return hd_mp4, f"ai:{raw_tag}"
+    return hd_mp4, f"ai:{raw_tag}|ap={ap}"
+
+
 def _subscene_durs(raw_text: str, total_dur: float, subs: list[dict]) -> list[float]:
     n = len(subs)
     if n <= 1: return [total_dur]
@@ -1070,7 +1119,7 @@ def _plan_via_gemini(surah: int, surah_name: str, segs: list[dict], bank_state: 
             f"   - آية `إنها عليهم مؤصدة` أو `إن الفجار لفي جحيم` تعني نار جهنم المطبقة المغلقة؛ اختر لها `theme='hellfire'` فقط.\n"
             f"2) تصور جهنم وعذاب الكفار (أقصى درجات الرهبة): لآيات النار والحميم والمقامع والزقوم والسلاسل، صمّم أعنف تصور مأخوذ من القرآن والسنة مع ستر العورة التام وallow_disbelievers_torment=true.\n"
             f"3) الضوابط الشرعية: لا تجسيد للذات الإلهية أو الملائكة أو الأنبياء أو الصحابة أو أهل الجنة، ولا كتب أو كتابات ولا ألعاب نارية.\n"
-            f"4) الصوت ({vap}): 'none' فقط لـ cosmos وstories؛ 'hellfire' لجهنم؛ 'earthquake' للزلازل وسماء القيامة؛ 'flood' للبحار؛ 'water_spring' للجنة.\n"
+            f"4) الصوت ({vap}): 'none' لـ cosmos (وstories الصامتة فقط)، وللمشاهد الحية من القصص اختر الصوت المطابق (flood للطوفان والبحر، hellfire للنار، water_spring للعيون)؛ 'hellfire' لجهنم؛ 'earthquake' للزلازل وسماء القيامة؛ 'flood' للبحار؛ 'water_spring' للجنة.\n"
             f"5) المخزن: لا تختر islamic_moon_splitting إلا إذا ذُكر القمر حرفياً، ولا تختر islamic_hellfire_gates_zamharir أبداً.\n"
             f"سياق سابق:\n" + ("\n".join(prev_ctx) or "(بداية)") + "\n\n"
             f"أرجع JSON List لـ {surah_name}:\n"
@@ -1152,6 +1201,8 @@ def _pull_bank_by_origins(cand_tags: list[str], target_origins: tuple[str, ...],
         matching = [e for e in entries if e.get("file_id") and _entry_origin(e, tg) in target_origins and e["file_id"] not in run_used_fids and not (_entry_origin(e, tg) == "stock" and e["file_id"] in stock_hist_fids)]
         if not matching: continue
         random.shuffle(matching); chosen = matching[0]; fid = chosen["file_id"]; org = _entry_origin(chosen, tg)
+        chosen_ap = str(chosen.get("audio_profile") or "").strip().lower()
+        ap_sfx = f"|ap={chosen_ap}" if chosen_ap else ""
         out_p = work_dir / f"bk_{org}_{theme}_{len(found)}_{random.randint(1000,9999)}.mp4"
         if telegram_bank.download_file_id(fid, out_p) and out_p.exists() and out_p.stat().st_size > 15000:
             h = _file_md5(out_p)
@@ -1159,14 +1210,14 @@ def _pull_bank_by_origins(cand_tags: list[str], target_origins: tuple[str, ...],
             run_used_fids.add(fid)
             if org == "stock": stock_hist_fids.add(fid)
             if org == "manual":
-                u_hashes.add(h); found.append((out_p, f"manual:{tg}"))
+                u_hashes.add(h); found.append((out_p, f"manual:{tg}{ap_sfx}"))
                 print(f"   🖐️✅ [المرحلة 1: شريحة يدوية بلا فحص] #{tg}", flush=True); continue
             allow_h = (tg in TORMENT_BANK_TAGS) or ("hellfire" in tg) or ("yajuj" in tg)
             idir = work_dir / f"bki_{out_p.stem}"; frames = _extract_4_frames(out_p, 0.2, min(4.0, _get_dur(out_p) - 0.3), idir)
             bad = _frames_have_text(frames) or (not allow_h and _frames_have_human(frames)) or not _gemini_vision_check(frames, stock_brief, allow_h, gemini, strict_literal=(org == "stock" and theme not in ("stories", "cosmos")), theme=theme, require_gemini=(org == "stock"))
             shutil.rmtree(idir, ignore_errors=True)
             if bad: out_p.unlink(missing_ok=True); continue
-            u_hashes.add(h); found.append((out_p, f"{'bank_ai' if org == 'ai_drawn' else 'bank_stock'}:{tg}"))
+            u_hashes.add(h); found.append((out_p, f"{'bank_ai' if org == 'ai_drawn' else 'bank_stock'}:{tg}{ap_sfx}"))
             print(f"   {'🎨✅ [المرحلة 1: مرسومة مسبقاً بالمخزن]' if org == 'ai_drawn' else '🎞️✅ [المرحلة 3: مستوردة مسبقاً بالمخزن]'} #{tg}", flush=True)
 
 
@@ -1204,7 +1255,7 @@ def _fetch_clips(plan: dict, needed: int, work_dir: Path, u_urls: set[str], u_id
                         if len(found) >= needed or dl_tries >= 4: break
                         dl_tries += 1; out_p = work_dir / f"pxl_{theme}_{len(found)}_{c['id']}_{random.randint(10,99)}.mp4"
                         if _dl_stock_clip(c["url"], out_p, theme, stock_brief, gemini, tdur, u_hashes, b_md5s):
-                            u_urls.add(c["url"]); u_ids.add(c["vk"]); found.append((out_p, f"{c['vk']}:{st_tag}"))
+                            u_urls.add(c["url"]); u_ids.add(c["vk"]); found.append((out_p, f"{c['vk']}:{st_tag}|ap={ap}"))
                             print(f"   🎥 [المرحلة 4: استيراد Pexels وتخزينه] #{st_tag}", flush=True)
                             _store_clip(out_p, st_tag, st_scope, theme, ap, "stock:pexels_hd", c["vk"], "stock", run_used_fids, bank_state)
                 except Exception: continue
@@ -1229,7 +1280,7 @@ def _fetch_clips(plan: dict, needed: int, work_dir: Path, u_urls: set[str], u_id
                         if len(found) >= needed or dl_tries >= 4: break
                         dl_tries += 1; out_p = work_dir / f"px_{theme}_{len(found)}_{c['id']}_{random.randint(10,99)}.mp4"
                         if _dl_stock_clip(c["url"], out_p, theme, stock_brief, gemini, tdur, u_hashes, b_md5s):
-                            u_urls.add(c["url"]); u_ids.add(c["vk"]); found.append((out_p, f"{c['vk']}:{st_tag}"))
+                            u_urls.add(c["url"]); u_ids.add(c["vk"]); found.append((out_p, f"{c['vk']}:{st_tag}|ap={ap}"))
                             print(f"   🎥 [المرحلة 4: استيراد Pixabay وتخزينه] #{st_tag}", flush=True)
                             _store_clip(out_p, st_tag, st_scope, theme, ap, "stock:pixabay_hd", c["vk"], "stock", run_used_fids, bank_state)
                 except Exception: continue
@@ -1287,12 +1338,12 @@ def _prepare_ayahs(surah: int, start_ay: int, max_end: int, rec_k: str, tdur: fl
         _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(isti_wav), "-af", "afade=t=in:st=0:d=0.02:curve=hsin,apad=pad_dur=0.25", str(isti_s)], 30)
         isti_wav.unlink(missing_ok=True); isti_s.rename(isti_wav); seg_d = _get_dur(isti_wav)
         segs.append({"ayah": 0, "is_istiadha": True, "raw_text": ISTIADHA_TEXT_AR, "start": 0.0, "end": id_dur + 0.15, "dur": seg_d, "wav": isti_wav, "theme": "cosmos"}); cur_t += seg_d
-        print(f"   🤲 [{tag}] الاستعاذة بصوت القارئ ({id_dur:.1f}ث)", flush=True)
+        print(f"   🤲 [{tag}] الاستعاذة ({id_dur:.1f}ث)", flush=True)
     else:
         sil_dur = 2.2
         _run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"anullsrc=r=44100:cl=stereo:d={sil_dur:.1f}", str(isti_wav)], 20)
         segs.append({"ayah": 0, "is_istiadha": True, "raw_text": ISTIADHA_TEXT_AR, "start": 0.0, "end": sil_dur, "dur": sil_dur, "wav": isti_wav, "theme": "cosmos"}); cur_t += sil_dur
-        print(f"   🤲 [{tag}] افتتاح صامت وقور بالاستعاذة ({sil_dur:.1f}ث — منعاً لتباين الأصوات)", flush=True)
+        print(f"   🤲 [{tag}] افتتاح صامت وقور بالاستعاذة ({sil_dur:.1f}ث)", flush=True)
 
     ayah_iter = forced_ayah_nums if forced_ayah_nums else list(range(start_ay, min(total_ay, max(max_end, start_ay + 25)) + 1))
     ayah_only_count = 0
@@ -1313,7 +1364,7 @@ def _prepare_ayahs(surah: int, start_ay: int, max_end: int, rec_k: str, tdur: fl
         wc.unlink(missing_ok=True); ws.rename(wc); seg_dur = _get_dur(wc); txt = _fetch_ayah_text(surah, ay)
         segs.append({"ayah": ay, "is_istiadha": False, "raw_text": txt, "start": cur_t, "end": cur_t + speech_dur + 0.18, "dur": seg_dur, "wav": wc, "theme": _classify_theme(txt, def_th)})
         cur_t += seg_dur; ayah_only_count += 1
-        print(f"   📖 [{tag}] الآية {surah}:{ay} (تلاوة كاملة={speech_dur:.2f}ث | مع وقفة={seg_dur:.2f}ث)", flush=True)
+        print(f"   📖 [{tag}] الآية {surah}:{ay} (تلاوة={speech_dur:.2f}ث | مع وقفة={seg_dur:.2f}ث)", flush=True)
         if not forced_ayah_nums and cur_t >= tdur - 4.0 and ay >= max_end: break
     return segs, urec
 
@@ -1336,7 +1387,8 @@ def _send_telegram(video_path: Path, caption: str):
 def _find_compatible_hold(timeline: list[dict], target_theme: str, ayah_text: str = "") -> tuple[Path, str] | None:
     for item in reversed(timeline):
         if item.get("ayah_label") != "0" and _themes_compatible(target_theme, item["theme"]) and _tag_matches_polarity(str(item.get("src", "")), target_theme, ayah_text):
-            return item["path"], f"safe_hold:{item['theme']}"
+            ap_tag = f"|ap={item['audio_profile']}" if item.get("audio_profile") else ""
+            return item["path"], f"safe_hold:{item['theme']}{ap_tag}"
     return None
 
 
@@ -1354,7 +1406,8 @@ def _pick_majestic_transition(prev_seg: dict, next_seg: dict, idx: int) -> tuple
 
 def _render_reel(bmode: str, blbl: str, surah: int, s_name: str, start_ay: int, end_ay: int, final_rec: str, segs: list[dict], timeline: list[dict], total_dur: float, ayah_segs: list[dict], passage_id: str, args, work_dir: Path, out_mp4: Path, sfx_cache: dict, gemini: _GeminiPoolClient | None) -> dict:
     for idx_t, ts in enumerate(timeline, 1):
-        print(f"   📜 [{bmode} | لوحة {idx_t:02d}] آية {ts['ayah_label']} ({ts['dur']:.1f}ث) | مشهد={ts['theme']} | صوت={ts['audio_profile']} | مصدر={ts['src']}", flush=True)
+        clean_src, _ = _split_src_ap(ts["src"])
+        print(f"   📜 [{bmode} | لوحة {idx_t:02d}] آية {ts['ayah_label']} ({ts['dur']:.1f}ث) | مشهد={ts['theme']} | صوت={ts['audio_profile']} | مصدر={clean_src}", flush=True)
 
     rec_wav = work_dir / f"{bmode}_rec.wav"
     tail_pad = max(0.6, total_dur - sum(s["dur"] for s in segs))
@@ -1388,20 +1441,28 @@ def _render_reel(bmode: str, blbl: str, surah: int, s_name: str, start_ay: int, 
         sp = work_dir / f"{bmode}_sub_{ci}.png"
         if _render_sub_png(cd["text"], sp): inputs.extend(["-loop", "1", "-t", f"{total_dur:.3f}", "-i", str(sp)]); fc.append(f"[{cur_v}][{next_i}:v]overlay=0:0:enable='between(t,{cd['start']:.3f},{cd['end']:.3f})':shortest=1[vs{ci}];"); cur_v = f"vs{ci}"; next_i += 1
 
-    sv = max(0.0, min(0.50, args.sfx_vol)); eff_sv = min(0.45, max(0.16, sv * 1.45)) if sv > 0 else 0.0
+    # احترام قيمة sfx_vol مباشرة بدون مضاعفة قسرية + خفض تلقائي للمؤثرات أثناء النطق (sidechaincompress)
+    eff_sv = max(0.0, min(0.30, args.sfx_vol))
     fade_a_st, fade_v_st = max(0.0, total_dur - 1.25), max(0.0, total_dur - 0.55)
     if sfx_i >= 0 and eff_sv > 0:
-        fc.append(f"[0:a]loudnorm=I=-16:TP=-2.0:LRA=11,aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo[recit];[{sfx_i}:a]atrim=0:{total_dur:.3f},asetpts=PTS-STARTPTS,aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,equalizer=f=2000:t=q:w=1.0:g=-2.5,volume={eff_sv:.2f}[sfx];[recit][sfx]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.96,afade=t=out:st={fade_a_st:.3f}:d=1.20:curve=hsin[aout];")
+        fc.append(
+            f"[0:a]loudnorm=I=-16:TP=-2.0:LRA=11,aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,asplit=2[recit][recit_sc];"
+            f"[{sfx_i}:a]atrim=0:{total_dur:.3f},asetpts=PTS-STARTPTS,aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,"
+            f"equalizer=f=1400:t=q:w=0.7:g=-4.0,volume={eff_sv:.2f}[sfx_pre];"
+            f"[sfx_pre][recit_sc]sidechaincompress=threshold=0.04:ratio=2.5:attack=25:release=350[sfx];"
+            f"[recit][sfx]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.96,afade=t=out:st={fade_a_st:.3f}:d=1.20:curve=hsin[aout];"
+        )
     else:
         fc.append(f"[0:a]loudnorm=I=-16:TP=-2.0:LRA=11,alimiter=limit=0.96,afade=t=out:st={fade_a_st:.3f}:d=1.20:curve=hsin[aout];")
     fc.append(f"[{cur_v}]fade=t=out:st={fade_v_st:.3f}:d=0.55,format=yuv420p[vout]")
 
-    print(f"🎬 [{blbl}] جاري المونتاج ({len(timeline)} لوحة | مؤثرات نقية={int(eff_sv*100)}% | تلاوة كاملة 100%)...", flush=True)
+    print(f"🎬 [{blbl}] جاري المونتاج ({len(timeline)} لوحة | مؤثرات هادئة={int(eff_sv*100)}% | تلاوة صافية 100%)...", flush=True)
     _run(["ffmpeg", "-y", "-loglevel", "error", *inputs, "-filter_complex", "".join(fc), "-map", "[vout]", "-map", "[aout]", "-t", f"{total_dur:.3f}", "-c:v", "libx264", "-preset", "medium", "-crf", "25", "-maxrate", "950k", "-bufsize", "1900k", "-movflags", "+faststart", "-fps_mode", "cfr", "-c:a", "aac", "-b:a", "128k", "-ar", "44100", str(out_mp4)], 360)
 
     r_mn, r_mx = _measure_audio_stats(rec_wav, "anull", 90); f_mn, f_mx = _measure_audio_stats(out_mp4, "anull", 90); mb = out_mp4.stat().st_size / (1024 * 1024)
     print(f"   📊 [تقرير الصوت النهائي | {bmode}] التلاوة(mean={r_mn:.1f}, peak={r_mx:.1f} dB) | الفيديو النهائي(mean={f_mn:.1f}, peak={f_mx:.1f} dB)", flush=True)
-    cap = f"📖 {s_name} (الآيات {start_ay}–{end_ay})\n🎙️ بصوت القارئ: {RECITERS[final_rec]['name_ar']}\n🏷️ الشعار: {blbl}\n⏱ المدة: {total_dur:.1f}ث | 🎞️ {len(timeline)} مشهد | 📦 {mb:.1f} MB\n{'🔊 مؤثرات طبيعية نقية مطابقة للمشهد' if sfx_wav else '🔇 تلاوة صافية خشوعاً'} | 🔥 {' • '.join(dict.fromkeys(s['theme'] for s in ayah_segs))}\n\n{_CFG_HASHTAGS}"
+    # إزالة اسم القارئ من الوصف والمنشور التلقائي
+    cap = f"📖 {s_name} (الآيات {start_ay}–{end_ay})\n🏷️ {blbl}\n⏱ المدة: {total_dur:.1f}ث | 🎞️ {len(timeline)} مشهد | 📦 {mb:.1f} MB\n{'🔊 مؤثرات طبيعية هادئة مطابقة للمشهد' if sfx_wav else '🔇 تلاوة صافية خشوعاً'} | 🔥 {' • '.join(dict.fromkeys(s['theme'] for s in ayah_segs))}\n\n{_CFG_HASHTAGS}"
     print(f"✅ تم إنتاج [{blbl}] ({total_dur:.1f}ث | {mb:.1f} MB): {out_mp4}", flush=True)
     _send_telegram(out_mp4, cap)
     return {"date": datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M"), "variant": bmode, "passage_id": passage_id, "surah": surah, "ayahs": f"{start_ay}-{end_ay}", "reciter": final_rec, "clips_count": len(timeline), "duration": round(total_dur, 1)}
@@ -1417,7 +1478,7 @@ def _build_shared_pair(passage: dict, malak_rec: str, auto_pick: bool, args, wor
                 try: prevs.append(_fetch_ayah_text(surah, a_i))
                 except Exception: break
             active_rec = _choose_reciter(chosen, prevs, gemini, malak_rec)
-        print(f"\n🕌 [مقطع مشترك للنسختين] {s_name} (من الآية {chosen['start']}) | قارئ ملاك: {RECITERS[active_rec]['name_ar']} | قارئ الحوقلة: {RECITERS['muaiqly']['name_ar']}", flush=True)
+        print(f"\n🕌 [مقطع مشترك] {s_name} (من الآية {chosen['start']})", flush=True)
         segs_m, final_rec = _prepare_ayahs(surah, chosen["start"], chosen["max_end"], active_rec, args.target_dur, work_dir, chosen["category"], False, "malak", gemini)
         if args.surah or sum(s["dur"] for s in segs_m) >= 36.0 or att == 2: break
         chosen = _pick_passage(args, state, "used_passages", {chosen["id"]}); _save_daily_state(state)
@@ -1431,7 +1492,7 @@ def _build_shared_pair(passage: dict, malak_rec: str, auto_pick: bool, args, wor
     scene_blocks = _merge_short_subscenes(all_plans, tail_pad)
     if isti_m:
         scene_blocks.insert(0, {"surah": surah, "ayah": 0, "ayah_label": "0", "is_istiadha": True, "raw_text": "", "theme": "cosmos", "audio_profile": "none", "dur": isti_m["dur"], "lexicon_hint": "", "literal_meaning_ar": "استعاذة هادئة صافية", "anchor_phrase": "", "bank_tags": ["islamic_quran_night_qadr", "world_starry_aurora"], "stock_tag": "islamic_quran_night_qadr", "tafsir_brief": "Serene solemn night sky with stars above dark desert mountains", "stock_queries": ["starry night mountains", "milky way night sky"], "forbidden_words": set(), "draw_scene": None, "gemini_planned": False})
-    print(f"   🎞️ عدد المشاهد المشتركة المخططة (تُجهز مرة واحدة للنسختين): {len(scene_blocks)} مشهد.", flush=True)
+    print(f"   🎞️ عدد المشاهد المخططة: {len(scene_blocks)} مشهد.", flush=True)
 
     timeline_m, per_block_clips = [], []
     for pl in scene_blocks:
@@ -1446,14 +1507,16 @@ def _build_shared_pair(passage: dict, malak_rec: str, auto_pick: bool, args, wor
             if not clips:
                 for fb in AYAH_SCENE_PROFILES[th]["fallback_themes"]:
                     if fb != th and _themes_compatible(th, fb):
-                        got = _fetch_clips({"ayah": pl["ayah"], "raw_text": pl.get("raw_text", ""), "theme": fb, "audio_profile": pl["audio_profile"], "bank_tags": AYAH_SCENE_PROFILES[fb]["bank_tags"], "stock_tag": AYAH_SCENE_PROFILES[fb]["bank_tags"][0], "gemini_planned": True, "tafsir_brief": AYAH_SCENE_PROFILES[fb]["stock_brief"], "stock_queries": AYAH_SCENE_PROFILES[fb]["stock_queries"], "forbidden_words": pl["forbidden_words"]}, nc, work_dir, u_urls, u_ids, run_used_fids, stock_hist_fids, u_hashes, bank_md5s, bank_state, gemini, ai_ctx, not args.skip_bank, False, gt)
+                        got = _fetch_clips({"ayah": pl["ayah"], "raw_text": pl.get("raw_text", ""), "theme": fb, "audio_profile": AYAH_SCENE_PROFILES[fb]["default_sfx"], "bank_tags": AYAH_SCENE_PROFILES[fb]["bank_tags"], "stock_tag": AYAH_SCENE_PROFILES[fb]["bank_tags"][0], "gemini_planned": True, "tafsir_brief": AYAH_SCENE_PROFILES[fb]["stock_brief"], "stock_queries": AYAH_SCENE_PROFILES[fb]["stock_queries"], "forbidden_words": pl["forbidden_words"]}, nc, work_dir, u_urls, u_ids, run_used_fids, stock_hist_fids, u_hashes, bank_md5s, bank_state, gemini, ai_ctx, not args.skip_bank, False, gt)
                         if got: clips.extend(got); fb_used = fb; break
             if not clips and (hold := _find_compatible_hold(timeline_m, th, pl.get("raw_text", ""))): clips = [hold]
             if not clips: raise RuntimeError(f"تعذر توفير شرائح مطابقة للآية {surah}:{pl['ayah']} (النوع: {th}).")
             entries = []
             for cp, cs in clips:
-                eff_th = fb_used if (not str(cs).startswith(("ai:", "bank_ai:", "manual:", "safe_hold:")) and fb_used != th) else th
-                eff_ap = "none" if is_ist else _resolve_clip_sfx(str(cs), pl.get("audio_profile") or AYAH_SCENE_PROFILES[eff_th]["default_sfx"], eff_th)
+                # استخدام fb_used لكل مصادر البديل (بما فيها bank_ai و manual) حتى يطابق الصوت الشريحة الفعلية
+                eff_th = fb_used if (fb_used != th and not str(cs).startswith("safe_hold:")) else th
+                planned_for_clip = AYAH_SCENE_PROFILES[eff_th]["default_sfx"] if eff_th != th else (pl.get("audio_profile") or AYAH_SCENE_PROFILES[eff_th]["default_sfx"])
+                eff_ap = "none" if is_ist else _resolve_clip_sfx(str(cs), planned_for_clip, eff_th)
                 entries.append({"path": cp, "theme": eff_th, "audio_profile": eff_ap, "brief": pl["tafsir_brief"], "src": cs})
         per_block_clips.append((pl, entries))
         for ent in entries:
@@ -1465,8 +1528,7 @@ def _build_shared_pair(passage: dict, malak_rec: str, auto_pick: bool, args, wor
         print(f"\n⏸️ [إيقاف مؤقت] تم إيقاف نسخة ({HAWQALA_TEXT_AR} - المعيقلي) حسب الإعدادات.", flush=True)
         return h1, None
 
-    # تجهيز نسخة الحوقلة (المعيقلي) بنفس الآيات والشرائح والمؤثرات بدون إعادة بحث أو تحميل فيديو
-    print(f"\n♻️ [{HAWQALA_TEXT_AR} 🌖] مشاركة نفس الشرائح والمؤثرات مع تلاوة المعيقلي للآيات ({chosen['start']}-{end_ay})...", flush=True)
+    print(f"\n♻️ [{HAWQALA_TEXT_AR} 🌖] مشاركة نفس الشرائح والمؤثرات للآيات ({chosen['start']}-{end_ay})...", flush=True)
     ayah_nums = [s["ayah"] for s in ayah_segs_m]
     segs_h, _ = _prepare_ayahs(surah, chosen["start"], end_ay, "muaiqly", args.target_dur, work_dir, chosen["category"], True, "hawqala", gemini, forced_ayah_nums=ayah_nums)
     total_h = sum(s["dur"] for s in segs_h) + tail_pad
@@ -1491,7 +1553,6 @@ def _build_shared_pair(passage: dict, malak_rec: str, auto_pick: bool, args, wor
             if is_last: b_dur_h += tail_pad
         for ent in entries:
             timeline_h.append({**ent, "dur": max(0.8, b_dur_h / len(entries)), "ayah_label": pl["ayah_label"]})
-    # ضبط المجموع بالملّي ثانية
     diff_h = total_h - sum(t["dur"] for t in timeline_h)
     if timeline_h: timeline_h[-1]["dur"] = max(1.0, timeline_h[-1]["dur"] + diff_h)
 
@@ -1508,7 +1569,7 @@ def main():
     global_t0 = time.time()
     p = argparse.ArgumentParser()
     p.add_argument("--preset", default="auto"); p.add_argument("--reciter", default="auto"); p.add_argument("--surah", type=int, default=0); p.add_argument("--start-ayah", type=int, default=0)
-    p.add_argument("--target-dur", type=float, default=60.0); p.add_argument("--sfx-vol", type=float, default=0.22); p.add_argument("--skip-bank", action="store_true")
+    p.add_argument("--target-dur", type=float, default=60.0); p.add_argument("--sfx-vol", type=float, default=0.09); p.add_argument("--skip-bank", action="store_true")
     p.add_argument("--only-malak", action="store_true"); p.add_argument("--out-prefix", default="daily_quran_reel"); p.add_argument("--out", default=""); args = p.parse_args()
 
     state, gemini = _load_daily_state(), _GeminiPoolClient()
