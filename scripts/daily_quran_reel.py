@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scripts/daily_quran_reel.py — الريل القرآني بالمنهج السلفي + مشاركة الشرائح + مطابقة المؤثرات وحماية التلاوة."""
+"""scripts/daily_quran_reel.py — الريل القرآني بالمنهج السلفي + مشاركة الشرائح + تدوير القراء الخمسة."""
 from __future__ import annotations
 
 import argparse, base64, datetime, hashlib, html, io, json, math, os, random, re, shutil, subprocess, sys, tempfile, time
@@ -37,10 +37,17 @@ RECITERS: dict[str, dict] = {
     "dussary": {"name_ar": "ياسر الدوسري", "voice_style": "للآيات المرعبة والعذاب وجهنم والقيامة والزلازل والصواعق", "folders": ["Yasser_Ad-Dussary_128kbps"], "quran_com_id": 97, "alquran_cloud": "ar.yaseraldossary", "mp3quran_001": "https://server11.mp3quran.net/yasser/001.mp3"},
     "abdulbasit": {"name_ar": "عبد الباسط عبد الصمد", "voice_style": "للآيات المطمئنة والرحمة والجنة والخشوع", "folders": ["Abdul_Basit_Murattal_192kbps", "Abdul_Basit_Murattal_64kbps"], "quran_com_id": 1, "alquran_cloud": "ar.abdulbasitmurattal", "mp3quran_001": "https://server7.mp3quran.net/basit/001.mp3"},
     "sudais": {"name_ar": "عبد الرحمن السديس", "voice_style": "للآيات المطمئنة والعظة وعظمة الخالق", "folders": ["Abdurrahmaan_As-Sudais_192kbps", "Abdurrahmaan_As-Sudais_64kbps"], "quran_com_id": 3, "alquran_cloud": "ar.abdurrahmaansudais", "mp3quran_001": "https://server11.mp3quran.net/sds/001.mp3"},
-    "qatami": {"name_ar": "ناصر القطامي", "voice_style": "لسير الأنبياء والقصص القرآنية والتأمل", "folders": ["Nasser_Alqatami_128kbps"], "quran_com_id": None, "alquran_cloud": None, "mp3quran_001": "https://server6.mp3quran.net/qtm/001.mp3"},
+    "qatami": {"name_ar": "ناصر القطامي", "voice_style": "لسير الأنبياء والقصص القرآنية والمطر والرياح والتأمل", "folders": ["Nasser_Alqatami_128kbps"], "quran_com_id": None, "alquran_cloud": None, "mp3quran_001": "https://server6.mp3quran.net/qtm/001.mp3"},
     "muaiqly": {"name_ar": "ماهر المعيقلي", "voice_style": "لسير الأنبياء والقصص والخشوع والطمأنينة", "folders": ["MaherAlMuaiqly128kbps", "Maher_Al_Muaiqly_64kbps"], "quran_com_id": None, "alquran_cloud": "ar.mahermuaiqly", "mp3quran_001": "https://server12.mp3quran.net/maher/001.mp3"},
 }
 RECITER_ROTATION_ORDER = ["dussary", "qatami", "abdulbasit", "sudais", "muaiqly"]
+RECITER_PASSAGE_CATS: dict[str, tuple[str, ...]] = {
+    "dussary": ("hellfire", "earthquake", "apocalypse_sky", "thunder", "volcano"),
+    "qatami": ("stories", "rain", "flood", "wind", "earthquake", "apocalypse_sky"),
+    "abdulbasit": ("paradise", "stories", "water_spring"),
+    "sudais": ("paradise", "stories", "rain", "flood"),
+    "muaiqly": ("stories", "paradise", "rain", "flood", "earthquake"),
+}
 TORMENT_BANK_TAGS = {"islamic_hellfire_black_darkness", "islamic_hellfire_sparks_smoke", "islamic_hellfire_chains_abyss", "islamic_hellfire_faces_tar", "islamic_hellfire_zaqqum_boiling", "islamic_yajuj_majuj_swarm", "islamic_pharaoh_army_drowning", "islamic_qarun_swallowed_earth", "islamic_sirat_bridge_light", "islamic_okhdood_trench"}
 
 QURAN_PASSAGES = [
@@ -843,15 +850,19 @@ def _extract_hints(raw_text: str) -> str:
     return " | ".join([desc for keys, desc in QURAN_LEXICON if any(_norm_ar(k) in norm for k in keys)][:3])
 
 
-def _choose_reciter(passage: dict, previews: list[str], gemini: _GeminiPoolClient | None, fallback: str) -> str:
+def _choose_reciter(passage: dict, previews: list[str], gemini: _GeminiPoolClient | None, fallback: str, eligible_recs: list[str] | None = None, avoid_rec: str = "") -> str:
+    pool = [r for r in (eligible_recs or RECITER_ROTATION_ORDER) if r in RECITERS]
+    if len(pool) > 1 and avoid_rec in pool:
+        pool = [r for r in pool if r != avoid_rec]
+    if fallback not in pool:
+        fallback = pool[0] if pool else "dussary"
     if not gemini or not gemini.available():
-        cat = passage.get("category", "hellfire")
-        return "dussary" if cat in ("hellfire", "earthquake", "thunder", "cosmos", "apocalypse_sky", "volcano") else (random.choice(["abdulbasit", "sudais"]) if cat == "paradise" else "qatami")
-    rec_desc = "\n".join(f"- {k}: {v['name_ar']} ({v['voice_style']})" for k, v in RECITERS.items() if k != "muaiqly")
-    res = gemini.call_json([{"text": f"اختر أنسب قارئ لهذه الآيات (سورة {SURAH_FB.get(passage['surah'], passage['surah'])}):\n{rec_desc}\n\n" + "\n".join(previews[:4]) + '\nJSON: {"reciter": "dussary|abdulbasit|sudais|qatami", "reason": "مختصر"}'}], max_budget_sec=20.0)
-    if isinstance(res, dict) and res.get("reciter") in RECITERS and res["reciter"] != "muaiqly":
-        print(f"   🤖 [Gemini التوقيت والأداء] اختار {res['reciter']}", flush=True); return res["reciter"]
-    return fallback if fallback != "muaiqly" else "dussary"
+        return fallback
+    rec_desc = "\n".join(f"- {k}: {RECITERS[k]['name_ar']} ({RECITERS[k]['voice_style']})" for k in pool)
+    res = gemini.call_json([{"text": f"اختر أنسب قارئ من القائمة التالية فقط لهذه الآيات (سورة {SURAH_FB.get(passage['surah'], passage['surah'])}):\n{rec_desc}\n\n" + "\n".join(previews[:4]) + f'\nJSON: {{"reciter": "{"|".join(pool)}", "reason": "مختصر"}}'}], max_budget_sec=20.0)
+    if isinstance(res, dict) and res.get("reciter") in pool:
+        print(f"   🤖 [Gemini القارئ] اختار {res['reciter']}", flush=True); return res["reciter"]
+    return fallback
 
 
 def _is_sharia_safe_prompt(prompt_en: str, allow_torment: bool) -> bool:
@@ -1312,11 +1323,16 @@ def _build_timeline_sfx(timeline: list[dict], total_dur: float, work_dir: Path, 
     return full if (full.exists() and mn_f > -48.0) else None
 
 
-def _pick_passage(args, state: dict, slot_key: str, excl_ids: set[str] | None = None) -> dict:
+def _pick_passage(args, state: dict, slot_key: str, excl_ids: set[str] | None = None, pref_cats: tuple[str, ...] | None = None) -> dict:
     if args.surah and args.start_ayah:
         return {"id": f"custom_{args.surah}_{args.start_ayah}", "category": args.preset if args.preset in AYAH_SCENE_PROFILES else "hellfire", "surah": int(args.surah), "start": int(args.start_ayah), "max_end": int(args.start_ayah) + 25}
     excl = (excl_ids or set()) | {h.get("passage_id") for h in (state.get("history") or [])[-8:] if h.get("passage_id")}
-    pool = ([p for p in QURAN_PASSAGES if p["category"] == args.preset] if (args.preset and args.preset not in ("auto", "random")) else QURAN_PASSAGES) or QURAN_PASSAGES
+    if args.preset and args.preset not in ("auto", "random"):
+        pool = [p for p in QURAN_PASSAGES if p["category"] == args.preset] or QURAN_PASSAGES
+    elif pref_cats:
+        pool = [p for p in QURAN_PASSAGES if p["category"] in pref_cats] or QURAN_PASSAGES
+    else:
+        pool = QURAN_PASSAGES
     fresh = [p for p in pool if p["id"] not in set(state.get(slot_key, [])) and p["id"] not in excl]
     if not fresh:
         pids = {p["id"] for p in pool}; state[slot_key] = [pid for pid in state[slot_key] if pid not in pids]
@@ -1467,18 +1483,23 @@ def _render_reel(bmode: str, blbl: str, surah: int, s_name: str, start_ay: int, 
 
 def _build_shared_pair(passage: dict, malak_rec: str, auto_pick: bool, args, work_dir: Path, out_malak: Path, out_hawqala: Path, bank_state: dict, sfx_cache: dict, gemini: _GeminiPoolClient | None, ai_ctx: dict, u_urls: set, u_ids: set, run_used_fids: set, stock_hist_fids: set, u_hashes: set, bank_md5s: set, state: dict, global_t0: float) -> tuple[dict, dict | None]:
     chosen, segs_m, final_rec = passage, [], malak_rec
+    only_m = getattr(args, "only_malak", False)
+    pool_recs = RECITER_ROTATION_ORDER if only_m else [r for r in RECITER_ROTATION_ORDER if r != "muaiqly"]
+    last_rec = next((h.get("reciter", "") for h in reversed(state.get("history") or []) if isinstance(h, dict) and h.get("variant") == "malak"), "")
+    manual_scope = bool(args.surah) or (args.preset and args.preset not in ("auto", "random"))
+
     for att in range(3):
         surah = chosen["surah"]; s_name, _ = _fetch_surah_info(surah); active_rec = malak_rec
-        if auto_pick:
+        if auto_pick and manual_scope:
             prevs = []
             for a_i in range(chosen["start"], min(chosen["start"] + 3, chosen["max_end"] + 1)):
                 try: prevs.append(_fetch_ayah_text(surah, a_i))
                 except Exception: break
-            active_rec = _choose_reciter(chosen, prevs, gemini, malak_rec)
-        print(f"\n🕌 [مقطع مشترك] {s_name} (من الآية {chosen['start']})", flush=True)
+            active_rec = _choose_reciter(chosen, prevs, gemini, malak_rec, eligible_recs=pool_recs, avoid_rec=last_rec)
+        print(f"\n🕌 [مقطع مشترك] {s_name} (من الآية {chosen['start']}) | 🔄 تدوير القارئ: {active_rec}", flush=True)
         segs_m, final_rec = _prepare_ayahs(surah, chosen["start"], chosen["max_end"], active_rec, args.target_dur, work_dir, chosen["category"], False, "malak", gemini)
         if args.surah or sum(s["dur"] for s in segs_m) >= 36.0 or att == 2: break
-        chosen = _pick_passage(args, state, "used_passages", {chosen["id"]}); _save_daily_state(state)
+        chosen = _pick_passage(args, state, "used_passages", {chosen["id"]}, RECITER_PASSAGE_CATS.get(active_rec)); _save_daily_state(state)
 
     surah = chosen["surah"]; s_name, _ = _fetch_surah_info(surah); end_ay, tail_pad = segs_m[-1]["ayah"], 1.1
     total_m = sum(s["dur"] for s in segs_m) + tail_pad
@@ -1520,7 +1541,7 @@ def _build_shared_pair(passage: dict, malak_rec: str, auto_pick: bool, args, wor
 
     h1 = _render_reel("malak", CHANNEL_NAME_AR, surah, s_name, chosen["start"], end_ay, final_rec, segs_m, timeline_m, total_m, ayah_segs_m, chosen["id"], args, work_dir, out_malak, sfx_cache, gemini)
 
-    if getattr(args, "only_malak", False):
+    if only_m:
         print(f"\n⏸️ [إيقاف مؤقت] تم إيقاف نسخة ({HAWQALA_TEXT_AR} - المعيقلي) حسب الإعدادات.", flush=True)
         return h1, None
 
@@ -1574,11 +1595,16 @@ def main():
     print(f"🤖 Gemini: {len(gemini.keys)} | 🎨 الرسم: {'مفعل' if ai_ctx['enabled'] else 'معطل'} (deAPI={bool(deapi_k)}, HF×{len(hf_toks)}) | 🔊 المؤثرات: {int(args.sfx_vol*100)}%", flush=True)
 
     auto_rec = not (args.reciter and args.reciter != "auto" and args.reciter in RECITERS)
-    if not auto_rec: malak_rec = args.reciter
+    pool_recs = RECITER_ROTATION_ORDER if args.only_malak else [r for r in RECITER_ROTATION_ORDER if r != "muaiqly"]
+    if not auto_rec:
+        malak_rec = args.reciter
     else:
-        non_m = [r for r in RECITER_ROTATION_ORDER if r != "muaiqly"]
-        ri = int(state.get("reciter_idx", 0)) % len(non_m); malak_rec = non_m[ri]; state["reciter_idx"] = (ri + 1) % len(non_m)
-    pm = _pick_passage(args, state, "used_passages"); _save_daily_state(state)
+        ri = int(state.get("reciter_idx", 0)) % len(pool_recs)
+        malak_rec = pool_recs[ri]
+        state["reciter_idx"] = (ri + 1) % len(pool_recs)
+
+    pref_cats = RECITER_PASSAGE_CATS.get(malak_rec) if (auto_rec and not args.surah and args.preset in ("auto", "random")) else None
+    pm = _pick_passage(args, state, "used_passages", pref_cats=pref_cats); _save_daily_state(state)
 
     bank_state, bank_md5s, bank_stock_ids = {"clips": {}}, set(), set()
     if not args.skip_bank and telegram_bank is not None:
