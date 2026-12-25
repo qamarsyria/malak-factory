@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scripts/daily_quran_reel.py — الريل القرآني بالمنهج السلفي + مشاركة الشرائح + تدوير القراء الخمسة."""
+"""scripts/daily_quran_reel.py — الريل القرآني بالمنهج السلفي + تدوير القراء + تنعيم التنقل بين الآيات."""
 from __future__ import annotations
 
 import argparse, base64, datetime, hashlib, html, io, json, math, os, random, re, shutil, subprocess, sys, tempfile, time
@@ -1350,7 +1350,8 @@ def _prepare_ayahs(surah: int, start_ay: int, max_end: int, rec_k: str, tdur: fl
     if _dl_istiadha_audio(urec, rcfg, isti_mp3, gemini):
         _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(isti_mp3), "-af", "silenceremove=start_periods=1:start_duration=0.01:start_threshold=-65dB,aresample=44100", str(isti_wav)], 40)
         _trim_istiadha_only(isti_wav); id_dur = _get_dur(isti_wav)
-        _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(isti_wav), "-af", "afade=t=in:st=0:d=0.02:curve=hsin,apad=pad_dur=0.25", str(isti_s)], 30)
+        fd_i = min(0.16, max(0.06, id_dur * 0.14))
+        _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(isti_wav), "-af", f"afade=t=in:st=0:d=0.035:curve=hsin,afade=t=out:st={max(0.0, id_dur - fd_i):.3f}:d={fd_i:.3f}:curve=hsin,apad=pad_dur=0.40", str(isti_s)], 30)
         isti_wav.unlink(missing_ok=True); isti_s.rename(isti_wav); seg_d = _get_dur(isti_wav)
         segs.append({"ayah": 0, "is_istiadha": True, "raw_text": ISTIADHA_TEXT_AR, "start": 0.0, "end": id_dur + 0.15, "dur": seg_d, "wav": isti_wav, "theme": "cosmos"}); cur_t += seg_d
         print(f"   🤲 [{tag}] الاستعاذة ({id_dur:.1f}ث)", flush=True)
@@ -1373,11 +1374,12 @@ def _prepare_ayahs(surah: int, start_ay: int, max_end: int, rec_k: str, tdur: fl
             raise RuntimeError(f"تعذر تحميل تلاوة {urec} للآية {surah}:{ay}")
         _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp3), "-af", "silenceremove=start_periods=1:start_duration=0.01:start_threshold=-65dB,aresample=44100", str(wc)], 60)
         speech_dur = _get_dur(wc)
-        if not forced_ayah_nums and ayah_only_count > 0 and cur_t >= min_acc and ((cur_t + speech_dur + 0.25) > max_cap or abs(tdur - cur_t) <= abs(tdur - (cur_t + speech_dur + 0.25))):
+        if not forced_ayah_nums and ayah_only_count > 0 and cur_t >= min_acc and ((cur_t + speech_dur + 0.42) > max_cap or abs(tdur - cur_t) <= abs(tdur - (cur_t + speech_dur + 0.42))):
             wc.unlink(missing_ok=True); mp3.unlink(missing_ok=True); break
-        _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(wc), "-af", "afade=t=in:st=0:d=0.015:curve=hsin,apad=pad_dur=0.25", str(ws)], 30)
+        fd_out = min(0.18, max(0.06, speech_dur * 0.14))
+        _run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(wc), "-af", f"afade=t=in:st=0:d=0.035:curve=hsin,afade=t=out:st={max(0.0, speech_dur - fd_out):.3f}:d={fd_out:.3f}:curve=hsin,apad=pad_dur=0.42", str(ws)], 30)
         wc.unlink(missing_ok=True); ws.rename(wc); seg_dur = _get_dur(wc); txt = _fetch_ayah_text(surah, ay)
-        segs.append({"ayah": ay, "is_istiadha": False, "raw_text": txt, "start": cur_t, "end": cur_t + speech_dur + 0.18, "dur": seg_dur, "wav": wc, "theme": _classify_theme(txt, def_th)})
+        segs.append({"ayah": ay, "is_istiadha": False, "raw_text": txt, "start": cur_t, "end": cur_t + speech_dur + 0.22, "dur": seg_dur, "wav": wc, "theme": _classify_theme(txt, def_th)})
         cur_t += seg_dur; ayah_only_count += 1
         print(f"   📖 [{tag}] الآية {surah}:{ay} (تلاوة={speech_dur:.2f}ث | مع وقفة={seg_dur:.2f}ث)", flush=True)
         if not forced_ayah_nums and cur_t >= tdur - 4.0 and ay >= max_end: break
