@@ -116,11 +116,12 @@ def _make_starry_fallback_mp4(out_mp4: Path, dur: float = 4.5) -> Path:
         subprocess.run(
             [
                 "ffmpeg", "-y", "-loglevel", "error",
-                "-loop", "1", "-t", f"{dur:.2f}", "-i", str(tmp_jpg),
-                "-vf", f"scale=1440:2560,zoompan=z='min(zoom+0.0015,1.12)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)-on*0.4':d={frames_n}:s=720x1280:fps=24,format=yuv420p",
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-an", str(out_mp4),
+                "-i", str(tmp_jpg),
+                "-vf", f"scale=900:1600,zoompan=z='min(zoom+0.0012,1.10)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)-on*0.3':d={frames_n}:s=720x1280:fps=24,format=yuv420p",
+                "-t", f"{dur:.2f}",
+                "-c:v", "libx264", "-preset", "ultrafast", "-crf", "20", "-an", str(out_mp4),
             ],
-            check=True, timeout=60,
+            check=True, timeout=120,
         )
     finally:
         tmp_jpg.unlink(missing_ok=True)
@@ -216,7 +217,6 @@ def _apply_rvc_and_polish_to_rec(rec_wav: Path):
             check=True, timeout=60,
         )
 
-        # تنظيف مسبق يحافظ على ترددات الحروف والقلقلة بدون أي بحة
         subprocess.run(
             ["ffmpeg", "-y", "-loglevel", "error", "-i", str(in_48k),
              "-af", "highpass=f=70,lowpass=f=15500,afftdn=nr=2:nf=-52",
@@ -230,7 +230,6 @@ def _apply_rvc_and_polish_to_rec(rec_wav: Path):
         else:
             clean_pitch = max(-6, min(4, int(raw_pitch_env)))
 
-        # ملك على نفس الطبقة (0 فرق) حتى لا يحدث أي صوت مزدوج أبداً!
         malak_pitch = clean_pitch
 
         print(
@@ -241,7 +240,6 @@ def _apply_rvc_and_polish_to_rec(rec_wav: Path):
             flush=True,
         )
 
-        # index_rate=0.35 يقضي على البحة والخشونة؛ protect=0.50 يحمي مخارج د، ب، ر، ت، ق
         rvc_mod.run_rvc_fast(
             pre_wav, clean_raw,
             "clean.pth", "assets/weights/clean.pth", clean_idx,
@@ -275,7 +273,6 @@ def _apply_rvc_and_polish_to_rec(rec_wav: Path):
                 pre_wav, malak_raw, m_fn, m_rel, m_idx,
                 malak_pitch, 0.50, 0.30, 0.25,
             )
-            # تبطين ضبابي شبحي مذاب (-20 dB): نفس الطبقة + قص الحدة + تمويه 16ms لتذوب داخل clean بلا ازدواج
             malak_af = (
                 "highpass=f=260,lowpass=f=1800,lowpass=f=1800,"
                 "aecho=0.85:0.75:16|32:0.35|0.18,afftdn=nr=4:nf=-45"
@@ -295,7 +292,6 @@ def _apply_rvc_and_polish_to_rec(rec_wav: Path):
             weights.append("1.0")
 
         if use_ghost_orig:
-            # تبطين مخارج د/ب/ر غير مسموع (-15 dB): فقط ترددات الهمس والمخارج العليا (2400Hz-7800Hz) بلا حنجرة أو صوت مزدوج
             orig_af = (
                 f"highpass=f=2400,highpass=f=2400,lowpass=f=7800,"
                 f"aecho=0.90:0.80:11:0.25,apad,atrim=0:{orig_dur:.3f}"
