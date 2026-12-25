@@ -22,7 +22,8 @@
     "naml_27_87",
     "hajj_22_19",
     "insan_76_11",
-    "anbiya_21_83"
+    "anbiya_21_83",
+    "buruj_85_1"
   ],
   "used_passages_hawqala": [
     "fil_105_1",
@@ -72,14 +73,13 @@
     "BAACAgQAAyEGAAMBWIzFhwACBLBrLh1AB25sXCmmDWB5YzwFXwovkgAC_B8AAmlscFHaDIQZi8akfj0E",
     "BAACAgQAAyEGAAMBWIzFhwACBLJrLh21HzCOaQ6Qk-a47injQN67ggAC_h8AAmlscFHQGa5QVCfK4z0E",
     "BAACAgQAAyEGAAMBWIzFhwACBLlrLi39RQOJ-xNvAT_l2CTbCM6AaQACCiAAAmlscFH_oJJdCazBYj0E",
-    "BAACAgQAAyEGAAMBWIzFhwACBHVrLD9ndMzLfmQ4iaidgHNM-3lXBQACUSQAApqZYFGBvD5-G1L5Zz0E",
-    "BAACAgQAAyEGAAMBWIzFhwACBJdrLZP7Psu7Md562h6gz38So7S94wACYiQAAmlsaFG2i3dBLBjyJD0E",
     "BAACAgQAAyEGAAMBWIzFhwACBL9rLjVpS5AAAasY5T46J7qWRDCdEZwAAhkgAAJpbHBRvdhx-HE1R5A9BA",
-    "BAACAgQAAyEGAAMBWIzFhwACBLdrLi3P3AknuUKhkyYo87h93gHRMwACCCAAAmlscFGdjDd_2hFfZD0E",
-    "BAACAgQAAyEGAAMBWIzFhwACBLhrLi3Wvs231fWqmu7qgvVKfN5-_AACCSAAAmlscFFpNX9S6fYUwj0E"
+    "BAACAgQAAyEGAAMBWIzFhwACBJ1rLZVjoFWo7dejhX_52GrUdv9jXQACaCQAAmlsaFFF1N3GvxySCz0E",
+    "BAACAgQAAyEGAAMBWIzFhwACBKNrLhSL2x7bPlSvKfpCBWCw9smzkgAC8x8AAmlscFHYUtExiTa1MD0E",
+    "BAACAgQAAyEGAAMBWIzFhwACBKRrLhXezptPd4p8yJUrr4QqXVAaTQAC9B8AAmlscFHQHCIXHySMoD0E",
+    "BAACAgQAAyEGAAMBWIzFhwACBKVrLhYHQFu742bmbaQ0blyehczuKwAC9R8AAmlscFGguwpPpg72BT0E"
   ],
   "used_hashes": [
-    "dec5670fd0b0daa03c93c099d39bc8a5",
     "3699c951ca9855095e7c5b71b9fe5247",
     "45598e44d87f9a7746ad8526f4837dd1",
     "605ab6205abddd36b7b3a5c25fd7feef",
@@ -125,8 +125,9 @@
     "758fd8c5120aa3e80586d5089c3bc273",
     "7cb4646ce9b1662eb1ad80474adc0821",
     "ff3196f9d495ca064f781b43376c7ce7",
-    "05a917c7e1e7443229df5e9b36117160",
-    "35386df33ae66dca886d10d2bec9cb3b"
+    "35386df33ae66dca886d10d2bec9cb3b",
+    "a834666a9e1f4974c273f253bd5d1b10",
+    "c4d35b79ccc0ebabea0701bbd019c785"
   ],
   "history": [
     {
@@ -630,6 +631,16 @@
       "reciter": "muaiqly",
       "clips_count": 6,
       "duration": 56.2
+    },
+    {
+      "date": "2026-12-25 10:47",
+      "variant": "malak",
+      "passage_id": "buruj_85_1",
+      "surah": 85,
+      "ayahs": "1-10",
+      "reciter": "sudais",
+      "clips_count": 10,
+      "duration": 59.5
     }
   ]
 }
