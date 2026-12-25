@@ -272,6 +272,19 @@
         "audio_profile": "hellfire",
         "md5": "55921e02fd60a690f1bf6abf0beb034c"
       }
+    ],
+    "islamic_bilqis_sheba": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBKJrLblQGZ-6ofSfh9yOyqGP6-BdhQACjCQAAmlsaFFGFPmHk2XtRD0E",
+        "msg_id": 1186,
+        "duration": 8.0,
+        "source": "auto_wan22_14b",
+        "origin": "ai_drawn",
+        "audio_profile": "water_spring",
+        "md5": "836b915a658efbabd674694d49595631",
+        "keywords_ar": "شرفة قصر ملكي فخم في مملكة سبأ، الأرضية مكونة من ألواح زجاجية شفافة ومصقولة تكشف عن مياه متدفقة صافية تحتها، مع أقواس حجرية ضخمة منحوتة، إضاءة شمس طبيعية، بدون أشخاص.",
+        "prompt_en": "Cinematic IMAX 70mm shot of a grand royal terrace in an ancient kingdom, floor constructed entirely of polished transparent glass panels, deep shimmering water flowing underneath the glass floor, towering carved limestone arches in the background, natural sunl"
+      }
     ]
   },
   "last_update_id": 0,
