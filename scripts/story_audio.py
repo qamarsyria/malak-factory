@@ -1,8 +1,8 @@
 """
 story_audio.py — المرحلة 4: بناء الصوت + الترجمة النصية المتزامنة (مشترك لليوميات والقصص)
 - السرد يُولَّد مرة واحدة ويُشارك بين كل النسخ لتوفير حصة Gemini.
-- يدعم تكرار الأذكار صوتياً فعلياً حسب العدد المطلوب (repeat).
-- يدعم التعوذ قبل الآية في اليوميات مع اختيار القارئ البشري (إذا المدة <= 57ث) أو التحويل التلقائي لتلاوة Gemini + صدى المسجد لليوتيوب لتجنب الحظر.
+- يدعم للأذكار الصوت البشري الحقيقي + بصمة RVC الصافية + صدى الجامع + التكرار الفعلي للذكر (repeat).
+- يدعم التعوذ قبل الآية في اليوميات مع اختيار القارئ البشري (إذا المدة <= 57ث) أو التحويل التلقائي لتلاوة Gemini + صدى المسجد لليوتيوب.
 - يحافظ على التوافق الكامل مع ورك فلو القصص (--mode all3 / social / yt).
 """
 
@@ -34,6 +34,7 @@ from gemini_tts_pool import get_pool, gemini_tts_with_pool
 
 TTS_ENGINE = os.environ.get("TTS_ENGINE", "1").strip()
 ENABLE_EN_SUBTITLES = os.environ.get("ENABLE_EN_SUBTITLES", "1") == "1"
+ENABLE_ADHKAR_RVC = os.environ.get("ENABLE_ADHKAR_RVC", "1") == "1"
 
 VOICE_BY_TYPE = {
     "intro":     "Puck",
@@ -172,7 +173,6 @@ def arabize_numbers(text: str) -> str:
 
 
 def _enforce_malak(text: str) -> str:
-    """يضبط اسم القناة دائماً بفتح الميم وبدون شدة على اللام: مَلَاكُ المَعْرِفَةِ."""
     if not text:
         return ""
     return re.sub(
@@ -708,6 +708,124 @@ def apply_mosque_reverb(input_wav: Path, output_wav: Path) -> bool:
         return False
 
 
+def _apply_clean_rvc_to_dhikr(in_wav_24k: Path, out_wav_24k: Path) -> bool:
+    """يطبق بصمة clean الصافية + صدى الجامع على صوت الذكر البشري مع إخراج 24kHz mono."""
+    if not ENABLE_ADHKAR_RVC:
+        return False
+    try:
+        import apply_rvc_to_quran as rvc_mod
+    except Exception as e:
+        print(f"   ⚠️ RVC غير متاح للأذكار ({e})", flush=True)
+        return False
+
+    clean_w = rvc_mod.RVC_DIR / "assets" / "weights" / "clean.pth"
+    if not clean_w.exists():
+        print("   ℹ️ clean.pth غير محمّل — متابعة بالصوت البشري + صدى الجامع.", flush=True)
+        return False
+
+    clean_idx = "clean.index" if (rvc_mod.RVC_DIR / "clean.index").exists() else ""
+    orig_dur = get_dur(in_wav_24k)
+    tmp_dir = Path(tempfile.mkdtemp(prefix="adhkar_rvc_"))
+    try:
+        in_48 = tmp_dir / "in_48.wav"
+        rvc_raw = tmp_dir / "rvc_raw.wav"
+        rvc_smooth = tmp_dir / "rvc_smooth.wav"
+
+        subprocess.run(
+            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(in_wav_24k),
+             "-af", "highpass=f=70,lowpass=f=15000,afftdn=nr=2:nf=-50",
+             "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(in_48)],
+            check=True, timeout=45,
+        )
+
+        clean_pitch = 0
+        try:
+            import librosa
+            import numpy as np
+            y, _ = librosa.load(str(in_48), sr=24000, duration=20.0)
+            f0, vf, _ = librosa.pyin(y, fmin=librosa.note_to_hz("C2"), fmax=librosa.note_to_hz("C6"), sr=24000)
+            fv = f0[vf]
+            if len(fv) >= 8:
+                med = float(np.median(fv))
+                clean_pitch = max(-3, min(2, round(12.0 * math.log2(166.0 / med))))
+        except Exception:
+            clean_pitch = 0
+
+        rvc_mod.run_rvc_fast(
+            in_48, rvc_raw,
+            "clean.pth", "assets/weights/clean.pth", clean_idx,
+            clean_pitch, 0.50, 0.26, 0.22,
+        )
+
+        af_chain = (
+            "highpass=f=85,lowpass=f=12500,afftdn=nr=4:nf=-46,"
+            "equalizer=f=240:t=q:w=1.3:g=-2.0,"
+            "equalizer=f=1850:t=q:w=1.3:g=1.4,"
+            "equalizer=f=3200:t=q:w=1.3:g=2.0,"
+            "aecho=0.86:0.84:55|120|210:0.22|0.13|0.06,"
+            f"loudnorm=I=-16:TP=-1.5:LRA=10,apad,atrim=0:{orig_dur:.3f}"
+        )
+        subprocess.run(
+            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(rvc_raw),
+             "-af", af_chain, "-ar", TARGET_SR, "-ac", "1", "-c:a", "pcm_s16le", str(rvc_smooth)],
+            check=True, timeout=60,
+        )
+        if rvc_smooth.exists() and rvc_smooth.stat().st_size > 2000:
+            shutil.copyfile(rvc_smooth, out_wav_24k)
+            print(f"   🎙️✨ تم تطبيق البصمة + صدى الجامع على الذكر البشري (pitch={clean_pitch:+d})", flush=True)
+            return True
+    except Exception as e:
+        print(f"   ⚠️ تعذر تطبيق RVC للذكر ({e})", flush=True)
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+    return False
+
+
+def _download_human_adhkar_audio(
+    audio_url: str, audio_fb: str, ep_cache: Path, work: Path, tag: str
+) -> Path | None:
+    """يحمل الصوت البشري للذكر ويهيئه ويمرره عبر RVC + صدى الجامع."""
+    urls = [u for u in (audio_url, audio_fb) if u]
+    if not urls:
+        return None
+
+    h = hashlib.md5(urls[0].encode("utf-8")).hexdigest()[:10]
+    rvc_wav = ep_cache / f"adhkar_human_{tag}_{h}_rvc.wav"
+    if rvc_wav.exists() and rvc_wav.stat().st_size > 2000:
+        return rvc_wav
+
+    raw_mp3 = work / f"adhkar_{tag}_{h}.mp3"
+    dl_ok = False
+    for u in urls:
+        try:
+            r = requests.get(u, timeout=22)
+            if r.status_code == 200 and len(r.content) > 2500:
+                raw_mp3.write_bytes(r.content)
+                dl_ok = True
+                break
+        except Exception:
+            continue
+    if not dl_ok:
+        return None
+
+    norm_24k = work / f"adhkar_{tag}_{h}_norm.wav"
+    if not normalize_wav(str(raw_mp3), str(norm_24k), gentle_loudnorm=True, volume_mult=1.05):
+        return None
+
+    d_sec = get_dur(norm_24k)
+    if d_sec < 1.0 or d_sec > 45.0:
+        return None
+
+    if _apply_clean_rvc_to_dhikr(norm_24k, rvc_wav):
+        return rvc_wav
+
+    # إذا لم يتوفر RVC نطبق صدى المسجد اللطيف على الصوت البشري مباشرة
+    if apply_mosque_reverb(norm_24k, rvc_wav):
+        return rvc_wav
+    shutil.copyfile(norm_24k, rvc_wav)
+    return rvc_wav
+
+
 def download_human_ayah(surah: int, ayah: int, reciter_id: str, out_path: Path) -> bool:
     if out_path.exists() and out_path.stat().st_size > 1000:
         return True
@@ -781,7 +899,7 @@ def _download_raw_ayah_with_variants(
 ) -> tuple[dict, Path] | None:
     variants = [cand_reciter]
     if cand_reciter["id"] == "MaherAlMuaiqly128kbps":
-        variants.append({"id": "Maher_AlMuaiqly_64kbps", "name": cand_reciter["name"]})
+        variants.append({"id": "Maher_Al_Muaiqly_64kbps", "name": cand_reciter["name"]})
 
     for v in variants:
         raw_mp3 = ep_cache / f"{prefix}_{v['id']}_{surah}_{ayah}.mp3"
@@ -1125,42 +1243,6 @@ def _build_gemini_quran_chunks(
     }
 
 
-def _build_human_quran_chunks(
-    idx: int, s: int, ayahs: list[int], sname: str, display: str,
-    chosen_reciter: dict, ep_cache: Path, work: Path, silence_path: Path, wav_out: list[Path],
-    prefix: str = "yt",
-) -> dict | None:
-    used_reciter, groups_wav = _prepare_clean_quran_groups(
-        s, ayahs, chosen_reciter, ep_cache, work, prefix=prefix
-    )
-    chunks_out = []
-    for g_ayahs, norm_wav in groups_wav:
-        wav_out.extend([norm_wav, silence_path])
-        label = f"{display} - آية {g_ayahs[0]}" if len(g_ayahs) == 1 else f"{display} - آيات {g_ayahs[0]}-{g_ayahs[-1]}"
-        chunks_out.append({
-            "surah": s,
-            "ayah": g_ayahs[0],
-            "ayah_numbers": g_ayahs,
-            "surah_name": sname,
-            "reciter": used_reciter["name"],
-            "text": label,
-            "text_en": "",
-            "duration": round(get_dur(norm_wav) + SILENCE_DUR, 3),
-        })
-    if not chunks_out:
-        return None
-    return {
-        "index": idx,
-        "type": "quran",
-        "surah": s,
-        "surah_name": sname,
-        "ayah_numbers": ayahs,
-        "display": display,
-        "reciter": used_reciter["name"],
-        "chunks": chunks_out,
-    }
-
-
 def build_episode_audio(
     json_path: str,
     out_yt_mp3: str,
@@ -1222,7 +1304,6 @@ def build_episode_audio(
         return chosen
 
     try:
-        # المرحلة 1: توليد وحساب مدة كل الفقرات غير القرآنية أولاً (لتقرير مدة اليوتيوب بدقة لآية وحكاية)
         non_quran_built: dict[int, tuple[list[Path], dict]] = {}
         exact_non_quran_dur = 0.0
 
@@ -1237,7 +1318,7 @@ def build_episode_audio(
 
             seg_voice = seg.get("voice") or VOICE_BY_TYPE.get(stype, "Charon")
             rep = max(1, min(4, int(seg.get("repeat", 1) or 1))) if stype == "adhkar" else 1
-            print(f"   🎙️ الفقرة {idx} [{stype}] ← النبرة: {seg_voice}" + (f" (تكرار ×{rep})" if rep > 1 else ""), flush=True)
+            vis_query = str(seg.get("visual") or "").strip()
 
             txt_md5 = hashlib.md5(raw_text.encode("utf-8")).hexdigest()[:8]
             diac_cache = ep_cache / f"seg_{idx}_diac_v4_{txt_md5}.txt"
@@ -1255,24 +1336,57 @@ def build_episode_audio(
 
             base_wavs: list[Path] = []
             base_timings: list[dict] = []
-            for c_idx, chunk in enumerate(chunks):
-                text_hash = hashlib.md5(f"{seg_voice}:{chunk}".encode("utf-8")).hexdigest()[:8]
-                cached_wav = ep_cache / f"seg_{idx}_{c_idx}_{text_hash}.wav"
 
-                if not cached_wav.exists() or cached_wav.stat().st_size < 1000:
-                    temp_mp3 = work / f"temp_{idx}_{c_idx}.mp3"
-                    if not generate_audio(chunk, str(temp_mp3), voice=seg_voice):
-                        raise RuntimeError(f"❌ فشل توليد صوت السرد للمقطع {idx}:{c_idx}")
-                    normalize_wav(str(temp_mp3), str(cached_wav), gentle_loudnorm=True, volume_mult=1.0)
-                    time.sleep(0.5)
+            # للأذكار: نحاول أولاً تحميل الصوت البشري الحقيقي + RVC + صدى الجامع
+            human_dhikr_wav = None
+            if stype == "adhkar" and (seg.get("audio_url") or seg.get("audio_fallback_url")):
+                human_dhikr_wav = _download_human_adhkar_audio(
+                    str(seg.get("audio_url") or ""),
+                    str(seg.get("audio_fallback_url") or ""),
+                    ep_cache,
+                    work,
+                    f"seg{idx}",
+                )
 
-                dur = get_dur(cached_wav)
-                base_wavs.extend([cached_wav, silence_path])
-                base_timings.append({
-                    "text": chunk,
-                    "text_en": en_chunks[c_idx] if c_idx < len(en_chunks) else "",
-                    "duration": round(dur + SILENCE_DUR, 3),
-                })
+            if human_dhikr_wav is not None:
+                print(f"   🕌 الفقرة {idx} [adhkar] ← صوت بشري خاشع + البصمة (تكرار ×{rep})", flush=True)
+                total_d = get_dur(human_dhikr_wav)
+                base_wavs.extend([human_dhikr_wav, silence_path])
+                lens = [max(1, _plain_len(ch)) for ch in chunks]
+                tot_len = max(1, sum(lens))
+                span_total = round(total_d + SILENCE_DUR, 3)
+                acc = 0.0
+                for c_idx, chunk in enumerate(chunks):
+                    if c_idx < len(chunks) - 1:
+                        cd = round(span_total * (lens[c_idx] / tot_len), 3)
+                        acc += cd
+                    else:
+                        cd = max(0.3, round(span_total - acc, 3))
+                    base_timings.append({
+                        "text": chunk,
+                        "text_en": en_chunks[c_idx] if c_idx < len(en_chunks) else "",
+                        "duration": cd,
+                    })
+            else:
+                print(f"   🎙️ الفقرة {idx} [{stype}] ← النبرة: {seg_voice}" + (f" (تكرار ×{rep})" if rep > 1 else ""), flush=True)
+                for c_idx, chunk in enumerate(chunks):
+                    text_hash = hashlib.md5(f"{seg_voice}:{chunk}".encode("utf-8")).hexdigest()[:8]
+                    cached_wav = ep_cache / f"seg_{idx}_{c_idx}_{text_hash}.wav"
+
+                    if not cached_wav.exists() or cached_wav.stat().st_size < 1000:
+                        temp_mp3 = work / f"temp_{idx}_{c_idx}.mp3"
+                        if not generate_audio(chunk, str(temp_mp3), voice=seg_voice):
+                            raise RuntimeError(f"❌ فشل توليد صوت السرد للمقطع {idx}:{c_idx}")
+                        normalize_wav(str(temp_mp3), str(cached_wav), gentle_loudnorm=True, volume_mult=1.0)
+                        time.sleep(0.5)
+
+                    dur = get_dur(cached_wav)
+                    base_wavs.extend([cached_wav, silence_path])
+                    base_timings.append({
+                        "text": chunk,
+                        "text_en": en_chunks[c_idx] if c_idx < len(en_chunks) else "",
+                        "duration": round(dur + SILENCE_DUR, 3),
+                    })
 
             seg_wavs: list[Path] = []
             chunk_timings: list[dict] = []
@@ -1287,11 +1401,11 @@ def build_episode_audio(
                     "type": stype,
                     "display": "",
                     "reciter": "",
+                    "visual": vis_query,
                     "chunks": chunk_timings,
                 }
                 non_quran_built[idx] = (seg_wavs, meta_entry)
 
-        # المرحلة 2: تجميع المسارات ومعالجة القرآن والتعوذ والمدة
         yt_wavs, social_wavs, yt_gemini_wavs = [], [], []
         yt_meta, social_meta, yt_gemini_meta = [], [], []
 
@@ -1329,7 +1443,6 @@ def build_episode_audio(
                 chosen_reciter = next_random_real_reciter()
                 tone_label = "🎲 اختيار عشوائي"
 
-            # تجهيز الصوت البشري أولاً للسوشيال (والتحقق من المدة)
             human_tmp_wavs: list[Path] = []
             human_entries: list[dict] = []
 
@@ -1388,10 +1501,10 @@ def build_episode_audio(
                     human_q_dur = sum(float(c["duration"]) for ent in human_entries for c in ent.get("chunks", []))
                     projected_total = exact_non_quran_dur + human_q_dur
                     if projected_total <= 57.0:
-                        print(f"   ✅ المدة الإجمالية بالصوت البشري ({projected_total:.1f}ث ≤ 57ث) — اعتماد القارئ البشري لليوتيوب أيضاً!", flush=True)
+                        print(f"   ✅ المدة الإجمالية بالصوت البشري ({projected_total:.1f}ث ≤ 57ث) — اعتماد القارئ البشري لليوتيوب!", flush=True)
                         use_gemini_for_yt = False
                     else:
-                        print(f"   ⏱️ المدة بالصوت البشري ({projected_total:.1f}ث > 57ث) — التحويل التلقائي لتلاوة Gemini بالتشكيل الصارم + صدى المسجد لليوتيوب لتجنب الحظر!", flush=True)
+                        print(f"   ⏱️ المدة بالصوت البشري ({projected_total:.1f}ث > 57ث) — التحويل التلقائي لتلاوة Gemini + صدى المسجد!", flush=True)
                         use_gemini_for_yt = True
 
                 if use_gemini_for_yt:
