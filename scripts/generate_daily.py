@@ -5,7 +5,7 @@ import random
 import re
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 import requests
 
@@ -44,6 +44,21 @@ HOOK_STYLES = [
     "ابدأ بتصحيح فكرة مغلوطة شائعة بين الناس بأسلوب هادئ وذكي ولطيف.",
     "ابدأ بالتقاط كلمة أو جملة دقيقة في النص الشرعي يمر الناس عليها دون الانتباه لمعناها العميق، ثم وضّحها ببساطة.",
     "ابدأ بمدخل دافئ وقريب من القلب يلامس همّاً يومياً يعيشه المستمع الآن، وادخل مباشرة في المضمون.",
+]
+
+ADHKAR_VISUALS_DAY = [
+    "birds flying green trees nature",
+    "butterfly flowers green garden",
+    "olive trees sunlight peaceful nature",
+    "sunbeams misty green forest",
+    "crystal clear forest stream",
+    "morning dew green leaves nature",
+    "majestic waterfall misty forest",
+]
+ADHKAR_VISUALS_NIGHT = [
+    "night sky stars mountains",
+    "starry night milky way desert",
+    "golden clouds sunset sky",
 ]
 
 DUA_TOPICS = [
@@ -186,7 +201,6 @@ def _num_to_arabic(n: int) -> str:
 
 
 def _enforce_malak(text: str) -> str:
-    """يضبط اسم القناة دائماً بفتح الميم وبدون شدة على اللام: مَلَاكُ المَعْرِفَةِ."""
     text = re.sub(
         r"(?<![\u0621-\u064A])م[\u064B-\u065F]*ل[\u064B-\u065F]*ا[\u064B-\u065F]*ك([\u064B-\u065F]*)"
         r"\s+ال[\u064B-\u065F]*م[\u064B-\u065F]*ع[\u064B-\u065F]*ر[\u064B-\u065F]*ف[\u064B-\u065F]*ة([\u064B-\u065F]*)",
@@ -412,8 +426,8 @@ def build_fiqh_episode(used_ids: list[str], hook_style: str) -> tuple[str, list[
 - نريد **سؤالاً فقهياً واضحاً وجواباً حاسماً مباشرة**، لكن بأسلوب حلو ومعاصر وحيّ يلامس واقع الناس!
 - ممنوع تماماً القوالب القديمة المبتذلة مثل: ("سأل سائل"، "سُئل الشيخ"، "سأل رجل فقال"، "الجواب: الحمد لله"، "مما لا شك فيه").
 - كيف نصيغها بشكل جميل؟
-  1) `nice_question`: اطرح السؤال الفقهي بذكاء وأسلوب محبب وقريب للناس من جملة أو جملتين ينتهيان بعلامة استفهام `؟` (مثال على الروح المطلوبة: لو صار معك كذا أثناء الصلاة أو الشغل، هل كذا يجوز أم لا؟).
-  2) `direct_answer`: أجب فوراً وبكل وضوح ولطف عن السؤال بالحكم الشرعي الصافي (مثلاً: في هذه الحالة يجوز أو لا يجوز كذا، مع ذكر الشرط أو التفصيل الأساسي في جملتين إلى ثلاث جمل واضحة).
+  1) `nice_question`: اطرح السؤال الفقهي بذكاء وأسلوب محبب وقريب للناس من جملة أو جملتين ينتهيان بعلامة استفهام `؟`.
+  2) `direct_answer`: أجب فوراً وبكل وضوح ولطف عن السؤال بالحكم الشرعي الصافي، مع ذكر الشرط أو التفصيل الأساسي في جملتين إلى ثلاث جمل واضحة.
   3) `why_and_example`: اشرح الدليل أو الحكمة الشرعية ببساطة وحلاوة، واذكر مثالاً واقعياً صغيراً من حياتنا يثبت الفهم، وبسّط أي لفظ فقهي صعب في ثلاث إلى أربع جمل قصيرة.
   4) `source_credit`: خاتمة لطيفة مختصرة تذكر العالم الموثوق (مثل: هذا ما أفتى به الشيخ {scholar} رحمه الله).
 
@@ -645,31 +659,52 @@ def build_quran_episode(used_ids: list[str], hook_style: str) -> tuple[str, list
     return title, segments, used_ids
 
 
+def _pick_adhkar_slot_by_time(state: dict) -> tuple[str, str]:
+    """يوزع الأذكار حسب التوقيت (توقيت سوريا UTC+3) مع التدوير الشامل لجميع الأبواب."""
+    syria_hour = (datetime.utcnow() + timedelta(hours=3)).hour
+    all_slots = ["sabah", "masaa", "sleep", "salah", "daily_life"]
+    slot_names = {
+        "sabah": "أذكار الصباح",
+        "masaa": "أذكار المساء",
+        "sleep": "أذكار قبل النوم",
+        "salah": "أذكار الصلاة والمسجد",
+        "daily_life": "أذكار اليوم والليلة",
+    }
+
+    idx = int(state.get("adhkar_slot_idx", 0))
+    state["adhkar_slot_idx"] = idx + 1
+
+    # إذا كان الوقت صباحاً باكراً أو مساءً أو ليلاً نفضل وقته، أو ندور على كل الأبواب إذا تكرر التشغيل
+    if 4 <= syria_hour < 10 and idx % 2 == 0:
+        slot = "sabah"
+    elif 15 <= syria_hour < 19 and idx % 2 == 0:
+        slot = "masaa"
+    elif (syria_hour >= 21 or syria_hour < 4) and idx % 2 == 0:
+        slot = "sleep"
+    else:
+        slot = all_slots[idx % len(all_slots)]
+
+    return slot, slot_names[slot]
+
+
 def build_adhkar_episode(used_ids: list[str], state: dict, hook_style: str) -> tuple[str, list[dict], list[str]]:
     lib = load_library("adhkar-library.json.gz")
     if not lib:
         raise RuntimeError("❌ مكتبة الأذكار فارغة.")
 
-    slots = ["sabah", "masaa", "sleep"]
-    slot_names = {
-        "sabah": "أذكار الصباح",
-        "masaa": "أذكار المساء",
-        "sleep": "أذكار قبل النوم",
-    }
-    slot_idx = int(state.get("adhkar_slot_idx", 0)) % 3
-    current_slot = slots[slot_idx]
-    state["adhkar_slot_idx"] = slot_idx + 1
-    slot_label = slot_names[current_slot]
+    current_slot, slot_label = _pick_adhkar_slot_by_time(state)
 
     picked_list = []
     picked_ids: set[str] = set()
+    # نختار 2 إلى 3 أذكار لها صوت بشري وتكرار مناسب (1 إلى 4 مرات) لقراءتها وتكرارها فعلياً
     for _ in range(2):
         item, used_ids = pick_unused(
             lib,
             used_ids,
             predicate=lambda i: (
                 i.get("slot") == current_slot
-                and 20 <= len(i.get("text", "")) <= 320
+                and bool(i.get("audio_url"))
+                and 18 <= len(i.get("text", "")) <= 340
                 and 1 <= int(i.get("repeat", 1) or 1) <= 4
             ),
             exclude_ids=picked_ids,
@@ -678,7 +713,14 @@ def build_adhkar_episode(used_ids: list[str], state: dict, hook_style: str) -> t
             item, used_ids = pick_unused(
                 lib,
                 used_ids,
-                predicate=lambda i: i.get("slot") == current_slot and 20 <= len(i.get("text", "")) <= 360,
+                predicate=lambda i: i.get("slot") == current_slot and 18 <= len(i.get("text", "")) <= 380,
+                exclude_ids=picked_ids,
+            )
+        if not item:
+            item, used_ids = pick_unused(
+                lib,
+                used_ids,
+                predicate=lambda i: bool(i.get("audio_url")) and 18 <= len(i.get("text", "")) <= 340,
                 exclude_ids=picked_ids,
             )
         if item and item.get("id") not in picked_ids:
@@ -689,11 +731,11 @@ def build_adhkar_episode(used_ids: list[str], state: dict, hook_style: str) -> t
         raise RuntimeError(f"❌ لم يتم العثور على أذكار لقسم {slot_label}.")
 
     adhkar_bundle = "\n".join(
-        f"- الذكر {idx+1}: {x['text']} | الفضل: {x.get('bless', '')} | المصدر: {x.get('reference', 'حصن المسلم')}"
+        f"- الذكر {idx+1} ({x.get('category', slot_label)}): {x['text']} | الفضل: {x.get('bless', '')} | المصدر: {x.get('reference', 'حصن المسلم')}"
         for idx, x in enumerate(picked_list)
     )
 
-    prompt = f"""لدينا باقة مختارة من {slot_label} الصحيحة من حصن المسلم (عددها {len(picked_list)}):
+    prompt = f"""لدينا باقة مختارة من «{slot_label}» الصحيحة من حصن المسلم (عددها {len(picked_list)}):
 
 {adhkar_bundle}
 
@@ -701,48 +743,78 @@ def build_adhkar_episode(used_ids: list[str], state: dict, hook_style: str) -> t
 {hook_style}
 
 قواعد صارمة جداً للأذكار:
-- سيقوم البرنامج **بقراءة الذكر وتكراره صوتياً فعلياً**؛ لذلك يُمنع منعاً باتاً أن تذكر في `lead_in` رقم التكرار (لا تقل "يُقال ثلاث مرات" أو "اقرأه أربع مرات" نهائياً!).
-- اجعل `lead_in` تمهيداً لطيفاً وقصيراً يربط المستمع بالذكر أو بفضله فقط (مثلاً: "ردّد معي هذا الذكر بخشوع وحضور قلب...").
-- اجعل `meaning_note` توضيحاً بسيطاً لمعنى الذكر وأثره في جملة إلى جملتين.
+- سيقوم البرنامج **بقراءة الذكر وتكراره صوتياً فعلياً بصوت بشري خاشع**؛ لذلك **يُمنع منعاً باتاً** أن تذكر في `lead_in` رقم التكرار (لا تقل أبداً "يُقال ثلاث مرات" أو "تردده مرتين" أو "أربع مرات"!).
+- اجعل `lead_in` تمهيداً روحانياً لطيفاً من جملة واحدة فقط يدعو للاستماع والترديد بقلب حاضر أو يذكر وقت/فضل الذكر دون أي رقم.
+- اجعل `meaning_note` تبسيطاً لأثر الذكر ومعاني كلماته الصعبة بلغة سهلة جداً في جملة إلى جملتين.
 
 أعد JSON فقط بحيث يكون عدد عناصر `items` مساوياً لعدد الأذكار ({len(picked_list)}):
 {{
   "title": "عنوان مختصر أقل من 45 حرفاً يبدأ بـ {slot_label}",
-  "intro": "مدخل دافئ من جملة أو جملتين لـ {slot_label}.",
+  "intro": "مدخل دافئ وقور من جملة أو جملتين لـ {slot_label}.",
   "items": [
     {{
-      "lead_in": "تمهيد قصير من جملة واحدة دون ذكر عدد التكرار.",
+      "lead_in": "تمهيد لطيف من جملة واحدة بدون ذكر عدد التكرار.",
       "dhikr_exact": "نص الذكر الأصلي كما هو بدون أقواس.",
       "meaning_note": "تبسيط معنى الذكر وأثره في القلب في جملة أو جملتين."
     }}
   ],
-  "closing": "خاتمة لطيفة تذكر ببركة المداومة على {slot_label} من حصن المسلم."
+  "closing": "خاتمة لطيفة تذكر ببركة المداومة على هذا الذكر من حصن المسلم."
 }}"""
 
     res = call_llm_json(prompt)
     if not res or not isinstance(res.get("items"), list) or not res["items"]:
         raise RuntimeError(f"❌ فشل LLM في توليد شرح الأذكار ({slot_label}).")
 
+    vis_pool = ADHKAR_VISUALS_NIGHT if current_slot == "sleep" else ADHKAR_VISUALS_DAY
+    vis_idx = int(state.get("adhkar_vis_idx", 0))
+    state["adhkar_vis_idx"] = vis_idx + len(picked_list) + 2
+
+    def _next_vis(offset: int) -> str:
+        return vis_pool[(vis_idx + offset) % len(vis_pool)]
+
     title = make_title_safe(res.get("title", ""), f"{slot_label} المباركة")
     segments = [
-        {"type": "intro", "voice": "Puck", "text": make_tts_safe(res.get("intro", f"هيا نردّد معاً من {slot_label} بحضور قلب وخشوع."))}
+        {
+            "type": "intro",
+            "voice": "Puck",
+            "visual": _next_vis(0),
+            "text": make_tts_safe(res.get("intro", f"هيا نردّد معاً من {slot_label} بحضور قلب وخشوع.")),
+        }
     ]
     for idx, src_item in enumerate(picked_list):
         gen_item = res["items"][idx] if idx < len(res["items"]) else {}
         rep = min(4, max(1, int(src_item.get("repeat", 1) or 1)))
         lead = make_tts_safe(gen_item.get("lead_in", ""))
         if lead:
-            segments.append({"type": "narration", "voice": "Charon", "text": lead})
+            segments.append({
+                "type": "narration",
+                "voice": "Charon",
+                "visual": _next_vis(idx * 2 + 1),
+                "text": lead,
+            })
         segments.append({
             "type": "adhkar",
             "voice": "Algieba",
             "repeat": rep,
+            "audio_url": src_item.get("audio_url", ""),
+            "audio_fallback_url": src_item.get("audio_fallback_url", ""),
+            "visual": _next_vis(idx * 2 + 2),
             "text": make_tts_safe(src_item["text"]),
         })
         note = make_tts_safe(gen_item.get("meaning_note", ""))
         if note:
-            segments.append({"type": "narration", "voice": "Charon", "text": note})
-    segments.append({"type": "summary", "voice": "Rasalgethi", "text": make_tts_safe(res.get("closing", f"داوم على {slot_label} يومياً، من كتاب حصن المسلم."))})
+            segments.append({
+                "type": "narration",
+                "voice": "Charon",
+                "visual": _next_vis(idx * 2 + 3),
+                "text": note,
+            })
+    segments.append({
+        "type": "summary",
+        "voice": "Rasalgethi",
+        "visual": _next_vis(len(picked_list) * 2 + 2),
+        "text": make_tts_safe(res.get("closing", f"داوم على {slot_label} يومياً، من كتاب حصن المسلم.")),
+    })
 
     segments = [s for s in segments if s.get("text")]
     return title, segments, used_ids
@@ -830,6 +902,7 @@ def main():
     state = {
         "run_count": 0,
         "adhkar_slot_idx": 0,
+        "adhkar_vis_idx": 0,
         "last_cta_idx": -1,
         "used_ids": {k: [] for k in all_types},
     }
