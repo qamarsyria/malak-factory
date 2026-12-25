@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scripts/run_quran_reel_with_rvc.py — clean + ملك مبطنة على وضعها + تبطين أصلي مضاعف 30% + صدى مسجد هادئ مهيب."""
+"""scripts/run_quran_reel_with_rvc.py — clean (69.2%) + ملك مبطنة (3.8%) + تبطين أصلي ضبابي (27%) + صدى مسجد هادئ."""
 import math
 import os
 import random
@@ -155,8 +155,8 @@ def _apply_rvc_and_polish_to_rec(rec_wav: Path):
 
     orig_dur = dqr._get_dur(rec_wav)
 
-    # رفع التبطين الضبابي للأصلي إلى الضعف (30%) مع إبقاء بصمة ملك على وضعها (3.8%)
-    orig_pad_ratio = max(0.0, min(0.45, float(os.getenv("RVC_ORIG_PAD_RATIO", "0.30"))))
+    # خفض 10% نسبياً من 30% -> 27% للأصلي، وإبقاء ملك على 3.8%، وclean على 69.2%
+    orig_pad_ratio = max(0.0, min(0.45, float(os.getenv("RVC_ORIG_PAD_RATIO", "0.27"))))
     malak_ratio = max(0.0, min(0.20, float(os.getenv("RVC_MALAK_RATIO", "0.038"))))
     mosque_reverb = max(0.0, min(0.35, float(os.getenv("RVC_MOSQUE_REVERB", "0.16"))))
 
@@ -267,7 +267,6 @@ def _apply_rvc_and_polish_to_rec(rec_wav: Path):
                 t_ratio = 1.0 / p_ratio
                 pitch_chain = f"asetrate=48000*{p_ratio:.6f},aresample=48000,atempo={t_ratio:.6f},"
 
-            # تبطين ضبابي مضاعف بمدى دافئ (120Hz - 1450Hz) يظهر دفؤه بوضوح ويكسر البحة بلا أي حدة
             pad_af = (
                 f"{pitch_chain}"
                 "highpass=f=120,lowpass=f=1450,"
@@ -291,7 +290,6 @@ def _apply_rvc_and_polish_to_rec(rec_wav: Path):
             mix_labels.append("[o_tr]")
             weights.append(str(orig_pad_ratio))
 
-        # مزج الطبقات ثم إضافة صدى مسجد ستيريو ناعم ومهيب على مسار موازٍ معزول الترددات
         if mosque_reverb > 0:
             reverb_stage = (
                 f";{''.join(mix_labels)}amix=inputs={len(mix_labels)}:duration=first:"
@@ -322,7 +320,7 @@ def _apply_rvc_and_polish_to_rec(rec_wav: Path):
         if final_44k.exists() and final_44k.stat().st_size > 20000:
             rec_wav.unlink(missing_ok=True)
             final_44k.rename(rec_wav)
-            print(f"✅ تم تجهيز التلاوة بتبطين ضبابي 30% + صدى مسجد هادئ ({dqr._get_dur(rec_wav):.2f}ث)", flush=True)
+            print(f"✅ تم تجهيز التلاوة بتبطين ضبابي 27% + صدى مسجد هادئ ({dqr._get_dur(rec_wav):.2f}ث)", flush=True)
     except Exception as e:
         print(f"⚠️ فشل RVC للريل ({e}) — إكمال بالصوت الأصلي.", flush=True)
     finally:
