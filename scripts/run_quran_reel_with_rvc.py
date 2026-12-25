@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scripts/run_quran_reel_with_rvc.py — صوت بشري واحد رخم بلا خشخشة أو بحة + وضوح د/ب/ر + صدى جامع كبير ولمسة 8D هادئة."""
+"""scripts/run_quran_reel_with_rvc.py — صوت بشري واحد رخم بلا خشخشة أو بحة + صدى جامع كبير ولمسة 8D هادئة."""
 import math
 import os
 import random
@@ -157,7 +157,6 @@ def _safe_fetch_clips(*args, **kwargs):
 
 
 def _detect_accurate_pitch(wav_48k: Path, target_hz: float = 166.0) -> int:
-    """موازنة دقيقة تحافظ على وضوح د/ب/ر ودفء التلاوة بدون إسقاط مبالغ فيه (-3 إلى +2 فقط)."""
     try:
         import librosa
         import numpy as np
@@ -193,7 +192,6 @@ def _apply_rvc_and_polish_to_rec(rec_wav: Path):
         return
 
     orig_dur = dqr._get_dur(rec_wav)
-    # نلغي أي أثر مسموع للقارئ الأصلي (صفر بخز خز + صفر حقوق طبع) ونعتمد وضوح clean + صدى جامع + 8D هادئ
     mosque_reverb = max(0.0, min(0.40, float(os.getenv("RVC_MOSQUE_REVERB", "0.26"))))
     use_malak_sheen = os.getenv("RVC_MALAK_RATIO", "0.08").strip() != "0"
 
@@ -237,14 +235,12 @@ def _apply_rvc_and_polish_to_rec(rec_wav: Path):
             flush=True,
         )
 
-        # index_rate=0.26 يزيل الخشونة والبحة نهائياً؛ protect=0.50 يحافظ على د/ب/ر صافية بدون طمس
         rvc_mod.run_rvc_fast(
             pre_wav, clean_raw,
             "clean.pth", "assets/weights/clean.pth", clean_idx,
             clean_pitch, 0.50, 0.26, 0.22,
         )
 
-        # موازنة نقية تبرز وضوح الدال والباء والراء (1.8kHz & 3.2kHz) وتزيل الخشونة والبحة (240Hz)
         clean_af = (
             "highpass=f=85,lowpass=f=12800,afftdn=nr=4:nf=-46,"
             "equalizer=f=145:t=q:w=1.2:g=1.4,"
@@ -297,14 +293,14 @@ def _apply_rvc_and_polish_to_rec(rec_wav: Path):
                 check=True, timeout=60,
             )
 
-        # مؤثرات جامع فخمة (6 طبقات انعكاس ستيريو) + 8D هادئ يلتف بنعومة حول المستمع
+        # مؤثرات جامع فخمة (6 طبقات انعكاس ستيريو عبر join مضمون التوافق) + 8D هادئ
         fc_spatial = (
-            "[0:a]asplit=4[c_in][s8_in][rl_in][rr_in];"
+            "[0:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=mono,asplit=4[c_in][s8_in][rl_in][rr_in];"
             "[c_in]aformat=channel_layouts=stereo[dry_center];"
             "[s8_in]highpass=f=240,lowpass=f=5200,aformat=channel_layouts=stereo,apulsator=mode=sine:hz=0.11:amount=0.38[sp8d];"
-            "[rl_in]highpass=f=160,lowpass=f=3400,aecho=0.82:0.80:52|112|192|305|460|660:0.42|0.34|0.26|0.18|0.12|0.07,lowpass=f=3000[rev_l];"
-            "[rr_in]highpass=f=160,lowpass=f=3400,aecho=0.82:0.80:61|129|217|339|508|715:0.42|0.34|0.26|0.18|0.12|0.07,lowpass=f=3000[rev_r];"
-            "[rev_l][rev_r]amerge=inputs=2,aformat=channel_layouts=stereo[rev_mosque];"
+            "[rl_in]aformat=channel_layouts=mono,highpass=f=160,lowpass=f=3400,aecho=0.82:0.80:52|112|192|305|460|660:0.42|0.34|0.26|0.18|0.12|0.07,lowpass=f=3000,aformat=channel_layouts=mono[rev_l];"
+            "[rr_in]aformat=channel_layouts=mono,highpass=f=160,lowpass=f=3400,aecho=0.82:0.80:61|129|217|339|508|715:0.42|0.34|0.26|0.18|0.12|0.07,lowpass=f=3000,aformat=channel_layouts=mono[rev_r];"
+            "[rev_l][rev_r]join=inputs=2:channel_layout=stereo[rev_mosque];"
             f"[dry_center][sp8d][rev_mosque]amix=inputs=3:duration=first:weights=1.0 0.22 {mosque_reverb:.2f}:normalize=0,"
             "loudnorm=I=-15.5:TP=-1.8:LRA=10,"
             f"apad,atrim=0:{orig_dur:.3f},aresample=44100,aformat=channel_layouts=stereo[out]"
@@ -318,7 +314,7 @@ def _apply_rvc_and_polish_to_rec(rec_wav: Path):
         if final_44k.exists() and final_44k.stat().st_size > 20000:
             rec_wav.unlink(missing_ok=True)
             final_44k.rename(rec_wav)
-            print(f"✅ تم تجهيز الصوت الفخم (جامع + 8D هادئ + 0% بخز خز) ({dqr._get_dur(rec_wav):.2f}ث)", flush=True)
+            print(f"✅ تم تجهيز الصوت الفخم (جامع + 8D هادئ + 100% clean) ({dqr._get_dur(rec_wav):.2f}ث)", flush=True)
     except Exception as e:
         print(f"⚠️ فشل RVC للريل ({e}) — إكمال بالصوت الأصلي.", flush=True)
     finally:
