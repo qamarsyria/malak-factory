@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scripts/run_quran_reel_with_rvc.py — 95.5% clean (بلا بحة وبمخارج صافية) + 4.5% ملك (شبه مخفية)."""
+"""scripts/run_quran_reel_with_rvc.py — clean + ملك مبطنة على وضعها + تبطين أصلي مضاعف 30% + صدى مسجد هادئ مهيب."""
 import math
 import os
 import random
@@ -130,7 +130,6 @@ def _detect_accurate_pitch(wav_48k: Path, target_hz: float = 158.0) -> int:
         if len(f0_v) >= 10:
             med_hz = float(np.median(f0_v))
             shift = round(12.0 * math.log2(target_hz / med_hz))
-            # عدم النزول أكثر من -1 لأن الهبوط السالب يسبب بحة وخشونة في RVC
             clamped = max(-1, min(4, shift))
             print(f"   🎯 موازن الطبقة الصافية: تردد القارئ={med_hz:.1f} Hz ← الهدف={target_hz:.0f} Hz ← pitch={clamped:+d}", flush=True)
             return clamped
@@ -155,15 +154,18 @@ def _apply_rvc_and_polish_to_rec(rec_wav: Path):
         return
 
     orig_dur = dqr._get_dur(rec_wav)
-    clean_ratio = max(0.0, min(1.0, float(os.getenv("RVC_CLEAN_RATIO", "0.955"))))
-    malak_ratio = max(0.0, min(1.0 - clean_ratio, float(os.getenv("RVC_MALAK_RATIO", "0.045"))))
-    orig_ratio = max(0.0, round(1.0 - clean_ratio - malak_ratio, 4))
+
+    # رفع التبطين الضبابي للأصلي إلى الضعف (30%) مع إبقاء بصمة ملك على وضعها (3.8%)
+    orig_pad_ratio = max(0.0, min(0.45, float(os.getenv("RVC_ORIG_PAD_RATIO", "0.30"))))
+    malak_ratio = max(0.0, min(0.20, float(os.getenv("RVC_MALAK_RATIO", "0.038"))))
+    mosque_reverb = max(0.0, min(0.35, float(os.getenv("RVC_MOSQUE_REVERB", "0.16"))))
 
     clean_idx = "clean.index" if (rvc_mod.RVC_DIR / "clean.index").exists() else ""
     malak_info = rvc_mod._resolve_malak_model() if malak_ratio > 0 else None
     if malak_info is None:
-        clean_ratio = round(1.0 - orig_ratio, 4)
         malak_ratio = 0.0
+
+    clean_ratio = max(0.10, round(1.0 - orig_pad_ratio - malak_ratio, 4))
 
     tmp_dir = Path(tempfile.mkdtemp(prefix="quran_rvc_"))
     try:
@@ -173,7 +175,7 @@ def _apply_rvc_and_polish_to_rec(rec_wav: Path):
         clean_smooth = tmp_dir / "clean_smooth.wav"
         malak_raw = tmp_dir / "malak_raw.wav"
         malak_smooth = tmp_dir / "malak_smooth.wav"
-        orig_art = tmp_dir / "orig_art.wav"
+        orig_pad = tmp_dir / "orig_pad.wav"
         final_44k = tmp_dir / "final_44k.wav"
 
         subprocess.run(
@@ -182,7 +184,6 @@ def _apply_rvc_and_polish_to_rec(rec_wav: Path):
             check=True, timeout=60,
         )
 
-        # تهيئة نظيفة بدون afftdn لمنع الخشونة الرقمية على مخارج الحروف
         subprocess.run(
             ["ffmpeg", "-y", "-loglevel", "error", "-i", str(in_48k),
              "-af", "highpass=f=80,lowpass=f=15000",
@@ -199,21 +200,19 @@ def _apply_rvc_and_polish_to_rec(rec_wav: Path):
         malak_pitch = min(12, clean_pitch + 12)
 
         print(
-            f"🎙️✨ تطبيق البصمة الصافية (clean={clean_ratio*100:.1f}% [pitch={clean_pitch:+d}]"
-            + (f" + ملك={malak_ratio*100:.1f}% [pitch={malak_pitch:+d}]" if malak_info else "")
-            + (f" + أصلي={orig_ratio*100:.1f}%" if orig_ratio > 0 else "")
-            + f") على {orig_dur:.1f}ث...",
+            f"🎙️✨ تركيب البصمة (clean={clean_ratio*100:.1f}% [pitch={clean_pitch:+d}]"
+            + (f" + ملك مبطنة={malak_ratio*100:.1f}% [pitch={malak_pitch:+d}]" if malak_info else "")
+            + (f" + تبطين أصلي ضبابي={orig_pad_ratio*100:.0f}%" if orig_pad_ratio > 0 else "")
+            + f" + صدى مسجد={mosque_reverb*100:.0f}%) على {orig_dur:.1f}ث...",
             flush=True,
         )
 
-        # protect=0.30 لحماية مخارج الدال والهاء والراء، index_rate=0.34 لإزالة بحة وخشونة الـ index، rms_mix_rate=0.22
         rvc_mod.run_rvc_fast(
             pre_wav, clean_raw,
             "clean.pth", "assets/weights/clean.pth", clean_idx,
             clean_pitch, 0.30, 0.34, 0.22,
         )
 
-        # إزالة البحة (قص 235Hz بلطف)، تهذيب حدة الـ vocoder (5200Hz)، إبراز الوضوح (2900Hz)، وضغط ناعم يحفظ بداية الحروف
         clean_af = (
             "highpass=f=95,lowpass=f=11000,"
             "equalizer=f=235:t=q:w=1.1:g=-2.2,"
@@ -228,6 +227,7 @@ def _apply_rvc_and_polish_to_rec(rec_wav: Path):
             check=True, timeout=90,
         )
 
+        c_mean, _ = dqr._measure_audio_stats(clean_smooth, "anull", 90)
         c_align = rvc_mod._sync_tempo_filter(orig_dur, dqr._get_dur(clean_smooth))
         mix_inputs = ["-i", str(clean_smooth)]
         mix_chains = [f"[0:a]{c_align}aresample=48000[c_tr]"]
@@ -240,43 +240,79 @@ def _apply_rvc_and_polish_to_rec(rec_wav: Path):
                 pre_wav, malak_raw, m_fn, m_rel, m_idx,
                 malak_pitch, 0.30, 0.32, 0.20,
             )
-            # إزالة الضغط عن بصمة ملك وتنعيم حضورها حتى تبقى همساً خفياً دافئاً دون بروز
             malak_af = (
-                "highpass=f=320,lowpass=f=6000,"
-                "equalizer=f=2600:t=q:w=1.1:g=-3.0"
+                "highpass=f=320,lowpass=f=3200,"
+                "equalizer=f=2400:t=q:w=1.1:g=-3.0,"
+                "aecho=0.90:0.88:16|33:0.28|0.14,"
+                "lowpass=f=3000"
             )
             subprocess.run(
                 ["ffmpeg", "-y", "-loglevel", "error", "-i", str(malak_raw),
                  "-af", malak_af, "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(malak_smooth)],
                 check=True, timeout=90,
             )
+            m_mean, _ = dqr._measure_audio_stats(malak_smooth, "anull", 90)
+            m_gain_db = max(-10.0, min(10.0, c_mean - m_mean)) if (c_mean > -60.0 and m_mean > -60.0) else 0.0
             m_align = rvc_mod._sync_tempo_filter(orig_dur, dqr._get_dur(malak_smooth))
             idx_m = len(mix_inputs) // 2
             mix_inputs.extend(["-i", str(malak_smooth)])
-            mix_chains.append(f"[{idx_m}:a]{m_align}aresample=48000[m_tr]")
+            mix_chains.append(f"[{idx_m}:a]{m_align}volume={m_gain_db:.2f}dB,aresample=48000[m_tr]")
             mix_labels.append("[m_tr]")
             weights.append(str(malak_ratio))
 
-        if orig_ratio > 0:
+        if orig_pad_ratio > 0:
+            pitch_chain = ""
+            if clean_pitch != 0:
+                p_ratio = 2.0 ** (clean_pitch / 12.0)
+                t_ratio = 1.0 / p_ratio
+                pitch_chain = f"asetrate=48000*{p_ratio:.6f},aresample=48000,atempo={t_ratio:.6f},"
+
+            # تبطين ضبابي مضاعف بمدى دافئ (120Hz - 1450Hz) يظهر دفؤه بوضوح ويكسر البحة بلا أي حدة
+            pad_af = (
+                f"{pitch_chain}"
+                "highpass=f=120,lowpass=f=1450,"
+                "equalizer=f=360:t=q:w=1.0:g=1.8,"
+                "aecho=0.90:0.88:16|33:0.28|0.14,"
+                "lowpass=f=1400,"
+                f"apad,atrim=0:{orig_dur:.3f}"
+            )
             subprocess.run(
                 ["ffmpeg", "-y", "-loglevel", "error", "-i", str(in_48k),
-                 "-af", "highpass=f=1450,lowpass=f=9500",
-                 "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(orig_art)],
+                 "-af", pad_af, "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(orig_pad)],
                 check=True, timeout=60,
             )
-            idx_o = len(mix_inputs) // 2
-            mix_inputs.extend(["-i", str(orig_art)])
-            mix_chains.append(f"[{idx_o}:a]aresample=48000[o_tr]")
-            mix_labels.append("[o_tr]")
-            weights.append(str(orig_ratio))
 
-        fc = ";".join(mix_chains) + (
-            f";{''.join(mix_labels)}amix=inputs={len(mix_labels)}:duration=first:"
-            f"weights={' '.join(weights)}:normalize=0,"
-            "aecho=0.94:0.92:90|175:0.08|0.04,"
-            "loudnorm=I=-15.5:TP=-1.8:LRA=10,"
-            f"apad,atrim=0:{orig_dur:.3f},aresample=44100,aformat=channel_layouts=stereo[out]"
-        )
+            o_mean, _ = dqr._measure_audio_stats(orig_pad, "anull", 90)
+            pad_gain_db = max(-10.0, min(10.0, c_mean - o_mean)) if (c_mean > -60.0 and o_mean > -60.0) else 0.0
+
+            idx_o = len(mix_inputs) // 2
+            mix_inputs.extend(["-i", str(orig_pad)])
+            mix_chains.append(f"[{idx_o}:a]volume={pad_gain_db:.2f}dB,aresample=48000[o_tr]")
+            mix_labels.append("[o_tr]")
+            weights.append(str(orig_pad_ratio))
+
+        # مزج الطبقات ثم إضافة صدى مسجد ستيريو ناعم ومهيب على مسار موازٍ معزول الترددات
+        if mosque_reverb > 0:
+            reverb_stage = (
+                f";{''.join(mix_labels)}amix=inputs={len(mix_labels)}:duration=first:"
+                f"weights={' '.join(weights)}:normalize=0,asplit=3[d_m][r_l0][r_r0];"
+                "[d_m]aformat=channel_layouts=stereo[dry_st];"
+                "[r_l0]highpass=f=190,lowpass=f=2600,aecho=0.85:0.82:47|94|162|258|385:0.22|0.16|0.11|0.06|0.03,lowpass=f=2400[rev_l];"
+                "[r_r0]highpass=f=190,lowpass=f=2600,aecho=0.85:0.82:53|103|178|279|412:0.22|0.16|0.11|0.06|0.03,lowpass=f=2400[rev_r];"
+                "[rev_l][rev_r]amerge=inputs=2,aformat=channel_layouts=stereo[rev_st];"
+                f"[dry_st][rev_st]amix=inputs=2:duration=first:weights=1.0 {mosque_reverb:.2f}:normalize=0,"
+                "loudnorm=I=-15.5:TP=-1.8:LRA=10,"
+                f"apad,atrim=0:{orig_dur:.3f},aresample=44100,aformat=channel_layouts=stereo[out]"
+            )
+        else:
+            reverb_stage = (
+                f";{''.join(mix_labels)}amix=inputs={len(mix_labels)}:duration=first:"
+                f"weights={' '.join(weights)}:normalize=0,"
+                "loudnorm=I=-15.5:TP=-1.8:LRA=10,"
+                f"apad,atrim=0:{orig_dur:.3f},aresample=44100,aformat=channel_layouts=stereo[out]"
+            )
+
+        fc = ";".join(mix_chains) + reverb_stage
         subprocess.run(
             ["ffmpeg", "-y", "-loglevel", "error", *mix_inputs,
              "-filter_complex", fc, "-map", "[out]", "-c:a", "pcm_s16le", str(final_44k)],
@@ -286,7 +322,7 @@ def _apply_rvc_and_polish_to_rec(rec_wav: Path):
         if final_44k.exists() and final_44k.stat().st_size > 20000:
             rec_wav.unlink(missing_ok=True)
             final_44k.rename(rec_wav)
-            print(f"✅ تم تجهيز التلاوة بلا بحة وبمخارج صافية ({dqr._get_dur(rec_wav):.2f}ث)", flush=True)
+            print(f"✅ تم تجهيز التلاوة بتبطين ضبابي 30% + صدى مسجد هادئ ({dqr._get_dur(rec_wav):.2f}ث)", flush=True)
     except Exception as e:
         print(f"⚠️ فشل RVC للريل ({e}) — إكمال بالصوت الأصلي.", flush=True)
     finally:
