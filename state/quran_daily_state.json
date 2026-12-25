@@ -1,5 +1,5 @@
 {
-  "reciter_idx": 2,
+  "reciter_idx": 3,
   "used_passages": [
     "thunder_13_12",
     "hellfire_67_6",
@@ -33,7 +33,8 @@
     "dukhan_44_43",
     "naml_27_87",
     "hajj_22_19",
-    "insan_76_11"
+    "insan_76_11",
+    "hud_11_40"
   ],
   "used_passages_hawqala": [
     "fil_105_1",
@@ -52,7 +53,6 @@
     "saffat_37_62"
   ],
   "used_fids": [
-    "BAACAgQAAyEGAAMBWIzFhwACAfprGSqsnvbu4DU6uvIYj2RoLsI2hwACyCcAAkjp0VDA964T5CzwtT0E",
     "BAACAgQAAyEGAAMBWIzFhwACA5xrHy_rDiJOVGZMj5p9-JRjw5DaHgACciEAAjSy-FAc6z2qdZTAsj0E",
     "BAACAgQAAyEGAAMBWIzFhwACA6xrH4Hvcmi2xs3yXPEQSqqaVAzldwACxyEAAjSy-FB-3OswtZ8YLz0E",
     "BAACAgQAAyEGAAMBWIzFhwACA79rH6FCB9EPVRQ-U9Utyuh7BYyhzwACBCIAAjSy-FBZKTc6E3TpVT0E",
@@ -87,10 +87,10 @@
     "BAACAgQAAyEGAAMBWIzFhwACBJtrLZUMTQnvSmhnAxdeGtpsP1Yn0AACZiQAAmlsaFHt5TExp4RYAz0E",
     "BAACAgQAAyEGAAMBWIzFhwACBJxrLZVEGKGZbH5T_X0FPNn_rypkCAACZyQAAmlsaFGRBGJXMVJy3z0E",
     "BAACAgQAAyEGAAMBWIzFhwACBJBrLX7l0-j67LakVZRHNpDYu3UefwACQSQAAmlsaFFD0-LPdDzUXj0E",
-    "BAACAgQAAyEGAAMBWIzFhwACBKNrLhSL2x7bPlSvKfpCBWCw9smzkgAC8x8AAmlscFHYUtExiTa1MD0E"
+    "BAACAgQAAyEGAAMBWIzFhwACBIprLXxWYHaDxKoPueDNgfS5G64cPwACMyQAAmlsaFHm3t-NuMVasz0E",
+    "BAACAgQAAyEGAAMBWIzFhwACBJdrLZP7Psu7Md562h6gz38So7S94wACYiQAAmlsaFG2i3dBLBjyJD0E"
   ],
   "used_hashes": [
-    "c7c927069ebcd77c0e2b8752256b82a8",
     "2d93e1c3351e164e3aef65c526311c19",
     "4024e9e8e88fa41f3b0781490f2d72e1",
     "e284e9b9ad17609277815aff041d00db",
@@ -135,9 +135,10 @@
     "3041dad8ee2d159b2a27bef1ad899711",
     "40aa21467234ae5c2d473ada2dd87d44",
     "4763c0d93c2c3d8522cb7ec370696925",
-    "704912425994b91d895bc9d2cfd0d3a2",
     "73dd2b81af282758a59b30d96111fe36",
-    "d34537fb882b772f686b6bbda6977f41"
+    "d34537fb882b772f686b6bbda6977f41",
+    "ab52b737b9724d2f8ceb8f565e8e77fb",
+    "ce2b1264c6450a25b8268d6d357c1651"
   ],
   "history": [
     {
@@ -611,6 +612,16 @@
       "reciter": "abdulbasit",
       "clips_count": 12,
       "duration": 65.4
+    },
+    {
+      "date": "2026-12-25 08:53",
+      "variant": "malak",
+      "passage_id": "hud_11_40",
+      "surah": 11,
+      "ayahs": "40-41",
+      "reciter": "qatami",
+      "clips_count": 4,
+      "duration": 43.3
     }
   ]
 }
