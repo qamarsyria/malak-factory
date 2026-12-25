@@ -40,9 +40,9 @@ on:
           - stories
           - paradise
       sfx_vol:
-        description: "مستوى صوت المؤثرات الطبيعية بالخلفية (0.0 صامت إلى 0.40 قوي، الافتراضي 0.24)"
+        description: "مستوى صوت المؤثرات الطبيعية بالخلفية (0.0 صامت إلى 0.30 قوي، الافتراضي 0.09)"
         required: false
-        default: "0.24"
+        default: "0.09"
       include_hawqala:
         description: "إنتاج نسخة الحوقلة (المعيقلي) أيضاً — موقفة مؤقتاً افتراضياً"
         required: false
@@ -223,10 +223,11 @@ jobs:
           FREESOUND_API_KEY: ${{ secrets.FREESOUND_API_KEY }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           HF_HARD_TIMEOUT_SEC: "105"
-          RVC_CLEAN_RATIO: "0.68"
-          RVC_MALAK_RATIO: "0.07"
+          RVC_CLEAN_RATIO: "0.90"
+          RVC_MALAK_RATIO: "0.10"
           RVC_MY_PITCH: "auto"
           RVC_MALAK_PITCH: "12"
+          HIDE_RECITER_NAME: "1"
           OMP_NUM_THREADS: "4"
           MKL_NUM_THREADS: "4"
           OPENBLAS_NUM_THREADS: "4"
@@ -268,7 +269,7 @@ jobs:
             --reciter "${{ inputs.reciter || 'auto' }}" \
             --surah "${{ inputs.surah || '0' }}" \
             --start-ayah "${{ inputs.start_ayah || '0' }}" \
-            --sfx-vol "${{ inputs.sfx_vol || '0.24' }}" \
+            --sfx-vol "${{ inputs.sfx_vol || '0.09' }}" \
             --target-dur "58" \
             $EXTRA_FLAGS \
             --out-prefix "daily_quran_reel"
