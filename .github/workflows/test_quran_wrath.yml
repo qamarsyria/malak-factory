@@ -223,10 +223,11 @@ jobs:
           FREESOUND_API_KEY: ${{ secrets.FREESOUND_API_KEY }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           HF_HARD_TIMEOUT_SEC: "105"
-          RVC_CLEAN_RATIO: "0.662"
+          RVC_CLEAN_RATIO: "0.692"
           RVC_MALAK_RATIO: "0.038"
-          RVC_ORIG_PAD_RATIO: "0.30"
+          RVC_ORIG_PAD_RATIO: "0.27"
           RVC_MOSQUE_REVERB: "0.16"
+          RVC_MASCULINE_BOOST: "1"
           RVC_MY_PITCH: "auto"
           RVC_MALAK_PITCH: "12"
           OMP_NUM_THREADS: "4"
