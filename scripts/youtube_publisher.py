@@ -6,14 +6,6 @@ import sys
 from pathlib import Path
 import requests
 
-RECITERS_AR = {
-    "dussary": "ياسر الدوسري",
-    "abdulbasit": "عبد الباسط عبد الصمد",
-    "sudais": "عبد الرحمن السديس",
-    "qatami": "ناصر القطامي",
-    "muaiqly": "ماهر المعيقلي",
-}
-
 
 def notify_telegram(text: str):
     token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
@@ -68,15 +60,12 @@ def build_metadata() -> tuple[str, str, list[str]]:
     if malak_info and malak_info.get("surah"):
         surah_ar = get_surah_name_ar(int(malak_info["surah"]))
         ayahs = malak_info.get("ayahs", "")
-        rec_key = malak_info.get("reciter", "")
-        reciter_ar = RECITERS_AR.get(rec_key, rec_key)
 
-        base_title = f"تلاوة خاشعة من {surah_ar} ({ayahs}) | {reciter_ar}"
+        base_title = f"تلاوة خاشعة من {surah_ar} ({ayahs}) | ملاك المعرفة"
         suffix = " #Shorts #قرآن"
         title = f"{base_title[:100 - len(suffix)]}{suffix}"
 
         surah_ht = _to_hashtag(surah_ar)
-        rec_ht = _to_hashtag(reciter_ar)
         hashtags_line = " ".join(
             dict.fromkeys(
                 h for h in [
@@ -85,8 +74,8 @@ def build_metadata() -> tuple[str, str, list[str]]:
                     "#قرآن_كريم",
                     "#تلاوة_خاشعة",
                     "#تلاوات_خاشعة",
+                    "#تلاوة_مهيبة",
                     surah_ht,
-                    rec_ht,
                     "#ملاك_المعرفة",
                     "#اسلاميات",
                     "#تدبر",
@@ -98,7 +87,6 @@ def build_metadata() -> tuple[str, str, list[str]]:
 
         desc = (
             f"📖 {surah_ar} (الآيات {ayahs})\n"
-            f"🎙️ بصوت القارئ: {reciter_ar}\n"
             f"🕌 قناة ملاك المعرفة\n\n"
             "﴿وَنُنَزِّلُ مِنَ الْقُرْآنِ مَا هُوَ شِفَاءٌ وَرَحْمَةٌ لِّلْمُؤْمِنِينَ﴾\n\n"
             f"{hashtags_line}"
@@ -110,7 +98,6 @@ def build_metadata() -> tuple[str, str, list[str]]:
             "تلاوات خاشعة",
             "تلاوة مهيبة",
             surah_ar,
-            reciter_ar,
             "ملاك المعرفة",
             "اسلاميات",
             "تدبر",
