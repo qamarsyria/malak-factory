@@ -226,7 +226,7 @@ jobs:
           RVC_CLEAN_RATIO: "0.692"
           RVC_MALAK_RATIO: "0.038"
           RVC_ORIG_PAD_RATIO: "0.27"
-          RVC_MOSQUE_REVERB: "0.16"
+          RVC_MOSQUE_REVERB: "0.26"
           RVC_MASCULINE_BOOST: "1"
           RVC_MY_PITCH: "auto"
           RVC_MALAK_PITCH: "12"
