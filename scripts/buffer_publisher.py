@@ -11,14 +11,6 @@ import requests
 BUFFER_GRAPHQL_URL = "https://api.buffer.com"
 BUFFER_UPLOAD_URL = "https://uploads.buffer.com/uploads"
 
-RECITERS_AR = {
-    "dussary": "ياسر الدوسري",
-    "abdulbasit": "عبد الباسط عبد الصمد",
-    "sudais": "عبد الرحمن السديس",
-    "qatami": "ناصر القطامي",
-    "muaiqly": "ماهر المعيقلي",
-}
-
 HASHTAGS_BY_STORY = {
     "daily_fiqh": "#فقه #فتاوى #سؤال_وجواب #أحكام_شرعية #اسلاميات #ملاك_المعرفة #ريلز",
     "daily_hadith": "#حديث #حديث_شريف #شرح_حديث #السنة_النبوية #اسلاميات #ملاك_المعرفة #ريلز",
@@ -157,20 +149,17 @@ def build_caption(meta_path: Path | None) -> str:
                 if isinstance(item, dict) and item.get("variant") == "malak" and item.get("surah"):
                     surah_ar = _surah_name_ar(int(item["surah"]))
                     ayahs = item.get("ayahs", "")
-                    rec_ar = RECITERS_AR.get(item.get("reciter", ""), item.get("reciter", ""))
                     s_ht = _to_hashtag(surah_ar)
-                    r_ht = _to_hashtag(rec_ar)
                     tags = " ".join(
                         dict.fromkeys(
                             t for t in [
                                 "#قرآن", "#قرآن_كريم", "#تلاوة_خاشعة", "#تلاوات_خاشعة",
-                                s_ht, r_ht, "#ملاك_المعرفة", "#اسلاميات", "#تدبر", "#ريلز"
+                                "#تلاوة_مهيبة", s_ht, "#ملاك_المعرفة", "#اسلاميات", "#تدبر", "#ريلز"
                             ] if t
                         )
                     )
                     return (
                         f"📖 {surah_ar} (الآيات {ayahs})\n"
-                        f"🎙️ بصوت القارئ: {rec_ar}\n"
                         "🕌 ملاك المعرفة\n\n"
                         "﴿وَنُنَزِّلُ مِنَ الْقُرْآنِ مَا هُوَ شِفَاءٌ وَرَحْمَةٌ لِّلْمُؤْمِنِينَ﴾\n\n"
                         f"{tags}"
