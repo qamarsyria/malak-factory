@@ -747,7 +747,7 @@ def _apply_clean_rvc_to_dhikr(in_wav_24k: Path, out_wav_24k: Path) -> bool:
             fv = f0[vf]
             if len(fv) >= 8:
                 med = float(np.median(fv))
-                clean_pitch = max(-3, min(2, round(12.0 * math.log2(166.0 / med))))
+                clean_pitch = max(0, min(1, round(12.0 * math.log2(166.0 / med))))
         except Exception:
             clean_pitch = 0
 
