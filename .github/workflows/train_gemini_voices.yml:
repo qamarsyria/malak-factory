@@ -1,0 +1,45 @@
+name: "🧠🎙️ تدريب بصمات Gemini الـ 4 على Kaggle GPU (دفعة واحدة)"
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build_and_train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - name: "📥 سحب المستودع"
+        uses: actions/checkout@v4
+
+      - name: "🐍 إعداد Python"
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: "📦 تثبيت الأدوات و Kaggle CLI"
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+          pip install --upgrade -q pip
+          pip install -q requests "kaggle>=1.6.17"
+
+      - name: "🎙️ توليد عينات المدود للـ 4 أصوات + رفعها إلى Kaggle"
+        env:
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: |
+          python -u scripts/build_gemini_rvc_datasets.py
+
+      - name: "🚀 تدريب الـ 4 بصمات على Kaggle GPU ورفعها إلى GitHub Release"
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python -u scripts/kaggle_rvc_launcher.py
