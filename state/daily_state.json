@@ -1,7 +1,8 @@
 {
-  "run_count": 30,
-  "adhkar_slot_idx": 1,
-  "last_cta_idx": 5,
+  "run_count": 31,
+  "adhkar_slot_idx": 2,
+  "adhkar_vis_idx": 4,
+  "last_cta_idx": 0,
   "used_ids": {
     "fiqh": [
       "binbaz-17232",
@@ -39,7 +40,9 @@
       "adhkar-sleep-0107",
       "adhkar-sleep-0101",
       "adhkar-sabah-0021",
-      "adhkar-sabah-0076"
+      "adhkar-sabah-0076",
+      "adhkar-masaa-0025",
+      "adhkar-masaa-0021"
     ],
     "dua": [
       "dua-faraj-karb",
@@ -48,5 +51,5 @@
       "dua-sakinah-anxiety"
     ]
   },
-  "last_publish_utc": "2026-12-18 10:56"
+  "last_publish_utc": "2026-12-26 19:15"
 }
