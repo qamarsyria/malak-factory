@@ -106,9 +106,17 @@ jobs:
             libraqm-dev libfribidi-dev libharfbuzz-dev
           pip install "pip<24.1" "setuptools<81"
           pip install "numpy==1.26.4" requests edge-tts pillow arabic-reshaper python-bidi \
-            huggingface_hub quranic-phonemizer datasets \
+            "huggingface_hub>=0.24.0,<1.0.0" quranic-phonemizer datasets \
             opencv-python-headless onnxruntime "gradio_client>=1.10.0,<2.0.0"
           pip install --force-reinstall phonemizer==3.2.1
+
+      - name: Fetch All Libraries (Fiqh, Hadith, Quran, Adhkar)
+        if: steps.check_schedule.outputs.should_run == 'true'
+        run: |
+          python -u scripts/fetch_fiqh_library.py
+          python -u scripts/fetch_hadith_library.py
+          python -u scripts/fetch_ayah_library.py
+          python -u scripts/fetch_adhkar_library.py
 
       - name: "🎙️ تجهيز محرك RVC وبصمتك (للأذكار وآية وحكاية)"
         if: steps.check_schedule.outputs.should_run == 'true'
@@ -117,6 +125,7 @@ jobs:
         run: |
           pip install -q torch==2.5.0 torchvision==0.20.0 torchaudio==2.5.0 --index-url https://download.pytorch.org/whl/cpu
           pip install -q scipy librosa==0.10.2 soundfile transformers==4.39.3 av praat-parselmouth faiss-cpu==1.7.3 pyworld torchcrepe omegaconf ffmpeg-python
+          pip install -q "huggingface_hub>=0.24.0,<0.26.0"
           pip install -q fairseq==0.12.2 || echo "⚠️ fairseq skipped"
 
           rm -rf rvc
@@ -174,14 +183,6 @@ jobs:
                           idx_dst.write_bytes(dl.content)
           print(f"📦 RVC Ready: clean={Path('rvc/assets/weights/clean.pth').exists()} | malak={pth_dst.exists()}")
           EOF
-
-      - name: Fetch All Libraries (Fiqh, Hadith, Quran, Adhkar)
-        if: steps.check_schedule.outputs.should_run == 'true'
-        run: |
-          python -u scripts/fetch_fiqh_library.py
-          python -u scripts/fetch_hadith_library.py
-          python -u scripts/fetch_ayah_library.py
-          python -u scripts/fetch_adhkar_library.py
 
       - name: Generate Daily Content
         id: gen
@@ -358,7 +359,7 @@ jobs:
             git commit -m "chore: update daily state [skip ci]"
             for attempt in 1 2 3; do
               echo "🔄 محاولة رفع الحالة ($attempt/3)..."
-              git pull --rebase --autostash || true
+              git pull --rebase -X theirs --autostash || true
               if git push || git push "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" "HEAD:${{ github.ref_name }}"; then
                 echo "✅ تم حفظ الحالة بنجاح"
                 exit 0
