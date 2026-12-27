@@ -19,42 +19,83 @@ jobs:
         with:
           python-version: "3.10"
 
-      - name: "🔑 إعداد مصادقة Kaggle والتحقق منها"
-        env:
-          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
-          KAGGLE_KEY: ${{ secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_KEY }}
-        run: |
-          if [ -z "$KAGGLE_USERNAME" ] || [ -z "$KAGGLE_KEY" ]; then
-            echo "❌ تأكد من إضافة KAGGLE_USERNAME و KAGGLE_API_TOKEN (أو KAGGLE_KEY) في GitHub Secrets"
-            exit 1
-          fi
-          mkdir -p ~/.kaggle
-          python3 -c 'import json, os; json.dump({"username": os.environ["KAGGLE_USERNAME"], "key": os.environ["KAGGLE_KEY"]}, open(os.path.expanduser("~/.kaggle/kaggle.json"), "w"))'
-          chmod 600 ~/.kaggle/kaggle.json
-
       - name: "📦 تثبيت الأدوات و Kaggle CLI"
         run: |
           sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
           pip install --upgrade -q pip
           pip install -q requests "kaggle>=1.6.17"
 
-      - name: "🎙️ توليد عينات المدود للـ 4 أصوات + رفعها إلى Kaggle"
+      - name: "🔑 التحقق من مصادقة Kaggle قبل صرف أي مفتاح"
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_KEY }}
+        run: |
+          python - << 'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          user = os.getenv("KAGGLE_USERNAME", "").strip()
+          tok = os.getenv("KAGGLE_API_TOKEN", "").strip()
+          if not user or not tok:
+              raise SystemExit("❌ تأكد من KAGGLE_USERNAME و KAGGLE_API_TOKEN في Secrets")
+          kjson = Path.home() / ".kaggle" / "kaggle.json"
+          kjson.parent.mkdir(parents=True, exist_ok=True)
+          if tok.upper().startswith("KGAT_"):
+              kjson.unlink(missing_ok=True)
+              os.environ.pop("KAGGLE_KEY", None)
+              os.environ["KAGGLE_API_TOKEN"] = tok
+          else:
+              os.environ.pop("KAGGLE_API_TOKEN", None)
+              os.environ["KAGGLE_KEY"] = tok
+              kjson.write_text(json.dumps({"username": user, "key": tok}), encoding="utf-8")
+              os.chmod(kjson, 0o600)
+          r = subprocess.run(["kaggle", "datasets", "list", "--mine"], capture_output=True, text=True)
+          print(r.stdout, r.stderr)
+          if r.returncode != 0:
+              raise SystemExit("❌ فشل الدخول إلى Kaggle — تحقق من KAGGLE_USERNAME و KAGGLE_API_TOKEN")
+          print("✅ مصادقة Kaggle شغالة 100%!")
+          PY
+
+      - name: "♻️ استعادة العينات المحفوظة مؤقتاً (إن وُجدت)"
+        uses: actions/cache/restore@v4
+        with:
+          path: datasets_bundle
+          key: gemini-rvc-ds-${{ github.run_id }}
+          restore-keys: |
+            gemini-rvc-ds-
+
+      - name: "🎙️ توليد عينات المدود (تستكمل تلقائياً بدون تكرار) + رفعها لـ Kaggle"
+        id: ds
         env:
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
-          KAGGLE_KEY: ${{ secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_KEY }}
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_KEY }}
         run: |
           python -u scripts/build_gemini_rvc_datasets.py
 
       - name: "🚀 تدريب الـ 4 بصمات على Kaggle GPU ورفعها إلى GitHub Release"
+        id: train
         env:
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
-          KAGGLE_KEY: ${{ secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_KEY }}
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_KEY }}
           GITHUB_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           python -u scripts/kaggle_rvc_launcher.py
+
+      - name: "💾 حفظ مؤقت للعينات عند الفشل/التوقف (لمنع هدر المفاتيح عند الإعادة)"
+        if: steps.train.outcome != 'success' && !cancelled()
+        uses: actions/cache/save@v4
+        with:
+          path: datasets_bundle
+          key: gemini-rvc-ds-${{ github.run_id }}
+
+      - name: "🧹 حذف الأرشيف المؤقت بعد نجاح التدريب ورفع البصمات"
+        if: steps.train.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
+        run: |
+          rm -rf datasets_bundle trained_models kaggle_kernel_tmp
+          gh cache list --key "gemini-rvc-ds-" --json id -q '.[].id' | xargs -r -I{} gh cache delete {} || true
+          echo "✅ تم تنظيف الأرشيف المؤقت بعد حفظ البصمات في Release."
