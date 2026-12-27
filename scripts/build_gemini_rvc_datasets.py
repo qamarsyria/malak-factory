@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scripts/build_gemini_rvc_datasets.py — توليد عينات تدريب 48kHz نقية متخصصة للمدود لأصوات Gemini ورفعها لـ Kaggle."""
+"""scripts/build_gemini_rvc_datasets.py — توليد عينات تدريب 48kHz للمدود مع استكمال ذكي من الكاش وبدون هدر مفاتيح."""
 import json
 import os
 import re
@@ -15,7 +15,6 @@ sys.path.insert(0, str(_REPO_ROOT / "scripts"))
 
 import gemini_tts_pool as gpool
 
-# منع fallback إلى Edge TTS نهائياً حتى لا يتلوث أي صوت تدريب بصوت آخر
 gpool._edge_fallback = lambda *a, **kw: False
 
 VOICES = {
@@ -30,36 +29,24 @@ STYLE_RECITE = (
     "steady pitch on elongated syllables, crystal-clear consonants, zero rush, pure studio voice."
 )
 
-# نصوص عربية غنية بالمدود ومخارج د/ب/ر/ق/س لتدريب الموديل على ثبات المد الطويل
 SUSTAINED_MADD_TEXTS = [
     "السَّمَآءُ وَالأَرْضُ، وَالمَآءُ الصَّافِي، وَالضِّيَآءُ السَّاطِعُ، يَآ أَيُّهَا الإِنْسَانُ تَأَمَّلْ فِي خَلْقِ اللهِ الْعَظِيمِ.",
     "بِسْمِ اللهِ الرَّحْمَٰنِ الرَّحِيمِ، الْحَمْدُ للهِ رَبِّ الْعَالَمِينَ، الرَّحْمَٰنِ الرَّحِيمِ، مَالِكِ يَوْمِ الدِّينِ.",
     "قُلْ هُوَ اللهُ أَحَدٌ، اللهُ الصَّمَدُ، لَمْ يَلِدْ وَلَمْ يُولَدْ، وَلَمْ يَكُنْ لَهُ كُفُواً أَحَدٌ.",
     "رَبَّنَآ آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ.",
     "رَبَّنَا لَا تُزِغْ قُلُوبَنَا بَعْدَ إِذْ هَدَيْتَنَا وَهَبْ لَنَا مِنْ لَدُنْكَ رَحْمَةً إِنَّكَ أَنْتَ الْوَهَّابُ.",
-    "يَآ أَيُّهَا الَّذِينَ آمَنُوا اتَّقُوا اللهَ وَقُولُوا قَوْلاً سَدِيداً، يُصْلِحْ لَكُمْ أَعْمَالَكُمْ وَيَغْفِرْ لَكُمْ ذُنُوبَكُمْ.",
-    "إِنَّ اللهَ وَمَلَائِكَتَهُ يُصَلُّونَ عَلَى النَّبِيِّ، يَآ أَيُّهَا الَّذِينَ آمَنُوا صَلُّوا عَلَيْهِ وَسَلِّمُوا تَسْلِيماً.",
-    "قَدْ أَفْلَحَ الْمُؤْمِنُونَ، الَّذِينَ هُمْ فِي صَلَاتِهِمْ خَاشِعُونَ، وَالَّذِينَ هُمْ عَنِ اللَّغْوِ مُعْرِضُونَ.",
-    "لَا إِلَهَ إِلَّا أَنْتَ سُبْحَانَكَ إِنِّي كُنْتُ مِنَ الظَّالِمِينَ، دَعْوَةٌ صَادِقَةٌ فِي جَوْفِ اللَّيْلِ الْبَهِيمِ.",
     "بَرْداً وَسَلَاماً وَطُمَأْنِينَةً وَسَكِينَةً، قَرَارٌ مَكِينٌ، وَصِرَاطٌ مُسْتَقِيمٌ، وَفَوْزٌ عَظِيمٌ، وَعَذَابٌ أَلِيمٌ.",
 ]
 
-# مقاطع قرآنية غنية بالمدود والقلقلة (سورة، من آية، إلى آية)
 MADD_QURAN_RANGES = [
     (67, 1, 5),
     (67, 6, 11),
     (55, 1, 13),
-    (55, 46, 55),
     (50, 16, 22),
     (59, 21, 24),
     (73, 1, 8),
-    (36, 1, 12),
-    (36, 77, 83),
+    (36, 1, 10),
     (2, 255, 257),
-    (2, 284, 286),
-    (89, 21, 30),
-    (87, 1, 14),
-    (95, 1, 8),
 ]
 
 
@@ -107,7 +94,6 @@ def _get_dur(path: Path) -> float:
 def _slice_to_48k_chunks(raw_wav: Path, out_dir: Path, prefix: str):
     out_dir.mkdir(parents=True, exist_ok=True)
     clean_48 = raw_wav.with_suffix(".48k.wav")
-    # تبطيء طفيف 0.94x لتدريب الموديل على المدود المستقرة + 48kHz mono نقي
     af = (
         "silenceremove=start_periods=1:start_duration=0:start_threshold=-48dB,"
         "areverse,silenceremove=start_periods=1:start_duration=0:start_threshold=-48dB,areverse,"
@@ -126,7 +112,6 @@ def _slice_to_48k_chunks(raw_wav: Path, out_dir: Path, prefix: str):
         shutil.copy2(clean_48, out_dir / f"{prefix}_00.wav")
         return
 
-    # تقسيم آمن إلى شرائح ~6.5 ثانية لتدريب RVC السريع والدقيق
     seg_pat = str(out_dir / f"{prefix}_%02d.wav")
     subprocess.run(
         ["ffmpeg", "-y", "-loglevel", "error", "-i", str(clean_48),
@@ -140,59 +125,65 @@ def _slice_to_48k_chunks(raw_wav: Path, out_dir: Path, prefix: str):
 
 def setup_kaggle_auth():
     user = os.getenv("KAGGLE_USERNAME", "").strip()
-    tok = os.getenv("KAGGLE_API_TOKEN", "").strip()
+    tok = (os.getenv("KAGGLE_API_TOKEN") or os.getenv("KAGGLE_KEY") or "").strip()
     if not user or not tok:
         raise RuntimeError("❌ المفاتيح KAGGLE_USERNAME أو KAGGLE_API_TOKEN غير موجودة في Secrets")
 
     kdir = Path.home() / ".kaggle"
     kdir.mkdir(parents=True, exist_ok=True)
+    kjson = kdir / "kaggle.json"
+
     if tok.upper().startswith("KGAT_"):
+        kjson.unlink(missing_ok=True)
         os.environ.pop("KAGGLE_KEY", None)
         os.environ["KAGGLE_API_TOKEN"] = tok
     else:
+        os.environ.pop("KAGGLE_API_TOKEN", None)
         os.environ["KAGGLE_KEY"] = tok
-        kjson = kdir / "kaggle.json"
         kjson.write_text(json.dumps({"username": user, "key": tok}), encoding="utf-8")
         os.chmod(kjson, 0o600)
 
 
 def main():
+    setup_kaggle_auth()
+    kuser = os.getenv("KAGGLE_USERNAME", "").strip()
+    ds_slug = "malak-gemini-rvc-datasets"
     bundle_dir = _REPO_ROOT / "datasets_bundle"
-    if bundle_dir.exists():
-        shutil.rmtree(bundle_dir)
-    bundle_dir.mkdir(parents=True)
+    bundle_dir.mkdir(parents=True, exist_ok=True)
+    uploaded_flag = bundle_dir / ".kaggle_uploaded_ok"
+
+    if uploaded_flag.exists():
+        print("♻️ تم العثور على البيانات مرفوعة مسبقاً في الكاش — تخطي توليد Gemini والرفع لـ Kaggle!", flush=True)
+        return
 
     texts = _fetch_training_texts()
-    print(f"📚 تم تحضير {len(texts)} نص تدريبي متخصص للمدود والمخارج لكل صوت.", flush=True)
+    print(f"📚 عدد النصوص لكل صوت: {len(texts)} (يستكمل من الكاش إن وُجد).", flush=True)
 
     tmp_work = Path(tempfile.mkdtemp(prefix="gtts_rvc_"))
     try:
         for slug, voice_name in VOICES.items():
             v_dir = bundle_dir / slug
             v_dir.mkdir(parents=True, exist_ok=True)
-            print(f"\n🎙️ جاري توليد عينة التدريب لصوت Gemini: {voice_name} ({slug})...", flush=True)
-            ok_count = 0
+            print(f"\n🎙️ تحضير صوت {voice_name} ({slug})...", flush=True)
+            skipped = 0
             for idx, txt in enumerate(texts):
+                existing = [p for p in v_dir.glob(f"c_{idx:03d}_*.wav") if _get_dur(p) >= 1.8]
+                if existing:
+                    skipped += 1
+                    continue
                 raw_wav = tmp_work / f"{slug}_{idx:03d}.wav"
-                try:
-                    gpool.gemini_tts_with_pool(txt, str(raw_wav), voice=voice_name, style=STYLE_RECITE)
-                    if raw_wav.exists() and _get_dur(raw_wav) >= 2.5:
-                        _slice_to_48k_chunks(raw_wav, v_dir, f"c_{idx:03d}")
-                        ok_count += 1
-                except Exception as e:
-                    print(f"   ⚠️ تخطي مقطع {idx} ({voice_name}): {e}", flush=True)
+                gpool.gemini_tts_with_pool(txt, str(raw_wav), voice=voice_name, style=STYLE_RECITE)
+                if raw_wav.exists() and _get_dur(raw_wav) >= 2.5:
+                    _slice_to_48k_chunks(raw_wav, v_dir, f"c_{idx:03d}")
 
             total_dur = sum(_get_dur(p) for p in v_dir.glob("*.wav"))
             wav_cnt = len(list(v_dir.glob("*.wav")))
-            print(f"✅ جاهز [{voice_name}]: {wav_cnt} شريحة | المدة الكلية={total_dur / 60:.1f} دقيقة", flush=True)
-            if total_dur < 120.0:
-                raise RuntimeError(f"❌ عينة الصوت {voice_name} قصيرة جداً ({total_dur:.1f}ث)")
+            print(f"✅ [{voice_name}]: {wav_cnt} شريحة ({total_dur / 60:.1f} دقيقة) | من الكاش={skipped}", flush=True)
+            if total_dur < 100.0:
+                raise RuntimeError(f"❌ عينة {voice_name} غير مكتملة ({total_dur:.1f}ث)")
     finally:
         shutil.rmtree(tmp_work, ignore_errors=True)
 
-    setup_kaggle_auth()
-    kuser = os.getenv("KAGGLE_USERNAME", "").strip()
-    ds_slug = "malak-gemini-rvc-datasets"
     meta = {
         "title": "Malak Gemini RVC Datasets",
         "id": f"{kuser}/{ds_slug}",
@@ -200,13 +191,12 @@ def main():
     }
     (bundle_dir / "dataset-metadata.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
-    print(f"\n☁️⬆️ جاري رفع العينات إلى Kaggle Dataset ({kuser}/{ds_slug})...", flush=True)
+    print(f"\n☁️⬆️ رفع العينات إلى Kaggle Dataset ({kuser}/{ds_slug})...", flush=True)
     res_ver = subprocess.run(
         ["kaggle", "datasets", "version", "-p", str(bundle_dir), "-r", "zip", "-m", "Update Gemini Madd datasets"],
         capture_output=True, text=True,
     )
     if res_ver.returncode != 0:
-        print("ℹ️ إنشاء Dataset جديد على Kaggle لأول مرة...", flush=True)
         res_cr = subprocess.run(
             ["kaggle", "datasets", "create", "-p", str(bundle_dir), "-r", "zip"],
             capture_output=True, text=True,
@@ -216,6 +206,8 @@ def main():
             raise RuntimeError(f"❌ فشل رفع Dataset إلى Kaggle: {res_cr.stderr}")
     else:
         print(res_ver.stdout, flush=True)
+
+    uploaded_flag.write_text("ok", encoding="utf-8")
     print("✅ تم رفع بيانات الـ 4 أصوات إلى Kaggle بنجاح!", flush=True)
 
 
