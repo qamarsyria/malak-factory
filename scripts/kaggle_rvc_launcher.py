@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""scripts/kaggle_rvc_launcher.py — تدريب بصمات Gemini الـ 4 دفعة واحدة على Kaggle GPU ورفعها إلى GitHub Release."""
+"""scripts/kaggle_rvc_launcher.py — تدريب بصمات Gemini الـ 4 على Kaggle GPU والاتصال بالتشغيل القائم دون إعادة هدر."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -31,18 +32,25 @@ def notify_telegram(text: str):
 
 def setup_kaggle_auth() -> str:
     user = os.getenv("KAGGLE_USERNAME", "").strip()
-    tok = os.getenv("KAGGLE_API_TOKEN", "").strip()
+    tok = (os.getenv("KAGGLE_API_TOKEN") or os.getenv("KAGGLE_KEY") or "").strip()
     if not user or not tok:
         raise RuntimeError("❌ KAGGLE_USERNAME أو KAGGLE_API_TOKEN غير موجود")
 
     kdir = Path.home() / ".kaggle"
     kdir.mkdir(parents=True, exist_ok=True)
+    kjson = kdir / "kaggle.json"
+    acc = kdir / "access_token"
+
     if tok.upper().startswith("KGAT_"):
+        kjson.unlink(missing_ok=True)
         os.environ.pop("KAGGLE_KEY", None)
         os.environ["KAGGLE_API_TOKEN"] = tok
+        acc.write_text(tok, encoding="utf-8")
+        os.chmod(acc, 0o600)
     else:
+        acc.unlink(missing_ok=True)
+        os.environ.pop("KAGGLE_API_TOKEN", None)
         os.environ["KAGGLE_KEY"] = tok
-        kjson = kdir / "kaggle.json"
         kjson.write_text(json.dumps({"username": user, "key": tok}), encoding="utf-8")
         os.chmod(kjson, 0o600)
     return user
@@ -59,7 +67,6 @@ def wait_for_dataset_ready(dataset_ref: str):
         time.sleep(10)
 
 
-# الكود الذي سيتم تشغيله فعلياً داخل سيرفر Kaggle GPU
 KAGGLE_TRAIN_SCRIPT = '''
 import os, glob, shutil, subprocess, sys
 from pathlib import Path
@@ -84,18 +91,14 @@ if RVC.exists():
     shutil.rmtree(RVC)
 sh(f"git clone --depth 1 https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI.git {RVC}")
 
-# إصلاح توافق PyTorch 2.6 weights_only=False
 for pyf in RVC.rglob("*.py"):
     txt = pyf.read_text(encoding="utf-8", errors="ignore")
     if "torch.load(" in txt and "weights_only" not in txt:
         new_txt = txt.replace('map_location="cpu")', 'map_location="cpu", weights_only=False)')
-        if new_txt == txt:
-            new_txt = txt.replace("torch.load(", "torch.load(")
         pyf.write_text(new_txt, encoding="utf-8")
 
 os.environ["TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD"] = "1"
 
-# تحميل الموديلات الأساسية للتدريب v2 48kHz
 (RVC / "assets" / "hubert").mkdir(parents=True, exist_ok=True)
 (RVC / "assets" / "rmvpe").mkdir(parents=True, exist_ok=True)
 (RVC / "assets" / "pretrained_v2").mkdir(parents=True, exist_ok=True)
@@ -175,7 +178,6 @@ for slug in VOICES:
         cwd=str(RVC),
     )
 
-    # نقل الموديل النهائي وبناء ملف الفهرس .index
     w_file = RVC / "assets" / "weights" / f"{slug}.pth"
     if not w_file.exists():
         cands = sorted((RVC / "assets" / "weights").glob(f"{slug}*.pth"))
@@ -200,10 +202,8 @@ for slug in VOICES:
     faiss.write_index(index, str(OUT_DIR / f"g_{slug}.index"))
     print(f"✅ تم بناء الفهرس: g_{slug}.index", flush=True)
 
-    # تنظيف فوري للمساحة قبل الصوت التالي
     shutil.rmtree(exp_dir, ignore_errors=True)
 
-# تنظيف مجلد rvc ليبقى فقط الموديلات النهائية في المخرجات
 shutil.rmtree(RVC, ignore_errors=True)
 print("\\n🎉 انتهى تدريب جميع بصمات Gemini بنجاح!", flush=True)
 '''
@@ -214,38 +214,52 @@ def main():
     ds_ref = f"{kuser}/malak-gemini-rvc-datasets"
     wait_for_dataset_ready(ds_ref)
 
-    kernel_slug = "malak-gemini-rvc-trainer"
-    kdir = _REPO_ROOT / "kaggle_kernel_tmp"
-    if kdir.exists():
-        shutil.rmtree(kdir)
-    kdir.mkdir(parents=True)
+    kernel_slug = "malak-gemini-rvc-batch-trainer"
+    kernel_ref = f"{kuser}/{kernel_slug}"
 
-    (kdir / "train_batch.py").write_text(KAGGLE_TRAIN_SCRIPT.strip() + "\n", encoding="utf-8")
-    kmeta = {
-        "id": f"{kuser}/{kernel_slug}",
-        "title": "Malak Gemini RVC Batch Trainer",
-        "code_file": "train_batch.py",
-        "language": "python",
-        "kernel_type": "script",
-        "is_private": "true",
-        "enable_gpu": "true",
-        "enable_internet": "true",
-        "dataset_sources": [ds_ref],
-        "competition_sources": [],
-        "kernel_sources": [],
-    }
-    (kdir / "kernel-metadata.json").write_text(json.dumps(kmeta, indent=2), encoding="utf-8")
+    # فحص حالة النوتبوك الحالي على Kaggle أولاً (للاتصال به إذا كان شغالاً أو مكتمل!)
+    chk = subprocess.run(["kaggle", "kernels", "status", kernel_ref], capture_output=True, text=True)
+    chk_txt = (chk.stdout + chk.stderr).strip()
+    chk_low = chk_txt.lower()
+    print(f"🔎 حالة التدريب الحالية على Kaggle ({kernel_ref}): {chk_txt}", flush=True)
 
-    print(f"🚀 دفع وتشغيل Notebook التدريب على Kaggle GPU ({kuser}/{kernel_slug})...", flush=True)
-    push_res = subprocess.run(["kaggle", "kernels", "push", "-p", str(kdir)], capture_output=True, text=True)
-    print(push_res.stdout, push_res.stderr, flush=True)
-    if push_res.returncode != 0:
-        raise RuntimeError(f"❌ فشل تشغيل Kaggle Kernel: {push_res.stderr}")
+    need_push = True
+    if chk.returncode == 0 and any(w in chk_low for w in ("running", "queued", "complete")):
+        print("♻️ تم العثور على جلسة تدريب قائمة على Kaggle — متابعة نفس الجلسة دون إعادة التشغيل!", flush=True)
+        need_push = False
 
-    # انتظار انتهاء التدريب على GPU (حتى ساعتين)
+    if need_push:
+        kdir = _REPO_ROOT / "kaggle_kernel_tmp"
+        if kdir.exists():
+            shutil.rmtree(kdir)
+        kdir.mkdir(parents=True)
+
+        (kdir / "train_batch.py").write_text(KAGGLE_TRAIN_SCRIPT.strip() + "\n", encoding="utf-8")
+        kmeta = {
+            "id": kernel_ref,
+            "title": "Malak Gemini RVC Batch Trainer",
+            "code_file": "train_batch.py",
+            "language": "python",
+            "kernel_type": "script",
+            "is_private": "true",
+            "enable_gpu": "true",
+            "enable_internet": "true",
+            "dataset_sources": [ds_ref],
+            "competition_sources": [],
+            "kernel_sources": [],
+        }
+        (kdir / "kernel-metadata.json").write_text(json.dumps(kmeta, indent=2), encoding="utf-8")
+
+        print(f"🚀 دفع وتشغيل Notebook التدريب على Kaggle GPU ({kernel_ref})...", flush=True)
+        push_res = subprocess.run(["kaggle", "kernels", "push", "-p", str(kdir)], capture_output=True, text=True)
+        print(push_res.stdout, push_res.stderr, flush=True)
+        if push_res.returncode != 0:
+            raise RuntimeError(f"❌ فشل تشغيل Kaggle Kernel: {push_res.stderr}")
+        if m := re.search(r"kaggle\.com/code/[^/\s]+/([^\s/]+)", push_res.stdout):
+            kernel_ref = f"{kuser}/{m.group(1)}"
+
     for step in range(1, 160):
-        time.sleep(45)
-        st = subprocess.run(["kaggle", "kernels", "status", f"{kuser}/{kernel_slug}"], capture_output=True, text=True)
+        st = subprocess.run(["kaggle", "kernels", "status", kernel_ref], capture_output=True, text=True)
         out_txt = (st.stdout + st.stderr).strip()
         print(f"   [{step}] حالة Kaggle GPU: {out_txt}", flush=True)
         low = out_txt.lower()
@@ -254,10 +268,11 @@ def main():
         if "error" in low or "cancel" in low:
             out_dl = _REPO_ROOT / "trained_models"
             out_dl.mkdir(parents=True, exist_ok=True)
-            subprocess.run(["kaggle", "kernels", "output", f"{kuser}/{kernel_slug}", "-p", str(out_dl)], check=False)
+            subprocess.run(["kaggle", "kernels", "output", kernel_ref, "-p", str(out_dl)], check=False)
             for logf in out_dl.rglob("*.log"):
-                print(logf.read_text(encoding="utf-8", errors="ignore")[-2500:], flush=True)
+                print(logf.read_text(encoding="utf-8", errors="ignore")[-3000:], flush=True)
             raise RuntimeError(f"❌ توقف تدريب Kaggle بحالة خطأ: {out_txt}")
+        time.sleep(45)
     else:
         raise TimeoutError("❌ انتهت مهلة انتظار تدريب Kaggle.")
 
@@ -265,15 +280,16 @@ def main():
     if out_dl.exists():
         shutil.rmtree(out_dl)
     out_dl.mkdir(parents=True)
-    subprocess.run(["kaggle", "kernels", "output", f"{kuser}/{kernel_slug}", "-p", str(out_dl)], check=True)
+    subprocess.run(["kaggle", "kernels", "output", kernel_ref, "-p", str(out_dl)], check=True)
 
     files = list(out_dl.rglob("g_*.pth")) + list(out_dl.rglob("g_*.index"))
     if not files:
+        for logf in out_dl.rglob("*.log"):
+            print(logf.read_text(encoding="utf-8", errors="ignore")[-3000:], flush=True)
         raise RuntimeError("❌ لم يتم العثور على ملفات .pth أو .index في مخرجات Kaggle!")
 
     print(f"📦 تم تنزيل {len(files)} ملف من Kaggle: {[f.name for f in files]}", flush=True)
 
-    # رفع الموديلات إلى GitHub Release v5.0-gemini-rvc
     env = os.environ.copy()
     gh_chk = subprocess.run(["gh", "release", "view", RELEASE_TAG], env=env, capture_output=True, text=True)
     if gh_chk.returncode != 0:
