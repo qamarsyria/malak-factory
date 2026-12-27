@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scripts/build_gemini_rvc_datasets.py — توليد عينات تدريب 48kHz للمدود مع استكمال ذكي من الكاش وبدون هدر مفاتيح."""
+"""scripts/build_gemini_rvc_datasets.py — توليد عينات تدريب 48kHz للمدود مع فحص Kaggle لتجنب إعادة الصرف."""
 import json
 import os
 import re
@@ -107,11 +107,9 @@ def _slice_to_48k_chunks(raw_wav: Path, out_dir: Path, prefix: str):
     dur = _get_dur(clean_48)
     if dur < 2.2:
         return
-
     if dur <= 9.5:
         shutil.copy2(clean_48, out_dir / f"{prefix}_00.wav")
         return
-
     seg_pat = str(out_dir / f"{prefix}_%02d.wav")
     subprocess.run(
         ["ffmpeg", "-y", "-loglevel", "error", "-i", str(clean_48),
@@ -127,17 +125,21 @@ def setup_kaggle_auth():
     user = os.getenv("KAGGLE_USERNAME", "").strip()
     tok = (os.getenv("KAGGLE_API_TOKEN") or os.getenv("KAGGLE_KEY") or "").strip()
     if not user or not tok:
-        raise RuntimeError("❌ المفاتيح KAGGLE_USERNAME أو KAGGLE_API_TOKEN غير موجودة في Secrets")
+        raise RuntimeError("❌ المفاتيح KAGGLE_USERNAME أو KAGGLE_API_TOKEN غير موجودة")
 
     kdir = Path.home() / ".kaggle"
     kdir.mkdir(parents=True, exist_ok=True)
     kjson = kdir / "kaggle.json"
+    acc = kdir / "access_token"
 
     if tok.upper().startswith("KGAT_"):
         kjson.unlink(missing_ok=True)
         os.environ.pop("KAGGLE_KEY", None)
         os.environ["KAGGLE_API_TOKEN"] = tok
+        acc.write_text(tok, encoding="utf-8")
+        os.chmod(acc, 0o600)
     else:
+        acc.unlink(missing_ok=True)
         os.environ.pop("KAGGLE_API_TOKEN", None)
         os.environ["KAGGLE_KEY"] = tok
         kjson.write_text(json.dumps({"username": user, "key": tok}), encoding="utf-8")
@@ -148,16 +150,23 @@ def main():
     setup_kaggle_auth()
     kuser = os.getenv("KAGGLE_USERNAME", "").strip()
     ds_slug = "malak-gemini-rvc-datasets"
+    ds_ref = f"{kuser}/{ds_slug}"
+
+    # فحص Kaggle أولاً: إذا البيانات مرفوعة جاهزة، لا تصرف ولا مفتاح Gemini!
+    if os.getenv("FORCE_REGENERATE_DATASETS", "0") != "1":
+        chk = subprocess.run(["kaggle", "datasets", "status", ds_ref], capture_output=True, text=True)
+        if chk.returncode == 0 and "ready" in (chk.stdout + chk.stderr).lower():
+            print(f"✅ Dataset {ds_ref} موجودة وجاهزة على Kaggle مسبقاً — تخطي توليد Gemini (0 مفاتيح مستهلكة)!", flush=True)
+            return
+
     bundle_dir = _REPO_ROOT / "datasets_bundle"
     bundle_dir.mkdir(parents=True, exist_ok=True)
-    uploaded_flag = bundle_dir / ".kaggle_uploaded_ok"
-
-    if uploaded_flag.exists():
-        print("♻️ تم العثور على البيانات مرفوعة مسبقاً في الكاش — تخطي توليد Gemini والرفع لـ Kaggle!", flush=True)
+    if (bundle_dir / ".kaggle_uploaded_ok").exists():
+        print("♻️ تم العثور على البيانات مرفوعة مسبقاً في الكاش — تخطي التوليد!", flush=True)
         return
 
     texts = _fetch_training_texts()
-    print(f"📚 عدد النصوص لكل صوت: {len(texts)} (يستكمل من الكاش إن وُجد).", flush=True)
+    print(f"📚 عدد النصوص لكل صوت: {len(texts)}", flush=True)
 
     tmp_work = Path(tempfile.mkdtemp(prefix="gtts_rvc_"))
     try:
@@ -186,12 +195,12 @@ def main():
 
     meta = {
         "title": "Malak Gemini RVC Datasets",
-        "id": f"{kuser}/{ds_slug}",
+        "id": ds_ref,
         "licenses": [{"name": "CC0-1.0"}],
     }
     (bundle_dir / "dataset-metadata.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
-    print(f"\n☁️⬆️ رفع العينات إلى Kaggle Dataset ({kuser}/{ds_slug})...", flush=True)
+    print(f"\n☁️⬆️ رفع العينات إلى Kaggle Dataset ({ds_ref})...", flush=True)
     res_ver = subprocess.run(
         ["kaggle", "datasets", "version", "-p", str(bundle_dir), "-r", "zip", "-m", "Update Gemini Madd datasets"],
         capture_output=True, text=True,
@@ -207,7 +216,7 @@ def main():
     else:
         print(res_ver.stdout, flush=True)
 
-    uploaded_flag.write_text("ok", encoding="utf-8")
+    (bundle_dir / ".kaggle_uploaded_ok").write_text("ok", encoding="utf-8")
     print("✅ تم رفع بيانات الـ 4 أصوات إلى Kaggle بنجاح!", flush=True)
 
 
