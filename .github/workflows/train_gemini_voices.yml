@@ -14,18 +14,19 @@ jobs:
       - name: "📥 سحب المستودع"
         uses: actions/checkout@v4
 
-      - name: "🐍 إعداد Python"
+      - name: "🐍 إعداد Python 3.11 (مطلوب لـ Kaggle CLI الحديث)"
         uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version: "3.11"
 
-      - name: "📦 تثبيت الأدوات و Kaggle CLI"
+      - name: "📦 تثبيت الأدوات و Kaggle CLI 2.x"
         run: |
           sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
           pip install --upgrade -q pip
-          pip install -q requests "kaggle>=1.6.17"
+          pip install --upgrade -q requests kaggle kagglesdk
+          kaggle --version
 
-      - name: "🔑 التحقق من مصادقة Kaggle قبل صرف أي مفتاح"
+      - name: "🔑 إعداد والتحقق من مصادقة Kaggle قبل صرف أي مفتاح"
         env:
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_KEY }}
@@ -33,25 +34,37 @@ jobs:
           python - << 'PY'
           import json, os, subprocess
           from pathlib import Path
+
           user = os.getenv("KAGGLE_USERNAME", "").strip()
           tok = os.getenv("KAGGLE_API_TOKEN", "").strip()
           if not user or not tok:
-              raise SystemExit("❌ تأكد من KAGGLE_USERNAME و KAGGLE_API_TOKEN في Secrets")
-          kjson = Path.home() / ".kaggle" / "kaggle.json"
-          kjson.parent.mkdir(parents=True, exist_ok=True)
+              raise SystemExit("❌ تأكد من إضافة KAGGLE_USERNAME و KAGGLE_API_TOKEN في Secrets")
+
+          kdir = Path.home() / ".kaggle"
+          kdir.mkdir(parents=True, exist_ok=True)
+          kjson = kdir / "kaggle.json"
+          acc = kdir / "access_token"
+
+          env = os.environ.copy()
           if tok.upper().startswith("KGAT_"):
+              print("🔑 تم اكتشاف توكن Kaggle الحديث (KGAT_)")
               kjson.unlink(missing_ok=True)
-              os.environ.pop("KAGGLE_KEY", None)
-              os.environ["KAGGLE_API_TOKEN"] = tok
+              env.pop("KAGGLE_KEY", None)
+              env["KAGGLE_API_TOKEN"] = tok
+              acc.write_text(tok, encoding="utf-8")
+              os.chmod(acc, 0o600)
           else:
-              os.environ.pop("KAGGLE_API_TOKEN", None)
-              os.environ["KAGGLE_KEY"] = tok
+              print("🔑 تم اكتشاف مفتاح Kaggle الكلاسيكي (kaggle.json)")
+              acc.unlink(missing_ok=True)
+              env.pop("KAGGLE_API_TOKEN", None)
+              env["KAGGLE_KEY"] = tok
               kjson.write_text(json.dumps({"username": user, "key": tok}), encoding="utf-8")
               os.chmod(kjson, 0o600)
-          r = subprocess.run(["kaggle", "datasets", "list", "--mine"], capture_output=True, text=True)
+
+          r = subprocess.run(["kaggle", "datasets", "list", "--mine"], env=env, capture_output=True, text=True)
           print(r.stdout, r.stderr)
           if r.returncode != 0:
-              raise SystemExit("❌ فشل الدخول إلى Kaggle — تحقق من KAGGLE_USERNAME و KAGGLE_API_TOKEN")
+              raise SystemExit("❌ فشل الدخول إلى Kaggle — تأكد من KAGGLE_USERNAME و KAGGLE_API_TOKEN")
           print("✅ مصادقة Kaggle شغالة 100%!")
           PY
 
@@ -71,6 +84,7 @@ jobs:
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_KEY }}
         run: |
+          mkdir -p datasets_bundle
           python -u scripts/build_gemini_rvc_datasets.py
 
       - name: "🚀 تدريب الـ 4 بصمات على Kaggle GPU ورفعها إلى GitHub Release"
@@ -84,8 +98,8 @@ jobs:
         run: |
           python -u scripts/kaggle_rvc_launcher.py
 
-      - name: "💾 حفظ مؤقت للعينات عند الفشل/التوقف (لمنع هدر المفاتيح عند الإعادة)"
-        if: steps.train.outcome != 'success' && !cancelled()
+      - name: "💾 حفظ مؤقت للعينات عند الفشل (لمنع هدر المفاتيح عند الإعادة)"
+        if: steps.train.outcome != 'success' && steps.ds.outcome != 'skipped' && !cancelled()
         uses: actions/cache/save@v4
         with:
           path: datasets_bundle
