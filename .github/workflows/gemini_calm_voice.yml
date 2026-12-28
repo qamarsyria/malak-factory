@@ -1,4 +1,4 @@
-name: 🎙️ صوت بنت شامية (إلى المخزن)
+name: 🎙️ صوت بنت شامية هادئ (إلى المخزن)
 
 on:
   workflow_dispatch:
@@ -6,9 +6,11 @@ on:
       preset:
         description: 'اختر النص'
         required: true
-        default: 'damascus_girl'
+        default: 'maryam_check'
         type: choice
         options:
+          - maryam_check
+          - ask_khalto
           - damascus_girl
           - damascus_malak
           - dead_lover_letter
@@ -18,15 +20,15 @@ on:
         required: false
         default: ''
       voice_name:
-        description: 'صوت البنت (كلها أصوات نسائية)'
+        description: 'صوت البنت (Sulafat أهدأ، Leda أصغر)'
         required: true
-        default: 'Leda'
+        default: 'Sulafat'
         type: choice
         options:
+          - Sulafat
           - Leda
           - Aoede
           - Zephyr
-          - Sulafat
           - Achernar
           - Kore
       reverb_level:
@@ -60,7 +62,7 @@ jobs:
           fi
           pip install -q requests
 
-      - name: Generate 20s Damascene Female Voice & Send to Telegram
+      - name: Generate Calm Damascene Female Voice & Send to Telegram
         env:
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -85,10 +87,23 @@ jobs:
               sys.exit(1)
 
           PRESETS = {
+              "maryam_check": (
+                  "مَرْحَبَا مَرْيَمْ... كِيفِكْ؟ طَمِّنِينِي عَنِّكْ.\n"
+                  "وَاللَّهْ مِنْ إِمْبَارِحْ بَالِي عِنْدِكْ، فَحَبَّيْتْ إِسْأَلْ وْأَطَّمَّنْ عَلَيْكِي...\n"
+                  "شُو أَخْبَارِكْ هَالْإِيَّامْ؟ إِنْ شَاءْ اللَّهْ كِلْ شِي تَمَامْ، وْتْكُونِي بِخَيْرْ وْمِرْتَاحَة.\n"
+                  "بَسْ تِفْضِي طَمِّنِينِي عَنِّكْ وَلَوْ بِكِلْمِة... دِيرِي بَالِكْ عَحَالِكْ."
+              ),
+              "ask_khalto": (
+                  "مَرْحَبَا خَالْتُو... كِيفِكْ؟ شُو أَخْبَارِكْ؟\n"
+                  "وَاللَّهْ مِنْ شْوَيّْ عَمْ حَاوِلْ إِحْكِي مَعْ مَرْيَمْ، بَسْ كَأَنُّو تِلِفُونْهَا مْسَكَّرْ...\n"
+                  "إِذَا جَنْبِكْ أَوْ بَسْ تْشُوفِيهَا، مُمْكِنْ تْخَلِّيهَا تِحْكِي مَعِي بَعْدْ إِذْنِكْ؟\n"
+                  "يِسْلَمُو خَالْتُو، غَلَّبْتِكْ مَعِي!"
+              ),
               "damascus_girl": (
-                  "ألو... مرحبا، كيفك؟\n"
-                  "يا سيدي كنت مارئة بالشارع والجو بجنن اليوم، فإجيت عـ بالي... "
-                  "إلت لحالي أبعتلك هالفويس السريع وأطمن عليك، لا تتأخر عليي بالرد، ماشي؟"
+                  "مَرْحَبَا... كِيفَكْ؟ شُو أَخْبَارَكْ؟\n"
+                  "وَاللَّهْ هَلَّأ كِنْتْ عَمْ إشْرَبْ أَهْوِة، وَإجِيتْ عَبَالِي...\n"
+                  "إلْتْ لَحَالِي أبْعَتْلَكْ هَالْفُويْسْ السَّرِيعْ أطَّمَّنْ عَنَّكْ.\n"
+                  "طَمِّنِّي، كِيفْ شِغْلَكْ وِأمُورَكْ هَالْإيَّامْ؟ كِلُّو تَمَامْ؟ مَا تْطَوِّلْ عَلَيِّي بِالرَّدْ، مَاشِي؟"
               ),
               "damascus_malak": (
                   "خلي الشوارع تحكي مع حالها...\n"
@@ -109,22 +124,22 @@ jobs:
               ),
           }
 
-          preset = os.getenv("PRESET", "damascus_girl")
+          preset = os.getenv("PRESET", "maryam_check")
           spoken_text = os.getenv("CUSTOM_TEXT", "").strip() if preset == "custom" else PRESETS[preset]
           if not spoken_text:
               print("❌ Empty text", flush=True)
               sys.exit(1)
 
-          voice = os.getenv("VOICE_NAME", "Leda").strip()
+          voice = os.getenv("VOICE_NAME", "Sulafat").strip()
           rev_lvl = os.getenv("REVERB_LEVEL", "none").strip()
           send_as = os.getenv("SEND_AS", "voice_note").strip()
 
           style = (
-              "Audio Profile: A young Syrian woman from Damascus in her early twenties (22 years old), "
-              "speaking naturally in an authentic everyday Damascene Arabic dialect (لهجة شامية دمشقية أصيلة). "
-              "Style: Soft, feminine, spontaneous, warm, and conversational—just like sending a genuine casual voice message "
-              "to someone close. Natural relaxed pace, subtle gentle breathing at commas/ellipses, soft Damascene pronunciation "
-              "(never robotic Modern Standard Arabic, never theatrical, no shouting):"
+              "Audio Profile: A young Syrian woman from Damascus in her early twenties, "
+              "speaking in a calm, gentle, sincere, and grounded Damascene Arabic dialect (لهجة شامية طبيعية). "
+              "Style: Quietly warm and unhurried, speaking at a slightly slower relaxed pace (around 90% normal speed) "
+              "with soft natural pauses at commas and ellipses. Keep it completely realistic and conversational—do not "
+              "over-dramatize, do not whisper heavily, and avoid theatrical emotion:"
           )
           full_prompt = f"{style}\n\n{spoken_text}"
 
@@ -139,7 +154,7 @@ jobs:
                               "contents": [{"parts": [{"text": full_prompt}]}],
                               "generationConfig": {
                                   "responseModalities": ["AUDIO"],
-                                  "temperature": 0.8,
+                                  "temperature": 0.65,
                                   "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}},
                               },
                           },
@@ -176,11 +191,10 @@ jobs:
               "courtyard_deep": "aecho=0.8:0.90:75|155|250|360:0.28|0.18|0.11|0.05",
           }
           rev_af = REVERB_FILTERS.get(rev_lvl, REVERB_FILTERS["none"])
-          # معالجة صوت أنثوية ناعمة وواضحة بدون تضخيم رجالي
           af_chain = (
-              f"highpass=f=105,lowpass=f=10500,"
+              f"atempo=0.93,highpass=f=105,lowpass=f=10500,"
               f"equalizer=f=240:width_type=h:width=120:g=-1.5,"
-              f"equalizer=f=3200:width_type=h:width=900:g=1.8,"
+              f"equalizer=f=3200:width_type=h:width=900:g=1.2,"
               f"{rev_af},apad=pad_dur=0.4,loudnorm=I=-16:TP=-1.5"
           )
 
