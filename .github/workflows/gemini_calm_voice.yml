@@ -1,4 +1,4 @@
-name: 🎙️ صوت جميني الهادئ (إلى المخزن)
+name: 🎙️ صوت بنت شامية (إلى المخزن)
 
 on:
   workflow_dispatch:
@@ -6,9 +6,10 @@ on:
       preset:
         description: 'اختر النص'
         required: true
-        default: 'damascus_malak'
+        default: 'damascus_girl'
         type: choice
         options:
+          - damascus_girl
           - damascus_malak
           - dead_lover_letter
           - custom
@@ -17,30 +18,37 @@ on:
         required: false
         default: ''
       voice_name:
-        description: 'نبرة الصوت'
+        description: 'صوت البنت (كلها أصوات نسائية)'
         required: true
-        default: 'Umbriel'
+        default: 'Leda'
         type: choice
         options:
-          - Umbriel
-          - Charon
-          - Orus
-          - Achird
-          - Sulafat
+          - Leda
           - Aoede
+          - Zephyr
+          - Sulafat
+          - Achernar
           - Kore
       reverb_level:
-        description: 'درجة الصدى الناعم'
+        description: 'درجة الصدى (none للفويس الطبيعي)'
         required: true
-        default: 'soft_dreamy'
+        default: 'none'
         type: choice
         options:
+          - none
           - soft_dreamy
           - courtyard_deep
-          - none
+      send_as:
+        description: 'طريقة الإرسال إلى تيليجرام'
+        required: true
+        default: 'voice_note'
+        type: choice
+        options:
+          - voice_note
+          - audio_file
 
 jobs:
-  tts-calm:
+  tts-damascus-girl:
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -52,7 +60,7 @@ jobs:
           fi
           pip install -q requests
 
-      - name: Generate Calm Voice with Soft Reverb & Send to Storage
+      - name: Generate 20s Damascene Female Voice & Send to Telegram
         env:
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -63,6 +71,7 @@ jobs:
           CUSTOM_TEXT: ${{ github.event.inputs.custom_text }}
           VOICE_NAME: ${{ github.event.inputs.voice_name }}
           REVERB_LEVEL: ${{ github.event.inputs.reverb_level }}
+          SEND_AS: ${{ github.event.inputs.send_as }}
         run: |
           mkdir -p out_voice
           python - << 'EOF'
@@ -72,12 +81,18 @@ jobs:
           GEMINI_KEYS = list(dict.fromkeys(k.strip() for k in re.split(r"[\s,;]+", raw_gem) if len(k.strip()) > 20))
           random.shuffle(GEMINI_KEYS)
           if not GEMINI_KEYS:
+              print("❌ Missing GEMINI_API_KEY", flush=True)
               sys.exit(1)
 
           PRESETS = {
+              "damascus_girl": (
+                  "ألو... مرحبا، كيفك؟\n"
+                  "يا سيدي كنت مارئة بالشارع والجو بجنن اليوم، فإجيت عـ بالي... "
+                  "إلت لحالي أبعتلك هالفويس السريع وأطمن عليك، لا تتأخر عليي بالرد، ماشي؟"
+              ),
               "damascus_malak": (
                   "خلي الشوارع تحكي مع حالها...\n"
-                  "القمر لما يطلع فوق سطوح الشام، ما بيسأل حدا لمين عم يضوّي.\n"
+                  "الأمر لما يطلع فوق سطوح الشام، ما بيسأل حدا لمين عم يضوّي.\n"
                   "شايفة هالياسمين كيف لافف عالحجر العتيق؟\n"
                   "هيك في شغلات انكتبت لتضلّ... لو مرّت سنين، ولو تغيّر كل شي برا هالعتبة.\n"
                   "قرّبي... برد تشرين ما بيعرف يوصل لهون.\n"
@@ -94,18 +109,22 @@ jobs:
               ),
           }
 
-          preset = os.getenv("PRESET", "damascus_malak")
+          preset = os.getenv("PRESET", "damascus_girl")
           spoken_text = os.getenv("CUSTOM_TEXT", "").strip() if preset == "custom" else PRESETS[preset]
           if not spoken_text:
+              print("❌ Empty text", flush=True)
               sys.exit(1)
 
-          voice = os.getenv("VOICE_NAME", "Umbriel").strip()
-          rev_lvl = os.getenv("REVERB_LEVEL", "soft_dreamy").strip()
+          voice = os.getenv("VOICE_NAME", "Leda").strip()
+          rev_lvl = os.getenv("REVERB_LEVEL", "none").strip()
+          send_as = os.getenv("SEND_AS", "voice_note").strip()
 
           style = (
-              "Speak in warm natural Levantine/Damascene Arabic in a very quiet, intimate, affectionate, and deeply calm voice, "
-              "like a soft late-evening whisper close by. Unhurried steady pace, gentle natural breathing at pauses, "
-              "pronounce the name مَلَك clearly with soft open vowels (Ma-lak), never theatrical, no shouting:"
+              "Audio Profile: A young Syrian woman from Damascus in her early twenties (22 years old), "
+              "speaking naturally in an authentic everyday Damascene Arabic dialect (لهجة شامية دمشقية أصيلة). "
+              "Style: Soft, feminine, spontaneous, warm, and conversational—just like sending a genuine casual voice message "
+              "to someone close. Natural relaxed pace, subtle gentle breathing at commas/ellipses, soft Damascene pronunciation "
+              "(never robotic Modern Standard Arabic, never theatrical, no shouting):"
           )
           full_prompt = f"{style}\n\n{spoken_text}"
 
@@ -120,7 +139,7 @@ jobs:
                               "contents": [{"parts": [{"text": full_prompt}]}],
                               "generationConfig": {
                                   "responseModalities": ["AUDIO"],
-                                  "temperature": 0.75,
+                                  "temperature": 0.8,
                                   "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}},
                               },
                           },
@@ -141,6 +160,7 @@ jobs:
                   break
 
           if not pcm_bytes:
+              print("❌ Failed to generate audio from Gemini", flush=True)
               sys.exit(1)
 
           raw_wav = "out_voice/raw.wav"
@@ -152,33 +172,52 @@ jobs:
 
           REVERB_FILTERS = {
               "none": "anull",
-              "soft_dreamy": "aecho=0.8:0.88:60|125|200:0.24|0.15|0.08",
-              "courtyard_deep": "aecho=0.8:0.90:75|155|250|360:0.32|0.22|0.14|0.07",
+              "soft_dreamy": "aecho=0.8:0.88:60|125|200:0.20|0.12|0.06",
+              "courtyard_deep": "aecho=0.8:0.90:75|155|250|360:0.28|0.18|0.11|0.05",
           }
-          rev_af = REVERB_FILTERS.get(rev_lvl, REVERB_FILTERS["soft_dreamy"])
+          rev_af = REVERB_FILTERS.get(rev_lvl, REVERB_FILTERS["none"])
+          # معالجة صوت أنثوية ناعمة وواضحة بدون تضخيم رجالي
           af_chain = (
-              f"highpass=f=75,lowpass=f=8800,equalizer=f=220:width_type=h:width=120:g=2.2,"
-              f"{rev_af},apad=pad_dur=1.2,loudnorm=I=-16:TP=-1.5"
+              f"highpass=f=105,lowpass=f=10500,"
+              f"equalizer=f=240:width_type=h:width=120:g=-1.5,"
+              f"equalizer=f=3200:width_type=h:width=900:g=1.8,"
+              f"{rev_af},apad=pad_dur=0.4,loudnorm=I=-16:TP=-1.5"
           )
-
-          final_mp3 = f"out_voice/calm_{voice}_{preset}.mp3"
-          subprocess.run([
-              "ffmpeg", "-y", "-loglevel", "error", "-i", raw_wav,
-              "-af", af_chain,
-              "-ar", "44100", "-ac", "1", "-b:a", "192k", final_mp3
-          ], check=True)
 
           bot = os.getenv("TELEGRAM_BOT_TOKEN", "")
           bank_chat = (os.getenv("TELEGRAM_BANK_CHAT_ID") or "").strip()
           chat = bank_chat or os.getenv("TELEGRAM_CHAT_ID", "")
-          with open(final_mp3, "rb") as af:
-              resp = requests.post(
-                  f"https://api.telegram.org/bot{bot}/sendAudio",
-                  data={"chat_id": chat, "title": f"مَلَك - {voice}", "performer": "Gemini TTS", "caption": f"🎙️ همسة مَلَك ({voice} | صدى: {rev_lvl})\n\n{spoken_text}"[:1000]},
-                  files={"audio": af},
-                  timeout=60,
-              )
-          print(f"📤 تيليجرام (المخزن): {resp.status_code} {resp.text[:140]}", flush=True)
+
+          if send_as == "voice_note":
+              final_ogg = f"out_voice/voice_{voice}_{preset}.ogg"
+              subprocess.run([
+                  "ffmpeg", "-y", "-loglevel", "error", "-i", raw_wav,
+                  "-af", af_chain,
+                  "-ar", "48000", "-ac", "1", "-c:a", "libopus", "-b:a", "64k", final_ogg
+              ], check=True)
+              with open(final_ogg, "rb") as vf:
+                  resp = requests.post(
+                      f"https://api.telegram.org/bot{bot}/sendVoice",
+                      data={"chat_id": chat, "caption": f"🎙️ ({voice} | {used_model})\n{spoken_text}"[:1000]},
+                      files={"voice": vf},
+                      timeout=60,
+                  )
+          else:
+              final_mp3 = f"out_voice/voice_{voice}_{preset}.mp3"
+              subprocess.run([
+                  "ffmpeg", "-y", "-loglevel", "error", "-i", raw_wav,
+                  "-af", af_chain,
+                  "-ar", "44100", "-ac", "1", "-b:a", "192k", final_mp3
+              ], check=True)
+              with open(final_mp3, "rb") as af:
+                  resp = requests.post(
+                      f"https://api.telegram.org/bot{bot}/sendAudio",
+                      data={"chat_id": chat, "title": f"Shami 20s - {voice}", "performer": "Gemini TTS", "caption": f"🎙️ ({voice} | {used_model})\n{spoken_text}"[:1000]},
+                      files={"audio": af},
+                      timeout=60,
+                  )
+
+          print(f"📤 تيليجرام: {resp.status_code} {resp.text[:140]}", flush=True)
           if not resp.json().get("ok"):
               sys.exit(1)
           EOF
