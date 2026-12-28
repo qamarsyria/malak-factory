@@ -11,12 +11,12 @@ def sh(cmd, cwd=None, check=True):
         raise RuntimeError(f"Command failed ({p.returncode}): {cmd}")
 
 
-def find_script(rvc: Path, names: tuple[str, ...]) -> Path:
+def find_script(rvc: Path, names: tuple[str, ...]) -> Path | None:
     for nm in names:
         hits = sorted(rvc.rglob(nm))
         if hits:
             return hits[0]
-    raise FileNotFoundError(f"❌ لم يتم العثور على {names} داخل {rvc}")
+    return None
 
 
 def main():
@@ -66,10 +66,21 @@ def main():
         if not dst.exists() or dst.stat().st_size < 1_000_000:
             sh(f"wget -q {url} -O {dst}")
 
-    f0_script = find_script(rvc, ("extract_f0_rmvpe.py",))
-    feat_script = find_script(rvc, ("extract_feature_print.py",))
+    if not (rvc / "rmvpe.pt").exists():
+        shutil.copy2(rvc / "assets/rmvpe/rmvpe.pt", rvc / "rmvpe.pt")
+    if not (rvc / "hubert_base.pt").exists():
+        shutil.copy2(rvc / "assets/hubert/hubert_base.pt", rvc / "hubert_base.pt")
+
+    f0_rmvpe = find_script(rvc, ("extract_f0_rmvpe.py",))
+    f0_print = find_script(rvc, ("extract_f0_print.py",))
+    feat_script = find_script(rvc, ("extract_feature_print.py", "*feature*print*.py"))
     train_script = find_script(rvc, ("train.py", "train_nsf_sim_cache_sid_load_pretrain.py"))
-    print(f"🧭 Scripts: f0={f0_script.relative_to(rvc)} | feat={feat_script.relative_to(rvc)} | train={train_script.relative_to(rvc)}", flush=True)
+
+    if not (f0_rmvpe or f0_print) or not feat_script or not train_script:
+        print("📂 ملفات التدريب المتوفرة:", [str(p.relative_to(rvc)) for p in rvc.rglob("*.py") if "train" in str(p)])
+        raise FileNotFoundError("❌ تعذر إيجاد سكريبتات التدريب داخل RVC")
+
+    print(f"🧭 Scripts: f0={(f0_rmvpe or f0_print).relative_to(rvc)} | feat={feat_script.relative_to(rvc)} | train={train_script.relative_to(rvc)}", flush=True)
 
     out_dir = work / "trained_out"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -119,7 +130,11 @@ def main():
             subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(wf), "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", str(w16 / f"{nm}.wav")], check=True)
         print(f"   ✅ تم تجهيز {len(wav_files)} مقطع (48kHz + 16kHz)", flush=True)
 
-        sh(f"{py} {f0_script} 1 0 0 {exp} False", cwd=str(rvc))
+        if f0_rmvpe:
+            sh(f"{py} {f0_rmvpe} 1 0 0 {exp} False", cwd=str(rvc))
+        else:
+            sh(f"{py} {f0_print} {exp} 2 rmvpe", cwd=str(rvc))
+
         sh(f"{py} {feat_script} cuda:0 1 0 0 {exp} v2 False", cwd=str(rvc))
 
         names = sorted({p.stem for p in gt.glob("*.wav")} & {p.stem for p in ft.glob("*.npy")} & {p.name[:-8] for p in f0.glob("*.wav.npy")} & {p.name[:-8] for p in f0n.glob("*.wav.npy")})
