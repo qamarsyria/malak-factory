@@ -1,0 +1,50 @@
+name: "📦 تجهيز بيانات الأصوات للتدريب السريع على Colab"
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  export_ds:
+    runs-on: ubuntu-latest
+    steps:
+      - name: "🐍 إعداد Python 3.11"
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: "📦 تنزيل البيانات من Kaggle ورفعها لـ Release مؤقت"
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_KEY }}
+          GH_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
+          GITHUB_REPO: ${{ github.repository }}
+        run: |
+          pip install --upgrade -q kaggle kagglesdk
+          python - << 'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          user = os.environ["KAGGLE_USERNAME"].strip()
+          tok = os.environ["KAGGLE_API_TOKEN"].strip()
+          kdir = Path.home() / ".kaggle"
+          kdir.mkdir(parents=True, exist_ok=True)
+          if tok.upper().startswith("KGAT_"):
+              (kdir / "kaggle.json").unlink(missing_ok=True)
+              os.environ.pop("KAGGLE_KEY", None)
+              os.environ["KAGGLE_API_TOKEN"] = tok
+              (kdir / "access_token").write_text(tok, encoding="utf-8")
+              os.chmod(kdir / "access_token", 0o600)
+          else:
+              os.environ.pop("KAGGLE_API_TOKEN", None)
+              os.environ["KAGGLE_KEY"] = tok
+              (kdir / "kaggle.json").write_text(json.dumps({"username": user, "key": tok}), encoding="utf-8")
+              os.chmod(kdir / "kaggle.json", 0o600)
+          subprocess.run(["kaggle", "datasets", "download", "-d", f"{user}/malak-gemini-rvc-datasets", "-p", "ds_dl"], check=True)
+          PY
+          ZIP_FILE=$(ls ds_dl/*.zip | head -n 1)
+          mv "$ZIP_FILE" datasets.zip
+          gh release view temp-rvc-ds --repo "$GITHUB_REPO" || gh release create temp-rvc-ds --repo "$GITHUB_REPO" --title "Temp RVC Datasets" --notes "Temporary dataset for Colab training"
+          gh release upload temp-rvc-ds datasets.zip --repo "$GITHUB_REPO" --clobber
+          echo "✅ تم تجهيز datasets.zip في Release temp-rvc-ds!"
