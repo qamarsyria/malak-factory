@@ -36,6 +36,8 @@ def patch_rvc_for_cpu(rvc: Path):
             txt = re.sub(r"\.cuda\([^)]*\)", "", txt)
             txt = re.sub(r"device_ids\s*=\s*\[[^\]]*\]\s*,?\s*", "", txt)
             txt = re.sub(r"num_workers\s*=\s*\d+", "num_workers=0", txt)
+            txt = re.sub(r"prefetch_factor\s*=\s*\d+", "prefetch_factor=None", txt)
+            txt = txt.replace("persistent_workers=True", "persistent_workers=False")
             txt = txt.replace("pin_memory=True", "pin_memory=False")
         if pyf.name == "extract_f0_rmvpe.py":
             txt = txt.replace('"cuda:%s" % i_gpu', '"cpu"').replace("'cuda:%s' % i_gpu", '"cpu"')
