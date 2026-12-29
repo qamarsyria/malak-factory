@@ -1,0 +1,25 @@
+name: "📦 تجهيز نواة التدريب الكلاسيكية (8 ثواني)"
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    steps:
+      - name: "📦 تجهيز vc_core.zip ورفعه للـ Release المؤقت"
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
+          GITHUB_REPO: ${{ github.repository }}
+        run: |
+          git clone --branch 2.2.231006 --depth 1 https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI.git vc_core
+          cd vc_core
+          rm -rf .git infer-web.py gui_v1.py go-web.bat go-realtime-gui.bat
+          cd ..
+          zip -qr vc_core.zip vc_core
+          gh release view temp-rvc-ds --repo "$GITHUB_REPO" || gh release create temp-rvc-ds --repo "$GITHUB_REPO" --title "Temp RVC Datasets" --notes "Temp"
+          gh release upload temp-rvc-ds vc_core.zip --repo "$GITHUB_REPO" --clobber
+          echo "✅ تم تجهيز vc_core.zip بنجاح!"
