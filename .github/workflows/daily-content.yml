@@ -134,7 +134,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
         run: |
-          pip install -q "setuptools<70" wheel
+          pip install -q "setuptools<70" wheel python-dotenv
           pip install -q torch==2.5.0 torchvision==0.20.0 torchaudio==2.5.0 --index-url https://download.pytorch.org/whl/cpu
           pip install -q scipy librosa==0.10.2 soundfile "omegaconf<2.1" "hydra-core<1.1" faiss-cpu==1.7.3 praat-parselmouth pyworld torchcrepe ffmpeg-python fairseq==0.12.2
 
@@ -146,22 +146,20 @@ jobs:
           from pathlib import Path
           p = Path("infer/lib/audio.py")
           if p.exists():
+              txt = p.read_text(encoding="utf-8", errors="ignore")
+              txt = txt.replace('av.open(i, "rb")', 'av.open(i, "r")').replace('av.open(o, "wb"', 'av.open(o, "w"')
               lines = [
-                  "import platform, subprocess, numpy as np",
                   "",
-                  "def clean_path(path_str):",
-                  "    if platform.system() == 'Windows':",
-                  "        path_str = path_str.replace('/', '\\\\')",
-                  "    return path_str.strip(' ').strip('\"').strip('\\n').strip('\"').strip(' ')",
                   "",
                   "def load_audio(file, sr):",
-                  "    file = clean_path(file)",
+                  "    import subprocess, numpy as np",
+                  "    file = clean_path(file) if 'clean_path' in globals() else file.strip(' ').strip('\"').strip('\\n').strip('\"').strip(' ')",
                   "    cmd = ['ffmpeg', '-nostdin', '-threads', '0', '-i', file, '-f', 'f32le', '-acodec', 'pcm_f32le', '-ac', '1', '-ar', str(int(sr)), 'pipe:1']",
                   "    out = subprocess.run(cmd, capture_output=True, check=True).stdout",
                   "    return np.frombuffer(out, np.float32).flatten()",
                   "",
               ]
-              p.write_text("\n".join(lines), encoding="utf-8")
+              p.write_text(txt + "\n".join(lines), encoding="utf-8")
           PY_FIX
 
           mkdir -p assets/hubert assets/rmvpe assets/weights assets/pretrained_v2
