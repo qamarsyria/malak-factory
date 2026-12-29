@@ -42,6 +42,16 @@ def patch_rvc_for_cpu(rvc: Path):
             txt = txt.replace('f"cuda:{i_gpu}"', '"cpu"').replace("f'cuda:{i_gpu}'", '"cpu"')
             txt = txt.replace('"cuda:0"', '"cpu"').replace("'cuda:0'", '"cpu"')
             txt = txt.replace('device="cuda"', 'device="cpu"').replace("device='cuda'", "device='cpu'")
+        if pyf.name == "audio.py":
+            txt = txt.replace('av.open(i, "rb")', 'av.open(i, "r")').replace('av.open(o, "wb"', 'av.open(o, "w"')
+            txt += (
+                '\n\ndef load_audio(file, sr):\n'
+                '    import subprocess, numpy as np\n'
+                '    file = file.strip(" ").strip(\'"\').strip("\\n").strip(\'"\').strip(" ")\n'
+                '    cmd = ["ffmpeg", "-nostdin", "-threads", "0", "-i", file, "-f", "f32le", "-acodec", "pcm_f32le", "-ac", "1", "-ar", str(int(sr)), "pipe:1"]\n'
+                '    out = subprocess.run(cmd, capture_output=True, check=True).stdout\n'
+                '    return np.frombuffer(out, np.float32).flatten()\n'
+            )
         if txt != orig:
             pyf.write_text(txt, encoding="utf-8")
 
