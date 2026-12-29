@@ -19,24 +19,16 @@ on:
           - adhkar
           - dua
       test_rvc_voice:
-        description: 'بصمة RVC للتجربة (من v5.0-gemini-rvc)'
+        description: 'بصمة RVC (تلقائي حسب النبرة أو بصمة محددة)'
         required: false
-        default: 'default'
+        default: 'auto_by_tone'
         type: choice
         options:
-          - default
+          - auto_by_tone
           - charon
           - algieba
           - orus
-          - alnilam
-      test_rvc_target:
-        description: 'مكان تجربة البصمة المختارة'
-        required: false
-        default: 'adhkar'
-        type: choice
-        options:
-          - adhkar
-          - quran
+          - off
 
 env:
   # متوقف مؤقتاً للتجربة على تلجرام فقط كما طلبت
@@ -137,11 +129,10 @@ jobs:
           python -u scripts/fetch_ayah_library.py
           python -u scripts/fetch_adhkar_library.py
 
-      - name: "🎙️ تجهيز محرك RVC وبصمتك (للأذكار وآية وحكاية)"
+      - name: "🎙️ تجهيز محرك RVC وبصمات v5.0 (charon + algieba + orus)"
         if: steps.check_schedule.outputs.should_run == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
-          TEST_RVC_VOICE: ${{ github.event.inputs.test_rvc_voice || 'default' }}
         run: |
           pip install -q torch==2.5.0 torchvision==0.20.0 torchaudio==2.5.0 --index-url https://download.pytorch.org/whl/cpu
           pip install -q scipy librosa==0.10.2 soundfile transformers==4.39.3 av praat-parselmouth faiss-cpu==1.7.3 pyworld torchcrepe omegaconf ffmpeg-python
@@ -180,55 +171,15 @@ jobs:
           wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/pretrained_v2/f0G48k.pth -O assets/pretrained_v2/f0G48k.pth
           wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/pretrained_v2/f0D48k.pth -O assets/pretrained_v2/f0D48k.pth
 
-          if [ "$TEST_RVC_VOICE" != "default" ]; then
-            echo "🧪 تحميل البصمة التجريبية: g_${TEST_RVC_VOICE} من v5.0-gemini-rvc"
-            wget -q "https://github.com/qamarsyria/malak-factory/releases/download/v5.0-gemini-rvc/g_${TEST_RVC_VOICE}.pth" -O assets/weights/clean.pth
-            wget -q "https://github.com/qamarsyria/malak-factory/releases/download/v5.0-gemini-rvc/g_${TEST_RVC_VOICE}.index" -O clean.index || true
-          else
-            wget -q https://github.com/qamarsyria/malak-factory/releases/download/v4.0-clean/my_clean_voice.pth -O assets/weights/clean.pth
-            wget -q https://github.com/qamarsyria/malak-factory/resolve/main/clean.index -O clean.index 2>/dev/null || \
-            wget -q https://github.com/qamarsyria/malak-factory/releases/download/v4.0-clean/added_my_clean_voice.index -O clean.index
-          fi
+          for v in charon algieba orus; do
+            echo "⬇️ تحميل بصمة g_${v} من v5.0-gemini-rvc..."
+            wget -q "https://github.com/qamarsyria/malak-factory/releases/download/v5.0-gemini-rvc/g_${v}.pth" -O "assets/weights/g_${v}.pth" || echo "⚠️ تعذر تحميل g_${v}.pth"
+            wget -q "https://github.com/qamarsyria/malak-factory/releases/download/v5.0-gemini-rvc/g_${v}.index" -O "g_${v}.index" || true
+          done
+          cp -f assets/weights/g_algieba.pth assets/weights/clean.pth 2>/dev/null || true
+          cp -f g_algieba.index clean.index 2>/dev/null || true
           cd ..
-
-          [ -f "malak_voice.pth" ] && cp -f "malak_voice.pth" "rvc/assets/weights/malak.pth"
-          [ -f "added_malak_voice.index" ] && cp -f "added_malak_voice.index" "rvc/malak.index"
-
-          python - <<'EOF'
-          import os, requests
-          from pathlib import Path
-
-          pth_dst = Path("rvc/assets/weights/malak.pth")
-          idx_dst = Path("rvc/malak.index")
-          if pth_dst.exists() and idx_dst.exists():
-              raise SystemExit(0)
-
-          repo = os.getenv("GITHUB_REPOSITORY", "")
-          token = os.getenv("GITHUB_TOKEN", "")
-          headers = {"Accept": "application/vnd.github+json"}
-          if token:
-              headers["Authorization"] = f"Bearer {token}"
-
-          r = requests.get(f"https://api.github.com/repos/{repo}/releases", headers=headers, timeout=30)
-          if r.status_code != 200:
-              raise SystemExit(0)
-
-          for rel in r.json():
-              for asset in rel.get("assets", []):
-                  name = asset.get("name", "").lower()
-                  url = asset.get("url")
-                  if not url:
-                      continue
-                  if "malak" in name and name.endswith(".pth") and not pth_dst.exists():
-                      dl = requests.get(url, headers={**headers, "Accept": "application/octet-stream"}, timeout=120)
-                      if dl.status_code == 200:
-                          pth_dst.write_bytes(dl.content)
-                  elif "malak" in name and name.endswith(".index") and not idx_dst.exists():
-                      dl = requests.get(url, headers={**headers, "Accept": "application/octet-stream"}, timeout=120)
-                      if dl.status_code == 200:
-                          idx_dst.write_bytes(dl.content)
-          print(f"📦 RVC Ready: clean={Path('rvc/assets/weights/clean.pth').exists()} | malak={pth_dst.exists()}")
-          EOF
+          ls -lh rvc/assets/weights/
 
       - name: Generate Daily Content
         id: gen
@@ -247,43 +198,39 @@ jobs:
             exit 1
           fi
 
-      - name: Build Audio (Both)
+      - name: Build Audio (Single Version + 100% Tone RVC)
         id: aud
         if: steps.check_schedule.outputs.should_run == 'true' && steps.gen.outputs.EP_FILE != ''
         env:
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           TTS_ENGINE: "1"
           ENABLE_EN_SUBTITLES: "1"
-          ENABLE_ADHKAR_RVC: "1"
+          ENABLE_ADHKAR_RVC: "0"
           TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD: "1"
+          RVC_TONE_ROUTER: "1"
+          FORCE_RVC_VOICE: ${{ github.event.inputs.test_rvc_voice || 'auto_by_tone' }}
+          RVC_CLEAN_RATIO: "1.00"
+          RVC_MALAK_RATIO: "0.00"
+          RVC_TEMPO_SLOW: "1.00"
           RVC_MY_PITCH: "auto"
-          RVC_MOSQUE_REVERB: "0.26"
           OMP_NUM_THREADS: "4"
           MKL_NUM_THREADS: "4"
-          TEST_RVC_VOICE: ${{ github.event.inputs.test_rvc_voice || 'default' }}
-          TEST_RVC_TARGET: ${{ github.event.inputs.test_rvc_target || 'adhkar' }}
+          EP_FILE: ${{ steps.gen.outputs.EP_FILE }}
+          EP_NAME: ${{ steps.gen.outputs.EP_NAME }}
         run: |
-          if [ "$TEST_RVC_VOICE" != "default" ] && [ "$TEST_RVC_TARGET" = "quran" ]; then
-            export YT_QURAN_MODE="human"
-          fi
+          PYTHONPATH=scripts python -u - <<'PY_AUD'
+          import os, pathlib, sys
+          ep = os.environ["EP_FILE"]
+          nm = os.environ["EP_NAME"]
+          src = pathlib.Path("scripts/story_audio.py").read_text(encoding="utf-8")
+          # الحفاظ على ملف story_audio.py كما هو في المستودع وتمرير الأذكار جافة لتُحوّل بنسبة 100% في الخطوة التالية
+          src = src.replace("if apply_mosque_reverb(norm_24k, rvc_wav):", "if False:")
+          sys.argv = ["scripts/story_audio.py", ep, f"out/{nm}_yt.mp3", f"out/{nm}_social.mp3", "--mode", "social"]
+          exec(compile(src, "scripts/story_audio.py", "exec"), {"__name__": "__main__", "__file__": "scripts/story_audio.py"})
+          PY_AUD
 
-          python -u scripts/story_audio.py \
-            "${{ steps.gen.outputs.EP_FILE }}" \
-            "out/${{ steps.gen.outputs.EP_NAME }}_yt.mp3" \
-            "out/${{ steps.gen.outputs.EP_NAME }}_social.mp3" \
-            --mode both
-
-          if [ "$TEST_RVC_VOICE" != "default" ] && [ "$TEST_RVC_TARGET" = "quran" ]; then
-            echo "🧪 تطبيق البصمة التجريبية ($TEST_RVC_VOICE) على آيات القرآن..."
-            export RVC_CLEAN_RATIO="0.85"
-            export RVC_MALAK_RATIO="0.00"
-            export RVC_TEMPO_SLOW="0.85"
-            python -u scripts/apply_rvc_to_quran.py \
-              "out/${{ steps.gen.outputs.EP_NAME }}_yt.mp3" \
-              "out/${{ steps.gen.outputs.EP_NAME }}_yt_meta.json" \
-              "out/${{ steps.gen.outputs.EP_NAME }}_yt_rvc.mp3"
-            mv -f "out/${{ steps.gen.outputs.EP_NAME }}_yt_rvc.mp3" "out/${{ steps.gen.outputs.EP_NAME }}_yt.mp3"
-
+          if [ "$FORCE_RVC_VOICE" != "off" ]; then
+            echo "🎭 تطبيق البصمات الذكية حسب النبرة (نسبة 100% | الخيار: $FORCE_RVC_VOICE)..."
             python -u scripts/apply_rvc_to_quran.py \
               "out/${{ steps.gen.outputs.EP_NAME }}_social.mp3" \
               "out/${{ steps.gen.outputs.EP_NAME }}_social_meta.json" \
@@ -291,29 +238,7 @@ jobs:
             mv -f "out/${{ steps.gen.outputs.EP_NAME }}_social_rvc.mp3" "out/${{ steps.gen.outputs.EP_NAME }}_social.mp3"
           fi
 
-      - name: Build Video (YouTube)
-        id: vid_yt
-        if: steps.check_schedule.outputs.should_run == 'true' && steps.aud.outcome == 'success'
-        env:
-          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
-          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
-          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          SHARE_EPISODE_MEDIA: "1"
-          CINEMA_ANIME_MODE: "0"
-          USE_ISLAMIC_CARDS: "1"
-          ENABLE_8D_RAYS: "0"
-          ENABLE_8D_PARTICLES: "0"
-        run: |
-          mkdir -p videos
-          rm -rf /tmp/story_media_cache
-          python -u scripts/story_video.py \
-            "out/${{ steps.gen.outputs.EP_NAME }}_yt_meta.json" \
-            "out/${{ steps.gen.outputs.EP_NAME }}_yt.mp3" \
-            "videos/${{ steps.gen.outputs.EP_NAME }}_yt.mp4" \
-            "yt"
-
-      - name: Build Video (Social)
+      - name: Build Video (Single Version)
         id: vid_soc
         if: steps.check_schedule.outputs.should_run == 'true' && steps.aud.outcome == 'success'
         env:
@@ -328,6 +253,7 @@ jobs:
           ENABLE_8D_PARTICLES: "0"
         run: |
           mkdir -p videos
+          rm -rf /tmp/story_media_cache
           python -u scripts/story_video.py \
             "out/${{ steps.gen.outputs.EP_NAME }}_social_meta.json" \
             "out/${{ steps.gen.outputs.EP_NAME }}_social.mp3" \
@@ -337,7 +263,7 @@ jobs:
 
       - name: Upload to Telegram
         id: tg
-        if: steps.check_schedule.outputs.should_run == 'true' && steps.vid_yt.outcome == 'success' && steps.vid_soc.outcome == 'success'
+        if: steps.check_schedule.outputs.should_run == 'true' && steps.vid_soc.outcome == 'success'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -345,42 +271,31 @@ jobs:
           EP_FILE: ${{ steps.gen.outputs.EP_FILE }}
           EP_NAME: ${{ steps.gen.outputs.EP_NAME }}
         run: |
-          META="out/${{ steps.gen.outputs.EP_NAME }}_yt_meta.json"
+          META="out/${{ steps.gen.outputs.EP_NAME }}_social_meta.json"
           TITLE=$(python -c "import json, sys; print(json.load(open(sys.argv[1], encoding='utf-8')).get('title', 'مقطع يومي'))" "$META")
 
-          upload_tg() {
-            local VIDEO_PATH="$1"
-            local OUT_TAG="$2"
-            local LABEL="$3"
-            local UPLOAD_FILE="$VIDEO_PATH"
+          VIDEO_PATH="videos/${{ steps.gen.outputs.EP_NAME }}_social.mp4"
+          UPLOAD_FILE="$VIDEO_PATH"
 
-            local SIZE
-            SIZE=$(stat -c%s "$VIDEO_PATH")
-            echo "📹 $VIDEO_PATH ($(awk "BEGIN {printf \"%.1f\", $SIZE/1048576}") MB)"
-            if [ $((SIZE / 1024 / 1024)) -gt 45 ]; then
-              local COMPRESSED="videos/${{ steps.gen.outputs.EP_NAME }}_${OUT_TAG}_tg.mp4"
-              ffmpeg -y -i "$VIDEO_PATH" -vf "scale=720:-2" -c:v libx264 -crf 28 -maxrate 165k -bufsize 330k -preset medium -c:a aac -ac 1 -b:a 36k -movflags +faststart "$COMPRESSED"
-              UPLOAD_FILE="$COMPRESSED"
-            fi
+          SIZE=$(stat -c%s "$VIDEO_PATH")
+          echo "📹 $VIDEO_PATH ($(awk "BEGIN {printf \"%.1f\", $SIZE/1048576}") MB)"
+          if [ $((SIZE / 1024 / 1024)) -gt 45 ]; then
+            COMPRESSED="videos/${{ steps.gen.outputs.EP_NAME }}_social_tg.mp4"
+            ffmpeg -y -i "$VIDEO_PATH" -vf "scale=720:-2" -c:v libx264 -crf 28 -maxrate 165k -bufsize 330k -preset medium -c:a aac -ac 1 -b:a 36k -movflags +faststart "$COMPRESSED"
+            UPLOAD_FILE="$COMPRESSED"
+          fi
 
-            local CAPTION
-            CAPTION=$(printf "🎬 [%s]\n%s" "$LABEL" "$TITLE")
+          CAPTION=$(printf "🎬 [اليوميات]\n%s" "$TITLE")
+          RESP=$(curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendVideo" \
+            -F "chat_id=${TELEGRAM_CHAT_ID}" \
+            -F "video=@${UPLOAD_FILE}" \
+            -F "caption=${CAPTION}" \
+            -F "supports_streaming=true")
 
-            local RESP
-            RESP=$(curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendVideo" \
-              -F "chat_id=${TELEGRAM_CHAT_ID}" \
-              -F "video=@${UPLOAD_FILE}" \
-              -F "caption=${CAPTION}" \
-              -F "supports_streaming=true")
-
-            python -c "import json, sys; d=json.loads(sys.argv[1]); assert d.get('ok'), f'Telegram Error: {d}'; print('✅ تم الرفع:', d['result']['message_id'])" "$RESP"
-          }
-
-          upload_tg "videos/${{ steps.gen.outputs.EP_NAME }}_yt.mp4" "yt" "نسخة اليوتيوب"
-          upload_tg "videos/${{ steps.gen.outputs.EP_NAME }}_social.mp4" "social" "نسخة فيسبوك/إنستغرام/تيك توك"
+          python -c "import json, sys; d=json.loads(sys.argv[1]); assert d.get('ok'), f'Telegram Error: {d}'; print('✅ تم الرفع:', d['result']['message_id'])" "$RESP"
 
       - name: Publish to YouTube
-        if: steps.check_schedule.outputs.should_run == 'true' && steps.vid_yt.outcome == 'success' && env.AUTO_PUBLISH == 'true'
+        if: steps.check_schedule.outputs.should_run == 'true' && steps.vid_soc.outcome == 'success' && env.AUTO_PUBLISH == 'true'
         continue-on-error: true
         env:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID || secrets.YT_CLIENT_ID }}
@@ -389,8 +304,8 @@ jobs:
         run: |
           if [ -f scripts/publish_youtube.py ]; then
             python -u scripts/publish_youtube.py \
-              "videos/${{ steps.gen.outputs.EP_NAME }}_yt.mp4" \
-              "out/${{ steps.gen.outputs.EP_NAME }}_yt_meta.json"
+              "videos/${{ steps.gen.outputs.EP_NAME }}_social.mp4" \
+              "out/${{ steps.gen.outputs.EP_NAME }}_social_meta.json"
           fi
 
       - name: Publish to Facebook, Instagram & TikTok (Buffer)
