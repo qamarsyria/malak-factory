@@ -343,6 +343,7 @@ def _classify_tone_keyword(text: str, stype: str) -> str:
         "عذاب", "جهنم", "سقر", "الحطمه", "الجحيم", "لظى", "الهاويه",
         "ويل ل", "فويل", "فذوقوا", "بطش", "غضب", "لعنهم", "اهلكنا",
         "دمرنا", "نكال", "ساءت مصيرا", "بئس المصير", "رجز", "انتقام",
+        "كيد الكافرين", "موهن كيد", "عقاب", "يخزي", "أليم",
     )):
         return "wrath"
     if stype == "adhkar" or any(w in norm for w in (
@@ -364,7 +365,7 @@ def _classify_tone(text: str, stype: str, label: str = "") -> str:
 
     prompt = (
         "صنّف النبرة الصوتية الأنسب لقراءة النص الشرعي التالي إلى واحد فقط من أربع فئات:\n"
-        "- wrath: غضب إلهي، وعيد، تهديد، عذاب، أهوال جهنم، عقاب.\n"
+        "- wrath: غضب إلهي، وعيد، تهديد، عذاب، أهوال جهنم، عقاب، إذلال الكافرين.\n"
         "- khushu: خشوع، تضرع، دعاء، استغفار، توبة، ذكر ومناجاة.\n"
         "- serenity: سكينة، رحمة، بشارة، جنة، طمأنينة، تسبيح هادئ.\n"
         "- narration: سرد قصصي قرآني، أحكام عامة، موعظة متزنة.\n\n"
@@ -383,29 +384,37 @@ def _classify_tone(text: str, stype: str, label: str = "") -> str:
         for model in discover_and_cache(force=False)[:4]:
             if breaker.is_open(f"model:{model}"):
                 continue
-            key = pool.get_current()
-            if not key:
-                break
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
-            body = {
-                "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {"maxOutputTokens": 128, "responseMimeType": "application/json", "temperature": 0.05},
-            }
-            r = requests.post(url, json=body, timeout=(10, 25))
-            if r.status_code == 200:
-                parts = r.json().get("candidates", [{}])[0].get("content", {}).get("parts", [])
-                txt = "".join(p.get("text", "") for p in parts if not p.get("thought") and p.get("text"))
-                s, e = txt.find("{"), txt.rfind("}")
-                if s != -1 and e > s:
-                    tone = str(json.loads(txt[s:e + 1]).get("tone", "")).strip().lower()
-                    if tone in TONE_PROFILES:
-                        return tone
-                break
-            elif r.status_code == 429:
-                pool.mark_failed(75)
-            elif r.status_code in (401, 403, 404):
-                breaker.record_failure(f"model:{model}")
-                break
+            dead_skips = 0
+            while dead_skips < 20:
+                key = pool.get_current()
+                if not key:
+                    break
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
+                body = {
+                    "contents": [{"parts": [{"text": prompt}]}],
+                    "generationConfig": {"maxOutputTokens": 256, "responseMimeType": "application/json", "temperature": 0.05},
+                }
+                r = requests.post(url, json=body, timeout=(10, 25))
+                if r.status_code == 200:
+                    parts = r.json().get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                    txt = "".join(p.get("text", "") for p in parts if not p.get("thought") and p.get("text"))
+                    s, e = txt.find("{"), txt.rfind("}")
+                    if s != -1 and e > s:
+                        tone = str(json.loads(txt[s:e + 1]).get("tone", "")).strip().lower()
+                        if tone in TONE_PROFILES:
+                            return tone
+                    break
+                elif r.status_code == 401 or (r.status_code == 403 and "api key" in r.text.lower()):
+                    pool.mark_dead(f"HTTP {r.status_code}")
+                    dead_skips += 1
+                    continue
+                elif r.status_code == 429:
+                    pool.mark_failed(75)
+                    dead_skips += 1
+                    continue
+                else:
+                    breaker.record_failure(f"model:{model}")
+                    break
     except Exception:
         pass
 
