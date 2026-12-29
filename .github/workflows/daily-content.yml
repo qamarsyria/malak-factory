@@ -134,42 +134,41 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
         run: |
+          pip install -q "setuptools<70" wheel
           pip install -q torch==2.5.0 torchvision==0.20.0 torchaudio==2.5.0 --index-url https://download.pytorch.org/whl/cpu
-          pip install -q scipy librosa==0.10.2 soundfile transformers==4.39.3 av praat-parselmouth faiss-cpu==1.7.3 pyworld torchcrepe omegaconf ffmpeg-python
-          pip install -q "huggingface_hub>=0.24.0,<0.26.0"
-          pip install -q fairseq==0.12.2 || echo "⚠️ fairseq skipped"
+          pip install -q scipy librosa==0.10.2 soundfile "omegaconf<2.1" "hydra-core<1.1" faiss-cpu==1.7.3 praat-parselmouth pyworld torchcrepe ffmpeg-python fairseq==0.12.2
 
           rm -rf rvc
-          git clone --depth 1 https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI.git rvc
+          git clone --branch 2.2.231006 --depth 1 https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI.git rvc
           cd rvc
           grep -rl "torch.load(" --include="*.py" . | xargs -r sed -i 's/torch\.load(\([^)]*\)map_location="cpu")/torch.load(\1map_location="cpu", weights_only=False)/g'
           python - <<'PY_FIX'
           from pathlib import Path
           p = Path("infer/lib/audio.py")
           if p.exists():
-              txt = p.read_text(encoding="utf-8", errors="ignore")
-              txt = txt.replace('av.open(i, "rb")', 'av.open(i, "r")').replace('av.open(o, "wb"', 'av.open(o, "w"')
               lines = [
+                  "import platform, subprocess, numpy as np",
                   "",
+                  "def clean_path(path_str):",
+                  "    if platform.system() == 'Windows':",
+                  "        path_str = path_str.replace('/', '\\\\')",
+                  "    return path_str.strip(' ').strip('\"').strip('\\n').strip('\"').strip(' ')",
                   "",
                   "def load_audio(file, sr):",
-                  "    import subprocess, numpy as np",
-                  "    file = file.strip(' ').strip('\"').strip('\\n').strip('\"').strip(' ')",
+                  "    file = clean_path(file)",
                   "    cmd = ['ffmpeg', '-nostdin', '-threads', '0', '-i', file, '-f', 'f32le', '-acodec', 'pcm_f32le', '-ac', '1', '-ar', str(int(sr)), 'pipe:1']",
                   "    out = subprocess.run(cmd, capture_output=True, check=True).stdout",
                   "    return np.frombuffer(out, np.float32).flatten()",
                   "",
               ]
-              p.write_text(txt + "\n".join(lines), encoding="utf-8")
+              p.write_text("\n".join(lines), encoding="utf-8")
           PY_FIX
 
-          mkdir -p assets/hubert_base assets/rmvpe assets/weights assets/pretrained_v2
-          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base/config.json -O assets/hubert_base/config.json
-          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base/preprocessor_config.json -O assets/hubert_base/preprocessor_config.json
-          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base/pytorch_model.bin -O assets/hubert_base/pytorch_model.bin
+          mkdir -p assets/hubert assets/rmvpe assets/weights assets/pretrained_v2
+          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base.pt -O assets/hubert/hubert_base.pt
           wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/rmvpe.pt -O assets/rmvpe/rmvpe.pt
-          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/pretrained_v2/f0G48k.pth -O assets/pretrained_v2/f0G48k.pth
-          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/pretrained_v2/f0D48k.pth -O assets/pretrained_v2/f0D48k.pth
+          cp -f assets/hubert/hubert_base.pt hubert_base.pt
+          cp -f assets/rmvpe/rmvpe.pt rmvpe.pt
 
           for v in charon algieba orus; do
             echo "⬇️ تحميل بصمة g_${v} من v5.0-gemini-rvc..."
