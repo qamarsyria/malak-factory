@@ -26,16 +26,22 @@ def patch_rvc_for_cpu(rvc: Path):
         orig = txt
         if "torch.load(" in txt and "weights_only" not in txt:
             txt = txt.replace('map_location="cpu")', 'map_location="cpu", weights_only=False)')
+            txt = txt.replace("map_location='cpu')", "map_location='cpu', weights_only=False)")
         if pyf.name == "train.py":
             txt = txt.replace("n_gpus = torch.cuda.device_count()", "n_gpus = max(1, torch.cuda.device_count())")
             txt = txt.replace('"nccl"', '"gloo"').replace("'nccl'", "'gloo'")
+            txt = txt.replace('init_method="env://"', 'init_method="env://?use_libuv=False"')
+            txt = txt.replace("init_method='env://'", "init_method='env://?use_libuv=False'")
             txt = txt.replace("torch.cuda.set_device(rank)", "if torch.cuda.is_available(): torch.cuda.set_device(rank)")
             txt = re.sub(r"\.cuda\([^)]*\)", "", txt)
             txt = re.sub(r"device_ids\s*=\s*\[[^\]]*\]\s*,?\s*", "", txt)
+            txt = re.sub(r"num_workers\s*=\s*\d+", "num_workers=0", txt)
+            txt = txt.replace("pin_memory=True", "pin_memory=False")
         if pyf.name == "extract_f0_rmvpe.py":
-            txt = txt.replace('"cuda:%s" % i_gpu', '"cpu"')
-            txt = txt.replace('f"cuda:{i_gpu}"', '"cpu"')
-            txt = txt.replace('"cuda:0"', '"cpu"')
+            txt = txt.replace('"cuda:%s" % i_gpu', '"cpu"').replace("'cuda:%s' % i_gpu", '"cpu"')
+            txt = txt.replace('f"cuda:{i_gpu}"', '"cpu"').replace("f'cuda:{i_gpu}'", '"cpu"')
+            txt = txt.replace('"cuda:0"', '"cpu"').replace("'cuda:0'", '"cpu"')
+            txt = txt.replace('device="cuda"', 'device="cpu"').replace("device='cuda'", "device='cpu'")
         if txt != orig:
             pyf.write_text(txt, encoding="utf-8")
 
@@ -44,7 +50,7 @@ def main():
     if len(sys.argv) < 2:
         raise SystemExit("Usage: python gh_cpu_train_rvc.py <alnilam|orus|algieba|charon>")
     slug = sys.argv[1].strip().lower()
-    epochs = int(os.getenv("RVC_TRAIN_EPOCHS", "40"))
+    epochs = int(os.getenv("RVC_TRAIN_EPOCHS", "25"))
 
     work = Path("/tmp/rvc_cpu_work")
     shutil.rmtree(work, ignore_errors=True)
@@ -60,6 +66,7 @@ def main():
     sh(f"git clone --branch 2.2.231006 --depth 1 https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI.git {rvc}")
     patch_rvc_for_cpu(rvc)
     os.environ["TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD"] = "1"
+    os.environ["USE_LIBUV"] = "0"
     os.environ["OMP_NUM_THREADS"] = "4"
     os.environ["MKL_NUM_THREADS"] = "4"
 
@@ -110,7 +117,7 @@ def main():
     print(f"🔥 بدء تدريب {slug} ({epochs} epoch على 4-Core CPU)...", flush=True)
     sh(
         f"{sys.executable} infer/modules/train/train.py -e {slug} -sr 48k -f0 1 -bs 4 -g 0 "
-        f"-te {epochs} -se 15 -pg assets/pretrained_v2/f0G48k.pth -pd assets/pretrained_v2/f0D48k.pth "
+        f"-te {epochs} -se 5 -pg assets/pretrained_v2/f0G48k.pth -pd assets/pretrained_v2/f0D48k.pth "
         f"-l 1 -c 0 -sw 1 -v v2",
         cwd=rvc,
     )
