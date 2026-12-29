@@ -45,7 +45,7 @@ TONE_PROFILES = {
         "label": "🔥 غضب ووعيد",
         "model": "g_charon.pth",
         "index": "g_charon.index",
-        "target_hz": 106.0,
+        "target_hz": 108.0,
         "index_rate": 0.85,
         "protect": 0.33,
         "echo": "apad=pad_dur=0.65,aecho=1.0:0.95:130|260:0.26|0.12,loudnorm=I=-15:TP=-1.5:LRA=10,alimiter=limit=0.95",
@@ -63,7 +63,7 @@ TONE_PROFILES = {
         "label": "🌿 سكينة ورحمة",
         "model": "g_algieba.pth",
         "index": "g_algieba.index",
-        "target_hz": 128.0,
+        "target_hz": 126.0,
         "index_rate": 0.80,
         "protect": 0.38,
         "echo": "apad=pad_dur=0.55,aecho=1.0:0.95:95|190:0.18|0.08,loudnorm=I=-15:TP=-1.5:LRA=10,alimiter=limit=0.95",
@@ -85,7 +85,7 @@ _RVC_ENGINE = {
     "sf": None,
     "cfg": None,
     "VC_cls": None,
-    "vcs": {},  # model_filename -> initialized VC instance
+    "vcs": {},
 }
 
 
@@ -114,7 +114,6 @@ def _ensure_rvc_assets():
 
 
 def _resolve_malak_model() -> tuple[str, str, str] | None:
-    """يبحث عن ملف بصمة ملك (malak.pth + malak.index) المحمّل من المستودع أو GitHub Releases."""
     rel_w = "assets/weights/malak.pth"
     if (RVC_DIR / rel_w).exists():
         idx = "malak.index" if (RVC_DIR / "malak.index").exists() else ""
@@ -196,8 +195,9 @@ def run_rvc_cli(
     if out_wav.exists():
         out_wav.unlink()
 
+    cli_script = "infer/cli.py" if (RVC_DIR / "infer" / "cli.py").exists() else "tools/infer_cli.py"
     cmd = [
-        sys.executable, "infer/cli.py",
+        sys.executable, cli_script,
         "--model", model_rel,
         "--input", str(in_wav.resolve()),
         "--output", str(out_wav.resolve()),
@@ -259,7 +259,7 @@ def run_rvc_fast(
                     return
         except Exception as e:
             print(
-                f"   ⚠️ تعذر استدعاء vc_single ({model_filename} | params={list(sig.parameters.keys())}: {str(e)[:120]}) — التبديل إلى CLI.",
+                f"   ⚠️ تعذر استدعاء vc_single ({model_filename}: {str(e)[:140]}) — التبديل إلى CLI.",
                 flush=True,
             )
             _RVC_ENGINE["failed"] = True
@@ -276,16 +276,20 @@ def _parse_my_pitch(raw_spec: str, audio_for_f0: Path, default_val: int = -6, ta
         try:
             import librosa
             import numpy as np
-            y, _sr = librosa.load(str(audio_for_f0), sr=None, duration=25.0)
-            f0, voiced_flag, _ = librosa.pyin(y, fmin=librosa.note_to_hz("C2"), fmax=librosa.note_to_hz("C6"))
+            y, _sr = librosa.load(str(audio_for_f0), sr=24000, duration=25.0)
+            f0, voiced_flag, _ = librosa.pyin(y, fmin=85.0, fmax=420.0, sr=24000)
             f0_voiced = f0[voiced_flag]
+            f0_voiced = f0_voiced[f0_voiced >= 88.0]
             if len(f0_voiced) > 0:
                 input_hz = float(np.median(f0_voiced))
+                if input_hz < 95.0:
+                    input_hz *= 2.0
                 auto_pitch = round(12 * math.log2(target_hz / input_hz))
                 print(f"   🎯 تحليل طبقة الصوت: {input_hz:.1f} Hz → الهدف {target_hz:.0f} Hz | Auto={auto_pitch:+d}", flush=True)
         except Exception as e:
             print(f"   ⚠️ تعذر التحليل التلقائي ({e}) — استخدام {default_val}", flush=True)
-        return max(-8, min(8, auto_pitch))
+        max_shift = 5 if target_hz < 160.0 else 8
+        return max(-max_shift, min(max_shift, auto_pitch))
 
     val = int(re.sub(r"[^0-9\-+]", "", s))
     return max(-12, min(12, val))
@@ -422,7 +426,6 @@ def _resolve_model_for_tone(tone: str) -> tuple[str, str, str, dict]:
         idx_rel = cand_idx if (RVC_DIR / cand_idx).exists() else ""
         return cand_model, f"assets/weights/{cand_model}", idx_rel, prof
 
-    # احتياط إذا لم يتوفر ملف النبرة المطلوبة
     for fallback_name in ("g_algieba.pth", "g_charon.pth", "g_orus.pth", "clean.pth"):
         if (RVC_DIR / "assets" / "weights" / fallback_name).exists():
             fb_idx = fallback_name.replace(".pth", ".index")
@@ -511,7 +514,7 @@ def convert_ayah_with_clean(
         check=True, capture_output=True,
     )
 
-    clean_pitch = _parse_my_pitch(pitch_spec, pre_cleaned, default_val=-6, target_hz=target_hz)
+    clean_pitch = _parse_my_pitch(pitch_spec, pre_cleaned, default_val=0, target_hz=target_hz)
     malak_pitch = _parse_my_pitch(malak_pitch_spec, pre_cleaned, default_val=6, target_hz=210.0)
 
     if malak_info is not None and MALAK_VOICE_RATIO > 0:
@@ -671,7 +674,6 @@ def apply_rvc_to_episode(in_mp3: str, meta_json: str, out_mp3: str):
             nchannels = wf.getnchannels()
             framerate = wf.getframerate()
 
-            # حساب الحدود الزمنية لكل مقطع
             seg_blocks = []
             for seg_idx, seg in enumerate(segments):
                 chunks = [c for c in seg.get("chunks", []) if float(c.get("duration", 0)) > 0]
@@ -684,7 +686,6 @@ def apply_rvc_to_episode(in_mp3: str, meta_json: str, out_mp3: str):
             for seg_idx, seg, chunks in seg_blocks:
                 stype = seg.get("type", "")
 
-                # معالجة فقرة الأذكار كاملة دفعة واحدة عند تفعيل موجه النبرات (لمنع التقطيع وسط الذكر)
                 if TONE_ROUTER_ENABLED and stype == "adhkar":
                     seg_dur = sum(float(c.get("duration", 0)) for c in chunks)
                     start_f = min(total_frames, max(0, int(round(cursor * framerate))))
