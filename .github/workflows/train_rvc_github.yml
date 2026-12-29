@@ -40,7 +40,7 @@ jobs:
           sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg git wget
           pip install -q "pip<24.1" "setuptools<70" wheel
           pip install -q torch==2.5.0 torchvision==0.20.0 torchaudio==2.5.0 --index-url https://download.pytorch.org/whl/cpu
-          pip install -q "numpy==1.26.4" scipy librosa==0.10.2 soundfile av==11.0.0 "matplotlib==3.7.3" tensorboard ffmpeg-python tqdm "omegaconf<2.1" "hydra-core<1.1" faiss-cpu==1.7.3 praat-parselmouth pyworld torchcrepe tensorboardX fairseq==0.12.2
+          pip install -q "numpy==1.26.4" scipy librosa==0.10.2 soundfile "matplotlib==3.7.3" tensorboard ffmpeg-python tqdm "omegaconf<2.1" "hydra-core<1.1" faiss-cpu==1.7.3 praat-parselmouth pyworld torchcrepe tensorboardX fairseq==0.12.2
 
       - name: "🔥 تدريب بصمة ${{ matrix.voice }}"
         env:
