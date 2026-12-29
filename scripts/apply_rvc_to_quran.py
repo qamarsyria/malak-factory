@@ -1,11 +1,14 @@
 """
-apply_rvc_to_quran.py — تطبيق البصمات الصوتية على آيات القرآن فقط في حلقات القصص
-- النسب المضبوطة: 65% القارئ الأصلي + 30% بصمة clean.pth (pitch=-6) + 5% بصمة ملك malak.pth (pitch=+6).
-- يحمّل محرك RVC (infer.vc.modules.VC / infer.modules.vc.modules) مرة واحدة في الذاكرة ويستدعي vc_single بالمعاملات الفعلية.
-- يُبقي فقرات السرد (Gemini) كما هي بدون RVC للحفاظ على نقائها.
-- يضيف صدى المسجد الهادئ ويحدّث مدد _meta.json لتبقى الترجمة والرسم العثماني متطابقة تماماً مع الصوت.
+apply_rvc_to_quran.py — تطبيق البصمات الصوتية على آيات القرآن (والأذكار عند تفعيل موجه النبرات)
+- يحافظ على التوافق الكامل مع ورك فلو القصص (النسب الافتراضية 65% أصلي + 30% clean + 5% ملك).
+- عند تفعيل RVC_TONE_ROUTER=1 (في اليوميات): يفحص معنى كل آية أو ذكر ويبدّل البصمة تلقائياً بين:
+  * wrath (غضب/وعيد) -> g_charon.pth
+  * khushu (خشوع/تضرع) -> g_algieba.pth
+  * serenity (سكينة/رحمة) -> g_algieba.pth (نبرة أهدأ)
+  * narration (سرد/أحكام) -> g_orus.pth
 """
 
+import gzip
 import inspect
 import json
 import math
@@ -17,9 +20,13 @@ import sys
 import tempfile
 import wave
 from pathlib import Path
+import requests
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 RVC_DIR = _REPO_ROOT / "rvc"
+AYAH_LIBRARY = _REPO_ROOT / "data" / "libraries" / "ayah-library.json.gz"
 TARGET_SR = 48000
 GAP_SEC = 0.20
 
@@ -30,6 +37,49 @@ RVC_TEMPO_SLOW = max(0.65, min(1.0, float(os.getenv("RVC_TEMPO_SLOW", "0.75"))))
 DEFAULT_PITCH_SPEC = os.getenv("RVC_MY_PITCH", "-6").strip()
 DEFAULT_MALAK_PITCH_SPEC = os.getenv("RVC_MALAK_PITCH", "6").strip()
 
+TONE_ROUTER_ENABLED = os.getenv("RVC_TONE_ROUTER", "0") == "1"
+FORCE_RVC_VOICE = os.getenv("FORCE_RVC_VOICE", "auto_by_tone").strip().lower()
+
+TONE_PROFILES = {
+    "wrath": {
+        "label": "🔥 غضب ووعيد",
+        "model": "g_charon.pth",
+        "index": "g_charon.index",
+        "target_hz": 106.0,
+        "index_rate": 0.85,
+        "protect": 0.33,
+        "echo": "apad=pad_dur=0.65,aecho=1.0:0.95:130|260:0.26|0.12,loudnorm=I=-15:TP=-1.5:LRA=10,alimiter=limit=0.95",
+    },
+    "khushu": {
+        "label": "🤲 خشوع وتضرع",
+        "model": "g_algieba.pth",
+        "index": "g_algieba.index",
+        "target_hz": 118.0,
+        "index_rate": 0.82,
+        "protect": 0.35,
+        "echo": "apad=pad_dur=0.70,aecho=1.0:0.95:140|280:0.28|0.14,loudnorm=I=-15:TP=-1.5:LRA=10,alimiter=limit=0.95",
+    },
+    "serenity": {
+        "label": "🌿 سكينة ورحمة",
+        "model": "g_algieba.pth",
+        "index": "g_algieba.index",
+        "target_hz": 128.0,
+        "index_rate": 0.80,
+        "protect": 0.38,
+        "echo": "apad=pad_dur=0.55,aecho=1.0:0.95:95|190:0.18|0.08,loudnorm=I=-15:TP=-1.5:LRA=10,alimiter=limit=0.95",
+    },
+    "narration": {
+        "label": "📖 سرد واتزان",
+        "model": "g_orus.pth",
+        "index": "g_orus.index",
+        "target_hz": 118.0,
+        "index_rate": 0.82,
+        "protect": 0.35,
+        "echo": "apad=pad_dur=0.55,aecho=1.0:0.95:110|220:0.20|0.09,loudnorm=I=-15:TP=-1.5:LRA=10,alimiter=limit=0.95",
+    },
+}
+
+_AYAH_TEXT_CACHE: dict[str, str] = {}
 _RVC_ENGINE = {
     "failed": False,
     "sf": None,
@@ -219,26 +269,167 @@ def run_rvc_fast(
     run_rvc_cli(in_wav, out_wav, model_rel, index_rel, pitch, protect, index_rate, rms_mix)
 
 
-def _parse_my_pitch(raw_spec: str, audio_for_f0: Path, default_val: int = -6) -> int:
+def _parse_my_pitch(raw_spec: str, audio_for_f0: Path, default_val: int = -6, target_hz: float = 125.0) -> int:
     s = (raw_spec or str(default_val)).strip().lower()
     if s == "auto":
         auto_pitch = default_val
         try:
             import librosa
             import numpy as np
-            y, _sr = librosa.load(str(audio_for_f0), sr=None)
+            y, _sr = librosa.load(str(audio_for_f0), sr=None, duration=25.0)
             f0, voiced_flag, _ = librosa.pyin(y, fmin=librosa.note_to_hz("C2"), fmax=librosa.note_to_hz("C6"))
             f0_voiced = f0[voiced_flag]
             if len(f0_voiced) > 0:
                 input_hz = float(np.median(f0_voiced))
-                auto_pitch = round(12 * math.log2(125.0 / input_hz))
-                print(f"   🎯 تحليل طبقة الصوت: {input_hz:.1f} Hz | Auto={auto_pitch}", flush=True)
+                auto_pitch = round(12 * math.log2(target_hz / input_hz))
+                print(f"   🎯 تحليل طبقة الصوت: {input_hz:.1f} Hz → الهدف {target_hz:.0f} Hz | Auto={auto_pitch:+d}", flush=True)
         except Exception as e:
             print(f"   ⚠️ تعذر التحليل التلقائي ({e}) — استخدام {default_val}", flush=True)
         return max(-8, min(8, auto_pitch))
 
     val = int(re.sub(r"[^0-9\-+]", "", s))
     return max(-12, min(12, val))
+
+
+def _load_ayah_texts_once():
+    if _AYAH_TEXT_CACHE or not AYAH_LIBRARY.exists():
+        return
+    try:
+        with gzip.open(AYAH_LIBRARY, "rt", encoding="utf-8") as f:
+            for a in json.load(f):
+                s = int(a.get("surah") or a.get("surah_number") or 0)
+                v = int(a.get("ayah") or a.get("ayah_number") or 0)
+                txt = (a.get("text") or "").strip()
+                if s and v and txt:
+                    _AYAH_TEXT_CACHE[f"{s}:{v}"] = txt
+    except Exception:
+        pass
+
+
+def _get_quran_text_for_tone(surah: int, ayahs: list[int]) -> str:
+    _load_ayah_texts_once()
+    parts = []
+    for a in ayahs:
+        key = f"{surah}:{a}"
+        txt = _AYAH_TEXT_CACHE.get(key, "")
+        if not txt:
+            try:
+                r = requests.get(f"https://api.alquran.cloud/v1/ayah/{surah}:{a}/quran-simple", timeout=10)
+                if r.status_code == 200:
+                    txt = (r.json().get("data", {}).get("text") or "").strip()
+                    if txt:
+                        _AYAH_TEXT_CACHE[key] = txt
+            except Exception:
+                pass
+        if txt:
+            parts.append(txt)
+    return " ".join(parts).strip()
+
+
+def _normalize_ar(text: str) -> str:
+    t = re.sub(r"[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]", "", text or "")
+    t = t.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا").replace("ٱ", "ا")
+    t = t.replace("ى", "ي").replace("ة", "ه")
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def _classify_tone_keyword(text: str, stype: str) -> str:
+    norm = _normalize_ar(text)
+    if any(w in norm for w in (
+        "عذاب", "جهنم", "سقر", "الحطمه", "الجحيم", "لظى", "الهاويه",
+        "ويل ل", "فويل", "فذوقوا", "بطش", "غضب", "لعنهم", "اهلكنا",
+        "دمرنا", "نكال", "ساءت مصيرا", "بئس المصير", "رجز", "انتقام",
+    )):
+        return "wrath"
+    if stype == "adhkar" or any(w in norm for w in (
+        "اللهم", "ربنا", "يا حي", "يا قيوم", "استغفر", "اعوذ بك",
+        "تبت اليك", "اغفر", "ارحمنا", "اعف عني", "برحمتك استغيث",
+    )):
+        return "khushu"
+    if any(w in norm for w in (
+        "الجنه", "رحمه", "رحيم", "غفور", "بشرى", "مغفره", "سلام",
+        "طمأنينه", "سبحان", "الحمد لله", "نعيم", "رضوان", "جنات", "انهار",
+    )):
+        return "serenity"
+    return "narration" if stype == "quran" else "khushu"
+
+
+def _classify_tone(text: str, stype: str, label: str = "") -> str:
+    if not text.strip():
+        return "khushu" if stype == "adhkar" else "narration"
+
+    prompt = (
+        "صنّف النبرة الصوتية الأنسب لقراءة النص الشرعي التالي إلى واحد فقط من أربع فئات:\n"
+        "- wrath: غضب إلهي، وعيد، تهديد، عذاب، أهوال جهنم، عقاب.\n"
+        "- khushu: خشوع، تضرع، دعاء، استغفار، توبة، ذكر ومناجاة.\n"
+        "- serenity: سكينة، رحمة، بشارة، جنة، طمأنينة، تسبيح هادئ.\n"
+        "- narration: سرد قصصي قرآني، أحكام عامة، موعظة متزنة.\n\n"
+        f"النوع: {stype} ({label})\n"
+        f"النص:\n{text[:900]}\n\n"
+        'أعد JSON فقط: {"tone": "wrath|khushu|serenity|narration"}'
+    )
+
+    try:
+        from gemini_tts_pool import get_pool
+        from model_discovery import discover_and_cache
+        from utilities import get_breaker
+
+        pool = get_pool()
+        breaker = get_breaker()
+        for model in discover_and_cache(force=False)[:4]:
+            if breaker.is_open(f"model:{model}"):
+                continue
+            key = pool.get_current()
+            if not key:
+                break
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
+            body = {
+                "contents": [{"parts": [{"text": prompt}]}],
+                "generationConfig": {"maxOutputTokens": 128, "responseMimeType": "application/json", "temperature": 0.05},
+            }
+            r = requests.post(url, json=body, timeout=(10, 25))
+            if r.status_code == 200:
+                parts = r.json().get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                txt = "".join(p.get("text", "") for p in parts if not p.get("thought") and p.get("text"))
+                s, e = txt.find("{"), txt.rfind("}")
+                if s != -1 and e > s:
+                    tone = str(json.loads(txt[s:e + 1]).get("tone", "")).strip().lower()
+                    if tone in TONE_PROFILES:
+                        return tone
+                break
+            elif r.status_code == 429:
+                pool.mark_failed(75)
+            elif r.status_code in (401, 403, 404):
+                breaker.record_failure(f"model:{model}")
+                break
+    except Exception:
+        pass
+
+    return _classify_tone_keyword(text, stype)
+
+
+def _resolve_model_for_tone(tone: str) -> tuple[str, str, str, dict]:
+    prof = TONE_PROFILES.get(tone, TONE_PROFILES["narration"])
+
+    if FORCE_RVC_VOICE in ("charon", "algieba", "orus"):
+        cand_model = f"g_{FORCE_RVC_VOICE}.pth"
+        cand_idx = f"g_{FORCE_RVC_VOICE}.index"
+    else:
+        cand_model = prof["model"]
+        cand_idx = prof["index"]
+
+    if (RVC_DIR / "assets" / "weights" / cand_model).exists():
+        idx_rel = cand_idx if (RVC_DIR / cand_idx).exists() else ""
+        return cand_model, f"assets/weights/{cand_model}", idx_rel, prof
+
+    # احتياط إذا لم يتوفر ملف النبرة المطلوبة
+    for fallback_name in ("g_algieba.pth", "g_charon.pth", "g_orus.pth", "clean.pth"):
+        if (RVC_DIR / "assets" / "weights" / fallback_name).exists():
+            fb_idx = fallback_name.replace(".pth", ".index")
+            idx_rel = fb_idx if (RVC_DIR / fb_idx).exists() else ("clean.index" if (RVC_DIR / "clean.index").exists() else "")
+            return fallback_name, f"assets/weights/{fallback_name}", idx_rel, prof
+
+    raise RuntimeError("❌ لا توجد أي بصمة RVC محمّلة في assets/weights/")
 
 
 def _postprocess_rvc_track(raw_wav: Path, dry_out: Path, tempo_fast: float):
@@ -274,12 +465,20 @@ def convert_ayah_with_clean(
     out_wav: Path,
     pitch_spec: str = "-6",
     malak_pitch_spec: str = "6",
+    model_filename: str = "clean.pth",
+    model_rel: str = "assets/weights/clean.pth",
+    index_rel: str | None = None,
+    target_hz: float = 125.0,
+    index_rate: float = 0.80,
+    protect: float = 0.38,
+    echo_af: str | None = None,
 ):
-    clean_w = RVC_DIR / "assets" / "weights" / "clean.pth"
-    if not clean_w.exists():
-        raise RuntimeError(f"❌ ملف البصمة clean.pth غير موجود في: {clean_w}")
+    model_w = RVC_DIR / model_rel
+    if not model_w.exists():
+        raise RuntimeError(f"❌ ملف البصمة {model_filename} غير موجود في: {model_w}")
 
-    clean_idx = "clean.index" if (RVC_DIR / "clean.index").exists() else ""
+    if index_rel is None:
+        index_rel = "clean.index" if (RVC_DIR / "clean.index").exists() else ""
     malak_info = _resolve_malak_model() if MALAK_VOICE_RATIO > 0 else None
 
     trimmed_in = out_wav.with_name(out_wav.stem + "_trim.wav")
@@ -312,28 +511,28 @@ def convert_ayah_with_clean(
         check=True, capture_output=True,
     )
 
-    clean_pitch = _parse_my_pitch(pitch_spec, pre_cleaned, default_val=-6)
-    malak_pitch = _parse_my_pitch(malak_pitch_spec, pre_cleaned, default_val=6)
+    clean_pitch = _parse_my_pitch(pitch_spec, pre_cleaned, default_val=-6, target_hz=target_hz)
+    malak_pitch = _parse_my_pitch(malak_pitch_spec, pre_cleaned, default_val=6, target_hz=210.0)
 
-    if malak_info is not None:
+    if malak_info is not None and MALAK_VOICE_RATIO > 0:
         print(
-            f"   🎙️ تحويل الآية (الأصلي={int(ORIG_VOICE_RATIO*100)}% "
-            f"+ clean={int(CLEAN_VOICE_RATIO*100)}% [pitch={clean_pitch}] "
+            f"   🎙️ تحويل المقطع (الأصلي={int(ORIG_VOICE_RATIO*100)}% "
+            f"+ {model_filename}={int(CLEAN_VOICE_RATIO*100)}% [pitch={clean_pitch}] "
             f"+ ملك={int(MALAK_VOICE_RATIO*100)}% [pitch={malak_pitch}])...",
             flush=True,
         )
     else:
-        eff_orig = round(1.0 - CLEAN_VOICE_RATIO, 4)
+        eff_orig = max(0.0, round(1.0 - CLEAN_VOICE_RATIO, 4))
         print(
-            f"   🎙️ تحويل الآية ببصمة clean.pth (الأصلي={int(eff_orig*100)}% "
-            f"+ clean={int(CLEAN_VOICE_RATIO*100)}% [pitch={clean_pitch}]) [⚠️ malak.pth غير موجودة]...",
+            f"   🎙️ تحويل المقطع ببصمة {model_filename} (الأصلي={int(eff_orig*100)}% "
+            f"+ البصمة={int(CLEAN_VOICE_RATIO*100)}% [pitch={clean_pitch:+d} | idx={index_rate}])...",
             flush=True,
         )
 
     run_rvc_fast(
         pre_cleaned, clean_raw,
-        "clean.pth", "assets/weights/clean.pth", clean_idx,
-        clean_pitch, 0.38, 0.80, 0.25,
+        model_filename, model_rel, index_rel,
+        clean_pitch, protect, index_rate, 0.25,
     )
     _postprocess_rvc_track(clean_raw, dry_clean, tempo_fast)
 
@@ -348,7 +547,7 @@ def convert_ayah_with_clean(
     orig_dur = get_dur(orig_clean)
     clean_align = _sync_tempo_filter(orig_dur, get_dur(dry_clean))
 
-    if malak_info is not None:
+    if malak_info is not None and MALAK_VOICE_RATIO > 0:
         m_fname, m_rel, m_idx = malak_info
         run_rvc_fast(
             pre_cleaned, malak_raw,
@@ -374,6 +573,15 @@ def convert_ayah_with_clean(
             ],
             check=True, capture_output=True,
         )
+    elif CLEAN_VOICE_RATIO >= 0.999:
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-i", str(dry_clean),
+                "-af", f"aresample={TARGET_SR},alimiter=limit=0.95",
+                "-ar", str(TARGET_SR), "-ac", "1", "-c:a", "pcm_s16le", str(mixed_dry),
+            ],
+            check=True, capture_output=True,
+        )
     else:
         eff_orig = round(1.0 - CLEAN_VOICE_RATIO, 4)
         filter_complex = (
@@ -393,7 +601,7 @@ def convert_ayah_with_clean(
 
     dry_dur = get_dur(mixed_dry)
     echoed_tmp = out_wav.with_name(out_wav.stem + "_echo.wav")
-    af_echo = (
+    af_echo = echo_af or (
         "apad=pad_dur=0.65,"
         "aecho=1.0:0.95:125|250:0.24|0.11,"
         "loudnorm=I=-15:TP=-1.5:LRA=10,alimiter=limit=0.95"
@@ -463,44 +671,125 @@ def apply_rvc_to_episode(in_mp3: str, meta_json: str, out_mp3: str):
             nchannels = wf.getnchannels()
             framerate = wf.getframerate()
 
-            flat_chunks = [
-                (seg_idx, seg, c_idx, chunk)
-                for seg_idx, seg in enumerate(segments)
-                for c_idx, chunk in enumerate(seg.get("chunks", []))
-                if float(chunk.get("duration", 0)) > 0
-            ]
+            # حساب الحدود الزمنية لكل مقطع
+            seg_blocks = []
+            for seg_idx, seg in enumerate(segments):
+                chunks = [c for c in seg.get("chunks", []) if float(c.get("duration", 0)) > 0]
+                if chunks:
+                    seg_blocks.append((seg_idx, seg, chunks))
 
-            for pos, (seg_idx, seg, c_idx, chunk) in enumerate(flat_chunks):
-                c_dur = float(chunk.get("duration", 0))
-                start_f = min(total_frames, max(0, int(round(cursor * framerate))))
-                if pos == len(flat_chunks) - 1:
-                    end_f = total_frames
-                else:
-                    end_f = min(total_frames, max(start_f, int(round((cursor + c_dur) * framerate))))
-                cursor += c_dur
+            flat_total = sum(len(ch) for _, _, ch in seg_blocks)
+            flat_pos = 0
 
-                wf.setpos(start_f)
-                raw_frames = wf.readframes(max(0, end_f - start_f))
+            for seg_idx, seg, chunks in seg_blocks:
+                stype = seg.get("type", "")
 
-                slice_wav = work / f"slice_{seg_idx}_{c_idx}.wav"
-                with wave.open(str(slice_wav), "wb") as out_wf:
-                    out_wf.setnchannels(nchannels)
-                    out_wf.setsampwidth(sampwidth)
-                    out_wf.setframerate(framerate)
-                    out_wf.writeframes(raw_frames)
+                # معالجة فقرة الأذكار كاملة دفعة واحدة عند تفعيل موجه النبرات (لمنع التقطيع وسط الذكر)
+                if TONE_ROUTER_ENABLED and stype == "adhkar":
+                    seg_dur = sum(float(c.get("duration", 0)) for c in chunks)
+                    start_f = min(total_frames, max(0, int(round(cursor * framerate))))
+                    flat_pos += len(chunks)
+                    if flat_pos == flat_total:
+                        end_f = total_frames
+                    else:
+                        end_f = min(total_frames, max(start_f, int(round((cursor + seg_dur) * framerate))))
+                    cursor += seg_dur
 
-                if seg.get("type") == "quran" and get_dur(slice_wav) >= 0.35:
-                    conv_wav = work / f"rvc_{seg_idx}_{c_idx}.wav"
-                    convert_ayah_with_clean(
-                        slice_wav, conv_wav,
-                        pitch_spec=pitch_spec,
-                        malak_pitch_spec=malak_pitch_spec,
-                    )
-                    wav_parts.extend([conv_wav, gap_wav])
-                    chunk["duration"] = round(get_dur(conv_wav) + GAP_SEC, 3)
-                    converted_count += 1
-                else:
-                    wav_parts.append(slice_wav)
+                    wf.setpos(start_f)
+                    raw_frames = wf.readframes(max(0, end_f - start_f))
+                    slice_wav = work / f"slice_adhkar_{seg_idx}.wav"
+                    with wave.open(str(slice_wav), "wb") as out_wf:
+                        out_wf.setnchannels(nchannels)
+                        out_wf.setsampwidth(sampwidth)
+                        out_wf.setframerate(framerate)
+                        out_wf.writeframes(raw_frames)
+
+                    if get_dur(slice_wav) >= 0.50:
+                        dhikr_txt = " ".join(str(c.get("text", "")) for c in chunks)
+                        tone = _classify_tone(dhikr_txt, "adhkar", "أذكار")
+                        m_fn, m_rel, m_idx, prof = _resolve_model_for_tone(tone)
+                        print(f"   🎭 [أذكار] النبرة: {prof['label']} ({tone}) → {m_fn}", flush=True)
+                        conv_wav = work / f"rvc_adhkar_{seg_idx}.wav"
+                        convert_ayah_with_clean(
+                            slice_wav, conv_wav,
+                            pitch_spec=pitch_spec,
+                            malak_pitch_spec=malak_pitch_spec,
+                            model_filename=m_fn,
+                            model_rel=m_rel,
+                            index_rel=m_idx,
+                            target_hz=prof["target_hz"],
+                            index_rate=prof["index_rate"],
+                            protect=prof["protect"],
+                            echo_af=prof["echo"],
+                        )
+                        wav_parts.extend([conv_wav, gap_wav])
+                        new_total = round(get_dur(conv_wav) + GAP_SEC, 3)
+                        old_total = max(0.01, seg_dur)
+                        acc = 0.0
+                        for ci, c in enumerate(chunks):
+                            if ci < len(chunks) - 1:
+                                nd = round(float(c["duration"]) * (new_total / old_total), 3)
+                                c["duration"] = nd
+                                acc += nd
+                            else:
+                                c["duration"] = max(0.3, round(new_total - acc, 3))
+                        converted_count += 1
+                    else:
+                        wav_parts.append(slice_wav)
+                    continue
+
+                for chunk in chunks:
+                    c_dur = float(chunk.get("duration", 0))
+                    start_f = min(total_frames, max(0, int(round(cursor * framerate))))
+                    flat_pos += 1
+                    if flat_pos == flat_total:
+                        end_f = total_frames
+                    else:
+                        end_f = min(total_frames, max(start_f, int(round((cursor + c_dur) * framerate))))
+                    cursor += c_dur
+
+                    wf.setpos(start_f)
+                    raw_frames = wf.readframes(max(0, end_f - start_f))
+                    slice_wav = work / f"slice_{seg_idx}_{flat_pos}.wav"
+                    with wave.open(str(slice_wav), "wb") as out_wf:
+                        out_wf.setnchannels(nchannels)
+                        out_wf.setsampwidth(sampwidth)
+                        out_wf.setframerate(framerate)
+                        out_wf.writeframes(raw_frames)
+
+                    if stype == "quran" and get_dur(slice_wav) >= 0.35:
+                        conv_wav = work / f"rvc_{seg_idx}_{flat_pos}.wav"
+                        if TONE_ROUTER_ENABLED:
+                            s_num = int(chunk.get("surah") or seg.get("surah") or 0)
+                            a_nums = chunk.get("ayah_numbers") or [chunk.get("ayah")] or seg.get("ayah_numbers") or []
+                            a_nums = [int(x) for x in a_nums if str(x).isdigit()]
+                            q_txt = _get_quran_text_for_tone(s_num, a_nums) if (s_num and a_nums) else ""
+                            tone = _classify_tone(q_txt, "quran", str(chunk.get("text", "")))
+                            m_fn, m_rel, m_idx, prof = _resolve_model_for_tone(tone)
+                            print(f"   🎭 [{chunk.get('text', 'قرآن')}] النبرة: {prof['label']} ({tone}) → {m_fn}", flush=True)
+                            convert_ayah_with_clean(
+                                slice_wav, conv_wav,
+                                pitch_spec=pitch_spec,
+                                malak_pitch_spec=malak_pitch_spec,
+                                model_filename=m_fn,
+                                model_rel=m_rel,
+                                index_rel=m_idx,
+                                target_hz=prof["target_hz"],
+                                index_rate=prof["index_rate"],
+                                protect=prof["protect"],
+                                echo_af=prof["echo"],
+                            )
+                        else:
+                            convert_ayah_with_clean(
+                                slice_wav, conv_wav,
+                                pitch_spec=pitch_spec,
+                                malak_pitch_spec=malak_pitch_spec,
+                            )
+                        wav_parts.extend([conv_wav, gap_wav])
+                        chunk["duration"] = round(get_dur(conv_wav) + GAP_SEC, 3)
+                        converted_count += 1
+                    else:
+                        wav_parts.append(slice_wav)
 
         if not wav_parts:
             raise RuntimeError("❌ لم يُعثر على مقاطع صالحة للدمج.")
@@ -529,10 +818,8 @@ def apply_rvc_to_episode(in_mp3: str, meta_json: str, out_mp3: str):
         meta["total_duration"] = get_dur(out_path)
         meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
         print(
-            f"✅ تم تطبيق البصمتين (الأصلي {int(ORIG_VOICE_RATIO*100)}% "
-            f"+ clean {int(CLEAN_VOICE_RATIO*100)}% [pitch={pitch_spec}] "
-            f"+ ملك {int(MALAK_VOICE_RATIO*100)}% [pitch={malak_pitch_spec}]) "
-            f"على {converted_count} آية: {out_path.name} ({meta['total_duration']/60:.1f} دقيقة)",
+            f"✅ اكتمل تحويل RVC (نسبة البصمة {int(CLEAN_VOICE_RATIO*100)}%) على {converted_count} مقطع: "
+            f"{out_path.name} ({meta['total_duration']/60:.1f} دقيقة)",
             flush=True,
         )
     finally:
@@ -541,7 +828,7 @@ def apply_rvc_to_episode(in_mp3: str, meta_json: str, out_mp3: str):
 
 def main():
     if len(sys.argv) < 4:
-        print("الاستخدام: python apply_rvc_to_quran.py <yt_audio.mp3> <yt_meta.json> <out_yt_rvc.mp3>")
+        print("الاستخدام: python apply_rvc_to_quran.py <audio.mp3> <meta.json> <out_rvc.mp3>")
         sys.exit(1)
     apply_rvc_to_episode(sys.argv[1], sys.argv[2], sys.argv[3])
 
