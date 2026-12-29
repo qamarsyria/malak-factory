@@ -210,7 +210,16 @@ def _enforce_malak(text: str) -> str:
     return text
 
 
+def _safe_str(val) -> str:
+    if isinstance(val, str):
+        return val
+    if isinstance(val, list):
+        return " ".join(str(x) for x in val if x)
+    return "" if val is None else str(val)
+
+
 def make_tts_safe(text: str) -> str:
+    text = _safe_str(text)
     if not text:
         return ""
     text = text.translate(_DIGIT_MAP)
@@ -242,7 +251,8 @@ def load_library(filename: str) -> list:
         return []
     try:
         with gzip.open(path, "rt", encoding="utf-8") as f:
-            return json.load(f)
+            data = json.load(f)
+            return data if isinstance(data, list) else []
     except Exception as e:
         print(f"⚠️ فشل تحميل {filename}: {e}")
         return []
@@ -255,7 +265,7 @@ def pick_unused(
     exclude_ids: set[str] | None = None,
     mark_used: bool = True,
 ) -> tuple[dict | None, list[str]]:
-    pool = [i for i in items if (predicate(i) if predicate else True)]
+    pool = [i for i in items if isinstance(i, dict) and (predicate(i) if predicate else True)]
     if exclude_ids:
         pool = [i for i in pool if i.get("id") not in exclude_ids]
     if not pool:
@@ -282,7 +292,8 @@ def _extract_json(raw_text: str) -> dict | None:
     if s == -1 or e <= s:
         return None
     try:
-        return json.loads(raw_text[s:e + 1])
+        parsed = json.loads(raw_text[s:e + 1])
+        return parsed if isinstance(parsed, dict) else None
     except Exception:
         return None
 
@@ -441,7 +452,7 @@ def build_fiqh_episode(used_ids: list[str], hook_style: str) -> tuple[str, list[
 }}"""
 
     res = call_llm_json(prompt)
-    if not res or not res.get("nice_question") or not res.get("direct_answer"):
+    if not isinstance(res, dict) or not res.get("nice_question") or not res.get("direct_answer"):
         raise RuntimeError(f"❌ فشل LLM في توليد صياغة الفقه ({item.get('id')}).")
 
     title = make_title_safe(res.get("title", ""), "سؤال وجواب فقهي")
@@ -469,6 +480,8 @@ def _enrich_hadith_from_henc(item: dict) -> dict | None:
         )
         if r.status_code == 200:
             d = r.json()
+            if not isinstance(d, dict):
+                return item
             grade = (d.get("grade") or "").strip()
             if grade and not any(g in grade for g in ("صحيح", "حسن", "متفق عليه")):
                 return None
@@ -551,7 +564,7 @@ def build_hadith_episode(used_ids: list[str], hook_style: str) -> tuple[str, lis
 }}"""
 
     res = call_llm_json(prompt, max_tokens=3600)
-    if not res or not res.get("hadith_breakdown"):
+    if not isinstance(res, dict) or not res.get("hadith_breakdown"):
         raise RuntimeError(f"❌ فشل LLM في توليد تفصيل الحديث ({item.get('id')}).")
 
     title = make_title_safe(res.get("title", ""), "شرح وتفصيل حديث شريف")
@@ -571,7 +584,8 @@ def _fetch_extra_tafsir(edition: str, surah: int, ayah: int) -> str:
     try:
         r = requests.get(url, timeout=15)
         if r.status_code == 200:
-            txt = (r.json().get("text") or "").strip()
+            data = r.json()
+            txt = (data.get("text") or "").strip() if isinstance(data, dict) else ""
             return re.sub(r"<[^>]+>", " ", txt)
     except Exception:
         pass
@@ -639,7 +653,7 @@ def build_quran_episode(used_ids: list[str], hook_style: str) -> tuple[str, list
 }}"""
 
     res = call_llm_json(prompt)
-    if not res or not res.get("tafsir_story"):
+    if not isinstance(res, dict) or not res.get("tafsir_story"):
         raise RuntimeError(f"❌ فشل LLM في توليد تفسير الآية {s_num}:{a_num}.")
 
     title = make_title_safe(res.get("title", ""), f"آية وحكاية: سورة {s_name}")
@@ -674,7 +688,6 @@ def _pick_adhkar_slot_by_time(state: dict) -> tuple[str, str]:
     idx = int(state.get("adhkar_slot_idx", 0))
     state["adhkar_slot_idx"] = idx + 1
 
-    # إذا كان الوقت صباحاً باكراً أو مساءً أو ليلاً نفضل وقته، أو ندور على كل الأبواب إذا تكرر التشغيل
     if 4 <= syria_hour < 10 and idx % 2 == 0:
         slot = "sabah"
     elif 15 <= syria_hour < 19 and idx % 2 == 0:
@@ -696,7 +709,6 @@ def build_adhkar_episode(used_ids: list[str], state: dict, hook_style: str) -> t
 
     picked_list = []
     picked_ids: set[str] = set()
-    # نختار 2 إلى 3 أذكار لها صوت بشري وتكرار مناسب (1 إلى 4 مرات) لقراءتها وتكرارها فعلياً
     for _ in range(2):
         item, used_ids = pick_unused(
             lib,
@@ -747,7 +759,7 @@ def build_adhkar_episode(used_ids: list[str], state: dict, hook_style: str) -> t
 - اجعل `lead_in` تمهيداً روحانياً لطيفاً من جملة واحدة فقط يدعو للاستماع والترديد بقلب حاضر أو يذكر وقت/فضل الذكر دون أي رقم.
 - اجعل `meaning_note` تبسيطاً لأثر الذكر ومعاني كلماته الصعبة بلغة سهلة جداً في جملة إلى جملتين.
 
-أعد JSON فقط بحيث يكون عدد عناصر `items` مساوياً لعدد الأذكار ({len(picked_list)}):
+أعد JSON فقط بحيث يكون عنصر `items` مصفوفة كائنات (objects) عددها {len(picked_list)}:
 {{
   "title": "عنوان مختصر أقل من 45 حرفاً يبدأ بـ {slot_label}",
   "intro": "مدخل دافئ وقور من جملة أو جملتين لـ {slot_label}.",
@@ -762,7 +774,7 @@ def build_adhkar_episode(used_ids: list[str], state: dict, hook_style: str) -> t
 }}"""
 
     res = call_llm_json(prompt)
-    if not res or not isinstance(res.get("items"), list) or not res["items"]:
+    if not isinstance(res, dict) or not isinstance(res.get("items"), list) or not res["items"]:
         raise RuntimeError(f"❌ فشل LLM في توليد شرح الأذكار ({slot_label}).")
 
     vis_pool = ADHKAR_VISUALS_NIGHT if current_slot == "sleep" else ADHKAR_VISUALS_DAY
@@ -782,7 +794,8 @@ def build_adhkar_episode(used_ids: list[str], state: dict, hook_style: str) -> t
         }
     ]
     for idx, src_item in enumerate(picked_list):
-        gen_item = res["items"][idx] if idx < len(res["items"]) else {}
+        raw_gen = res["items"][idx] if idx < len(res["items"]) else {}
+        gen_item = raw_gen if isinstance(raw_gen, dict) else {}
         rep = min(4, max(1, int(src_item.get("repeat", 1) or 1)))
         lead = make_tts_safe(gen_item.get("lead_in", ""))
         if lead:
@@ -856,7 +869,7 @@ def build_dua_episode(used_ids: list[str], hook_style: str) -> tuple[str, list[d
 }}"""
 
     res = call_llm_json(prompt, max_tokens=3600)
-    if not res or not isinstance(res.get("items"), list) or not res["items"]:
+    if not isinstance(res, dict) or not isinstance(res.get("items"), list) or not res["items"]:
         raise RuntimeError(f"❌ فشل LLM في توليد فقرة الدعاء ({topic_obj['id']}).")
 
     title = make_title_safe(res.get("title", ""), topic_name)
@@ -868,7 +881,8 @@ def build_dua_episode(used_ids: list[str], hook_style: str) -> tuple[str, list[d
         }
     ]
     for idx, src_dua in enumerate(duas_list):
-        gen_item = res["items"][idx] if idx < len(res["items"]) else {}
+        raw_gen = res["items"][idx] if idx < len(res["items"]) else {}
+        gen_item = raw_gen if isinstance(raw_gen, dict) else {}
         lead = make_tts_safe(gen_item.get("lead_in", ""))
         if lead:
             segments.append({"type": "narration", "voice": "Charon", "text": lead})
@@ -909,7 +923,10 @@ def main():
     if STATE_FILE.exists():
         try:
             saved = json.loads(STATE_FILE.read_text(encoding="utf-8"))
-            state.update(saved)
+            if isinstance(saved, dict):
+                state.update(saved)
+            if not isinstance(state.get("used_ids"), dict):
+                state["used_ids"] = {k: [] for k in all_types}
             for k in all_types:
                 state.setdefault("used_ids", {}).setdefault(k, [])
         except Exception:
