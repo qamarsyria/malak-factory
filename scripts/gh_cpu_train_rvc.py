@@ -10,6 +10,7 @@ import zipfile
 from pathlib import Path
 import numpy as np
 import faiss
+from scipy.io import wavfile
 
 
 def sh(cmd: str, cwd: Path | None = None, check: bool = True):
@@ -17,6 +18,20 @@ def sh(cmd: str, cwd: Path | None = None, check: bool = True):
     p = subprocess.run(cmd, shell=True, cwd=str(cwd) if cwd else None, text=True)
     if check and p.returncode != 0:
         raise RuntimeError(f"Command failed ({p.returncode}): {cmd}")
+
+
+def write_rvc_wav(src: Path, dst: Path, sr: int):
+    """يحول الصوت إلى float32 أحادي مطبّع في [-1, 1] كما يتوقعه RVC 2.2.231006."""
+    out = subprocess.run(
+        ["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-ar", str(sr), "-ac", "1", "-f", "f32le", "pipe:1"],
+        capture_output=True,
+        check=True,
+    ).stdout
+    arr = np.frombuffer(out, np.float32).copy()
+    mx = float(np.abs(arr).max()) if arr.size else 0.0
+    if mx > 0:
+        arr = arr / mx * 0.95 if mx > 1.0 else (arr / mx * (0.95 * 0.8)) + (0.2 * arr)
+    wavfile.write(str(dst), sr, arr.astype(np.float32))
 
 
 def patch_rvc_for_cpu(rvc: Path):
@@ -118,8 +133,8 @@ def main():
     print(f"🎙️ تجهيز {len(wav_files)} مقطع لصوت {slug}...", flush=True)
     for i, wf in enumerate(wav_files):
         nm = f"0_{i:04d}"
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(wf), "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(gt / f"{nm}.wav")], check=True)
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(wf), "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", str(w16 / f"{nm}.wav")], check=True)
+        write_rvc_wav(wf, gt / f"{nm}.wav", 48000)
+        write_rvc_wav(wf, w16 / f"{nm}.wav", 16000)
 
     sh(f"{sys.executable} infer/modules/train/extract/extract_f0_rmvpe.py 1 0 0 {exp} False", cwd=rvc)
     sh(f"{sys.executable} infer/modules/train/extract_feature_print.py cpu 1 0 0 {exp} v2 False", cwd=rvc)
