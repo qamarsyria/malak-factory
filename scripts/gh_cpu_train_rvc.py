@@ -20,7 +20,7 @@ def sh(cmd: str, cwd: Path | None = None, check: bool = True):
 
 
 def patch_rvc_for_cpu(rvc: Path):
-    """يهيئ سكريبتات RVC 2.2.231006 للعمل بسلاسة على CPU و PyTorch 2.x بدون أخطاء cuda أو nccl."""
+    """يهيئ سكريبتات RVC 2.2.231006 للعمل بسلاسة على CPU و PyTorch 2.x بدون أخطاء cuda أو nccl أو av."""
     for pyf in rvc.rglob("*.py"):
         txt = pyf.read_text(encoding="utf-8", errors="ignore")
         orig = txt
@@ -42,16 +42,27 @@ def patch_rvc_for_cpu(rvc: Path):
             txt = txt.replace('f"cuda:{i_gpu}"', '"cpu"').replace("f'cuda:{i_gpu}'", '"cpu"')
             txt = txt.replace('"cuda:0"', '"cpu"').replace("'cuda:0'", '"cpu"')
             txt = txt.replace('device="cuda"', 'device="cpu"').replace("device='cuda'", "device='cpu'")
-        if pyf.name == "audio.py":
-            txt = txt.replace('av.open(i, "rb")', 'av.open(i, "r")').replace('av.open(o, "wb"', 'av.open(o, "w"')
-            txt += (
-                '\n\ndef load_audio(file, sr):\n'
-                '    import subprocess, numpy as np\n'
-                '    file = file.strip(" ").strip(\'"\').strip("\\n").strip(\'"\').strip(" ")\n'
-                '    cmd = ["ffmpeg", "-nostdin", "-threads", "0", "-i", file, "-f", "f32le", "-acodec", "pcm_f32le", "-ac", "1", "-ar", str(int(sr)), "pipe:1"]\n'
-                '    out = subprocess.run(cmd, capture_output=True, check=True).stdout\n'
-                '    return np.frombuffer(out, np.float32).flatten()\n'
-            )
+        if pyf.name == "audio.py" and pyf.parent.name == "lib":
+            txt = r'''import platform
+import subprocess
+import numpy as np
+
+
+def clean_path(path_str):
+    if platform.system() == "Windows":
+        path_str = path_str.replace("/", "\\")
+    return path_str.strip(" ").strip('"').strip("\n").strip('"').strip(" ")
+
+
+def load_audio(file, sr):
+    file = clean_path(file)
+    cmd = [
+        "ffmpeg", "-nostdin", "-threads", "0", "-i", file,
+        "-f", "f32le", "-acodec", "pcm_f32le", "-ac", "1", "-ar", str(int(sr)), "pipe:1",
+    ]
+    out = subprocess.run(cmd, capture_output=True, check=True).stdout
+    return np.frombuffer(out, np.float32).flatten()
+'''
         if txt != orig:
             pyf.write_text(txt, encoding="utf-8")
 
