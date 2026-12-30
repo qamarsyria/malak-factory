@@ -6,6 +6,12 @@ import sys
 from pathlib import Path
 import requests
 
+LICENSE_FOOTER = (
+    "♻️ يُسمح بمشاركة المقطع لنشر الخير مجاناً بشرط بقاء اسم وشعار قناة «ملاك المعرفة»، "
+    "ويُمنع استغلاله تجارياً أو إعادة تسجيله في أنظمة الحقوق (Content ID).\n"
+    "© جميع حقوق الإنتاج الصوتي والبصري محفوظة لقناة ملاك المعرفة."
+)
+
 
 def notify_telegram(text: str):
     token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
@@ -44,7 +50,28 @@ def _to_hashtag(text: str) -> str:
     return f"#{cleaned}" if cleaned else ""
 
 
-def build_metadata() -> tuple[str, str, list[str]]:
+def build_metadata(meta_path: Path | None = None) -> tuple[str, str, list[str]]:
+    if meta_path and meta_path.exists():
+        try:
+            data = json.loads(meta_path.read_text(encoding="utf-8"))
+            raw_title = str(data.get("title") or "مقطع إيماني").strip()
+            story_id = str(data.get("story_id") or "").strip()
+            dur = float(data.get("total_duration") or 0)
+            is_short = dur <= 175.0
+            suffix = " | ملاك المعرفة #Shorts" if is_short else " | ملاك المعرفة"
+            title = f"{raw_title[:100 - len(suffix)]}{suffix}"
+            desc = (
+                f"🕌 {raw_title}\n"
+                "📺 القناة الرسمية: ملاك المعرفة\n\n"
+                "﴿وَنُنَزِّلُ مِنَ الْقُرْآنِ مَا هُوَ شِفَاءٌ وَرَحْمَةٌ لِّلْمُؤْمِنِينَ﴾\n\n"
+                f"{LICENSE_FOOTER}\n\n"
+                "#ملاك_المعرفة #اسلاميات #قرآن #حديث #أذكار #فقه #Shorts"
+            )
+            tags = ["ملاك المعرفة", "اسلاميات", "قرآن", "حديث", "فقه", "أذكار", story_id or "daily", "Shorts"]
+            return title[:100], desc[:4900], [t for t in tags if t]
+        except Exception:
+            pass
+
     state_p = Path("state/quran_daily_state.json")
     malak_info = None
     if state_p.exists():
@@ -69,60 +96,34 @@ def build_metadata() -> tuple[str, str, list[str]]:
         hashtags_line = " ".join(
             dict.fromkeys(
                 h for h in [
-                    "#Shorts",
-                    "#قرآن",
-                    "#قرآن_كريم",
-                    "#تلاوة_خاشعة",
-                    "#تلاوات_خاشعة",
-                    "#تلاوة_مهيبة",
-                    surah_ht,
-                    "#ملاك_المعرفة",
-                    "#اسلاميات",
-                    "#تدبر",
-                    "#آيات",
-                ]
-                if h
+                    "#Shorts", "#قرآن", "#قرآن_كريم", "#تلاوة_خاشعة",
+                    "#تلاوات_خاشعة", "#تلاوة_مهيبة", surah_ht,
+                    "#ملاك_المعرفة", "#اسلاميات", "#تدبر", "#آيات",
+                ] if h
             )
         )
 
         desc = (
             f"📖 {surah_ar} (الآيات {ayahs})\n"
-            f"🕌 قناة ملاك المعرفة\n\n"
+            "🕌 قناة ملاك المعرفة\n\n"
             "﴿وَنُنَزِّلُ مِنَ الْقُرْآنِ مَا هُوَ شِفَاءٌ وَرَحْمَةٌ لِّلْمُؤْمِنِينَ﴾\n\n"
+            f"{LICENSE_FOOTER}\n\n"
             f"{hashtags_line}"
         )
         tags = [
-            "قرآن",
-            "قرآن كريم",
-            "تلاوة خاشعة",
-            "تلاوات خاشعة",
-            "تلاوة مهيبة",
-            surah_ar,
-            "ملاك المعرفة",
-            "اسلاميات",
-            "تدبر",
-            "Shorts",
-            "YouTube Shorts",
-            "Quran",
-            "Quran Recitation",
+            "قرآن", "قرآن كريم", "تلاوة خاشعة", "تلاوات خاشعة",
+            "تلاوة مهيبة", surah_ar, "ملاك المعرفة", "اسلاميات",
+            "تدبر", "Shorts", "YouTube Shorts", "Quran", "Quran Recitation",
         ]
     else:
         title = "تلاوة قرآنية خاشعة ومهيبة | ملاك المعرفة #Shorts #قرآن"
         desc = (
             "🕌 قناة ملاك المعرفة\n"
             "﴿وَنُنَزِّلُ مِنَ الْقُرْآنِ مَا هُوَ شِفَاءٌ وَرَحْمَةٌ لِّلْمُؤْمِنِينَ﴾\n\n"
+            f"{LICENSE_FOOTER}\n\n"
             "#Shorts #قرآن #قرآن_كريم #تلاوة_خاشعة #تلاوات_خاشعة #ملاك_المعرفة #اسلاميات #تدبر"
         )
-        tags = [
-            "قرآن",
-            "قرآن كريم",
-            "تلاوة خاشعة",
-            "ملاك المعرفة",
-            "اسلاميات",
-            "Shorts",
-            "YouTube Shorts",
-            "Quran",
-        ]
+        tags = ["قرآن", "قرآن كريم", "تلاوة خاشعة", "ملاك المعرفة", "اسلاميات", "Shorts", "YouTube Shorts", "Quran"]
 
     return title[:100], desc[:4900], tags
 
@@ -149,13 +150,14 @@ def get_access_token() -> str:
     return resp.json()["access_token"]
 
 
-def upload_to_youtube(video_path: Path, privacy: str = "public") -> str:
+def upload_to_youtube(video_path: Path, meta_path: Path | None = None, privacy: str = "public") -> str:
     if not video_path.exists():
         raise FileNotFoundError(f"ملف الفيديو غير موجود: {video_path}")
 
     access_token = get_access_token()
-    title, description, tags = build_metadata()
+    title, description, tags = build_metadata(meta_path=meta_path)
     file_size = video_path.stat().st_size
+    synthetic = os.getenv("YT_SYNTHETIC_MEDIA", "true").strip().lower() in ("1", "true", "yes")
 
     print(f"📺 جاري رفع {video_path.name} ({file_size / (1024*1024):.1f} MB) إلى يوتيوب...")
     print(f"   📝 العنوان: {title}")
@@ -181,6 +183,7 @@ def upload_to_youtube(video_path: Path, privacy: str = "public") -> str:
             "status": {
                 "privacyStatus": privacy,
                 "selfDeclaredMadeForKids": False,
+                "containsSyntheticMedia": synthetic,
             },
         },
         timeout=30,
@@ -209,13 +212,20 @@ def upload_to_youtube(video_path: Path, privacy: str = "public") -> str:
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("pos_video", nargs="?", default=None)
+    parser.add_argument("pos_meta", nargs="?", default=None)
     parser.add_argument("--video", default="daily_quran_reel_malak.mp4")
+    parser.add_argument("--meta", default="")
     parser.add_argument("--privacy", default="public")
     args = parser.parse_args()
 
+    vid_path = Path(args.pos_video or args.video)
+    meta_arg = args.pos_meta or args.meta
+    meta_path = Path(meta_arg) if meta_arg else None
+
     try:
-        vid = upload_to_youtube(Path(args.video), privacy=args.privacy)
-        notify_telegram(f"📺✅ تم نشر الريل على يوتيوب Shorts بنجاح!\nhttps://youtube.com/shorts/{vid}")
+        vid = upload_to_youtube(vid_path, meta_path=meta_path, privacy=args.privacy)
+        notify_telegram(f"📺✅ تم نشر الفيديو على يوتيوب بنجاح!\nhttps://youtube.com/shorts/{vid}")
     except Exception as exc:
         err = f"📺❌ فشل النشر على يوتيوب:\n{exc}"
         print(err, file=sys.stderr)
