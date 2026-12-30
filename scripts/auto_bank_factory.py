@@ -299,7 +299,7 @@ def _refine_task_with_camera_lens(task: dict, mood: str) -> tuple[str, str, str,
 أخرج JSON فيه:
 1. detailed_tag: نفس الوسم الأساسي أو نسخة أوضح وأكثر تفصيلاً بالإنجليزية بحروف صغيرة وشرطة سفلية (يصف المشهد بدقة، مثلاً: islamic_musa_sinai_burning_bush_night).
 2. scene_ar: جملة عربية واضحة ومفصلة تصف ما في الرسمة بالضبط (تُحفظ تحت الفيديو في تلجرام).
-3. camera_prompt_en: وصف بصري مادي تلتقطه عدسة كاميرا سينمائية IMAX 70mm (ممنوع تماماً الكلمات المعنوية مثل miracle/wrath/divine/holy/curse/doom وممنوع البشر/النساء/الملائكة إلا إذا كان مشهداً لتعذيب الكفار المباح في نص المهمة).
+3. camera_prompt_en: وصف بصري مادي تلتقطه عدسة كاميرا سينمائية IMAX 70mm (ممنوع تماماً الكلمات المعنوية مثل miracle/wrath/divine/holy/curse/doom، وممنوع وجود بشر أو وجوه أو نساء أو ملائكة أو حيوانات نهائياً).
 4. motion_en: وصف حركة العناصر الموجودة فعلاً داخل camera_prompt_en فقط (ثبات الصخور والمباني بدون اختراع أي عناصر جديدة).
 
 JSON فقط:
@@ -446,10 +446,11 @@ def main():
 
     final_st = telegram_bank.load_bank_state()
     mins = (time.time() - t0) / 60.0
+    total_manifest = max(len(final_st.get('clips', {})), int(manifest.get('total_clips', 0)))
     msg = (
         f"🏁 [المصنع التلقائي] انتهى خلال {mins:.1f} دقيقة\n"
         f"✅ تم إنتاج ورفع: {len(ok_tags)} ({', '.join('#'+t for t in ok_tags) or 'لا يوجد'})\n"
-        f"📊 رصيد البنك الآن: {len(final_st.get('clips', {}))}/{manifest.get('total_clips', 0)}"
+        f"📊 رصيد البنك الآن: {len(final_st.get('clips', {}))}/{total_manifest}"
     )
     if fail_notes:
         msg += "\n⚠️ ملاحظات:\n" + "\n".join(fail_notes[:4])
