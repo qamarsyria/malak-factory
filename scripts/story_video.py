@@ -768,7 +768,6 @@ def _make_moving_watermark_png(out_png: Path):
 
     canvas = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
     _composite_with_outline(canvas, fg, outline_px=1, shadow_blur=2)
-    # تقليل الشفافية إلى ~24% لتكون راقية غير مزعجة وتحمي الحقوق
     alpha = canvas.getchannel("A").point(lambda a: int(a * 0.24))
     canvas.putalpha(alpha)
     canvas.save(out_png)
@@ -1423,7 +1422,7 @@ def main():
         build_video(
             meta=meta,
             audio_path=audio_path,
-            output_path=output_path,
+            output_mp4=output_path,
             W=dims["w"],
             H=dims["h"],
             work_dir=work_dir,
