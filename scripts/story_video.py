@@ -1,8 +1,8 @@
 """
-story_video.py — المرحلة 5: بناء الفيديو الطولي 720×1280 بحجم اقتصادي ونقاء حاد
-- يضبط معدل الإطارات (15 FPS) وسقف الضغط (-maxrate 165k + صوت 36k) بحيث لا يتجاوز فيديو الـ 3 دقائق ~3-4.4 MB.
-- يعرض الترجمة الإنكليزية الدقيقة نصاً على الشاشة لجميع الفقرات باستثناء القرآن الكريم.
-- يحفظ الرسم العثماني (AmiriQuran) واسم القناة (مَلَاكُ المَعْرِفَةِ) مع علامة مائية شفافة متحركة وبيانات الملكية.
+story_video.py — المرحلة 5: بناء الفيديو الطولي 720×1280 بجودة سينمائية وألوان حيوية
+- يدعم Pexels + Pixabay Video بأولوية مطلقة لمقاطع الفيديو الحية ذات الطابع الطبيعي السحري الهادئ.
+- يدعم ضبط الدقة ومعدل الإطارات من البيئة (VIDEO_FPS=24, FINAL_MAXRATE=900k لليوميات).
+- يعرض الترجمة الإنكليزية الدقيقة، مع علامة مائية شفافة متحركة وبيانات الحقوق بدون اسم القارئ.
 """
 
 import io
@@ -31,6 +31,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from config import PIXABAY_KEY, BG_VIDEOS_DIR, BG_IMAGES_DIR
 from utilities import cleanup_dir
 from filters_loader import is_safe_tag, is_safe_query
+
+PEXELS_KEY = os.getenv("PEXELS_API_KEY", "").strip()
 
 try:
     from cinema_engine import (
@@ -71,26 +73,29 @@ DIMENSIONS = {
     "social": {"w": 720, "h": 1280},
 }
 
-VIDEO_FPS = 15
+VIDEO_FPS = int(os.getenv("VIDEO_FPS", "15"))
+FINAL_CRF = os.getenv("FINAL_CRF", "28").strip()
+FINAL_MAXRATE = os.getenv("FINAL_MAXRATE", "165k").strip()
+FINAL_BUFSIZE = os.getenv("FINAL_BUFSIZE", "330k").strip()
 
 ENCODE_ARGS = [
     "-c:v", "libx264",
     "-preset", "veryfast",
-    "-crf", "22",
+    "-crf", "21",
     "-pix_fmt", "yuv420p",
 ]
 
 FINAL_ENCODE_ARGS = [
     "-c:v", "libx264",
-    "-preset", "slow",
-    "-crf", "28",
-    "-maxrate", "165k",
-    "-bufsize", "330k",
+    "-preset", "medium",
+    "-crf", FINAL_CRF,
+    "-maxrate", FINAL_MAXRATE,
+    "-bufsize", FINAL_BUFSIZE,
     "-profile:v", "high",
     "-level:v", "4.0",
-    "-g", str(VIDEO_FPS * 10),
-    "-bf", "4",
-    "-refs", "5",
+    "-g", str(VIDEO_FPS * 6),
+    "-bf", "3",
+    "-refs", "4",
     "-aq-mode", "3",
     "-pix_fmt", "yuv420p",
 ]
@@ -140,7 +145,6 @@ def _fetch_uthmani_surah(surah: int) -> dict[int, str]:
             pass
 
     surah_map: dict[int, str] = {}
-
     try:
         r = requests.get(
             f"https://api.quran.com/api/v4/quran/verses/uthmani?chapter_number={surah}",
@@ -286,50 +290,49 @@ NIQAB_SCENES = ["woman in niqab", "niqab woman praying", "niqab woman reading qu
 
 THEME_POOLS = {
     "streams": [
-        "crystal clear forest stream",
-        "emerald river moss forest",
-        "mountain spring flowing water",
-        "turquoise creek stones forest",
-        "glowing river nature mist",
+        "glowing waterfall emerald forest",
+        "crystal clear turquoise stream forest",
+        "sunbeams misty river enchanted forest",
+        "mountain waterfall lagoon mist",
+        "glowing bioluminescent water night",
     ],
     "waterfalls_snow": [
-        "majestic waterfall misty forest",
-        "waterfall emerald lagoon nature",
-        "snowy mountain peaks clouds",
-        "winter pine forest falling snow",
+        "majestic waterfall misty emerald forest",
+        "northern lights aurora snowy mountains lake",
+        "ethereal waterfall canyon golden light",
+        "misty alpine lake mountains reflection",
     ],
     "spiritual_nature": [
-        "misty mountains sunrise",
-        "mystical glowing woods sunbeams",
-        "glowing fireflies dark forest",
-        "raindrops leaves nature",
-        "golden bokeh lights",
-        "turquoise alpine lake",
+        "magical forest sunbeams morning mist",
+        "fireflies glowing dark forest night",
+        "cherry blossom petals falling stream",
+        "golden bokeh sunrays green forest",
+        "raindrops glowing green leaves nature",
+        "turquoise serene lake mist sunrise",
     ],
     "damascus_heritage": [
-        "old damascus courtyard fountain",
-        "umayyad mosque damascus courtyard",
-        "traditional courtyard fountain jasmine",
-        "islamic arch courtyard garden",
-        "islamic lantern glowing",
+        "islamic lantern glowing warm light",
+        "courtyard fountain sunlit garden",
+        "mosque courtyard golden sunset",
+        "islamic arch golden sunbeams",
     ],
     "cosmos_mosque": [
-        "starry night milky way desert",
-        "mosque dome sunset sky",
-        "islamic architecture golden light",
-        "golden clouds sunset",
-        "moonlight serene",
+        "aurora borealis starry sky reflection",
+        "milky way starry night desert",
+        "pink golden sunset clouds ocean",
+        "glowing moonlit ocean stars",
+        "mosque dome sunset golden clouds",
     ],
 }
 
 KEYWORD_RULES = [
-    (r"\b(?:عرش|كرسي|سماوات|سماء|نجوم|كواكب|كون|فضاء|مصابيح)\b", ["starry night milky way desert", "golden clouds sunset", "moonlight serene"]),
-    (r"\b(?:قمر|ليل|فجر|شمس|نهار|صباح|مساء)\b", ["moonlight serene", "golden clouds sunset", "misty mountains sunrise"]),
-    (r"\b(?:بحر|موج|يم|طوفان|نهر|ماء|أمطار|مطر|غيث|ينبوع|عين)\b", THEME_POOLS["streams"] + ["raindrops leaves nature"]),
+    (r"\b(?:عرش|كرسي|سماوات|سماء|نجوم|كواكب|كون|فضاء|مصابيح)\b", THEME_POOLS["cosmos_mosque"]),
+    (r"\b(?:قمر|ليل|فجر|شمس|نهار|صباح|مساء|نور)\b", ["aurora borealis starry sky reflection", "pink golden sunset clouds ocean", "magical forest sunbeams morning mist"]),
+    (r"\b(?:بحر|موج|يم|طوفان|نهر|ماء|أمطار|مطر|غيث|ينبوع|عين)\b", THEME_POOLS["streams"]),
     (r"\b(?:جبل|جبال|طور|صخر|حجر|كهف|غار|ثلج|برد)\b", THEME_POOLS["waterfalls_snow"]),
-    (r"\b(?:صحراء|رمل|رمال|بادية|بيداء|وادي)\b", ["desert dunes sunset", "misty mountains sunrise"]),
+    (r"\b(?:صحراء|رمل|رمال|بادية|بيداء|وادي)\b", ["milky way starry night desert", "pink golden sunset clouds ocean", "misty alpine lake mountains reflection"]),
     (r"\b(?:شجر|نخل|بستان|جنة|زهر|ورد|غابة|ربيع)\b", THEME_POOLS["spiritual_nature"]),
-    (r"\b(?:مسجد|كعبة|مكة|المدينة|قدس|أقصى|صلاة|توحيد|ذكر|دعاء|دار|بيت|شام|دمشق|خير|تسبيح|استغفار)\b", THEME_POOLS["damascus_heritage"] + THEME_POOLS["cosmos_mosque"]),
+    (r"\b(?:مسجد|كعبة|مكة|المدينة|قدس|أقصى|صلاة|توحيد|ذكر|دعاء|دار|بيت|شام|دمشق|خير|تسبيح|استغفار)\b", THEME_POOLS["spiritual_nature"] + THEME_POOLS["cosmos_mosque"]),
 ]
 
 
@@ -344,7 +347,10 @@ def _all_rich_visuals() -> list[str]:
 
 def suggest_visual_query(scene_text: str, seg_type: str = "", explicit_visual: str = "", used_queries: set | None = None) -> str:
     if explicit_visual and is_safe_query(explicit_visual):
-        return explicit_visual
+        if any(k in explicit_visual.lower() for k in ("birds", "olive", "dew")):
+            pass
+        else:
+            return explicit_visual
 
     plain = re.sub(r"[\u064B-\u065F\u0670]", "", scene_text or "")
     if WOMEN_PATTERN.search(plain):
@@ -357,9 +363,9 @@ def suggest_visual_query(scene_text: str, seg_type: str = "", explicit_visual: s
 
     if not matched_candidates:
         if seg_type in ("adhkar", "quran", "dua"):
-            matched_candidates = THEME_POOLS["cosmos_mosque"] + THEME_POOLS["streams"] + THEME_POOLS["spiritual_nature"]
+            matched_candidates = THEME_POOLS["spiritual_nature"] + THEME_POOLS["streams"] + THEME_POOLS["cosmos_mosque"]
         elif seg_type in ("fiqh", "hadith"):
-            matched_candidates = THEME_POOLS["damascus_heritage"] + THEME_POOLS["streams"] + THEME_POOLS["cosmos_mosque"]
+            matched_candidates = THEME_POOLS["streams"] + THEME_POOLS["damascus_heritage"] + THEME_POOLS["spiritual_nature"]
         else:
             matched_candidates = _all_rich_visuals()
 
@@ -376,13 +382,13 @@ def suggest_visual_query(scene_text: str, seg_type: str = "", explicit_visual: s
         return chosen
 
     safe_all = [q for q in _all_rich_visuals() if is_safe_query(q)]
-    return random.choice(safe_all) if safe_all else "crystal clear forest stream"
+    return random.choice(safe_all) if safe_all else "glowing waterfall emerald forest"
 
 
 def detect_scenes(segments: list, max_scene_dur: float | None = None, skip_types: set[str] | None = None) -> list:
     if max_scene_dur is None:
         total_dur = sum(float(c.get("duration", 0)) for seg in segments for c in seg.get("chunks", []))
-        max_scene_dur = 22.0 if total_dur > 240.0 else 13.0
+        max_scene_dur = 18.0 if total_dur > 240.0 else 10.0
 
     scenes = []
     current = None
@@ -405,7 +411,7 @@ def detect_scenes(segments: list, max_scene_dur: float | None = None, skip_types
                 current is None
                 or current["seg_type"] != stype
                 or (not is_quran and current["duration"] >= max_scene_dur)
-                or (is_quran and current["duration"] >= 26.0)
+                or (is_quran and current["duration"] >= 22.0)
             )
             if need_new:
                 query = suggest_visual_query(
@@ -449,11 +455,6 @@ def _find_local(query: str, used_local: set) -> str | None:
         if any(t in name for t in tokens):
             used_local.add(str(f))
             return str(f)
-
-    if random.random() < 0.25:
-        picked = random.choice(all_local)
-        used_local.add(str(picked))
-        return str(picked)
     return None
 
 
@@ -498,6 +499,55 @@ def _make_islamic_fallback_bg(path: Path, W: int, H: int) -> str:
     draw.rectangle([18, 18, W - 18, H - 18], outline=(180, 145, 55), width=2)
     img.save(path, "JPEG", quality=92)
     return str(path)
+
+
+def _try_pexels_video(q: str, work_dir: Path, used_urls: set, scene_id: int) -> str | None:
+    if not PEXELS_KEY:
+        return None
+    for orientation in ("portrait", ""):
+        try:
+            params = {"query": q, "per_page": 25, "page": random.choice([1, 1, 2])}
+            if orientation:
+                params["orientation"] = orientation
+            r = requests.get(
+                "https://api.pexels.com/videos/search",
+                headers={"Authorization": PEXELS_KEY},
+                params=params,
+                timeout=20,
+            )
+            if r.status_code != 200:
+                continue
+            vids = r.json().get("videos", [])
+            if not vids:
+                continue
+            random.shuffle(vids)
+            for v in vids:
+                if v.get("duration", 0) < 4:
+                    continue
+                v_url_meta = str(v.get("url", "")).replace("-", " ")
+                if v_url_meta and not is_safe_tag(v_url_meta):
+                    continue
+                files = [f for f in v.get("video_files", []) if f.get("file_type") == "video/mp4" and f.get("link")]
+                if not files:
+                    continue
+                files.sort(key=lambda f: abs((f.get("width") or 0) - 720))
+                link = files[0]["link"]
+                if link in used_urls:
+                    continue
+                resp = requests.get(link, timeout=60, stream=True)
+                if resp.status_code != 200:
+                    continue
+                out = work_dir / f"pxl_vid_{scene_id}_{v['id']}.mp4"
+                with open(out, "wb") as f:
+                    for ch in resp.iter_content(16384):
+                        f.write(ch)
+                if out.stat().st_size > 50000 and _is_valid_video(out):
+                    used_urls.add(link)
+                    return str(out)
+                out.unlink(missing_ok=True)
+        except Exception:
+            continue
+    return None
 
 
 def _try_pixabay_video(q: str, work_dir: Path, used_urls: set, scene_id: int) -> str | None:
@@ -664,27 +714,25 @@ def fetch_media(query: str, work_dir: Path, used_urls: set, used_local: set, W: 
         return _maybe_cache(local)
 
     fallback_queries = [query]
-    for backup in random.sample(_all_rich_visuals(), min(4, len(_all_rich_visuals()))):
+    for backup in random.sample(_all_rich_visuals(), min(5, len(_all_rich_visuals()))):
         if backup not in fallback_queries:
             fallback_queries.append(backup)
 
-    is_heritage = any(k in query for k in ("damascus", "umayyad", "courtyard", "mosque", "arch"))
-
+    # 1) أولوية مطلقة للفيديوهات الحية (Pexels ثم Pixabay) عبر جميع الاستعلامات
+    vid_fetchers = (_try_pexels_video, _try_pixabay_video) if scene_id % 2 == 0 else (_try_pixabay_video, _try_pexels_video)
     for q in fallback_queries:
         if not is_safe_query(q):
             continue
-
-        if is_heritage:
-            res = _try_openverse_image(q, work_dir, used_urls, scene_id)
+        for vfn in vid_fetchers:
+            res = vfn(q, work_dir, used_urls, scene_id)
             if res:
                 return _maybe_cache(res)
 
-        res = _try_pixabay_video(q, work_dir, used_urls, scene_id)
-        if res:
-            return _maybe_cache(res)
-
-        img_fetchers = (_try_openverse_image, _try_pixabay_image) if scene_id % 2 == 1 else (_try_pixabay_image, _try_openverse_image)
-        for fn in img_fetchers:
+    # 2) الصور كاحتياط أخير فقط إذا تعذرت الفيديوهات
+    for q in fallback_queries:
+        if not is_safe_query(q):
+            continue
+        for fn in (_try_pixabay_image, _try_openverse_image):
             res = fn(q, work_dir, used_urls, scene_id)
             if res:
                 return _maybe_cache(res)
@@ -777,20 +825,20 @@ def _apply_cinematic_scrim(overlay: Image.Image, is_quran: bool, W: int, H: int,
     scrim = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw = ImageDraw.Draw(scrim)
     if is_quran:
-        draw.rectangle([0, 0, W, H], fill=(4, 14, 18, 130))
+        draw.rectangle([0, 0, W, H], fill=(4, 14, 18, 95))
         glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         gd = ImageDraw.Draw(glow)
         gd.ellipse([W // 2 - 260, H // 2 - 300, W // 2 + 260, H // 2 + 260], fill=(212, 175, 55, 22))
         scrim.alpha_composite(glow.filter(ImageFilter.GaussianBlur(70)))
     else:
-        for y in range(0, 100):
-            alpha = int(115 * (1.0 - y / 100.0))
+        for y in range(0, 95):
+            alpha = int(105 * (1.0 - y / 95.0))
             draw.line([(0, y), (W, y)], fill=(4, 10, 16, alpha))
-        start_y = int(H * (0.50 if has_en else 0.58))
+        start_y = int(H * (0.52 if has_en else 0.60))
         span = H - start_y
         for y in range(start_y, H):
             ratio = (y - start_y) / max(1, span)
-            alpha = int(208 * (ratio ** 1.30))
+            alpha = int(185 * (ratio ** 1.35))
             draw.line([(0, y), (W, y)], fill=(4, 10, 16, alpha))
     overlay.alpha_composite(scrim)
 
@@ -1055,7 +1103,6 @@ def make_caption_slides(
 
 
 def _render_card_slides_video(card_slides: list[tuple[Path, float]], c_dur: float, W: int, H: int, out_chunk: Path):
-    """يعرض شرائح الدفتر بثبات وحدة تامة وانتقال dissolve ناعم بدون أي تشويش يرفع حجم الملف."""
     n = len(card_slides)
     if n == 1:
         png_path, _ = card_slides[0]
@@ -1144,8 +1191,8 @@ def prep_background(bg_file: str, duration: float, W: int, H: int, out_path: Pat
         vf = (
             f"scale={W*2}:{H*2}:force_original_aspect_ratio=increase,"
             f"crop={W*2}:{H*2},"
-            f"zoompan=z='min(zoom+0.00045,1.06)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={total_frames}:s={W}x{H}:fps={VIDEO_FPS},"
-            f"eq=brightness=-0.08:contrast=1.06:saturation=1.10,"
+            f"zoompan=z='min(zoom+0.00055,1.08)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={total_frames}:s={W}x{H}:fps={VIDEO_FPS},"
+            f"eq=brightness=-0.02:contrast=1.10:saturation=1.26,"
             f"format=yuv420p,setsar=1"
         )
         subprocess.run(
@@ -1156,7 +1203,7 @@ def prep_background(bg_file: str, duration: float, W: int, H: int, out_path: Pat
         vf = (
             f"scale={W}:{H}:force_original_aspect_ratio=increase,"
             f"crop={W}:{H},fps={VIDEO_FPS},"
-            f"eq=brightness=-0.08:contrast=1.06,"
+            f"eq=brightness=-0.02:contrast=1.10:saturation=1.26,"
             f"format=yuv420p,setsar=1"
         )
         subprocess.run(
@@ -1172,7 +1219,7 @@ def prepare_scene_backgrounds(meta: dict, work_dir: Path, W: int, H: int, skip_t
     used_local = set()
     scene_bg_map = {}
     if scenes:
-        print(f"🎨 تحضير {len(scenes)} مشهد بصري متنوع...", flush=True)
+        print(f"🎨 تحضير {len(scenes)} مشهد بصري حيوي متنوع...", flush=True)
     for scene in scenes:
         sid = scene["scene_id"]
         query = scene["query"]
@@ -1376,7 +1423,7 @@ def build_video(meta: dict, audio_path: str, output_mp4: str, W: int, H: int, wo
                 "-filter_complex", fc_wm,
                 "-map", "[vout]", "-map", "1:a",
                 *FINAL_ENCODE_ARGS,
-                "-c:a", "aac", "-ac", "1", "-b:a", "36k",
+                "-c:a", "aac", "-ac", "1", "-b:a", "48k",
                 *meta_flags,
                 "-movflags", "+faststart",
                 "-shortest",
@@ -1392,7 +1439,7 @@ def build_video(meta: dict, audio_path: str, output_mp4: str, W: int, H: int, wo
                 "-i", final_audio_input,
                 "-map", "0:v", "-map", "1:a",
                 *FINAL_ENCODE_ARGS,
-                "-c:a", "aac", "-ac", "1", "-b:a", "36k",
+                "-c:a", "aac", "-ac", "1", "-b:a", "48k",
                 *meta_flags,
                 "-movflags", "+faststart",
                 "-shortest",
@@ -1422,7 +1469,7 @@ def main():
         build_video(
             meta=meta,
             audio_path=audio_path,
-            output_mp4=output_path,
+            output_path=output_path,
             W=dims["w"],
             H=dims["h"],
             work_dir=work_dir,
