@@ -1,7 +1,7 @@
 """
 story_video.py — المرحلة 5: بناء الفيديو الطولي 720×1280 بجودة سينمائية وألوان حيوية
-- يدعم Pexels + Pixabay Video بأولوية مطلقة لمقاطع الفيديو الحية ذات الطابع الطبيعي السحري الهادئ.
-- يدعم ضبط الدقة ومعدل الإطارات من البيئة (VIDEO_FPS=24, FINAL_MAXRATE=900k لليوميات).
+- يدعم Pexels + Pixabay Video بأولوية مطلقة لمقاطع الفيديو الحية، أو محرك cinema_engine (أفاتار السحري).
+- يقبل كلاً من output_mp4 و output_path لتجنب أي تعارض.
 - يعرض الترجمة الإنكليزية الدقيقة، مع علامة مائية شفافة متحركة وبيانات الحقوق بدون اسم القارئ.
 """
 
@@ -718,7 +718,6 @@ def fetch_media(query: str, work_dir: Path, used_urls: set, used_local: set, W: 
         if backup not in fallback_queries:
             fallback_queries.append(backup)
 
-    # 1) أولوية مطلقة للفيديوهات الحية (Pexels ثم Pixabay) عبر جميع الاستعلامات
     vid_fetchers = (_try_pexels_video, _try_pixabay_video) if scene_id % 2 == 0 else (_try_pixabay_video, _try_pexels_video)
     for q in fallback_queries:
         if not is_safe_query(q):
@@ -728,7 +727,6 @@ def fetch_media(query: str, work_dir: Path, used_urls: set, used_local: set, W: 
             if res:
                 return _maybe_cache(res)
 
-    # 2) الصور كاحتياط أخير فقط إذا تعذرت الفيديوهات
     for q in fallback_queries:
         if not is_safe_query(q):
             continue
@@ -793,7 +791,6 @@ def _composite_with_outline(canvas: Image.Image, fg_layer: Image.Image, outline_
 
 
 def _make_moving_watermark_png(out_png: Path):
-    """ينشئ علامة مائية أنيقة وشبه شفافة باسم القناة لتُحرك ببطء فوق الفيديو دون إزعاج."""
     font = _load_font(26, is_quran=False)
     txt = _prepare_draw_text(CHANNEL_BRAND)
     dummy = Image.new("RGBA", (10, 10), (0, 0, 0, 0))
@@ -1177,7 +1174,7 @@ def prep_background(bg_file: str, duration: float, W: int, H: int, out_path: Pat
                 H=H,
                 fps=VIDEO_FPS,
                 mood="sacred_heritage",
-                particles="none",
+                particles="gold_motes" if os.getenv("ENABLE_8D_PARTICLES", "0") == "1" else "none",
                 move=moves[seed_v % len(moves)],
                 is_notebook=False,
                 seed=seed_v,
@@ -1229,7 +1226,23 @@ def prepare_scene_backgrounds(meta: dict, work_dir: Path, W: int, H: int, skip_t
     return scenes, scene_bg_map
 
 
-def build_video(meta: dict, audio_path: str, output_mp4: str, W: int, H: int, work_dir: Path, show_reciter: bool = False):
+def build_video(
+    meta: dict,
+    audio_path: str,
+    output_mp4: str = "",
+    W: int = 720,
+    H: int = 1280,
+    work_dir: Path | None = None,
+    show_reciter: bool = False,
+    output_path: str = "",
+    **_extra,
+):
+    output_mp4 = output_mp4 or output_path
+    if not output_mp4:
+        raise ValueError("output_mp4 is required")
+    if work_dir is None:
+        work_dir = Path(tempfile.mkdtemp(prefix="ep_vid_"))
+
     load_ayahs()
     segments = meta["segments"]
     ep_title = meta.get("title", "")
@@ -1257,7 +1270,7 @@ def build_video(meta: dict, audio_path: str, output_mp4: str, W: int, H: int, wo
     final_audio_input = audio_path
 
     if use_cinema:
-        print("🎥 تفعيل مخرج الواقعية السينمائية 3D + الدفتر الصوفي الإسلامي", flush=True)
+        print("🎥 تفعيل محرك السينما AI + بنك تلجرام + 3D Depth", flush=True)
         cinema_meta = meta
         if card_mode:
             cinema_meta = {
@@ -1267,7 +1280,7 @@ def build_video(meta: dict, audio_path: str, output_mp4: str, W: int, H: int, wo
                     for s in segments
                 ],
             }
-        cinema_plan = plan_episode_shots(cinema_meta)
+        cinema_plan = plan_episode_shots(cinema_meta, audio_path=audio_path)
         chunk_bg_map = prepare_and_render_episode_chunks(cinema_meta, cinema_plan, W, H, work_dir)
         final_audio_input = build_halal_ambient_mix(meta, cinema_plan, audio_path, work_dir)
     else:
@@ -1469,7 +1482,7 @@ def main():
         build_video(
             meta=meta,
             audio_path=audio_path,
-            output_path=output_path,
+            output_mp4=output_path,
             W=dims["w"],
             H=dims["h"],
             work_dir=work_dir,
