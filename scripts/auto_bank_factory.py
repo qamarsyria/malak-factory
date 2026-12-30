@@ -2,11 +2,10 @@
 """
 scripts/auto_bank_factory.py
 ============================
-مصنع شرائح فيديو القصص التلقائي 100%:
-- يختار المشاهد المدققة شرعياً من bank_manifest.py.
-- يصفّي كل مشهد بقاعدة عدسة الكاميرا المادية عبر Gemini + motion_en مخصص + وسم مفصل وواضح.
+مصنع شرائح فيديو القصص واليوميات التلقائي 100%:
+- يختار المشاهد المدققة شرعياً من bank_manifest.py + مشاهد عالم أفاتار السحري الهادئ لليوميات والأذكار.
 - يرسم بأعلى دقة (Z-Image-Turbo / FLUX.2 / Gemini Image / NVIDIA NIM)، يفحصها بالـ Vision Guard،
-  ويحرّكها بـ Wan 2.2 14B (ومدّها بنعومة إلى 8-10 ثوانٍ بدون عكس الحركة)، ثم يرفعها لبنك تلجرام بكابشن كامل واضح.
+  ويحرّكها بـ Wan 2.2 14B، ثم يرفعها لبنك تلجرام بكابشن كامل واضح.
 """
 
 from __future__ import annotations
@@ -50,6 +49,123 @@ cinema_engine._DEFAULT_I2V_SPACES = [
 BATCH_SIZE = max(1, min(6, int(os.getenv("AUTO_BANK_BATCH_SIZE", "3") or "3")))
 BATCH_MODE = (os.getenv("AUTO_BANK_MODE", "auto") or "auto").strip().lower()
 USE_DEAPI_FB = os.getenv("AUTO_USE_DEAPI", "0") == "1"
+
+AVATAR_STYLE_PROMPT = (
+    "Avatar Pandora-inspired photorealistic magical nature cinema still, shot on IMAX 70mm ARRI Alexa 65 lens, "
+    "lush hyper-detailed realistic nature with delicate bioluminescent cyan-gold accents and volumetric sunbeams, "
+    "serene healing atmosphere, vertical 9:16 portrait composition, 8k raw cinema photograph, no text, no watermark"
+)
+
+AVATAR_WORLD_TASKS = [
+    {
+        "tag": "islamic_avatar_emerald_waterfall_mist",
+        "scope": "shared",
+        "kind": "world",
+        "audio_profile": "waterfall",
+        "is_avatar": True,
+        "keywords_ar": "شلال زمردي سحري يتدفق وسط غابة خضراء مضيئة بضوء الفجر والضباب",
+        "prompt_en": "lush emerald waterfall cascading down moss-covered cliffs into a crystal turquoise lagoon, soft golden morning sunbeams piercing through mist, glowing firefly light motes drifting over water",
+    },
+    {
+        "tag": "islamic_avatar_bioluminescent_forest_stream",
+        "scope": "shared",
+        "kind": "world",
+        "audio_profile": "water_spring",
+        "is_avatar": True,
+        "keywords_ar": "جدول ماء متلألئ ليلاً وسط غابة سحرية مضيئة بأزهار متوهجة ويراعات ذهبية",
+        "prompt_en": "crystal mountain stream flowing smoothly through a tranquil ancient forest at twilight, soft bioluminescent turquoise moss and glowing tiny flowers along the mossy banks, golden fireflies drifting",
+    },
+    {
+        "tag": "islamic_avatar_aurora_crystal_lake",
+        "scope": "shared",
+        "kind": "world",
+        "audio_profile": "water_spring",
+        "is_avatar": True,
+        "keywords_ar": "بحيرة صافية تعكس الشفق القطبي والنجوم وسط جبال هادئة وضباب ناعم",
+        "prompt_en": "mirror-still alpine crystal lake reflecting vibrant emerald-violet aurora borealis and starry night sky, misty mountain silhouettes and softly glowing shoreline pebbles",
+    },
+    {
+        "tag": "islamic_avatar_sunlit_enchanted_grove",
+        "scope": "shared",
+        "kind": "world",
+        "audio_profile": "none",
+        "is_avatar": True,
+        "keywords_ar": "غابة هادئة بأشعة شمس ذهبية تخترق الضباب وأوراق متوهجة مريحة للنفس",
+        "prompt_en": "ancient towering moss-draped trees in a peaceful misty valley, warm volumetric golden sunrays streaming through canopy mist, floating luminous pollen motes in calm air",
+    },
+    {
+        "tag": "islamic_avatar_blossom_canyon_river",
+        "scope": "shared",
+        "kind": "world",
+        "audio_profile": "water_spring",
+        "is_avatar": True,
+        "keywords_ar": "وادي أزهار وردية هادئ ينساب فيه نهر فيروزي تحت سماء غروب ذهبية",
+        "prompt_en": "serene blossom-lined valley with soft pink-gold petals drifting gently over a clear turquoise river, warm pastel sunset sky reflected in calm ripples",
+    },
+    {
+        "tag": "islamic_avatar_glowing_canyon_oasis",
+        "scope": "shared",
+        "kind": "world",
+        "audio_profile": "water_spring",
+        "is_avatar": True,
+        "keywords_ar": "واحة سحرية صافية بين صخور مغطاة بالنباتات المتوهجة وشلال خفيف",
+        "prompt_en": "hidden lush canyon oasis surrounded by hanging vines and softly glowing turquoise spring water under warm twilight mist, tranquil healing nature",
+    },
+    {
+        "tag": "islamic_avatar_starlit_sea_bioluminescence",
+        "scope": "shared",
+        "kind": "world",
+        "audio_profile": "flood",
+        "is_avatar": True,
+        "keywords_ar": "أمواج بحر هادئة تتلألأ بنور أزرق طبيعي تحت سماء مليئة بالنجوم",
+        "prompt_en": "gentle calm ocean waves glowing with soft natural cyan bioluminescence lapping onto a dark serene shore under a crisp milky way starry sky",
+    },
+    {
+        "tag": "islamic_avatar_heavenly_clouds_sunrise",
+        "scope": "shared",
+        "kind": "world",
+        "audio_profile": "wind",
+        "is_avatar": True,
+        "keywords_ar": "بحر غيوم وردية وذهبية فوق قمم جبلية عالية وقت الشروق الهادئ",
+        "prompt_en": "vast sea of luminous rose-gold and ivory clouds drifting slowly around majestic misty mountain peaks bathed in peaceful dawn sunlight",
+    },
+    {
+        "tag": "islamic_avatar_rain_glowing_lotus_pond",
+        "scope": "shared",
+        "kind": "world",
+        "audio_profile": "rain",
+        "is_avatar": True,
+        "keywords_ar": "قطرات مطر ناعمة على بحيرة زنابق هادئة وسط ضباب وأضواء دافئة",
+        "prompt_en": "gentle raindrops creating calm concentric ripples on a serene emerald lotus pond surrounded by misty ferns and warm twilight glow",
+    },
+    {
+        "tag": "islamic_avatar_moonlit_misty_pine_valley",
+        "scope": "shared",
+        "kind": "world",
+        "audio_profile": "wind",
+        "is_avatar": True,
+        "keywords_ar": "وادي صنوبر ضبابي تحت ضوء القمر الفضي ونجوم متلألئة",
+        "prompt_en": "tranquil misty pine valley illuminated by soft silver-blue moonlight and distant starlight, drifting low valley fog over calm dark water",
+    },
+    {
+        "tag": "islamic_avatar_golden_meadow_fireflies",
+        "scope": "shared",
+        "kind": "world",
+        "audio_profile": "none",
+        "is_avatar": True,
+        "keywords_ar": "مرج أخضر ناعم عند الغسق تتطاير فوقه أنوار اليراعات الهادئة",
+        "prompt_en": "velvety emerald meadow and wildflowers at dusk filled with hundreds of warm golden fireflies floating gently through soft evening mist",
+    },
+    {
+        "tag": "islamic_avatar_turquoise_cave_spring",
+        "scope": "shared",
+        "kind": "world",
+        "audio_profile": "water_spring",
+        "is_avatar": True,
+        "keywords_ar": "ينبوع ماء فيروزي مضيء داخل كهف صخري مفتوح على السماء والأشجار",
+        "prompt_en": "open-roof mossy stone grotto illuminated by soft cyan water reflections from a crystal spring pool and sunbeams falling through lush vines above",
+    },
+]
 
 
 def _send_tg_report(text: str):
@@ -101,6 +217,10 @@ def _call_nvidia_nim_image(prompt: str, out_path: Path) -> bool:
 
 def _pick_story_batch(manifest: dict, bank_state: dict, limit: int, mode: str) -> list[dict]:
     existing = bank_state.get("clips", {})
+    avatar_pending = [it for it in AVATAR_WORLD_TASKS if it["tag"] not in existing]
+    if mode == "avatar":
+        return avatar_pending[:limit]
+
     pending = [
         it for it in manifest.get("items", [])
         if it.get("tag") not in existing
@@ -108,7 +228,7 @@ def _pick_story_batch(manifest: dict, bank_state: dict, limit: int, mode: str) -
         and it.get("scope") in ("islamic", "shared")
     ]
     if not pending:
-        return []
+        return avatar_pending[:limit]
 
     wrath_kws = ("wrath", "hellfire", "hell", "fire", "flame", "punish", "storm", "thunder", "flood", "earthquake", "volcano", "tsunami", "غضب", "نار", "جهنم", "عذاب", "طوفان", "زلزال", "صاعقة")
     miracle_kws = ("miracle", "sea", "split", "light", "divine", "moon", "spring", "bush", "ark", "whale", "camel", "معجزة", "نور", "بحر", "انشقاق", "قمر", "زمزم", "سفينة", "ناقة")
@@ -128,7 +248,7 @@ def _pick_story_batch(manifest: dict, bank_state: dict, limit: int, mode: str) -
     elif mode == "worlds":
         f = [it for it in pending if it.get("scope") == "shared"]
         if f:
-            pending = f
+            pending = avatar_pending + f
 
     def _prio(it: dict) -> tuple[int, int]:
         sc = it.get("scope", "shared")
@@ -141,10 +261,14 @@ def _pick_story_batch(manifest: dict, bank_state: dict, limit: int, mode: str) -
         return (3, 0)
 
     pending.sort(key=_prio)
+    if mode == "auto" and avatar_pending and limit >= 2:
+        return [avatar_pending[0]] + pending[:limit - 1]
     return pending[:limit]
 
 
 def _infer_mood(task: dict) -> str:
+    if task.get("is_avatar"):
+        return "serenity_quran"
     blob = f"{task.get('tag','')} {task.get('prompt_en','')}".lower()
     if any(k in blob for k in ("hellfire", "volcano", "earthquake", "tar", "chains", "zaqqum", "qarun", "okhdood", "torment")):
         return "wrath_torment"
@@ -158,10 +282,14 @@ def _infer_mood(task: dict) -> str:
 
 
 def _refine_task_with_camera_lens(task: dict, mood: str) -> tuple[str, str, str, str]:
-    """يحوّل الوصف إلى برومبت عدسة كاميرا مادي + motion_en مخصص + وصف عربي واضح + وسم مفصل."""
     base_tag = re.sub(r"[^a-z0-9_]", "_", str(task.get("tag") or "").lower()).strip("_")
     base_ar = str(task.get("keywords_ar") or "").strip()
     base_en = str(task.get("prompt_en") or "").strip()
+
+    if task.get("is_avatar"):
+        cam_p = f"{base_en}, {AVATAR_STYLE_PROMPT}"
+        mot_p = "slow serene forward camera glide, gentle water and mist flow, softly drifting luminous light motes, keeping landscape stable"
+        return base_tag, base_ar, cam_p, mot_p
 
     prompt = f"""أنت مخرج أفلام وثائقية إسلامية. راجع هذا المشهد لصناعة شريحة فيديو مستقلة عالية الدقة للمخزن:
 الوسم الأساسي: "{base_tag}"
@@ -200,7 +328,7 @@ def main():
 
     batch = _pick_story_batch(manifest, bank_state, BATCH_SIZE, BATCH_MODE)
     if not batch:
-        _send_tg_report("🎉 [المصنع التلقائي] كل شرائح فيديو القصص مخزنة وجاهزة في بنك تلجرام!")
+        _send_tg_report("🎉 [المصنع التلقائي] كل شرائح فيديو القصص وأفاتار مخزنة وجاهزة في بنك تلجرام!")
         return
 
     tags_str = " ، ".join(f"#{it['tag']}" for it in batch)
@@ -235,7 +363,7 @@ def main():
                         allow_animals=False,
                         expected_scene=prompt_en,
                         narration_ar=scene_ar,
-                        require_gemini=True,
+                        require_gemini=(not task.get("is_avatar")),
                     )
                     if ok_v and not cinema_engine._frames_have_burned_text([kf_path]):
                         drawn = True
