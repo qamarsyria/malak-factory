@@ -1,9 +1,9 @@
 """
 apply_rvc_to_quran.py — تطبيق البصمات الصوتية على آيات القرآن (والأذكار عند تفعيل موجه النبرات)
 - يحافظ على التوافق الكامل مع ورك فلو القصص (النسب الافتراضية 65% أصلي + 30% clean + 5% ملك).
-- يقسم المقاطع الطويلة (> 16 ثانية) لأجزاء سريعة حتى لا يعلق على CPU.
+- إصلاح تحليل طبقة الصوت (إزالة مضاعفة الأصوات الرجالية العميقة < 95Hz) وإصلاح استدعاء Gemini لـ thinkingBudget=0.
+- يحترم ENABLE_ADHKAR_RVC ويطابق طبقة الصوت الطبيعية عند اختيار FORCE_RVC_VOICE يدوياً.
 - يزيل اسم القارئ من _meta.json تلقائياً (HIDE_RECITER_NAME=1 افتراضياً).
-- الصدى مخفّض وهادئ (~50% أقل) للحفاظ على نقاء الصوت وخشوعه.
 """
 
 import gzip
@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import wave
 from pathlib import Path
 import requests
@@ -36,6 +37,7 @@ DEFAULT_PITCH_SPEC = os.getenv("RVC_MY_PITCH", "-6").strip()
 DEFAULT_MALAK_PITCH_SPEC = os.getenv("RVC_MALAK_PITCH", "6").strip()
 
 TONE_ROUTER_ENABLED = os.getenv("RVC_TONE_ROUTER", "0") == "1"
+ENABLE_ADHKAR_RVC = os.getenv("ENABLE_ADHKAR_RVC", "1") == "1"
 FORCE_RVC_VOICE = os.getenv("FORCE_RVC_VOICE", "auto_by_tone").strip().lower()
 HIDE_RECITER_NAME = os.getenv("HIDE_RECITER_NAME", "1") == "1"
 
@@ -76,6 +78,12 @@ TONE_PROFILES = {
         "protect": 0.35,
         "echo": "apad=pad_dur=0.40,aecho=0.90:0.90:65|135:0.10|0.04,loudnorm=I=-15:TP=-1.5:LRA=10,alimiter=limit=0.95",
     },
+}
+
+_NATURAL_HZ_BY_VOICE = {
+    "charon": 108.0,
+    "algieba": 122.0,
+    "orus": 118.0,
 }
 
 _AYAH_TEXT_CACHE: dict[str, str] = {}
@@ -334,13 +342,11 @@ def _parse_my_pitch(raw_spec: str, audio_for_f0: Path, default_val: int = -6, ta
             import librosa
             import numpy as np
             y, _sr = librosa.load(str(audio_for_f0), sr=24000, duration=25.0)
-            f0, voiced_flag, _ = librosa.pyin(y, fmin=85.0, fmax=420.0, sr=24000)
+            f0, voiced_flag, _ = librosa.pyin(y, fmin=75.0, fmax=420.0, sr=24000)
             f0_voiced = f0[voiced_flag]
-            f0_voiced = f0_voiced[f0_voiced >= 88.0]
+            f0_voiced = f0_voiced[f0_voiced >= 75.0]
             if len(f0_voiced) > 0:
                 input_hz = float(np.median(f0_voiced))
-                if input_hz < 95.0:
-                    input_hz *= 2.0
                 auto_pitch = round(12 * math.log2(target_hz / input_hz))
                 print(f"   🎯 تحليل طبقة الصوت: {input_hz:.1f} Hz → الهدف {target_hz:.0f} Hz | Auto={auto_pitch:+d}", flush=True)
         except Exception as e:
@@ -438,20 +444,38 @@ def _classify_tone(text: str, stype: str, label: str = "") -> str:
 
         pool = get_pool()
         breaker = get_breaker()
-        for model in discover_and_cache(force=False)[:4]:
+        models = []
+        for raw_m in (discover_and_cache(force=False) or []):
+            cm = raw_m.removeprefix("models/").strip()
+            if cm and "tts" not in cm.lower() and "image" not in cm.lower() and cm not in models:
+                models.append(cm)
+        for fb in ("gemini-2.5-flash", "gemini-2.5-flash-lite"):
+            if fb not in models:
+                models.append(fb)
+
+        for model in models[:6]:
             if breaker.is_open(f"model:{model}"):
                 continue
+            use_thinking = True
+            use_temperature = True
+            tries = 0
             dead_skips = 0
-            while dead_skips < 20:
+            while tries < 2 and dead_skips < 15:
                 key = pool.get_current()
                 if not key:
                     break
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
-                body = {
-                    "contents": [{"parts": [{"text": prompt}]}],
-                    "generationConfig": {"maxOutputTokens": 256, "responseMimeType": "application/json", "temperature": 0.05},
-                }
-                r = requests.post(url, json=body, timeout=(10, 25))
+                gen_cfg: dict = {"maxOutputTokens": 256, "responseMimeType": "application/json"}
+                if use_temperature:
+                    gen_cfg["temperature"] = 0.05
+                if use_thinking:
+                    ml = model.lower()
+                    if any(x in ml for x in ("gemini-3", "gemini-4")):
+                        gen_cfg["thinkingConfig"] = {"thinkingLevel": "minimal"}
+                    elif "gemini-2.5" in ml:
+                        gen_cfg["thinkingConfig"] = {"thinkingBudget": 0}
+
+                r = requests.post(url, json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": gen_cfg}, timeout=(10, 25))
                 if r.status_code == 200:
                     parts = r.json().get("candidates", [{}])[0].get("content", {}).get("parts", [])
                     txt = "".join(p.get("text", "") for p in parts if not p.get("thought") and p.get("text"))
@@ -465,9 +489,20 @@ def _classify_tone(text: str, stype: str, label: str = "") -> str:
                     pool.mark_dead(f"HTTP {r.status_code}")
                     dead_skips += 1
                     continue
+                elif r.status_code == 400:
+                    low_err = r.text.lower()
+                    if use_thinking and "thinking" in low_err:
+                        use_thinking = False
+                        continue
+                    if use_temperature and ("temperature" in low_err or "sampling" in low_err):
+                        use_temperature = False
+                        continue
+                    breaker.record_failure(f"model:{model}")
+                    break
                 elif r.status_code == 429:
-                    pool.mark_failed(75)
-                    dead_skips += 1
+                    pool.mark_failed(45)
+                    tries += 1
+                    time.sleep(1.0)
                     continue
                 else:
                     breaker.record_failure(f"model:{model}")
@@ -479,11 +514,12 @@ def _classify_tone(text: str, stype: str, label: str = "") -> str:
 
 
 def _resolve_model_for_tone(tone: str) -> tuple[str, str, str, dict]:
-    prof = TONE_PROFILES.get(tone, TONE_PROFILES["narration"])
+    prof = dict(TONE_PROFILES.get(tone, TONE_PROFILES["narration"]))
 
-    if FORCE_RVC_VOICE in ("charon", "algieba", "orus"):
+    if FORCE_RVC_VOICE in _NATURAL_HZ_BY_VOICE:
         cand_model = f"g_{FORCE_RVC_VOICE}.pth"
         cand_idx = f"g_{FORCE_RVC_VOICE}.index"
+        prof["target_hz"] = _NATURAL_HZ_BY_VOICE[FORCE_RVC_VOICE]
     else:
         cand_model = prof["model"]
         cand_idx = prof["index"]
@@ -752,7 +788,7 @@ def apply_rvc_to_episode(in_mp3: str, meta_json: str, out_mp3: str):
             for seg_idx, seg, chunks in seg_blocks:
                 stype = seg.get("type", "")
 
-                if TONE_ROUTER_ENABLED and stype == "adhkar":
+                if TONE_ROUTER_ENABLED and ENABLE_ADHKAR_RVC and stype == "adhkar":
                     seg_dur = sum(float(c.get("duration", 0)) for c in chunks)
                     start_f = min(total_frames, max(0, int(round(cursor * framerate))))
                     flat_pos += len(chunks)
@@ -857,6 +893,10 @@ def apply_rvc_to_episode(in_mp3: str, meta_json: str, out_mp3: str):
                         converted_count += 1
                     else:
                         wav_parts.append(slice_wav)
+                        if flat_pos == flat_total:
+                            real_tail = get_dur(slice_wav)
+                            if real_tail >= 0.25:
+                                chunk["duration"] = real_tail
 
         if not wav_parts:
             raise RuntimeError("❌ لم يُعثر على مقاطع صالحة للدمج.")
@@ -891,10 +931,11 @@ def apply_rvc_to_episode(in_mp3: str, meta_json: str, out_mp3: str):
                             c["reciter"] = ""
 
         meta["total_duration"] = get_dur(out_path)
+        chunks_sum = round(sum(float(c.get("duration", 0)) for s in segments for c in s.get("chunks", []) if float(c.get("duration", 0)) > 0), 3)
         meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
         print(
             f"✅ اكتمل تحويل RVC (نسبة البصمة {int(CLEAN_VOICE_RATIO*100)}%) على {converted_count} مقطع: "
-            f"{out_path.name} ({meta['total_duration']/60:.1f} دقيقة)",
+            f"{out_path.name} (الصوت={meta['total_duration']:.2f}s | مجموع الميتا={chunks_sum:.2f}s)",
             flush=True,
         )
     finally:
