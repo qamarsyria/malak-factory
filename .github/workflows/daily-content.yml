@@ -37,7 +37,7 @@ env:
 jobs:
   produce:
     runs-on: ubuntu-22.04
-    timeout-minutes: 90
+    timeout-minutes: 150
     permissions:
       contents: write
     env:
@@ -231,8 +231,8 @@ jobs:
           RVC_MALAK_RATIO: "0.00"
           RVC_TEMPO_SLOW: "1.00"
           RVC_MY_PITCH: "auto"
-          OMP_NUM_THREADS: "4"
-          MKL_NUM_THREADS: "4"
+          OMP_NUM_THREADS: "2"
+          MKL_NUM_THREADS: "2"
           EP_FILE: ${{ steps.gen.outputs.EP_FILE }}
           EP_NAME: ${{ steps.gen.outputs.EP_NAME }}
         run: |
@@ -241,7 +241,6 @@ jobs:
           ep = os.environ["EP_FILE"]
           nm = os.environ["EP_NAME"]
           src = pathlib.Path("scripts/story_audio.py").read_text(encoding="utf-8")
-          # الحفاظ على ملف story_audio.py كما هو في المستودع وتمرير الأذكار جافة لتُحوّل بنسبة 100% في الخطوة التالية
           src = src.replace("if apply_mosque_reverb(norm_24k, rvc_wav):", "if False:")
           sys.argv = ["scripts/story_audio.py", ep, f"out/{nm}_yt.mp3", f"out/{nm}_social.mp3", "--mode", "social"]
           exec(compile(src, "scripts/story_audio.py", "exec"), {"__name__": "__main__", "__file__": "scripts/story_audio.py"})
@@ -269,6 +268,8 @@ jobs:
           USE_ISLAMIC_CARDS: "1"
           ENABLE_8D_RAYS: "0"
           ENABLE_8D_PARTICLES: "0"
+          SHOW_RECITER_NAME: "0"
+          ENABLE_MOVING_WATERMARK: "1"
         run: |
           mkdir -p videos
           rm -rf /tmp/story_media_cache
@@ -335,9 +336,11 @@ jobs:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID || secrets.YT_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET || secrets.YT_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN || secrets.YT_REFRESH_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
-          if [ -f scripts/publish_youtube.py ]; then
-            python -u scripts/publish_youtube.py \
+          if [ -f scripts/youtube_publisher.py ]; then
+            python -u scripts/youtube_publisher.py \
               "videos/${{ steps.gen.outputs.EP_NAME }}_social.mp4" \
               "out/${{ steps.gen.outputs.EP_NAME }}_social_meta.json"
           fi
