@@ -2,9 +2,10 @@
 """
 scripts/gemini_tts_pool.py
 ==========================
-مشترك بين «همسات ملك» ومشروع «القصص الدينية»:
+مشترك بين «همسات ملك» ومشروع «القصص الدينية» و«اليوميات»:
 - يحافظ على الصوت الافتراضي Charon وتقسيم النصوص الطويلة _split_text لمشروع القصص.
-- يدعم style الخفيف لأصوات Gemini 3.8 Flash TTS عند تمريره من همسات ملك.
+- يدعم style الخفيف لأصوات Gemini 3.8 Flash TTS.
+- محسّن بالانتظار لكل مفتاح على حدة (بدل إيقاف كل المفاتيح) لتسريع التوليد أضعافاً.
 """
 
 from __future__ import annotations
@@ -23,16 +24,16 @@ import requests
 
 MODEL_CACHE_FILE = "out/tts_models_cache.json"
 MODEL_CACHE_TTL = 12 * 3600
-_last_request_time = 0.0
+_key_last_request: dict[str, float] = {}
 
 
-def _wait_for_rate_limit(min_gap: float = 2.0):
-    global _last_request_time
+def _wait_for_rate_limit(key: str = "", min_gap: float = 0.85):
     now = time.time()
-    elapsed = now - _last_request_time
+    last = _key_last_request.get(key, 0.0)
+    elapsed = now - last
     if elapsed < min_gap:
         time.sleep(min_gap - elapsed)
-    _last_request_time = time.time()
+    _key_last_request[key] = time.time()
 
 
 def _log(msg: str) -> None:
@@ -82,7 +83,7 @@ class GeminiKeyPool:
             if wait > 120:
                 raise RuntimeError("🚫 كل مفاتيح Gemini في تهدئة طويلة.")
             _log(f"⏳ انتظار {wait}ث لتوفر مفتاح...")
-            time.sleep(min(wait + 1, 30))
+            time.sleep(min(wait + 1, 15))
         raise RuntimeError("❌ تعذر الحصول على مفتاح متاح")
 
     def advance(self) -> None:
@@ -91,7 +92,7 @@ class GeminiKeyPool:
     def _advance(self) -> None:
         self.advance()
 
-    def mark_failed(self, cooldown_seconds: int = 25) -> None:
+    def mark_failed(self, cooldown_seconds: int = 20) -> None:
         key = self.keys[self.current_index]
         self.cooldowns[key] = time.time() + cooldown_seconds
         self.advance()
@@ -150,7 +151,7 @@ def discover_tts_models() -> list[str]:
         pool = get_pool()
         for _ in range(min(5, len(pool.keys))):
             key = pool.get_current()
-            r = requests.get(f"https://generativelanguage.googleapis.com/v1beta/models?key={key}", timeout=20)
+            r = requests.get(f"https://generativelanguage.googleapis.com/v1beta/models?key={key}", timeout=15)
             if r.status_code in (401, 403):
                 pool.mark_dead(str(r.status_code))
                 continue
@@ -293,8 +294,8 @@ def _tts_single(text: str, out_wav: Path, voice: str, key: str, style: str = "")
                 },
             }
             try:
-                _wait_for_rate_limit()
-                r = requests.post(url, json=body, timeout=60)
+                _wait_for_rate_limit(key)
+                r = requests.post(url, json=body, timeout=(12, 35))
                 if r.status_code == 401 or (r.status_code == 403 and "api key" in r.text.lower()):
                     return "INVALID_KEY"
                 if r.status_code == 429:
@@ -398,13 +399,13 @@ def gemini_tts_with_pool(
                     pool.mark_dead("401/403")
                     continue
                 if res == "RATE_LIMIT":
-                    pool.mark_failed(45)
+                    pool.mark_failed(20)
                     continue
                 if res is True:
                     pool.advance()
                     success = True
                     break
-                pool.mark_failed(25)
+                pool.mark_failed(12)
 
             if not success:
                 if not _edge_fallback(chunk, wav_path, voice_gender=gender_hint):
