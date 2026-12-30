@@ -2,6 +2,7 @@
 story_video.py — المرحلة 5: بناء الفيديو الطولي 720×1280 بجودة سينمائية وألوان حيوية
 - يدعم Pexels + Pixabay Video بأولوية مطلقة لمقاطع الفيديو الحية، أو محرك cinema_engine (أفاتار السحري).
 - يقبل كلاً من output_mp4 و output_path لتجنب أي تعارض.
+- يضمن تطابق مدة كل شريحة فيديو مع مدتها في الميتا بالمللي ثانية لمنع أي انزياح أو قطع للصوت.
 - يعرض الترجمة الإنكليزية الدقيقة، مع علامة مائية شفافة متحركة وبيانات الحقوق بدون اسم القارئ.
 """
 
@@ -1106,7 +1107,7 @@ def _render_card_slides_video(card_slides: list[tuple[Path, float]], c_dur: floa
         subprocess.run(
             [
                 "ffmpeg", "-y", "-loglevel", "error",
-                "-loop", "1", "-t", f"{c_dur:.3f}", "-i", str(png_path),
+                "-framerate", str(VIDEO_FPS), "-loop", "1", "-t", f"{c_dur + 0.50:.3f}", "-i", str(png_path),
                 "-vf", f"scale={W}:{H},fps={VIDEO_FPS},format=yuv420p,setsar=1",
                 "-t", f"{c_dur:.3f}",
                 *ENCODE_ARGS, str(out_chunk),
@@ -1120,8 +1121,8 @@ def _render_card_slides_video(card_slides: list[tuple[Path, float]], c_dur: floa
     inputs = []
     filters = []
     for i, (png_path, s_dur) in enumerate(card_slides):
-        in_dur = s_dur + (fade_d if i < n - 1 else 0.0)
-        inputs.extend(["-loop", "1", "-t", f"{in_dur:.3f}", "-i", str(png_path)])
+        in_dur = s_dur + (fade_d if i < n - 1 else 0.50)
+        inputs.extend(["-framerate", str(VIDEO_FPS), "-loop", "1", "-t", f"{in_dur:.3f}", "-i", str(png_path)])
         filters.append(f"[{i}:v]scale={W}:{H},fps={VIDEO_FPS},format=yuv420p,setsar=1[c{i}]")
 
     last_tag = "[c0]"
@@ -1298,6 +1299,7 @@ def build_video(
         scene_offsets = {sc["scene_id"]: 0.0 for sc in scenes}
 
     concat_lines = []
+    rendered_chunks_sum = 0.0
 
     for seg_idx, seg in enumerate(segments):
         stype = seg.get("type", "")
@@ -1330,6 +1332,7 @@ def build_video(
                 )
                 if card_slides:
                     _render_card_slides_video(card_slides, c_dur, W, H, out_chunk)
+                    rendered_chunks_sum += c_dur
                     concat_lines.append(f"file '{out_chunk.resolve()}'")
                     continue
 
@@ -1382,7 +1385,12 @@ def build_video(
 
             if not slides:
                 subprocess.run(
-                    ["ffmpeg", "-y"] + bg_cmd + ["-t", f"{c_dur:.3f}", "-vf", f"fps={VIDEO_FPS}", *ENCODE_ARGS, str(out_chunk)],
+                    [
+                        "ffmpeg", "-y", *bg_cmd,
+                        "-vf", f"fps={VIDEO_FPS},tpad=stop_mode=clone:stop_duration=15,format=yuv420p,setsar=1",
+                        "-t", f"{c_dur:.3f}",
+                        *ENCODE_ARGS, str(out_chunk),
+                    ],
                     check=True, capture_output=True,
                 )
             else:
@@ -1390,12 +1398,13 @@ def build_video(
                 slide_filters = []
                 for s_i, (png_path, s_dur) in enumerate(slides):
                     in_idx = s_i + 1
-                    slide_inputs.extend(["-loop", "1", "-t", f"{s_dur:.3f}", "-i", str(png_path)])
+                    eff_dur = s_dur + (0.50 if s_i == len(slides) - 1 else 0.0)
+                    slide_inputs.extend(["-framerate", str(VIDEO_FPS), "-loop", "1", "-t", f"{eff_dur:.3f}", "-i", str(png_path)])
                     slide_filters.append(f"[{in_idx}:v]fps={VIDEO_FPS},format=rgba[t{s_i}]")
 
                 concat_txt = "".join(f"[t{k}]" for k in range(len(slides)))
                 fc = (
-                    f"[0:v]fps={VIDEO_FPS}[bg];"
+                    f"[0:v]fps={VIDEO_FPS},tpad=stop_mode=clone:stop_duration=15[bg];"
                     + ";".join(slide_filters)
                     + f";{concat_txt}concat=n={len(slides)}:v=1:a=0[txt];"
                     + "[bg][txt]overlay=shortest=1,format=yuv420p,setsar=1[v]"
@@ -1409,9 +1418,12 @@ def build_video(
                     check=True, capture_output=True,
                 )
 
+            rendered_chunks_sum += c_dur
             concat_lines.append(f"file '{out_chunk.resolve()}'")
 
-    audio_dur = get_duration(audio_path)
+    audio_dur = get_duration(final_audio_input)
+    print(f"⏱️ مقارنة المدد: مجموع الشرائح={rendered_chunks_sum:.2f}s | الصوت الفعلي={audio_dur:.2f}s", flush=True)
+
     concat_file = work_dir / f"concat_{W}x{H}.txt"
     concat_file.write_text("\n".join(concat_lines), encoding="utf-8")
 
@@ -1460,8 +1472,9 @@ def build_video(
             ],
             check=True, capture_output=True,
         )
+    final_vid_dur = get_duration(output_mp4)
     size_mb = Path(output_mp4).stat().st_size / 1024 / 1024
-    print(f"✅ {Path(output_mp4).name}: {size_mb:.1f} MB | {audio_dur/60:.1f} دقيقة", flush=True)
+    print(f"✅ {Path(output_mp4).name}: {size_mb:.1f} MB | فيديو={final_vid_dur:.1f}s | صوت={audio_dur:.1f}s", flush=True)
 
 
 def main():
