@@ -1,206 +1,206 @@
 #!/usr/bin/env python3
-"""scripts/gh_cpu_train_rvc.py — تدريب صوت RVC v2 (48kHz) على CPU في GitHub Actions مع حماية الوقت."""
-import json
+"""scripts/gh_build_girls_rvc_datasets.py — توليد عينات تدريب 48kHz لأصوات بنات طفولية + إعادة استخدام alnilam."""
 import os
 import re
 import shutil
-import signal
 import subprocess
 import sys
-import time
+import tempfile
 import zipfile
 from pathlib import Path
-import numpy as np
-import faiss
+import requests
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(_REPO_ROOT / "scripts"))
+
+import gemini_tts_pool as gpool
+
+gpool._edge_fallback = lambda *a, **kw: False
+
+GIRL_VOICES = {
+    "leda": "Leda",
+    "achernar": "Achernar",
+    "laomedeia": "Laomedeia",
+}
+
+STYLE_GIRL = (
+    "Young gentle girl voice around 9 to 11 years old, innocent childlike tone, "
+    "sweet, soft, bright and clear classical Arabic pronunciation, calm steady pace, pure studio voice."
+)
+
+STYLE_MALE = (
+    "Slow, calm, deep resonant classical Arabic recitation with sustained long vowels, "
+    "steady pitch on elongated syllables, crystal-clear consonants, zero rush, pure studio voice."
+)
+
+SUSTAINED_TEXTS = [
+    "السَّمَآءُ وَالأَرْضُ، وَالمَآءُ الصَّافِي، وَالضِّيَآءُ السَّاطِعُ، يَآ أَيُّهَا الإِنْسَانُ تَأَمَّلْ فِي خَلْقِ اللهِ الْعَظِيمِ.",
+    "بِسْمِ اللهِ الرَّحْمَٰنِ الرَّحِيمِ، الْحَمْدُ للهِ رَبِّ الْعَالَمِينَ، الرَّحْمَٰنِ الرَّحِيمِ، مَالِكِ يَوْمِ الدِّينِ.",
+    "قُلْ هُوَ اللهُ أَحَدٌ، اللهُ الصَّمَدُ، لَمْ يَلِدْ وَلَمْ يُولَدْ، وَلَمْ يَكُنْ لَهُ كُفُواً أَحَدٌ.",
+    "رَبَّنَآ آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ.",
+    "رَبَّنَا لَا تُزِغْ قُلُوبَنَا بَعْدَ إِذْ هَدَيْتَنَا وَهَبْ لَنَا مِنْ لَدُنْكَ رَحْمَةً إِنَّكَ أَنْتَ الْوَهَّابُ.",
+    "بَرْداً وَسَلَاماً وَطُمَأْنِينَةً وَسَكِينَةً، قَرَارٌ مَكِينٌ، وَصِرَاطٌ مُسْتَقِيمٌ، وَفَوْزٌ عَظِيمٌ.",
+]
+
+QURAN_RANGES = [
+    (67, 1, 5),
+    (55, 1, 13),
+    (50, 16, 22),
+    (59, 21, 24),
+    (73, 1, 8),
+    (36, 1, 10),
+    (2, 255, 257),
+]
 
 
-def sh(cmd: str, cwd: Path | None = None, check: bool = True):
-    print(f"\n$ {cmd}", flush=True)
-    p = subprocess.run(cmd, shell=True, cwd=str(cwd) if cwd else None, text=True)
-    if check and p.returncode != 0:
-        raise RuntimeError(f"Command failed ({p.returncode}): {cmd}")
+def _prepare_quran_text(text: str) -> str:
+    t = re.sub(r"[\u06D6-\u06ED۞۩]", "", text or "")
+    t = t.replace("ٱ", "ا").replace("\u06E1", "\u0652").replace("وٰ", "ا").replace("ىٰ", "ى").replace("ٰ", "ا")
+    t = re.sub(r"[^\u0621-\u064A\u064B-\u065F\s،؛؟!.:]", " ", t)
+    return re.sub(r"\s+", " ", t).strip()
 
 
-def patch_rvc_for_cpu(rvc: Path):
-    """يهيئ سكريبتات RVC 2.2.231006 للعمل بسلاسة على CPU و PyTorch 2.x بدون أخطاء cuda أو nccl أو av."""
-    for pyf in rvc.rglob("*.py"):
-        txt = pyf.read_text(encoding="utf-8", errors="ignore")
-        orig = txt
-        if "torch.load(" in txt and "weights_only" not in txt:
-            txt = txt.replace('map_location="cpu")', 'map_location="cpu", weights_only=False)')
-            txt = txt.replace("map_location='cpu')", "map_location='cpu', weights_only=False)")
-        if pyf.name == "train.py":
-            txt = txt.replace("n_gpus = torch.cuda.device_count()", "n_gpus = max(1, torch.cuda.device_count())")
-            txt = txt.replace('"nccl"', '"gloo"').replace("'nccl'", "'gloo'")
-            txt = txt.replace('init_method="env://"', 'init_method="env://?use_libuv=False"')
-            txt = txt.replace("init_method='env://'", "init_method='env://?use_libuv=False'")
-            txt = txt.replace("torch.cuda.set_device(rank)", "if torch.cuda.is_available(): torch.cuda.set_device(rank)")
-            txt = re.sub(r"\.cuda\([^)]*\)", "", txt)
-            txt = re.sub(r"device_ids\s*=\s*\[[^\]]*\]\s*,?\s*", "", txt)
-            txt = re.sub(r"num_workers\s*=\s*\d+", "num_workers=0", txt)
-            txt = re.sub(r"prefetch_factor\s*=\s*\d+", "prefetch_factor=None", txt)
-            txt = txt.replace("persistent_workers=True", "persistent_workers=False")
-            txt = txt.replace("pin_memory=True", "pin_memory=False")
-        if pyf.name == "extract_f0_rmvpe.py":
-            txt = txt.replace('"cuda:%s" % i_gpu', '"cpu"').replace("'cuda:%s' % i_gpu", '"cpu"')
-            txt = txt.replace('f"cuda:{i_gpu}"', '"cpu"').replace("f'cuda:{i_gpu}'", '"cpu"')
-            txt = txt.replace('"cuda:0"', '"cpu"').replace("'cuda:0'", '"cpu"')
-            txt = txt.replace('device="cuda"', 'device="cpu"').replace("device='cuda'", "device='cpu'")
-        if pyf.name == "audio.py" and pyf.parent.name == "lib":
-            txt = r'''import platform
-import subprocess
-import numpy as np
-
-
-def clean_path(path_str):
-    if platform.system() == "Windows":
-        path_str = path_str.replace("/", "\\")
-    return path_str.strip(" ").strip('"').strip("\n").strip('"').strip(" ")
-
-
-def load_audio(file, sr):
-    file = clean_path(file)
-    cmd = [
-        "ffmpeg", "-nostdin", "-threads", "0", "-i", file,
-        "-f", "f32le", "-acodec", "pcm_f32le", "-ac", "1", "-ar", str(int(sr)), "pipe:1",
-    ]
-    out = subprocess.run(cmd, capture_output=True, check=True).stdout
-    return np.frombuffer(out, np.float32).flatten()
-'''
-        if txt != orig:
-            pyf.write_text(txt, encoding="utf-8")
-
-
-def run_train_with_guard(cmd: str, cwd: Path, max_wait_sec: int):
-    """يشغّل train.py ويوقفه بلطف قبل انتهاء المهلة ليحفظ آخر وزن ويرفعه."""
-    print(f"\n$ {cmd}  [حماية الوقت: {max_wait_sec // 60} دقيقة]", flush=True)
-    proc = subprocess.Popen(cmd, shell=True, cwd=str(cwd), start_new_session=True)
-    try:
-        rc = proc.wait(timeout=max_wait_sec)
-        if rc != 0:
-            raise RuntimeError(f"Training failed ({rc}): {cmd}")
-    except subprocess.TimeoutExpired:
-        print("\n⏱️ اقتربت مهلة GitHub — إيقاف التدريب بلطف لأخذ آخر نسخة محفوظة ورفعها...", flush=True)
-        try:
-            os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
-            proc.wait(timeout=10)
-        except Exception:
+def _fetch_training_texts() -> list[str]:
+    texts = list(SUSTAINED_TEXTS)
+    surah_cache: dict[int, dict[int, str]] = {}
+    for s, a1, a2 in QURAN_RANGES:
+        if s not in surah_cache:
             try:
-                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+                r = requests.get(f"https://api.alquran.cloud/v1/surah/{s}/quran-simple-enhanced", timeout=15)
+                if r.status_code == 200:
+                    surah_cache[s] = {
+                        int(x["numberInSurah"]): x["text"]
+                        for x in (r.json().get("data") or {}).get("ayahs", [])
+                        if x.get("numberInSurah") and x.get("text")
+                    }
             except Exception:
-                pass
+                surah_cache[s] = {}
+        mp = surah_cache.get(s) or {}
+        joined = " ، ".join(_prepare_quran_text(mp[a]) for a in range(a1, a2 + 1) if a in mp)
+        if len(joined) >= 40:
+            texts.append(joined)
+    return texts
+
+
+def _get_dur(path: Path) -> float:
+    r = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+         "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
+        capture_output=True, text=True,
+    )
+    try:
+        return float((r.stdout or "").strip() or 0.0)
+    except Exception:
+        return 0.0
+
+
+def _slice_to_48k_chunks(raw_wav: Path, out_dir: Path, prefix: str, child_lift: bool):
+    out_dir.mkdir(parents=True, exist_ok=True)
+    clean_48 = raw_wav.with_suffix(".48k.wav")
+    if child_lift:
+        af = (
+            "silenceremove=start_periods=1:start_duration=0:start_threshold=-48dB,"
+            "areverse,silenceremove=start_periods=1:start_duration=0:start_threshold=-48dB,areverse,"
+            "asetrate=48000*1.06,aresample=48000,atempo=0.90,"
+            "highpass=f=90,loudnorm=I=-16:TP=-1.5:LRA=10"
+        )
+    else:
+        af = (
+            "silenceremove=start_periods=1:start_duration=0:start_threshold=-48dB,"
+            "areverse,silenceremove=start_periods=1:start_duration=0:start_threshold=-48dB,areverse,"
+            "atempo=0.94,highpass=f=60,loudnorm=I=-16:TP=-1.5:LRA=10"
+        )
+    subprocess.run(
+        ["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_wav),
+         "-af", af, "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(clean_48)],
+        check=True, timeout=60,
+    )
+    dur = _get_dur(clean_48)
+    if dur < 2.0:
+        return
+    if dur <= 9.5:
+        shutil.copy2(clean_48, out_dir / f"{prefix}_00.wav")
+        return
+    seg_pat = str(out_dir / f"{prefix}_%02d.wav")
+    subprocess.run(
+        ["ffmpeg", "-y", "-loglevel", "error", "-i", str(clean_48),
+         "-f", "segment", "-segment_time", "6.5", "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", seg_pat],
+        check=True, timeout=60,
+    )
+    for p in list(out_dir.glob(f"{prefix}_*.wav")):
+        if _get_dur(p) < 1.8:
+            p.unlink(missing_ok=True)
+
+
+def _try_reuse_alnilam(bundle_dir: Path) -> bool:
+    repo = os.getenv("GITHUB_REPOSITORY", "qamarsyria/malak-factory")
+    url = f"https://github.com/{repo}/releases/download/temp-rvc-ds/datasets.zip"
+    tmp_zip = Path(tempfile.gettempdir()) / "prev_datasets.zip"
+    try:
+        r = requests.get(url, timeout=60, stream=True)
+        if r.status_code != 200:
+            return False
+        with open(tmp_zip, "wb") as f:
+            for chunk in r.iter_content(chunk_size=1024 * 256):
+                if chunk:
+                    f.write(chunk)
+        al_dir = bundle_dir / "alnilam"
+        al_dir.mkdir(parents=True, exist_ok=True)
+        cnt = 0
+        with zipfile.ZipFile(tmp_zip, "r") as zf:
+            for name in zf.namelist():
+                parts = [p for p in Path(name).parts if p]
+                if "alnilam" in [p.lower() for p in parts] and name.lower().endswith(".wav"):
+                    (al_dir / Path(name).name).write_bytes(zf.read(name))
+                    cnt += 1
+        tmp_zip.unlink(missing_ok=True)
+        if cnt >= 40:
+            print(f"♻️ تم استعادة {cnt} مقطع جاهز لصوت alnilam من temp-rvc-ds (0 مفاتيح Gemini مستهلكة!)", flush=True)
+            return True
+    except Exception as e:
+        print(f"⚠️ تعذر استعادة alnilam السابق: {e}", flush=True)
+    return False
 
 
 def main():
-    if len(sys.argv) < 2:
-        raise SystemExit("Usage: python gh_cpu_train_rvc.py <slug>")
-    t_start = time.monotonic()
-    slug = sys.argv[1].strip().lower()
-    epochs = int(os.getenv("RVC_TRAIN_EPOCHS", "20"))
-    max_job_min = int(os.getenv("RVC_MAX_JOB_MINUTES", "318"))
-    repo = os.getenv("GITHUB_REPOSITORY", "qamarsyria/malak-factory")
+    bundle_dir = Path("datasets_bundle")
+    shutil.rmtree(bundle_dir, ignore_errors=True)
+    bundle_dir.mkdir(parents=True, exist_ok=True)
 
-    work = Path("/tmp/rvc_cpu_work")
-    shutil.rmtree(work, ignore_errors=True)
-    work.mkdir(parents=True)
+    texts = _fetch_training_texts()
+    print(f"📚 عدد النصوص لكل صوت: {len(texts)}", flush=True)
 
-    ds_zip = work / "datasets.zip"
-    ds_dir = work / "ds"
-    sh(f"wget --tries=3 --timeout=30 -q https://github.com/{repo}/releases/download/temp-rvc-ds/datasets.zip -O {ds_zip}")
-    with zipfile.ZipFile(ds_zip, "r") as zf:
-        zf.extractall(ds_dir)
+    targets: dict[str, tuple[str, str, bool]] = {
+        slug: (vname, STYLE_GIRL, True) for slug, vname in GIRL_VOICES.items()
+    }
+    if not _try_reuse_alnilam(bundle_dir):
+        targets["alnilam"] = ("Alnilam", STYLE_MALE, False)
 
-    rvc = work / "rvc"
-    sh(f"git clone --branch 2.2.231006 --depth 1 https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI.git {rvc}")
-    patch_rvc_for_cpu(rvc)
-    os.environ["TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD"] = "1"
-    os.environ["USE_LIBUV"] = "0"
-    os.environ["OMP_NUM_THREADS"] = "4"
-    os.environ["MKL_NUM_THREADS"] = "4"
+    tmp_work = Path(tempfile.mkdtemp(prefix="gtts_girls_"))
+    try:
+        for slug, (voice_name, style_txt, is_child) in targets.items():
+            v_dir = bundle_dir / slug
+            v_dir.mkdir(parents=True, exist_ok=True)
+            print(f"\n🎙️ توليد عينات {voice_name} ({slug})...", flush=True)
+            for idx, txt in enumerate(texts):
+                raw_wav = tmp_work / f"{slug}_{idx:03d}.wav"
+                gpool.gemini_tts_with_pool(txt, str(raw_wav), voice=voice_name, style=style_txt)
+                if raw_wav.exists() and _get_dur(raw_wav) >= 2.2:
+                    _slice_to_48k_chunks(raw_wav, v_dir, f"c_{idx:03d}", child_lift=is_child)
 
-    (rvc / "assets" / "hubert").mkdir(parents=True, exist_ok=True)
-    (rvc / "assets" / "rmvpe").mkdir(parents=True, exist_ok=True)
-    (rvc / "assets" / "pretrained_v2").mkdir(parents=True, exist_ok=True)
-    sh(f"wget --tries=3 -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base.pt -O {rvc}/assets/hubert/hubert_base.pt")
-    sh(f"wget --tries=3 -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/rmvpe.pt -O {rvc}/assets/rmvpe/rmvpe.pt")
-    sh(f"wget --tries=3 -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/pretrained_v2/f0G48k.pth -O {rvc}/assets/pretrained_v2/f0G48k.pth")
-    sh(f"wget --tries=3 -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/pretrained_v2/f0D48k.pth -O {rvc}/assets/pretrained_v2/f0D48k.pth")
-    shutil.copy2(rvc / "assets/rmvpe/rmvpe.pt", rvc / "rmvpe.pt")
-    shutil.copy2(rvc / "assets/hubert/hubert_base.pt", rvc / "hubert_base.pt")
+            total_dur = sum(_get_dur(p) for p in v_dir.glob("*.wav"))
+            wav_cnt = len(list(v_dir.glob("*.wav")))
+            print(f"✅ [{slug}]: {wav_cnt} شريحة ({total_dur / 60:.1f} دقيقة)", flush=True)
+            if total_dur < 90.0:
+                raise RuntimeError(f"❌ عينة {slug} قصيرة جداً ({total_dur:.1f}ث)")
+    finally:
+        shutil.rmtree(tmp_work, ignore_errors=True)
 
-    v_dir = ds_dir / slug
-    if not v_dir.exists() or not list(v_dir.glob("*.wav")):
-        v_dir = next((p.parent for p in ds_dir.rglob("*.wav") if p.parent.name.lower() == slug), None)
-    if not v_dir:
-        raise RuntimeError(f"❌ لم توجد ملفات {slug}")
-
-    exp = rvc / "logs" / slug
-    gt, w16, ft, f0, f0n = exp / "0_gt_wavs", exp / "1_16k_wavs", exp / "3_feature768", exp / "2a_f0", exp / "2b-f0nsf"
-    gt.mkdir(parents=True, exist_ok=True)
-    w16.mkdir(parents=True, exist_ok=True)
-
-    from scipy.io import wavfile
-    wav_files = sorted(v_dir.glob("*.wav"))
-    print(f"🎙️ تجهيز {len(wav_files)} مقطع لصوت {slug}...", flush=True)
-    for i, wf in enumerate(wav_files):
-        nm = f"0_{i:04d}"
-        for sr, out_d in ((48000, gt), (16000, w16)):
-            raw_b = subprocess.run(
-                ["ffmpeg", "-y", "-loglevel", "error", "-i", str(wf), "-ar", str(sr), "-ac", "1", "-f", "f32le", "pipe:1"],
-                capture_output=True, check=True,
-            ).stdout
-            arr = np.frombuffer(raw_b, np.float32).copy()
-            mx = float(np.abs(arr).max()) if arr.size else 0.0
-            if mx > 0:
-                arr = arr / mx * 0.95 if mx > 1.0 else (arr / mx * (0.95 * 0.8)) + (0.2 * arr)
-            wavfile.write(str(out_d / f"{nm}.wav"), sr, arr.astype(np.float32))
-
-    sh(f"{sys.executable} infer/modules/train/extract/extract_f0_rmvpe.py 1 0 0 {exp} False", cwd=rvc)
-    sh(f"{sys.executable} infer/modules/train/extract_feature_print.py cpu 1 0 0 {exp} v2 False", cwd=rvc)
-
-    names = sorted({p.stem for p in gt.glob("*.wav")} & {p.stem for p in ft.glob("*.npy")} & {p.name[:-8] for p in f0.glob("*.wav.npy")} & {p.name[:-8] for p in f0n.glob("*.wav.npy")})
-    if not names:
-        raise RuntimeError(f"❌ لا توجد ميزات مستخرجة لـ {slug}")
-    lines = [f"{gt}/{n}.wav|{ft}/{n}.npy|{f0}/{n}.wav.npy|{f0n}/{n}.wav.npy|0" for n in names]
-    if (rvc / "logs/mute/0_gt_wavs/mute48k.wav").exists():
-        lines.append(f"{rvc}/logs/mute/0_gt_wavs/mute48k.wav|{rvc}/logs/mute/3_feature768/mute.npy|{rvc}/logs/mute/2a_f0/mute.wav.npy|{rvc}/logs/mute/2b-f0nsf/mute.wav.npy|0")
-    (exp / "filelist.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-    cfg_src = rvc / "configs/v2/48k.json"
-    cfg_data = json.loads((cfg_src if cfg_src.exists() else rvc / "configs/48k.json").read_text(encoding="utf-8"))
-    cfg_data["train"]["fp16_run"] = False
-    (exp / "config.json").write_text(json.dumps(cfg_data, indent=2), encoding="utf-8")
-
-    remaining_sec = max(600, int(max_job_min * 60 - (time.monotonic() - t_start)))
-    print(f"🔥 بدء تدريب {slug} ({epochs} epoch | حفظ كل 3 epoch)...", flush=True)
-    train_cmd = (
-        f"{sys.executable} infer/modules/train/train.py -e {slug} -sr 48k -f0 1 -bs 4 -g 0 "
-        f"-te {epochs} -se 3 -pg assets/pretrained_v2/f0G48k.pth -pd assets/pretrained_v2/f0D48k.pth "
-        f"-l 1 -c 0 -sw 1 -v v2"
-    )
-    run_train_with_guard(train_cmd, cwd=rvc, max_wait_sec=remaining_sec)
-
-    out_dir = Path("trained_out")
-    out_dir.mkdir(parents=True, exist_ok=True)
-    w_cands = sorted((rvc / "assets/weights").glob(f"{slug}*.pth"), key=lambda p: p.stat().st_mtime)
-    if not w_cands:
-        raise RuntimeError(f"❌ لم يتم توليد ملف .pth لـ {slug}")
-    print(f"📦 اعتماد أحدث وزن محفوظ: {w_cands[-1].name}", flush=True)
-    shutil.copy2(w_cands[-1], out_dir / f"g_{slug}.pth")
-
-    npys = [np.load(str(p)) for p in sorted(ft.glob("*.npy"))]
-    big = np.concatenate(npys, 0).astype("float32")
-    np.random.shuffle(big)
-    n_ivf = min(int(16 * np.sqrt(big.shape[0])), max(1, big.shape[0] // 39))
-    if n_ivf >= 4 and big.shape[0] >= n_ivf * 4:
-        idx = faiss.index_factory(768, f"IVF{n_ivf},Flat")
-        faiss.extract_index_ivf(idx).nprobe = 1
-        idx.train(big)
-    else:
-        idx = faiss.IndexFlatL2(768)
-    idx.add(big)
-    faiss.write_index(idx, str(out_dir / f"g_{slug}.index"))
-    print(f"✅ اكتمل التدريب بنجاح: g_{slug}.pth + g_{slug}.index", flush=True)
+    out_zip = Path("datasets.zip")
+    with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED) as zf:
+        for wf in sorted(bundle_dir.rglob("*.wav")):
+            zf.write(wf, wf.relative_to(bundle_dir))
+    print(f"📦 تم إنشاء {out_zip} بحجم {out_zip.stat().st_size / 1048576:.1f} MB", flush=True)
 
 
 if __name__ == "__main__":
