@@ -612,6 +612,40 @@
         "keywords_ar": "قصور فخمة مضيئة لأبواب الجنة المبنية من الذهب والفضة، وأنهار صافية تجري بسلاسة على أرض خضراء زمردية مرصعة باللآلئ والياقوت تحت أشجار ظليلة مثمرة بغطاء نباتي كثيف.",
         "prompt_en": "Monumental luminous Paradise palaces and wide open gates built of alternating gleaming gold and silver bricks, crystal-clear luminous rivers flowing smoothly across the surface of lush emerald ground lined with pearls and rubies beneath soaring shade trees lad"
       }
+    ],
+    "islamic_avatar_descriptive_scene": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBPxrNQp5wv-H3oe5OxY1ctnu9nsEiQAC0iYAAgokqVGCm6oHZ2HIYD0E",
+        "msg_id": 1276,
+        "duration": 6.0,
+        "source": "hf:linoyts/wan2-2-i2v-rCM",
+        "origin": "ai_drawn",
+        "md5": "99c2efe89d49fe8d0f0bbe7485f0c70e",
+        "keywords_ar": "غابات مضيئة شلالات زمردية فرصة ثانية",
+        "prompt_en": "A serene, mystical Avatar-style forest at twilight, featuring bioluminescent green ferns, soft floating mists, and gentle golden sunbeams piercing through ancient giant trees, evoking a sense of a fresh start."
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBP5rNQuG40-OdU1yNKL9JCLF7ggvDgAC2CYAAgokqVEZRaHovks2eD0E",
+        "msg_id": 1278,
+        "duration": 6.0,
+        "source": "hf:linoyts/wan2-2-i2v-rCM",
+        "origin": "ai_drawn",
+        "md5": "4555213b2065c2e3977dd6c5e974e924",
+        "keywords_ar": "شلال زمردي يراعات ذهبية سماء مرصعة بالنجوم",
+        "prompt_en": "A tranquil emerald waterfall cascading into a crystal-clear pool, surrounded by glowing moss and delicate floating fireflies under a peaceful starry sky."
+      }
+    ],
+    "islamic_avatar_divine_pathways": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBP1rNQrIHqNXItEOXEH6GOigWidgzAAC1CYAAgokqVHoNkeYR3AxJz0E",
+        "msg_id": 1277,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "md5": "93f762ff15545ff69bc50a370ab10c8e",
+        "keywords_ar": "أنهار متوهجة وغابات مضيئة تحت سماء المطر والضوء",
+        "prompt_en": "Photorealistic Avatar-inspired landscape contrasting a tranquil glowing emerald river bank lined with radiant gold flora against distant thunderous indigo clouds lit by magical lightning flashes, representing divine choice and peaceful reward."
+      }
     ]
   },
   "last_update_id": 0,
