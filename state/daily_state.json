@@ -1,8 +1,8 @@
 {
-  "run_count": 36,
+  "run_count": 37,
   "adhkar_slot_idx": 3,
   "adhkar_vis_idx": 8,
-  "last_cta_idx": 7,
+  "last_cta_idx": 18,
   "used_ids": {
     "fiqh": [
       "binbaz-17232",
@@ -31,7 +31,8 @@
       "ayah-006-033",
       "ayah-036-038",
       "ayah-044-037",
-      "ayah-022-046"
+      "ayah-022-046",
+      "ayah-032-025"
     ],
     "adhkar": [
       "adhkar-sabah-0024",
