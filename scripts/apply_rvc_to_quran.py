@@ -1,13 +1,9 @@
 """
 apply_rvc_to_quran.py — تطبيق البصمات الصوتية على آيات القرآن (والأذكار عند تفعيل موجه النبرات)
 - يحافظ على التوافق الكامل مع ورك فلو القصص (النسب الافتراضية 65% أصلي + 30% clean + 5% ملك).
-- يقسم المقاطع الطويلة (> 16 ثانية مثل الأذكار المكررة) تلقائياً لأجزاء سريعة حتى لا يعلق على CPU.
+- يقسم المقاطع الطويلة (> 16 ثانية) لأجزاء سريعة حتى لا يعلق على CPU.
 - يزيل اسم القارئ من _meta.json تلقائياً (HIDE_RECITER_NAME=1 افتراضياً).
-- عند تفعيل RVC_TONE_ROUTER=1 (في اليوميات): يفحص معنى كل آية أو ذكر ويبدّل البصمة تلقائياً بين:
-  * wrath (غضب/وعيد) -> g_charon.pth
-  * khushu (خشوع/تضرع) -> g_algieba.pth
-  * serenity (سكينة/رحمة) -> g_algieba.pth (نبرة أهدأ)
-  * narration (سرد/أحكام) -> g_orus.pth
+- الصدى مخفّض وهادئ (~50% أقل) للحفاظ على نقاء الصوت وخشوعه.
 """
 
 import gzip
@@ -51,7 +47,7 @@ TONE_PROFILES = {
         "target_hz": 108.0,
         "index_rate": 0.85,
         "protect": 0.33,
-        "echo": "apad=pad_dur=0.65,aecho=1.0:0.95:130|260:0.26|0.12,loudnorm=I=-15:TP=-1.5:LRA=10,alimiter=limit=0.95",
+        "echo": "apad=pad_dur=0.45,aecho=0.90:0.90:80|160:0.13|0.06,loudnorm=I=-15:TP=-1.5:LRA=10,alimiter=limit=0.95",
     },
     "khushu": {
         "label": "🤲 خشوع وتضرع",
@@ -60,7 +56,7 @@ TONE_PROFILES = {
         "target_hz": 118.0,
         "index_rate": 0.82,
         "protect": 0.35,
-        "echo": "apad=pad_dur=0.70,aecho=1.0:0.95:140|280:0.28|0.14,loudnorm=I=-15:TP=-1.5:LRA=10,alimiter=limit=0.95",
+        "echo": "apad=pad_dur=0.45,aecho=0.90:0.90:75|150:0.13|0.06,loudnorm=I=-15:TP=-1.5:LRA=10,alimiter=limit=0.95",
     },
     "serenity": {
         "label": "🌿 سكينة ورحمة",
@@ -69,7 +65,7 @@ TONE_PROFILES = {
         "target_hz": 126.0,
         "index_rate": 0.80,
         "protect": 0.38,
-        "echo": "apad=pad_dur=0.55,aecho=1.0:0.95:95|190:0.18|0.08,loudnorm=I=-15:TP=-1.5:LRA=10,alimiter=limit=0.95",
+        "echo": "apad=pad_dur=0.40,aecho=0.90:0.90:60|120:0.09|0.04,loudnorm=I=-15:TP=-1.5:LRA=10,alimiter=limit=0.95",
     },
     "narration": {
         "label": "📖 سرد واتزان",
@@ -78,7 +74,7 @@ TONE_PROFILES = {
         "target_hz": 118.0,
         "index_rate": 0.82,
         "protect": 0.35,
-        "echo": "apad=pad_dur=0.55,aecho=1.0:0.95:110|220:0.20|0.09,loudnorm=I=-15:TP=-1.5:LRA=10,alimiter=limit=0.95",
+        "echo": "apad=pad_dur=0.40,aecho=0.90:0.90:65|135:0.10|0.04,loudnorm=I=-15:TP=-1.5:LRA=10,alimiter=limit=0.95",
     },
 }
 
@@ -289,7 +285,6 @@ def _run_rvc_chunked(
     index_rate: float,
     rms_mix: float,
 ):
-    """يقسّم الصوت الطويل (>16ث) لأجزاء قصيرة ~14ث لمنع بطء أو تعليق HuBERT/FAISS على CPU."""
     dur = get_dur(in_wav)
     if dur <= 16.0:
         run_rvc_fast(in_wav, out_wav, model_filename, model_rel, index_rel, pitch, protect, index_rate, rms_mix)
@@ -676,8 +671,8 @@ def convert_ayah_with_clean(
     dry_dur = get_dur(mixed_dry)
     echoed_tmp = out_wav.with_name(out_wav.stem + "_echo.wav")
     af_echo = echo_af or (
-        "apad=pad_dur=0.65,"
-        "aecho=1.0:0.95:125|250:0.24|0.11,"
+        "apad=pad_dur=0.45,"
+        "aecho=0.90:0.90:75|150:0.12|0.05,"
         "loudnorm=I=-15:TP=-1.5:LRA=10,alimiter=limit=0.95"
     )
     subprocess.run(
@@ -688,7 +683,7 @@ def convert_ayah_with_clean(
         check=True, capture_output=True,
     )
     tot_dur = get_dur(echoed_tmp)
-    tail_d = 0.50
+    tail_d = 0.45
     fade_start = max(dry_dur, tot_dur - tail_d)
     subprocess.run(
         [
