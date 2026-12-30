@@ -1,6 +1,8 @@
 """
 apply_rvc_to_quran.py — تطبيق البصمات الصوتية على آيات القرآن (والأذكار عند تفعيل موجه النبرات)
 - يحافظ على التوافق الكامل مع ورك فلو القصص (النسب الافتراضية 65% أصلي + 30% clean + 5% ملك).
+- يقسم المقاطع الطويلة (> 16 ثانية مثل الأذكار المكررة) تلقائياً لأجزاء سريعة حتى لا يعلق على CPU.
+- يزيل اسم القارئ من _meta.json تلقائياً (HIDE_RECITER_NAME=1 افتراضياً).
 - عند تفعيل RVC_TONE_ROUTER=1 (في اليوميات): يفحص معنى كل آية أو ذكر ويبدّل البصمة تلقائياً بين:
   * wrath (غضب/وعيد) -> g_charon.pth
   * khushu (خشوع/تضرع) -> g_algieba.pth
@@ -39,6 +41,7 @@ DEFAULT_MALAK_PITCH_SPEC = os.getenv("RVC_MALAK_PITCH", "6").strip()
 
 TONE_ROUTER_ENABLED = os.getenv("RVC_TONE_ROUTER", "0") == "1"
 FORCE_RVC_VOICE = os.getenv("FORCE_RVC_VOICE", "auto_by_tone").strip().lower()
+HIDE_RECITER_NAME = os.getenv("HIDE_RECITER_NAME", "1") == "1"
 
 TONE_PROFILES = {
     "wrath": {
@@ -129,6 +132,12 @@ def _get_inprocess_rvc(model_filename: str):
         return _RVC_ENGINE["vcs"][model_filename], _RVC_ENGINE["sf"]
 
     try:
+        try:
+            import faiss
+            faiss.omp_set_num_threads(1)
+        except Exception:
+            pass
+
         import soundfile as sf
         if _RVC_ENGINE["VC_cls"] is None:
             _ensure_rvc_assets()
@@ -267,6 +276,59 @@ def run_rvc_fast(
             os.chdir(orig_cwd)
 
     run_rvc_cli(in_wav, out_wav, model_rel, index_rel, pitch, protect, index_rate, rms_mix)
+
+
+def _run_rvc_chunked(
+    in_wav: Path,
+    out_wav: Path,
+    model_filename: str,
+    model_rel: str,
+    index_rel: str,
+    pitch: int,
+    protect: float,
+    index_rate: float,
+    rms_mix: float,
+):
+    """يقسّم الصوت الطويل (>16ث) لأجزاء قصيرة ~14ث لمنع بطء أو تعليق HuBERT/FAISS على CPU."""
+    dur = get_dur(in_wav)
+    if dur <= 16.0:
+        run_rvc_fast(in_wav, out_wav, model_filename, model_rel, index_rel, pitch, protect, index_rate, rms_mix)
+        return
+
+    chunk_dir = out_wav.parent / f"{out_wav.stem}_parts"
+    chunk_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-loglevel", "error", "-i", str(in_wav),
+                "-f", "segment", "-segment_time", "14",
+                "-ar", str(TARGET_SR), "-ac", "1", "-c:a", "pcm_s16le",
+                str(chunk_dir / "part_%03d.wav"),
+            ],
+            check=True, capture_output=True, timeout=60,
+        )
+        parts = sorted(chunk_dir.glob("part_*.wav"))
+        out_parts: list[Path] = []
+        for idx, p in enumerate(parts):
+            if get_dur(p) < 0.35:
+                continue
+            po = chunk_dir / f"out_{idx:03d}.wav"
+            run_rvc_fast(p, po, model_filename, model_rel, index_rel, pitch, protect, index_rate, rms_mix)
+            out_parts.append(po)
+        if not out_parts:
+            run_rvc_fast(in_wav, out_wav, model_filename, model_rel, index_rel, pitch, protect, index_rate, rms_mix)
+            return
+        cat_txt = chunk_dir / "concat.txt"
+        cat_txt.write_text("\n".join(f"file '{x.resolve()}'" for x in out_parts), encoding="utf-8")
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0",
+                "-i", str(cat_txt), "-ar", str(TARGET_SR), "-ac", "1", "-c:a", "pcm_s16le", str(out_wav),
+            ],
+            check=True, capture_output=True, timeout=60,
+        )
+    finally:
+        shutil.rmtree(chunk_dir, ignore_errors=True)
 
 
 def _parse_my_pitch(raw_spec: str, audio_for_f0: Path, default_val: int = -6, target_hz: float = 125.0) -> int:
@@ -541,7 +603,7 @@ def convert_ayah_with_clean(
             flush=True,
         )
 
-    run_rvc_fast(
+    _run_rvc_chunked(
         pre_cleaned, clean_raw,
         model_filename, model_rel, index_rel,
         clean_pitch, protect, index_rate, 0.25,
@@ -561,7 +623,7 @@ def convert_ayah_with_clean(
 
     if malak_info is not None and MALAK_VOICE_RATIO > 0:
         m_fname, m_rel, m_idx = malak_info
-        run_rvc_fast(
+        _run_rvc_chunked(
             pre_cleaned, malak_raw,
             m_fname, m_rel, m_idx,
             malak_pitch, 0.38, 0.75, 0.25,
@@ -824,6 +886,14 @@ def apply_rvc_to_episode(in_mp3: str, meta_json: str, out_mp3: str):
             ],
             check=True, capture_output=True, timeout=300,
         )
+
+        if HIDE_RECITER_NAME:
+            for seg in segments:
+                if isinstance(seg, dict):
+                    seg["reciter"] = ""
+                    for c in seg.get("chunks", []):
+                        if isinstance(c, dict):
+                            c["reciter"] = ""
 
         meta["total_duration"] = get_dur(out_path)
         meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
