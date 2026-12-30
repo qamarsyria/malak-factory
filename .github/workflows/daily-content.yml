@@ -29,6 +29,11 @@ on:
           - algieba
           - orus
           - off
+      clear_work_cache:
+        description: 'تجاهل كاش الحلقة غير المكتملة والبدء من الصفر'
+        required: false
+        default: false
+        type: boolean
 
 env:
   # متوقف مؤقتاً للتجربة على تلجرام فقط كما طلبت
@@ -40,6 +45,7 @@ jobs:
     timeout-minutes: 150
     permissions:
       contents: write
+      actions: write
     env:
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
 
@@ -119,6 +125,19 @@ jobs:
           key: daily-rvc-v5-${{ runner.os }}
           restore-keys: |
             daily-rvc-v5-
+
+      - name: "♻️ استعادة كاش الحلقة غير المكتملة (إن وُجد)"
+        id: restore_ep
+        if: steps.check_schedule.outputs.should_run == 'true' && github.event.inputs.clear_work_cache != true
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            out
+            data/daily/generated
+            videos
+          key: daily-work-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            daily-work-
 
       - name: Install Dependencies
         if: steps.check_schedule.outputs.should_run == 'true'
@@ -206,14 +225,33 @@ jobs:
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           FORCE_CONTENT_TYPE: ${{ github.event.inputs.content_type || 'auto' }}
         run: |
-          python -u scripts/generate_daily.py
-          if [ -f out/latest_episode.txt ]; then
-            EP_FILE=$(cat out/latest_episode.txt)
-            echo "EP_FILE=$EP_FILE" >> $GITHUB_OUTPUT
-            echo "EP_NAME=$(basename "$EP_FILE" .json)" >> $GITHUB_OUTPUT
-          else
-            echo "❌ فشل توليد المقطع اليومي"
-            exit 1
+          USE_CACHE=0
+          if [ -s out/latest_episode.txt ]; then
+            CACHED_EP=$(cat out/latest_episode.txt)
+            CACHED_NAME=$(basename "$CACHED_EP" .json)
+            if [ -s "$CACHED_EP" ]; then
+              if [ "$FORCE_CONTENT_TYPE" = "auto" ] || [[ "$CACHED_NAME" == daily-${FORCE_CONTENT_TYPE}-* ]]; then
+                USE_CACHE=1
+                echo "♻️ استعادة الحلقة من الكاش (تخطي التوليد): $CACHED_NAME"
+                echo "EP_FILE=$CACHED_EP" >> $GITHUB_OUTPUT
+                echo "EP_NAME=$CACHED_NAME" >> $GITHUB_OUTPUT
+              else
+                echo "🧹 النوع المطلوب ($FORCE_CONTENT_TYPE) مختلف عن الكاش ($CACHED_NAME) — تنظيف الكاش والبدء بجديد."
+                rm -rf out videos data/daily/generated
+              fi
+            fi
+          fi
+
+          if [ "$USE_CACHE" -eq 0 ]; then
+            python -u scripts/generate_daily.py
+            if [ -f out/latest_episode.txt ]; then
+              EP_FILE=$(cat out/latest_episode.txt)
+              echo "EP_FILE=$EP_FILE" >> $GITHUB_OUTPUT
+              echo "EP_NAME=$(basename "$EP_FILE" .json)" >> $GITHUB_OUTPUT
+            else
+              echo "❌ فشل توليد المقطع اليومي"
+              exit 1
+            fi
           fi
 
       - name: Build Audio (Single Version + 100% Tone RVC)
@@ -236,7 +274,10 @@ jobs:
           EP_FILE: ${{ steps.gen.outputs.EP_FILE }}
           EP_NAME: ${{ steps.gen.outputs.EP_NAME }}
         run: |
-          PYTHONPATH=scripts python -u - <<'PY_AUD'
+          if [ -f out/.tts_done ] && [ -s "out/${EP_NAME}_social_dry.mp3" ] && [ -s "out/${EP_NAME}_social_dry_meta.json" ]; then
+            echo "♻️ الصوت الأساسي (TTS) موجود في الكاش — تخطي إعادة التوليد!"
+          else
+            PYTHONPATH=scripts python -u - <<'PY_AUD'
           import os, pathlib, sys
           ep = os.environ["EP_FILE"]
           nm = os.environ["EP_NAME"]
@@ -245,14 +286,28 @@ jobs:
           sys.argv = ["scripts/story_audio.py", ep, f"out/{nm}_yt.mp3", f"out/{nm}_social.mp3", "--mode", "social"]
           exec(compile(src, "scripts/story_audio.py", "exec"), {"__name__": "__main__", "__file__": "scripts/story_audio.py"})
           PY_AUD
+            cp -f "out/${EP_NAME}_social.mp3" "out/${EP_NAME}_social_dry.mp3"
+            cp -f "out/${EP_NAME}_social_meta.json" "out/${EP_NAME}_social_dry_meta.json"
+            touch out/.tts_done
+            rm -f out/.rvc_done videos/.vid_done
+          fi
 
-          if [ "$FORCE_RVC_VOICE" != "off" ]; then
+          if [ "$FORCE_RVC_VOICE" = "off" ]; then
+            cp -f "out/${EP_NAME}_social_dry.mp3" "out/${EP_NAME}_social.mp3"
+            cp -f "out/${EP_NAME}_social_dry_meta.json" "out/${EP_NAME}_social_meta.json"
+          elif [ -f out/.rvc_done ] && [ "$(cat out/.rvc_done)" = "$FORCE_RVC_VOICE" ] && [ -s "out/${EP_NAME}_social.mp3" ] && [ -s "out/${EP_NAME}_social_meta.json" ]; then
+            echo "♻️ تحويل RVC ($FORCE_RVC_VOICE) موجود في الكاش — تخطي إعادة التحويل!"
+          else
             echo "🎭 تطبيق البصمات الذكية حسب النبرة (نسبة 100% | الخيار: $FORCE_RVC_VOICE)..."
+            cp -f "out/${EP_NAME}_social_dry.mp3" "out/${EP_NAME}_social.mp3"
+            cp -f "out/${EP_NAME}_social_dry_meta.json" "out/${EP_NAME}_social_meta.json"
             python -u scripts/apply_rvc_to_quran.py \
-              "out/${{ steps.gen.outputs.EP_NAME }}_social.mp3" \
-              "out/${{ steps.gen.outputs.EP_NAME }}_social_meta.json" \
-              "out/${{ steps.gen.outputs.EP_NAME }}_social_rvc.mp3"
-            mv -f "out/${{ steps.gen.outputs.EP_NAME }}_social_rvc.mp3" "out/${{ steps.gen.outputs.EP_NAME }}_social.mp3"
+              "out/${EP_NAME}_social.mp3" \
+              "out/${EP_NAME}_social_meta.json" \
+              "out/${EP_NAME}_social_rvc.mp3"
+            mv -f "out/${EP_NAME}_social_rvc.mp3" "out/${EP_NAME}_social.mp3"
+            echo "$FORCE_RVC_VOICE" > out/.rvc_done
+            rm -f videos/.vid_done
           fi
 
       - name: Build Video (Single Version)
@@ -270,15 +325,21 @@ jobs:
           ENABLE_8D_PARTICLES: "0"
           SHOW_RECITER_NAME: "0"
           ENABLE_MOVING_WATERMARK: "1"
+          EP_NAME: ${{ steps.gen.outputs.EP_NAME }}
         run: |
           mkdir -p videos
-          rm -rf /tmp/story_media_cache
-          python -u scripts/story_video.py \
-            "out/${{ steps.gen.outputs.EP_NAME }}_social_meta.json" \
-            "out/${{ steps.gen.outputs.EP_NAME }}_social.mp3" \
-            "videos/${{ steps.gen.outputs.EP_NAME }}_social.mp4" \
-            "social"
-          rm -rf /tmp/story_media_cache
+          if [ -f videos/.vid_done ] && [ -s "videos/${EP_NAME}_social.mp4" ]; then
+            echo "♻️ الفيديو جاهز مسبقاً في الكاش — تخطي إعادة الرندر!"
+          else
+            rm -rf /tmp/story_media_cache
+            python -u scripts/story_video.py \
+              "out/${EP_NAME}_social_meta.json" \
+              "out/${EP_NAME}_social.mp3" \
+              "videos/${EP_NAME}_social.mp4" \
+              "social"
+            rm -rf /tmp/story_media_cache
+            touch videos/.vid_done
+          fi
 
       - name: Upload to Telegram
         id: tg
@@ -310,6 +371,16 @@ jobs:
             -F "supports_streaming=true")
 
           python -c "import json, sys; d=json.loads(sys.argv[1]); assert d.get('ok'), f'Telegram Error: {d}'; print('✅ تم الرفع:', d['result']['message_id'])" "$RESP"
+
+      - name: "💾 حفظ الكاش عند الفشل (لعدم إعادة التشغيل من الصفر)"
+        if: always() && steps.check_schedule.outputs.should_run == 'true' && steps.tg.outcome != 'success' && steps.gen.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            out
+            data/daily/generated
+            videos
+          key: daily-work-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: "🗄️ أرشفة في قناة تلجرام (اختياري)"
         if: steps.check_schedule.outputs.should_run == 'true' && steps.tg.outcome == 'success' && env.CHANNEL_ID != ''
@@ -361,6 +432,9 @@ jobs:
 
       - name: Cleanup and Save State
         if: steps.check_schedule.outputs.should_run == 'true' && steps.tg.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
+          GITHUB_REPO: ${{ github.repository }}
         run: |
           python - << 'PY'
           import datetime, json
@@ -373,6 +447,11 @@ jobs:
           PY
 
           rm -rf videos out data/daily/generated data/libraries rvc
+
+          echo "🧹 حذف كاش الحلقات المؤقت بعد نجاح الرفع..."
+          for cid in $(gh cache list --repo "$GITHUB_REPO" --key "daily-work-" --limit 100 --json id --jq '.[].id'); do
+            gh cache delete "$cid" --repo "$GITHUB_REPO" || true
+          done
 
           git config --global http.version HTTP/1.1
           git config user.name "github-actions[bot]"
