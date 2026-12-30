@@ -134,7 +134,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
         run: |
-          pip install -q "setuptools<70" wheel python-dotenv
+          pip install -q "setuptools<70" wheel python-dotenv av
           pip install -q torch==2.5.0 torchvision==0.20.0 torchaudio==2.5.0 --index-url https://download.pytorch.org/whl/cpu
           pip install -q scipy librosa==0.10.2 soundfile "omegaconf<2.1" "hydra-core<1.1" faiss-cpu==1.7.3 praat-parselmouth pyworld torchcrepe ffmpeg-python fairseq==0.12.2
 
@@ -147,6 +147,7 @@ jobs:
           p = Path("infer/lib/audio.py")
           if p.exists():
               txt = p.read_text(encoding="utf-8", errors="ignore")
+              txt = txt.replace("import av", "av = None")
               txt = txt.replace('av.open(i, "rb")', 'av.open(i, "r")').replace('av.open(o, "wb"', 'av.open(o, "w"')
               lines = [
                   "",
