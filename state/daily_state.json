@@ -1,8 +1,8 @@
 {
-  "run_count": 34,
+  "run_count": 35,
   "adhkar_slot_idx": 2,
   "adhkar_vis_idx": 4,
-  "last_cta_idx": 15,
+  "last_cta_idx": 13,
   "used_ids": {
     "fiqh": [
       "binbaz-17232",
@@ -30,7 +30,8 @@
       "ayah-027-057",
       "ayah-006-033",
       "ayah-036-038",
-      "ayah-044-037"
+      "ayah-044-037",
+      "ayah-022-046"
     ],
     "adhkar": [
       "adhkar-sabah-0024",
@@ -54,5 +55,5 @@
       "dua-sakinah-anxiety"
     ]
   },
-  "last_publish_utc": "2026-12-30 04:43"
+  "last_publish_utc": "2026-12-30 06:26"
 }
