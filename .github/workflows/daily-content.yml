@@ -283,6 +283,8 @@ jobs:
           nm = os.environ["EP_NAME"]
           src = pathlib.Path("scripts/story_audio.py").read_text(encoding="utf-8")
           src = src.replace("if apply_mosque_reverb(norm_24k, rvc_wav):", "if False:")
+          src = src.replace("timeout: int = 75", "timeout: int = 28")
+          src = src.replace("elif r.status_code in (403, 404):", "elif r.status_code in (403, 404, 503):")
           sys.argv = ["scripts/story_audio.py", ep, f"out/{nm}_yt.mp3", f"out/{nm}_social.mp3", "--mode", "social"]
           exec(compile(src, "scripts/story_audio.py", "exec"), {"__name__": "__main__", "__file__": "scripts/story_audio.py"})
           PY_AUD
@@ -310,7 +312,7 @@ jobs:
             rm -f videos/.vid_done
           fi
 
-      - name: Build Video (Single Version)
+      - name: Build Video (Single Version - HD Magical Nature)
         id: vid_soc
         if: steps.check_schedule.outputs.should_run == 'true' && steps.aud.outcome == 'success'
         env:
@@ -320,11 +322,15 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           SHARE_EPISODE_MEDIA: "1"
           CINEMA_ANIME_MODE: "0"
-          USE_ISLAMIC_CARDS: "1"
+          USE_ISLAMIC_CARDS: "0"
           ENABLE_8D_RAYS: "0"
           ENABLE_8D_PARTICLES: "0"
           SHOW_RECITER_NAME: "0"
           ENABLE_MOVING_WATERMARK: "1"
+          VIDEO_FPS: "24"
+          FINAL_CRF: "23"
+          FINAL_MAXRATE: "900k"
+          FINAL_BUFSIZE: "1800k"
           EP_NAME: ${{ steps.gen.outputs.EP_NAME }}
         run: |
           mkdir -p videos
@@ -359,7 +365,7 @@ jobs:
           echo "📹 $VIDEO_PATH ($(awk "BEGIN {printf \"%.1f\", $SIZE/1048576}") MB)"
           if [ $((SIZE / 1024 / 1024)) -gt 45 ]; then
             COMPRESSED="videos/${EP_NAME}_social_tg.mp4"
-            ffmpeg -y -i "$VIDEO_PATH" -vf "scale=720:-2" -c:v libx264 -crf 23 -maxrate 800k -bufsize 1600k -preset medium -c:a aac -ac 1 -b:a 48k -movflags +faststart "$COMPRESSED"
+            ffmpeg -y -i "$VIDEO_PATH" -vf "scale=720:-2" -c:v libx264 -crf 24 -maxrate 800k -bufsize 1600k -preset medium -c:a aac -ac 1 -b:a 48k -movflags +faststart "$COMPRESSED"
             UPLOAD_FILE="$COMPRESSED"
           fi
 
