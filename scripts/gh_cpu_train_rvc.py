@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-"""scripts/gh_cpu_train_rvc.py — تدريب صوت RVC v2 (48kHz) على CPU في GitHub Actions مع حفظ دوري."""
+"""scripts/gh_cpu_train_rvc.py — تدريب صوت RVC v2 (48kHz) على CPU في GitHub Actions مع حماية الوقت."""
 import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
+import time
 import zipfile
 from pathlib import Path
 import numpy as np
 import faiss
-from scipy.io import wavfile
 
 
 def sh(cmd: str, cwd: Path | None = None, check: bool = True):
@@ -18,20 +19,6 @@ def sh(cmd: str, cwd: Path | None = None, check: bool = True):
     p = subprocess.run(cmd, shell=True, cwd=str(cwd) if cwd else None, text=True)
     if check and p.returncode != 0:
         raise RuntimeError(f"Command failed ({p.returncode}): {cmd}")
-
-
-def write_rvc_wav(src: Path, dst: Path, sr: int):
-    """يحول الصوت إلى float32 أحادي مطبّع في [-1, 1] كما يتوقعه RVC 2.2.231006."""
-    out = subprocess.run(
-        ["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-ar", str(sr), "-ac", "1", "-f", "f32le", "pipe:1"],
-        capture_output=True,
-        check=True,
-    ).stdout
-    arr = np.frombuffer(out, np.float32).copy()
-    mx = float(np.abs(arr).max()) if arr.size else 0.0
-    if mx > 0:
-        arr = arr / mx * 0.95 if mx > 1.0 else (arr / mx * (0.95 * 0.8)) + (0.2 * arr)
-    wavfile.write(str(dst), sr, arr.astype(np.float32))
 
 
 def patch_rvc_for_cpu(rvc: Path):
@@ -84,11 +71,34 @@ def load_audio(file, sr):
             pyf.write_text(txt, encoding="utf-8")
 
 
+def run_train_with_guard(cmd: str, cwd: Path, max_wait_sec: int):
+    """يشغّل train.py ويوقفه بلطف قبل انتهاء المهلة ليحفظ آخر وزن ويرفعه."""
+    print(f"\n$ {cmd}  [حماية الوقت: {max_wait_sec // 60} دقيقة]", flush=True)
+    proc = subprocess.Popen(cmd, shell=True, cwd=str(cwd), start_new_session=True)
+    try:
+        rc = proc.wait(timeout=max_wait_sec)
+        if rc != 0:
+            raise RuntimeError(f"Training failed ({rc}): {cmd}")
+    except subprocess.TimeoutExpired:
+        print("\n⏱️ اقتربت مهلة GitHub — إيقاف التدريب بلطف لأخذ آخر نسخة محفوظة ورفعها...", flush=True)
+        try:
+            os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+            proc.wait(timeout=10)
+        except Exception:
+            try:
+                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+            except Exception:
+                pass
+
+
 def main():
     if len(sys.argv) < 2:
-        raise SystemExit("Usage: python gh_cpu_train_rvc.py <alnilam|orus|algieba|charon>")
+        raise SystemExit("Usage: python gh_cpu_train_rvc.py <slug>")
+    t_start = time.monotonic()
     slug = sys.argv[1].strip().lower()
-    epochs = int(os.getenv("RVC_TRAIN_EPOCHS", "25"))
+    epochs = int(os.getenv("RVC_TRAIN_EPOCHS", "20"))
+    max_job_min = int(os.getenv("RVC_MAX_JOB_MINUTES", "318"))
+    repo = os.getenv("GITHUB_REPOSITORY", "qamarsyria/malak-factory")
 
     work = Path("/tmp/rvc_cpu_work")
     shutil.rmtree(work, ignore_errors=True)
@@ -96,7 +106,7 @@ def main():
 
     ds_zip = work / "datasets.zip"
     ds_dir = work / "ds"
-    sh(f"wget -q https://github.com/qamarsyria/malak-factory/releases/download/temp-rvc-ds/datasets.zip -O {ds_zip}")
+    sh(f"wget --tries=3 --timeout=30 -q https://github.com/{repo}/releases/download/temp-rvc-ds/datasets.zip -O {ds_zip}")
     with zipfile.ZipFile(ds_zip, "r") as zf:
         zf.extractall(ds_dir)
 
@@ -111,10 +121,10 @@ def main():
     (rvc / "assets" / "hubert").mkdir(parents=True, exist_ok=True)
     (rvc / "assets" / "rmvpe").mkdir(parents=True, exist_ok=True)
     (rvc / "assets" / "pretrained_v2").mkdir(parents=True, exist_ok=True)
-    sh(f"wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base.pt -O {rvc}/assets/hubert/hubert_base.pt")
-    sh(f"wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/rmvpe.pt -O {rvc}/assets/rmvpe/rmvpe.pt")
-    sh(f"wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/pretrained_v2/f0G48k.pth -O {rvc}/assets/pretrained_v2/f0G48k.pth")
-    sh(f"wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/pretrained_v2/f0D48k.pth -O {rvc}/assets/pretrained_v2/f0D48k.pth")
+    sh(f"wget --tries=3 -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base.pt -O {rvc}/assets/hubert/hubert_base.pt")
+    sh(f"wget --tries=3 -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/rmvpe.pt -O {rvc}/assets/rmvpe/rmvpe.pt")
+    sh(f"wget --tries=3 -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/pretrained_v2/f0G48k.pth -O {rvc}/assets/pretrained_v2/f0G48k.pth")
+    sh(f"wget --tries=3 -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/pretrained_v2/f0D48k.pth -O {rvc}/assets/pretrained_v2/f0D48k.pth")
     shutil.copy2(rvc / "assets/rmvpe/rmvpe.pt", rvc / "rmvpe.pt")
     shutil.copy2(rvc / "assets/hubert/hubert_base.pt", rvc / "hubert_base.pt")
 
@@ -129,12 +139,21 @@ def main():
     gt.mkdir(parents=True, exist_ok=True)
     w16.mkdir(parents=True, exist_ok=True)
 
+    from scipy.io import wavfile
     wav_files = sorted(v_dir.glob("*.wav"))
     print(f"🎙️ تجهيز {len(wav_files)} مقطع لصوت {slug}...", flush=True)
     for i, wf in enumerate(wav_files):
         nm = f"0_{i:04d}"
-        write_rvc_wav(wf, gt / f"{nm}.wav", 48000)
-        write_rvc_wav(wf, w16 / f"{nm}.wav", 16000)
+        for sr, out_d in ((48000, gt), (16000, w16)):
+            raw_b = subprocess.run(
+                ["ffmpeg", "-y", "-loglevel", "error", "-i", str(wf), "-ar", str(sr), "-ac", "1", "-f", "f32le", "pipe:1"],
+                capture_output=True, check=True,
+            ).stdout
+            arr = np.frombuffer(raw_b, np.float32).copy()
+            mx = float(np.abs(arr).max()) if arr.size else 0.0
+            if mx > 0:
+                arr = arr / mx * 0.95 if mx > 1.0 else (arr / mx * (0.95 * 0.8)) + (0.2 * arr)
+            wavfile.write(str(out_d / f"{nm}.wav"), sr, arr.astype(np.float32))
 
     sh(f"{sys.executable} infer/modules/train/extract/extract_f0_rmvpe.py 1 0 0 {exp} False", cwd=rvc)
     sh(f"{sys.executable} infer/modules/train/extract_feature_print.py cpu 1 0 0 {exp} v2 False", cwd=rvc)
@@ -152,19 +171,21 @@ def main():
     cfg_data["train"]["fp16_run"] = False
     (exp / "config.json").write_text(json.dumps(cfg_data, indent=2), encoding="utf-8")
 
-    print(f"🔥 بدء تدريب {slug} ({epochs} epoch على 4-Core CPU)...", flush=True)
-    sh(
+    remaining_sec = max(600, int(max_job_min * 60 - (time.monotonic() - t_start)))
+    print(f"🔥 بدء تدريب {slug} ({epochs} epoch | حفظ كل 3 epoch)...", flush=True)
+    train_cmd = (
         f"{sys.executable} infer/modules/train/train.py -e {slug} -sr 48k -f0 1 -bs 4 -g 0 "
-        f"-te {epochs} -se 5 -pg assets/pretrained_v2/f0G48k.pth -pd assets/pretrained_v2/f0D48k.pth "
-        f"-l 1 -c 0 -sw 1 -v v2",
-        cwd=rvc,
+        f"-te {epochs} -se 3 -pg assets/pretrained_v2/f0G48k.pth -pd assets/pretrained_v2/f0D48k.pth "
+        f"-l 1 -c 0 -sw 1 -v v2"
     )
+    run_train_with_guard(train_cmd, cwd=rvc, max_wait_sec=remaining_sec)
 
     out_dir = Path("trained_out")
     out_dir.mkdir(parents=True, exist_ok=True)
     w_cands = sorted((rvc / "assets/weights").glob(f"{slug}*.pth"), key=lambda p: p.stat().st_mtime)
     if not w_cands:
         raise RuntimeError(f"❌ لم يتم توليد ملف .pth لـ {slug}")
+    print(f"📦 اعتماد أحدث وزن محفوظ: {w_cands[-1].name}", flush=True)
     shutil.copy2(w_cands[-1], out_dir / f"g_{slug}.pth")
 
     npys = [np.load(str(p)) for p in sorted(ft.glob("*.npy"))]
