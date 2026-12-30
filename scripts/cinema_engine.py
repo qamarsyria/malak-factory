@@ -2329,8 +2329,11 @@ def _call_gemini_image(prompt: str, out_path: Path) -> bool:
 
 
 def _call_zerogpu_image(prompt: str, neg_prompt: str, seed: int, out_path: Path) -> bool:
-    if not _ensure_gradio_available() or _RUNTIME_STATE["zerogpu_exhausted"]:
+    if not _ensure_gradio_available():
         return False
+    with _STATE_LOCK:
+        if _RUNTIME_STATE["zerogpu_exhausted"]:
+            return False
 
     tok_candidates = _get_hf_tokens_pool() + [None]
     for tok in tok_candidates:
@@ -2992,14 +2995,15 @@ def try_upgrade_hero_i2v(
                 attempts_for_shot >= max_attempts_per_shot
                 or _RUNTIME_STATE["i2v_disabled"]
                 or _RUNTIME_STATE["zerogpu_exhausted"]
-                or space_id in _RUNTIME_STATE["bad_spaces"]
             ):
-                if _RUNTIME_STATE["i2v_disabled"] or _RUNTIME_STATE["zerogpu_exhausted"] or attempts_for_shot >= max_attempts_per_shot:
-                    break
+                break
+            if space_id in _RUNTIME_STATE["bad_spaces"]:
                 continue
 
         tok_candidates = _get_hf_tokens_pool() + [None]
         for tok in tok_candidates:
+            if attempts_for_shot >= max_attempts_per_shot:
+                break
             with _STATE_LOCK:
                 if _RUNTIME_STATE["i2v_disabled"] or _RUNTIME_STATE["zerogpu_exhausted"]:
                     break
@@ -3661,4 +3665,112 @@ def _render_seamless_sfx_span(smp: Path, dur: float, gain: float, out_wav: Path)
     fade_io = f"afade=t=in:st=0:d=0.30:curve=hsin,afade=t=out:st={max(0.0, dur - 0.35):.3f}:d=0.35:curve=hsin"
     if d_smp >= dur + 0.10:
         subprocess.run(
-            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(smp), "-t", f"{dur:.3f}", "-af", f"volume={gain:.2f},{fade_io},aresample=24
+            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(smp), "-t", f"{dur:.3f}", "-af", f"volume={gain:.2f},{fade_io},aresample=24000,aformat=channel_layouts=mono", str(out_wav)],
+            check=True, capture_output=True, timeout=30,
+        )
+        return
+    cf = min(0.45, max(0.15, d_smp * 0.15))
+    reps = min(26, max(2, math.ceil((dur + 0.8) / max(0.8, d_smp - cf))))
+    in_args = [a for _ in range(reps) for a in ("-i", str(smp))]
+    fc_parts, prev = [], "[0:a]"
+    for k in range(1, reps):
+        nxt = f"[cf{k}]" if k < reps - 1 else "[joined]"
+        fc_parts.append(f"{prev}[{k}:a]acrossfade=d={cf:.2f}:c1=tri:c2=tri{nxt};")
+        prev = f"[cf{k}]"
+    fc_parts.append(f"[joined]atrim=0:{dur:.3f},asetpts=PTS-STARTPTS,volume={gain:.2f},{fade_io},aresample=24000,aformat=channel_layouts=mono[out]")
+    subprocess.run(
+        ["ffmpeg", "-y", "-loglevel", "error", *in_args, "-filter_complex", "".join(fc_parts), "-map", "[out]", str(out_wav)],
+        check=True, capture_output=True, timeout=45,
+    )
+
+
+def build_halal_ambient_mix(meta: dict, plan: dict, voice_audio_path: str, work_dir: Path) -> str:
+    if os.getenv("ENABLE_HALAL_SFX", "1") != "1":
+        return voice_audio_path
+    try:
+        total_dur = _get_vid_dur(Path(voice_audio_path))
+        if total_dur <= 1.0:
+            return voice_audio_path
+
+        enable_quran_sfx = os.getenv("ENABLE_QURAN_SFX", "1") == "1"
+        sfx_cache_dir = _cache_root() / f"sfx_{plan['plan_key']}"
+        sfx_cache_dir.mkdir(parents=True, exist_ok=True)
+
+        spans: list[dict] = []
+        for seg_idx, seg in enumerate(meta.get("segments", [])):
+            stype = seg.get("type", "")
+            is_card = stype in ("cta", "outro", "hadith", "fiqh", "adhkar", "dua")
+            is_quran = (stype == "quran")
+            for c_idx, chunk in enumerate(seg.get("chunks", [])):
+                c_dur = float(chunk.get("duration", 0))
+                if c_dur <= 0:
+                    continue
+                shots = plan["chunks"].get(f"{seg_idx}_{c_idx}", [])
+                if not shots:
+                    shots = [{"duration": c_dur, "sfx_type": "none", "prompt_en": "", "_has_real_motion": False}]
+                for sh in shots:
+                    sd = float(sh.get("duration", c_dur / len(shots)))
+                    has_motion = bool(sh.get("_has_real_motion", True))
+                    if is_card or (is_quran and not enable_quran_sfx) or (not has_motion):
+                        ap = "none"
+                    else:
+                        ap = _normalize_sfx_profile(str(sh.get("sfx_type") or "none"), sh.get("mood", ""))
+                    vol = 0.12 if is_quran else 0.09
+                    if spans and spans[-1]["ap"] == ap and abs(spans[-1]["vol"] - vol) < 0.01 and (spans[-1]["dur"] + sd) <= 28.0:
+                        spans[-1]["dur"] += sd
+                    else:
+                        spans.append({"ap": ap, "dur": sd, "vol": vol, "brief": str(sh.get("prompt_en", ""))[:120]})
+
+        if not spans:
+            return voice_audio_path
+
+        diff_t = total_dur - sum(sp["dur"] for sp in spans)
+        if spans:
+            spans[-1]["dur"] = max(0.3, spans[-1]["dur"] + diff_t)
+
+        wavs: list[Path] = []
+        active_spans = 0
+        with _SFX_LOCK:
+            for i, sp in enumerate(spans):
+                dur, ap, vol = sp["dur"], sp["ap"], sp["vol"]
+                out_w = work_dir / f"sfx_span_{i}.wav"
+                smp = _fetch_sfx_sample(ap, sp["brief"], work_dir, sfx_cache_dir) if ap != "none" else None
+                if smp and smp.exists():
+                    active_spans += 1
+                    gain = SFX_PROFILES[ap].get("gain", 1.0) * vol
+                    _render_seamless_sfx_span(smp, dur, gain, out_w)
+                else:
+                    subprocess.run(
+                        ["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"anullsrc=r=24000:cl=mono:d={dur:.3f}", str(out_w)],
+                        check=True, capture_output=True, timeout=20,
+                    )
+                wavs.append(out_w)
+
+        if active_spans == 0:
+            print("   🔇 لا توجد مشاهد بصوت نشط — الحفاظ على الصوت الصافي.", flush=True)
+            return voice_audio_path
+
+        full_sfx = work_dir / "halal_natural_sfx_full.wav"
+        concat_txt = work_dir / "sfx_concat.txt"
+        concat_txt.write_text("\n".join(f"file '{w.resolve()}'" for w in wavs), encoding="utf-8")
+        subprocess.run(
+            ["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(concat_txt), "-t", f"{total_dur:.3f}", "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(full_sfx)],
+            check=True, capture_output=True, timeout=60,
+        )
+
+        mixed_wav = work_dir / "voice_plus_natural_sfx.wav"
+        fc = (
+            "[0:a]loudnorm=I=-16:TP=-2.0:LRA=11,aresample=24000,aformat=channel_layouts=mono[v];"
+            "[1:a]highpass=f=100,lowpass=f=4800,equalizer=f=2000:t=q:w=1.2:g=-4.5,aresample=24000,aformat=channel_layouts=mono[s];"
+            "[v][s]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[aout]"
+        )
+        subprocess.run(
+            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(voice_audio_path), "-i", str(full_sfx), "-filter_complex", fc, "-map", "[aout]", "-t", f"{total_dur:.3f}", "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(mixed_wav)],
+            check=True, capture_output=True, timeout=120,
+        )
+        if mixed_wav.exists() and mixed_wav.stat().st_size > 15000:
+            print(f"   🔊✅ تم مزج المؤثرات الطبيعية الخفيفة بنجاح ({active_spans}/{len(spans)} مقطعاً نشطاً).", flush=True)
+            return str(mixed_wav)
+    except Exception as e:
+        print(f"   ⚠️ تعذر خلط المؤثر الطبيعي (سيبقى الصوت الصافي): {str(e)[:90]}", flush=True)
+    return voice_audio_path
