@@ -4,7 +4,7 @@ scripts/fx_8d.py
 ================
 محرك العمق ثلاثي الأبعاد 3D المجاني 100% (يعمل على CPU):
 - يستخدم Depth Anything V2 Small (ONNX) لفصل المشهد إلى 3 طبقات عمق + Inpainting.
-- للخلفيات والقصص: حركة كاميرا ناعمة بثلاثية أبعاد حقيقية (Parallax + Rack Focus لطيف) بدون أشعة محروقة وبدون تشويش يضخّم حجم الفيديو.
+- للخلفيات والقصص: حركة كاميرا 3D حقيقية واضحة وسينمائية (Parallax واضح + Zoom + Rack Focus + يراعات/جزيئات نور + أشعة شمس) لمنع مظهر الصور الثابتة تماماً.
 - للدفاتر الصوفية (is_notebook=True): يحفظ حدة النص 100% بدون أشعة أو دوران أو جزيئات لتقليل حجم الفيديو لأدنى حد ممكن.
 """
 
@@ -26,7 +26,6 @@ _DEPTH_LOCK = threading.Lock()
 _DEPTH_SESS = None
 _DEPTH_FAILED = False
 
-# تفعيل الأشعة أو الجزيئات فقط إذا طُلب صراحةً عبر متغير بيئة (مطفأة افتراضياً لصفاء النص وصغر الحجم)
 ENABLE_8D_RAYS = os.getenv("ENABLE_8D_RAYS", "0") == "1"
 ENABLE_8D_PARTICLES = os.getenv("ENABLE_8D_PARTICLES", "0") == "1"
 
@@ -191,25 +190,25 @@ _MOODS_8D = {
         "contrast": 1.04,
         "saturation": 1.08,
         "ray_color": (165, 200, 255),
-        "ray_strength": 0.05,
-        "p_back": (175, 205, 255),
-        "p_front": (195, 185, 255),
+        "ray_strength": 0.11,
+        "p_back": (175, 215, 255),
+        "p_front": (200, 235, 255),
     },
     "spiritual_noor": {
         "tint_bgr": (3, 4, 6),
         "contrast": 1.04,
         "saturation": 1.06,
         "ray_color": (140, 215, 250),
-        "ray_strength": 0.05,
+        "ray_strength": 0.11,
         "p_back": (150, 220, 255),
-        "p_front": (185, 235, 255),
+        "p_front": (185, 240, 255),
     },
     "cosmic_awe": {
         "tint_bgr": (8, 3, -4),
         "contrast": 1.07,
         "saturation": 1.08,
         "ray_color": (135, 200, 255),
-        "ray_strength": 0.04,
+        "ray_strength": 0.09,
         "p_back": (145, 210, 255),
         "p_front": (180, 230, 255),
     },
@@ -218,7 +217,7 @@ _MOODS_8D = {
         "contrast": 1.09,
         "saturation": 1.04,
         "ray_color": (210, 215, 230),
-        "ray_strength": 0.03,
+        "ray_strength": 0.08,
         "p_back": (220, 228, 240),
         "p_front": (235, 240, 248),
     },
@@ -227,7 +226,7 @@ _MOODS_8D = {
         "contrast": 1.05,
         "saturation": 1.08,
         "ray_color": (120, 195, 255),
-        "ray_strength": 0.04,
+        "ray_strength": 0.10,
         "p_back": (140, 205, 255),
         "p_front": (170, 220, 255),
     },
@@ -236,18 +235,27 @@ _MOODS_8D = {
         "contrast": 1.04,
         "saturation": 1.06,
         "ray_color": (140, 215, 245),
-        "ray_strength": 0.04,
-        "p_back": (160, 225, 255),
-        "p_front": (190, 235, 255),
+        "ray_strength": 0.11,
+        "p_back": (160, 230, 255),
+        "p_front": (195, 245, 255),
     },
     "sacred_heritage": {
         "tint_bgr": (-3, 3, 6),
         "contrast": 1.05,
         "saturation": 1.09,
         "ray_color": (130, 205, 255),
-        "ray_strength": 0.04,
+        "ray_strength": 0.10,
         "p_back": (145, 215, 255),
         "p_front": (175, 225, 255),
+    },
+    "wrath_torment": {
+        "tint_bgr": (-8, -2, 14),
+        "contrast": 1.08,
+        "saturation": 1.12,
+        "ray_color": (80, 145, 255),
+        "ray_strength": 0.09,
+        "p_back": (90, 160, 255),
+        "p_front": (120, 195, 255),
     },
 }
 
@@ -263,7 +271,7 @@ def _init_3d_particles(kind: str, W: int, H: int, seed: int):
     rng = np.random.default_rng(seed)
 
     if kind == "rain":
-        n_back, n_front = 40, 20
+        n_back, n_front = 48, 24
         return {
             "kind": "rain",
             "bx": rng.uniform(0, W, n_back), "by": rng.uniform(0, H, n_back),
@@ -274,20 +282,20 @@ def _init_3d_particles(kind: str, W: int, H: int, seed: int):
             "flen": rng.uniform(18, 28, n_front),
         }
 
-    n_back = 10
-    n_front = 4
+    n_back = 26
+    n_front = 10
     vy_sign = 1.0 if kind == "snow" else -1.0
     return {
         "kind": kind,
         "bx": rng.uniform(0, W, n_back), "by": rng.uniform(0, H, n_back),
-        "bvy": vy_sign * rng.uniform(0.18, 0.45, n_back),
-        "bvx": rng.uniform(-0.15, 0.15, n_back),
-        "brad": rng.integers(1, 3, n_back),
+        "bvy": vy_sign * rng.uniform(0.45, 0.95, n_back),
+        "bvx": rng.uniform(-0.35, 0.35, n_back),
+        "brad": rng.integers(2, 4, n_back),
         "bph": rng.uniform(0, 6.28, n_back),
         "fx": rng.uniform(0, W, n_front), "fy": rng.uniform(0, H, n_front),
-        "fvy": vy_sign * rng.uniform(0.35, 0.80, n_front),
-        "fvx": rng.uniform(-0.25, 0.25, n_front),
-        "frad": rng.integers(4, 9, n_front),
+        "fvy": vy_sign * rng.uniform(0.85, 1.55, n_front),
+        "fvx": rng.uniform(-0.55, 0.55, n_front),
+        "frad": rng.integers(5, 11, n_front),
         "fph": rng.uniform(0, 6.28, n_front),
     }
 
@@ -301,7 +309,7 @@ def _draw_particle_layer(frame_bgr, pstate: dict, layer: str, f_idx: int, W: int
         pstate[px_k] = (pstate[px_k] + pstate[vx_k]) % W
         pstate[py_k] = (pstate[py_k] + pstate[vy_k]) % H
         thick = 1 if layer == "back" else 2
-        blend = 0.12 if layer == "back" else 0.16
+        blend = 0.16 if layer == "back" else 0.22
         for i in range(len(pstate[px_k])):
             x0, y0 = int(pstate[px_k][i]), int(pstate[py_k][i])
             x1, y1 = int(x0 + pstate[vx_k][i] * 1.4), int(y0 + pstate[ln_k][i])
@@ -313,19 +321,19 @@ def _draw_particle_layer(frame_bgr, pstate: dict, layer: str, f_idx: int, W: int
         if layer == "back"
         else ("fx", "fy", "fvx", "fvy", "frad", "fph")
     )
-    pstate[px_k] = (pstate[px_k] + pstate[vx_k] + 0.20 * np.sin(f_idx * 0.04 + pstate[ph_k])) % W
+    pstate[px_k] = (pstate[px_k] + pstate[vx_k] + 0.35 * np.sin(f_idx * 0.05 + pstate[ph_k])) % W
     pstate[py_k] = (pstate[py_k] + pstate[vy_k]) % H
 
     if layer == "back":
         for i in range(len(pstate[px_k])):
             cv2.circle(overlay, (int(pstate[px_k][i]), int(pstate[py_k][i])), int(pstate[r_k][i]), col_bgr, -1, cv2.LINE_AA)
-        return cv2.addWeighted(frame_bgr, 0.88, overlay, 0.12, 0)
+        return cv2.addWeighted(frame_bgr, 0.76, overlay, 0.24, 0)
 
     bokeh_layer = np.zeros_like(frame_bgr)
     for i in range(len(pstate[px_k])):
         cv2.circle(bokeh_layer, (int(pstate[px_k][i]), int(pstate[py_k][i])), int(pstate[r_k][i]), col_bgr, -1, cv2.LINE_AA)
-    bokeh_layer = cv2.GaussianBlur(bokeh_layer, (15, 15), 5.0)
-    return cv2.addWeighted(frame_bgr, 1.0, bokeh_layer, 0.16, 0)
+    bokeh_layer = cv2.GaussianBlur(bokeh_layer, (17, 17), 5.5)
+    return cv2.addWeighted(frame_bgr, 1.0, bokeh_layer, 0.34, 0)
 
 
 def render_8d_animation_clip(
@@ -354,7 +362,7 @@ def render_8d_animation_clip(
             subprocess.run(
                 [
                     "ffmpeg", "-y", "-loglevel", "error",
-                    "-loop", "1", "-t", f"{duration:.3f}", "-i", str(clean_png),
+                    "-framerate", str(fps), "-loop", "1", "-t", f"{duration + 0.30:.3f}", "-i", str(clean_png),
                     "-vf", f"fps={fps},format=yuv420p,setsar=1",
                     "-t", f"{duration:.3f}",
                     "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
@@ -426,7 +434,6 @@ def render_8d_animation_clip(
     if ENABLE_8D_RAYS:
         angle_grid = np.arctan2(yy + ph * 0.14, xx - pw * 0.62)
         ray_falloff = np.clip(1.0 - (yy / (ph * 0.86)), 0.0, 1.0) ** 1.65
-        # الإصلاح: ray_col مُطبّع في 0..255 لذا نضربه بـ ray_strength فقط (بدون * 255.0!)
         ray_col = np.array(mood_cfg["ray_color"], dtype=np.float32)
         ray_strength = float(mood_cfg["ray_strength"])
     else:
@@ -449,7 +456,7 @@ def render_8d_animation_clip(
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     assert proc.stdin is not None
 
-    overscan = 1.07
+    overscan = 1.14
     cx, cy = pw * 0.5, ph * 0.5
     dx_base = xx - cx
     dy_base = yy - cy
@@ -457,25 +464,29 @@ def render_8d_animation_clip(
     try:
         for f in range(n_frames):
             t = f / max(1, n_frames - 1)
-            ease = 0.25 * t + 0.75 * (0.5 - 0.5 * math.cos(math.pi * t))
+            ease = 0.30 * t + 0.70 * (0.5 - 0.5 * math.cos(math.pi * t))
 
-            # حركة كاميرا 3D خطية ناعمة (بدون تدوير roll ولا اهتزاز يضخم الضغط)
+            # حركة كاميرا 3D حقيقية واضحة للأمام بدون تدوير مفاجئ
             if move in ("dolly_out", "orbit_out"):
-                z_base = 1.0 + 0.045 * (1.0 - ease)
-                cam_x = -0.015 * math.sin(math.pi * t) * pw
-                cam_y = 0.008 * (ease - 0.5) * ph
+                z_base = 1.0 + 0.115 * (1.0 - ease)
+                cam_x = -0.024 * math.sin(math.pi * t) * pw
+                cam_y = 0.016 * (ease - 0.5) * ph
             elif move in ("truck_left", "orbit_left"):
-                z_base = 1.0 + 0.025 * ease
-                cam_x = 0.020 * (ease - 0.5) * pw
-                cam_y = 0.0
+                z_base = 1.0 + 0.070 * ease
+                cam_x = 0.036 * (ease - 0.5) * pw
+                cam_y = -0.008 * math.sin(math.pi * t) * ph
             elif move in ("truck_right", "orbit_right"):
-                z_base = 1.0 + 0.025 * ease
-                cam_x = -0.020 * (ease - 0.5) * pw
-                cam_y = 0.0
+                z_base = 1.0 + 0.070 * ease
+                cam_x = -0.036 * (ease - 0.5) * pw
+                cam_y = 0.008 * math.sin(math.pi * t) * ph
+            elif move == "tilt_up":
+                z_base = 1.0 + 0.080 * ease
+                cam_x = 0.012 * math.sin(math.pi * t) * pw
+                cam_y = 0.034 * (0.5 - ease) * ph
             else:
-                z_base = 1.0 + 0.045 * ease
-                cam_x = 0.015 * math.sin(math.pi * t) * pw
-                cam_y = 0.010 * (0.5 - ease) * ph
+                z_base = 1.0 + 0.115 * ease
+                cam_x = 0.024 * math.sin(math.pi * t) * pw
+                cam_y = 0.018 * (0.5 - ease) * ph
 
             focus_z = 0.72 - 0.30 * (0.5 - 0.5 * math.cos(math.pi * t))
             bg_dof = min(0.45, abs(focus_z - 0.18) * 0.75)
@@ -492,14 +503,14 @@ def render_8d_animation_clip(
                 my = (cy + dy_base * sc + cam_y * factor).astype(np.float32)
                 return cv2.remap(src, mx, my, interpolation=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT_101)
 
-            w_bg = _warp_layer(bg_src, 0.30).astype(np.float32)
+            w_bg = _warp_layer(bg_src, 0.25).astype(np.float32)
             w_mid = _warp_layer(mid_src, 1.00).astype(np.float32)
-            w_fg = _warp_layer(fg_src, 2.05).astype(np.float32)
+            w_fg = _warp_layer(fg_src, 2.35).astype(np.float32)
 
             a_mid_w = _warp_layer(alpha_mid, 1.00)
             if a_mid_w.ndim == 2:
                 a_mid_w = a_mid_w[..., None]
-            a_fg_w = _warp_layer(alpha_fg, 2.05)
+            a_fg_w = _warp_layer(alpha_fg, 2.35)
             if a_fg_w.ndim == 2:
                 a_fg_w = a_fg_w[..., None]
 
@@ -512,9 +523,9 @@ def render_8d_animation_clip(
             comp = (comp * (1.0 - a_fg_w) + w_fg * a_fg_w) * vig
 
             if ENABLE_8D_RAYS and ray_col is not None and ray_strength > 0:
-                ray_wave = 0.5 + 0.5 * np.sin(angle_grid * 13.0 + 0.6 + f * 0.04)
+                ray_wave = 0.5 + 0.5 * np.sin(angle_grid * 13.0 + 0.6 + f * 0.05)
                 noor_mask = ((ray_wave ** 2.2) * ray_falloff)[..., None] * (1.0 - 0.65 * a_fg_w)
-                pulse = 0.85 + 0.15 * math.sin(f * 0.07)
+                pulse = 0.80 + 0.20 * math.sin(f * 0.08)
                 comp = comp + noor_mask * ray_col * (ray_strength * pulse)
 
             frame_out = np.clip(comp, 0, 255).astype(np.uint8)
