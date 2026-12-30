@@ -298,6 +298,10 @@ jobs:
           if [ "$FORCE_RVC_VOICE" = "off" ]; then
             cp -f "out/${EP_NAME}_social_dry.mp3" "out/${EP_NAME}_social.mp3"
             cp -f "out/${EP_NAME}_social_dry_meta.json" "out/${EP_NAME}_social_meta.json"
+            if [ "$(cat out/.rvc_done 2>/dev/null || true)" != "off" ]; then
+              echo "off" > out/.rvc_done
+              rm -f videos/.vid_done
+            fi
           elif [ -f out/.rvc_done ] && [ "$(cat out/.rvc_done)" = "$FORCE_RVC_VOICE" ] && [ -s "out/${EP_NAME}_social.mp3" ] && [ -s "out/${EP_NAME}_social_meta.json" ]; then
             echo "♻️ تحويل RVC ($FORCE_RVC_VOICE) موجود في الكاش — تخطي إعادة التحويل!"
           else
@@ -332,6 +336,8 @@ jobs:
           CINEMA_ANIME_MODE: "1"
           CINEMA_AVATAR_MODE: "1"
           ENABLE_HERO_I2V: "1"
+          MAX_HERO_I2V_SHOTS: "12"
+          MAX_I2V_EPISODE_SEC: "720"
           ALLOW_STOCK_FALLBACK: "1"
           ENABLE_HALAL_SFX: "0"
           USE_ISLAMIC_CARDS: "0"
@@ -402,13 +408,14 @@ jobs:
           key: daily-work-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: "🗄️ أرشفة في قناة تلجرام (اختياري)"
-        if: steps.check_schedule.outputs.should_run == 'true' && steps.tg.outcome == 'success' && env.CHANNEL_ID != ''
+        if: steps.check_schedule.outputs.should_run == 'true' && steps.tg.outcome == 'success'
         continue-on-error: true
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
           EP_NAME: ${{ steps.gen.outputs.EP_NAME }}
         run: |
+          [ -z "$CHANNEL_ID" ] && exit 0
           META="out/${EP_NAME}_social_meta.json"
           TITLE=$(python -c "import json, sys; print(json.load(open(sys.argv[1], encoding='utf-8')).get('title', 'مقطع يومي'))" "$META")
           TYPE=$(python -c "import json, sys; print(str(json.load(open(sys.argv[1], encoding='utf-8')).get('story_id', 'daily')).replace('daily_', ''))" "$META")
@@ -456,13 +463,17 @@ jobs:
           GITHUB_REPO: ${{ github.repository }}
         run: |
           python - << 'PY'
-          import datetime, json
+          import datetime, json, os
           from pathlib import Path
+          is_sched = os.getenv("GITHUB_EVENT_NAME") == "schedule"
+          auto_pub = os.getenv("AUTO_PUBLISH") == "true"
           p = Path("state/daily_state.json")
-          if p.exists():
+          if p.exists() and (is_sched or auto_pub):
               d = json.loads(p.read_text(encoding="utf-8"))
               d["last_publish_utc"] = datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M")
               p.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
+          else:
+              print("ℹ️ تشغيل تجريبي يدوي (AUTO_PUBLISH=false) — لم يتم تأخير جدولة الـ 62 ساعة.")
           PY
 
           rm -rf videos out data/daily/generated data/libraries rvc
