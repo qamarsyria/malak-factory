@@ -1,9 +1,9 @@
 """
-cinema_engine.py — محرك الفهم العميق والتفسير الدقيق (v19.2)
+cinema_engine.py — محرك الفهم العميق والتفسير الدقيق (v19.3)
 - تمديد الشريحة من آخر إطار حقيقي (_extract_last_frame) بدون تكرار (-stream_loop) وبدون عكس (Ping-Pong).
-- تكيّف تلقائي مع الحد الأقصى لمدة السبيس في ZeroGPU (مثل 5.0 ثوانٍ في linoyts/wan2-2-i2v-rCM).
+- إصلاح حساب offset في xfade والتحقق من المدد لمنع قص الفيديو أو فقدان التزامن نهائياً.
+- تحسين تدوير سبيسات وتوكنات ZeroGPU في Wan 2.2 لضمان تحريك أكبر عدد ممكن من اللوحات.
 - يدعم وضع CINEMA_AVATAR_MODE=1 لليوميات والأذكار (طبيعة سحرية واقعية بأسلوب أفاتار + جزيئات نور 3D) مع إبقاء القصص التاريخية كما هي تماماً.
-- يدعم NVIDIA NIM للرسم + بنك تلجرام + ZeroGPU + deAPI + Pexels/Pixabay.
 """
 
 from __future__ import annotations
@@ -79,7 +79,7 @@ except Exception:
 CINEMA_AVAILABLE = HAS_CV2 and (np is not None)
 CINEMA_FPS = max(12, int(os.getenv("CINEMA_FPS", "24")))
 CINEMA_AVATAR_MODE = os.getenv("CINEMA_AVATAR_MODE", "0") == "1"
-UA_HEADER = {"User-Agent": "MalakAlMarifa/19.2 (https://github.com/qamarsyria/malak-factory)"}
+UA_HEADER = {"User-Agent": "MalakAlMarifa/19.3 (https://github.com/qamarsyria/malak-factory)"}
 
 _STATE_LOCK = threading.Lock()
 _CLIENT_INIT_LOCK = threading.Lock()
@@ -385,6 +385,11 @@ _RUNTIME_STATE = {
     "used_stock_queries": set(),
     "ai_draws_count": 0,
 }
+
+_QUOTA_ERR_KEYS = (
+    "401", "403", "unauthorized", "quota", "runs limit",
+    "exceeded", "too many requests", "rate limit",
+)
 
 
 def _norm_ar(text: str) -> str:
@@ -2327,11 +2332,12 @@ def _call_zerogpu_image(prompt: str, neg_prompt: str, seed: int, out_path: Path)
     if not _ensure_gradio_available() or _RUNTIME_STATE["zerogpu_exhausted"]:
         return False
 
-    tok_candidates = _get_hf_tokens_pool()[:4] + [None]
+    tok_candidates = _get_hf_tokens_pool() + [None]
     for tok in tok_candidates:
         for space_id in _DEFAULT_IMAGE_SPACES:
-            if space_id in _RUNTIME_STATE["bad_spaces"]:
-                continue
+            with _STATE_LOCK:
+                if space_id in _RUNTIME_STATE["bad_spaces"]:
+                    continue
             client = _get_gradio_client(space_id, tok)
             if not client:
                 continue
@@ -2353,7 +2359,7 @@ def _call_zerogpu_image(prompt: str, neg_prompt: str, seed: int, out_path: Path)
                 print(f"   ⏱️ ZeroGPU timeout ({space_id})", flush=True)
             except Exception as e:
                 msg = str(e).lower()
-                if any(k in msg for k in ("401", "403", "unauthorized", "zerogpu", "quota", "runs limit", "exceeded", "too many requests", "rate limit")):
+                if any(k in msg for k in _QUOTA_ERR_KEYS):
                     if tok is not None:
                         _mark_hf_token_exhausted(tok, "quota/auth")
                         break
@@ -2739,23 +2745,23 @@ def _animate_keyframe_cinematic(
                 is_notebook=False,
                 seed=seed,
             )
-            if out_mp4.exists() and out_mp4.stat().st_size > 20000:
+            if out_mp4.exists() and out_mp4.stat().st_size > 20000 and _get_vid_dur(out_mp4) >= (duration - 0.12):
                 return
         except Exception:
             pass
 
     frames_cnt = max(24, int(round(duration * CINEMA_FPS)))
-    step_z = 0.16 / max(1, frames_cnt)
+    step_z = 0.18 / max(1, frames_cnt)
     if move == "dolly_out":
-        zp = f"zoompan=z='max(1.16-on*{step_z:.6f},1.0)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames_cnt}:s={W}x{H}:fps={CINEMA_FPS}"
+        zp = f"zoompan=z='max(1.18-on*{step_z:.6f},1.0)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames_cnt}:s={W}x{H}:fps={CINEMA_FPS}"
     elif move == "truck_left":
-        zp = f"zoompan=z='1.12':x='max(0,iw*0.10-on*{(0.10/max(1,frames_cnt)):.6f}*iw)':y='ih/2-(ih/zoom/2)':d={frames_cnt}:s={W}x{H}:fps={CINEMA_FPS}"
+        zp = f"zoompan=z='1.14':x='max(0,iw*0.12-on*{(0.12/max(1,frames_cnt)):.6f}*iw)':y='ih/2-(ih/zoom/2)':d={frames_cnt}:s={W}x{H}:fps={CINEMA_FPS}"
     elif move == "truck_right":
-        zp = f"zoompan=z='1.12':x='min(iw*0.10,on*{(0.10/max(1,frames_cnt)):.6f}*iw)':y='ih/2-(ih/zoom/2)':d={frames_cnt}:s={W}x{H}:fps={CINEMA_FPS}"
+        zp = f"zoompan=z='1.14':x='min(iw*0.12,on*{(0.12/max(1,frames_cnt)):.6f}*iw)':y='ih/2-(ih/zoom/2)':d={frames_cnt}:s={W}x{H}:fps={CINEMA_FPS}"
     elif move == "tilt_up":
-        zp = f"zoompan=z='1.12':x='iw/2-(iw/zoom/2)':y='max(0,ih*0.10-on*{(0.10/max(1,frames_cnt)):.6f}*ih)':d={frames_cnt}:s={W}x{H}:fps={CINEMA_FPS}"
+        zp = f"zoompan=z='1.14':x='iw/2-(iw/zoom/2)':y='max(0,ih*0.12-on*{(0.12/max(1,frames_cnt)):.6f}*ih)':d={frames_cnt}:s={W}x{H}:fps={CINEMA_FPS}"
     else:
-        zp = f"zoompan=z='min(1.0+on*{step_z:.6f},1.16)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames_cnt}:s={W}x{H}:fps={CINEMA_FPS}"
+        zp = f"zoompan=z='min(1.0+on*{step_z:.6f},1.18)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames_cnt}:s={W}x{H}:fps={CINEMA_FPS}"
 
     subprocess.run(
         [
@@ -2947,13 +2953,11 @@ def try_upgrade_hero_i2v(
 ) -> Path | None:
     if media_path.suffix.lower() == ".mp4":
         return media_path
-    if (
-        os.getenv("ENABLE_HERO_I2V", "1") != "1"
-        or not _ensure_gradio_available()
-        or _RUNTIME_STATE["zerogpu_exhausted"]
-        or _RUNTIME_STATE["i2v_disabled"]
-    ):
+    if os.getenv("ENABLE_HERO_I2V", "1") != "1" or not _ensure_gradio_available():
         return None
+    with _STATE_LOCK:
+        if _RUNTIME_STATE["zerogpu_exhausted"] or _RUNTIME_STATE["i2v_disabled"]:
+            return None
 
     cached_i2v = _cache_root() / f"hero_i2v_{shot_id}_{W}x{H}.mp4"
     if _share_enabled() and cached_i2v.exists() and cached_i2v.stat().st_size > 25000:
@@ -2979,28 +2983,40 @@ def try_upgrade_hero_i2v(
     if not allow_humans:
         neg = NO_HUMANS_NEGATIVE + neg
 
-    tok_candidates = _get_hf_tokens_pool()[:3] + [None]
     attempts_for_shot = 0
-    max_attempts_per_shot = 3
+    max_attempts_per_shot = 6
 
-    for tok in tok_candidates:
-        if attempts_for_shot >= max_attempts_per_shot or _RUNTIME_STATE["i2v_disabled"]:
-            break
-        for space_id in _DEFAULT_I2V_SPACES:
-            if attempts_for_shot >= max_attempts_per_shot or _RUNTIME_STATE["i2v_disabled"]:
-                break
-            if space_id in _RUNTIME_STATE["bad_spaces"]:
+    for space_id in _DEFAULT_I2V_SPACES:
+        with _STATE_LOCK:
+            if (
+                attempts_for_shot >= max_attempts_per_shot
+                or _RUNTIME_STATE["i2v_disabled"]
+                or _RUNTIME_STATE["zerogpu_exhausted"]
+                or space_id in _RUNTIME_STATE["bad_spaces"]
+            ):
+                if _RUNTIME_STATE["i2v_disabled"] or _RUNTIME_STATE["zerogpu_exhausted"] or attempts_for_shot >= max_attempts_per_shot:
+                    break
                 continue
+
+        tok_candidates = _get_hf_tokens_pool() + [None]
+        for tok in tok_candidates:
+            with _STATE_LOCK:
+                if _RUNTIME_STATE["i2v_disabled"] or _RUNTIME_STATE["zerogpu_exhausted"]:
+                    break
+
             client = _get_gradio_client(space_id, tok)
             if not client:
+                if tok is None:
+                    break
                 continue
+
             ep_name, kwargs = _build_gradio_kwargs(
                 space_id, motion_prompt, neg, 42, W, H, image_file=media_path, target_dur=target_dur
             )
             if not ep_name:
                 with _STATE_LOCK:
                     _RUNTIME_STATE["bad_spaces"].add(space_id)
-                continue
+                break
 
             attempts_for_shot += 1
 
@@ -3053,7 +3069,7 @@ def try_upgrade_hero_i2v(
                         if not grid_ok:
                             print(f"   🛡️🚫 رُفض فيديو I2V {shot_id} بعد التحريك ({grid_reason})", flush=True)
                             out_mp4.unlink(missing_ok=True)
-                            continue
+                            break
 
                         with _STATE_LOCK:
                             _RUNTIME_STATE["i2v_consecutive_fails"] = 0
@@ -3073,29 +3089,49 @@ def try_upgrade_hero_i2v(
                     print(f"   ⚠️ I2V لم يُرجع فيديو ({space_id} -> {ep_name})", flush=True)
                     with _STATE_LOCK:
                         _RUNTIME_STATE["bad_spaces"].add(space_id)
+                    break
             except FuturesTimeoutError:
                 print(f"   ⏱️ I2V timeout ({space_id})", flush=True)
+                break
             except Exception as e:
                 msg = str(e).lower()
-                if any(k in msg for k in ("401", "403", "unauthorized", "zerogpu", "quota", "runs limit", "exceeded", "too many requests")):
+                if any(k in msg for k in _QUOTA_ERR_KEYS):
                     if tok is not None:
                         _mark_hf_token_exhausted(tok, "I2V quota/auth")
-                        break
-                    else:
+                        continue
+                    with _STATE_LOCK:
                         _RUNTIME_STATE["zerogpu_exhausted"] = True
-                        return None
+                    return None
                 print(f"   ⚠️ I2V فشل ({space_id}): {str(e)[:90]}", flush=True)
                 with _STATE_LOCK:
                     _RUNTIME_STATE["bad_spaces"].add(space_id)
+                break
             finally:
                 ex.shutdown(wait=False, cancel_futures=True)
 
     with _STATE_LOCK:
         _RUNTIME_STATE["i2v_consecutive_fails"] += 1
-        if _RUNTIME_STATE["i2v_consecutive_fails"] >= 5:
+        if _RUNTIME_STATE["i2v_consecutive_fails"] >= 8:
             _RUNTIME_STATE["i2v_disabled"] = True
-            print("   ⏭️ إيقاف محاولات I2V مؤقتاً — تحريك بقية اللوحات المرسومة بحركة كاميرا سينمائية.", flush=True)
+            print("   ⏭️ إيقاف محاولات I2V مؤقتاً — تحريك بقية اللوحات المرسومة بمحرك 3D Depth.", flush=True)
     return None
+
+
+def _pad_video_to_duration(src_mp4: Path, out_mp4: Path, target_dur: float, W: int, H: int):
+    tmp_p = out_mp4.with_suffix(".padtmp.mp4")
+    vf = (
+        f"scale={W}:{H}:flags=lanczos:force_original_aspect_ratio=increase,crop={W}:{H},"
+        f"fps={CINEMA_FPS},settb=AVTB,tpad=stop_mode=clone:stop_duration={max(2.0, target_dur):.2f},format=yuv420p,setsar=1"
+    )
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-loglevel", "error", "-i", str(src_mp4),
+            "-vf", vf, "-t", f"{target_dur:.3f}",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-an", str(tmp_p),
+        ],
+        check=True, capture_output=True, timeout=120,
+    )
+    shutil.move(str(tmp_p), str(out_mp4))
 
 
 def _render_seamless_video_subclip(
@@ -3123,14 +3159,16 @@ def _render_seamless_video_subclip(
             ],
             check=True, capture_output=True, timeout=120,
         )
+        if out_mp4.exists() and _get_vid_dur(out_mp4) < (render_dur - 0.08):
+            _pad_video_to_duration(out_mp4, out_mp4, render_dur, W, H)
         return
 
     if 0.8 <= vid_dur and render_dur <= (vid_dur * 1.65):
-        pts_factor = render_dur / vid_dur
+        pts_factor = (render_dur + 0.15) / vid_dur
         subprocess.run(
             [
                 "ffmpeg", "-y", "-loglevel", "error", "-i", str(src_vid),
-                "-vf", f"setpts={pts_factor:.4f}*PTS,framerate=fps={CINEMA_FPS},{vf_base}",
+                "-vf", f"setpts={pts_factor:.4f}*PTS,framerate=fps={CINEMA_FPS},{vf_base},tpad=stop_mode=clone:stop_duration=2",
                 "-t", f"{render_dur:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-an", str(out_mp4),
             ],
             check=True, capture_output=True, timeout=120,
@@ -3142,29 +3180,31 @@ def _render_seamless_video_subclip(
     part2 = out_mp4.with_suffix(".p2.mp4")
     try:
         if _extract_last_frame(src_vid, last_jpg) and vid_dur >= 1.2:
-            ext_dur = min(render_dur, vid_dur * 1.50)
-            tail_dur = max(0.0, render_dur - ext_dur)
-            if tail_dur >= 0.8:
-                fade_d = min(0.50, ext_dur * 0.25, tail_dur * 0.45)
-                subprocess.run(
-                    [
-                        "ffmpeg", "-y", "-loglevel", "error", "-i", str(src_vid),
-                        "-vf", f"setpts=1.50*PTS,framerate=fps={CINEMA_FPS},{vf_base}",
-                        "-t", f"{ext_dur + fade_d:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-an", str(part1),
-                    ],
-                    check=True, capture_output=True, timeout=120,
-                )
-                _animate_keyframe_cinematic(last_jpg, part2, tail_dur + fade_d, W, H, move, seed)
+            fade_d = min(0.45, vid_dur * 0.20)
+            subprocess.run(
+                [
+                    "ffmpeg", "-y", "-loglevel", "error", "-i", str(src_vid),
+                    "-vf", f"setpts=1.50*PTS,framerate=fps={CINEMA_FPS},{vf_base}",
+                    "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-an", str(part1),
+                ],
+                check=True, capture_output=True, timeout=120,
+            )
+            p1_dur = _get_vid_dur(part1)
+            offset = min(render_dur - 0.80, p1_dur - fade_d - 0.20)
+            tail_needed = render_dur - offset
+            if offset >= 1.0 and tail_needed >= 0.8 and p1_dur >= (offset + fade_d + 0.12):
+                _animate_keyframe_cinematic(last_jpg, part2, tail_needed + 0.35, W, H, move, seed)
                 subprocess.run(
                     [
                         "ffmpeg", "-y", "-loglevel", "error", "-i", str(part1), "-i", str(part2),
-                        "-filter_complex", f"[0:v]settb=AVTB[a];[1:v]settb=AVTB[b];[a][b]xfade=transition=dissolve:duration={fade_d:.3f}:offset={ext_dur:.3f}[v]",
+                        "-filter_complex", f"[0:v]settb=AVTB[a];[1:v]settb=AVTB[b];[a][b]xfade=transition=dissolve:duration={fade_d:.3f}:offset={offset:.3f}[v]",
                         "-map", "[v]", "-t", f"{render_dur:.3f}",
                         "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p", "-an", str(out_mp4),
                     ],
                     check=True, capture_output=True, timeout=120,
                 )
-                return
+                if out_mp4.exists() and _get_vid_dur(out_mp4) >= (render_dur - 0.10):
+                    return
     except Exception:
         pass
     finally:
@@ -3176,7 +3216,7 @@ def _render_seamless_video_subclip(
     subprocess.run(
         [
             "ffmpeg", "-y", "-loglevel", "error", "-i", str(src_vid),
-            "-vf", f"setpts={pts_f:.3f}*PTS,framerate=fps={CINEMA_FPS},{vf_base},tpad=stop_mode=clone:stop_duration={max(1.0, render_dur):.2f}",
+            "-vf", f"setpts={pts_f:.3f}*PTS,framerate=fps={CINEMA_FPS},{vf_base},tpad=stop_mode=clone:stop_duration={max(2.0, render_dur):.2f}",
             "-t", f"{render_dur:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-an", str(out_mp4),
         ],
         check=True, capture_output=True, timeout=120,
@@ -3234,8 +3274,8 @@ def prepare_and_render_episode_chunks(
 
     i2v_candidates.sort(key=lambda c: (0 if shot_assets[(c[0], c[1], c[2])]["shot"].get("is_hero_climax") else 1, c[0], c[1], c[2]))
 
-    max_i2v = max(2, int(os.getenv("MAX_HERO_I2V_SHOTS", "8")))
-    max_i2v_sec = max(120, int(os.getenv("MAX_I2V_EPISODE_SEC", "420")))
+    max_i2v = max(2, int(os.getenv("MAX_HERO_I2V_SHOTS", "12")))
+    max_i2v_sec = max(120, int(os.getenv("MAX_I2V_EPISODE_SEC", "720")))
     i2v_t0 = time.time()
 
     i2v_batch = i2v_candidates[:max_i2v]
@@ -3296,7 +3336,7 @@ def prepare_and_render_episode_chunks(
                 if not asset.get("has_real_motion", False):
                     chunk_has_motion = False
                 slot_dur = float(sh["duration"])
-                render_dur = slot_dur + (fade_dur if s_idx < n - 1 else 0.0)
+                render_dur = slot_dur + (fade_dur + 0.10 if s_idx < n - 1 else 0.0)
                 sub_mp4 = work_dir / f"sub_{seg_idx}_{c_idx}_{s_idx}.mp4"
                 seed_val = int(hashlib.md5(asset["shot_id"].encode("utf-8")).hexdigest()[:8], 16) % 99999
 
@@ -3314,6 +3354,9 @@ def prepare_and_render_episode_chunks(
                     )
                 else:
                     _make_animated_atmospheric_video(sub_mp4, sh.get("mood", "cosmic_awe"), seg_idx * 101 + c_idx, duration=render_dur)
+
+                if sub_mp4.exists() and _get_vid_dur(sub_mp4) < (render_dur - 0.06):
+                    _pad_video_to_duration(sub_mp4, sub_mp4, render_dur, W, H)
                 sub_clips.append(sub_mp4)
 
             final_chunk_bg = cache_chunk_mp4 if _share_enabled() else (work_dir / f"chunk_bg_{seg_idx}_{c_idx}.mp4")
@@ -3346,6 +3389,9 @@ def prepare_and_render_episode_chunks(
                     ],
                     check=True, capture_output=True, timeout=180,
                 )
+
+            if final_chunk_bg.exists() and _get_vid_dur(final_chunk_bg) < (c_dur - 0.08):
+                _pad_video_to_duration(final_chunk_bg, final_chunk_bg, c_dur, W, H)
 
             if _share_enabled() and not chunk_has_motion:
                 try:
@@ -3615,112 +3661,4 @@ def _render_seamless_sfx_span(smp: Path, dur: float, gain: float, out_wav: Path)
     fade_io = f"afade=t=in:st=0:d=0.30:curve=hsin,afade=t=out:st={max(0.0, dur - 0.35):.3f}:d=0.35:curve=hsin"
     if d_smp >= dur + 0.10:
         subprocess.run(
-            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(smp), "-t", f"{dur:.3f}", "-af", f"volume={gain:.2f},{fade_io},aresample=24000,aformat=channel_layouts=mono", str(out_wav)],
-            check=True, capture_output=True, timeout=30,
-        )
-        return
-    cf = min(0.45, max(0.15, d_smp * 0.15))
-    reps = min(26, max(2, math.ceil((dur + 0.8) / max(0.8, d_smp - cf))))
-    in_args = [a for _ in range(reps) for a in ("-i", str(smp))]
-    fc_parts, prev = [], "[0:a]"
-    for k in range(1, reps):
-        nxt = f"[cf{k}]" if k < reps - 1 else "[joined]"
-        fc_parts.append(f"{prev}[{k}:a]acrossfade=d={cf:.2f}:c1=tri:c2=tri{nxt};")
-        prev = f"[cf{k}]"
-    fc_parts.append(f"[joined]atrim=0:{dur:.3f},asetpts=PTS-STARTPTS,volume={gain:.2f},{fade_io},aresample=24000,aformat=channel_layouts=mono[out]")
-    subprocess.run(
-        ["ffmpeg", "-y", "-loglevel", "error", *in_args, "-filter_complex", "".join(fc_parts), "-map", "[out]", str(out_wav)],
-        check=True, capture_output=True, timeout=45,
-    )
-
-
-def build_halal_ambient_mix(meta: dict, plan: dict, voice_audio_path: str, work_dir: Path) -> str:
-    if os.getenv("ENABLE_HALAL_SFX", "1") != "1":
-        return voice_audio_path
-    try:
-        total_dur = _get_vid_dur(Path(voice_audio_path))
-        if total_dur <= 1.0:
-            return voice_audio_path
-
-        enable_quran_sfx = os.getenv("ENABLE_QURAN_SFX", "1") == "1"
-        sfx_cache_dir = _cache_root() / f"sfx_{plan['plan_key']}"
-        sfx_cache_dir.mkdir(parents=True, exist_ok=True)
-
-        spans: list[dict] = []
-        for seg_idx, seg in enumerate(meta.get("segments", [])):
-            stype = seg.get("type", "")
-            is_card = stype in ("cta", "outro", "hadith", "fiqh", "adhkar", "dua")
-            is_quran = (stype == "quran")
-            for c_idx, chunk in enumerate(seg.get("chunks", [])):
-                c_dur = float(chunk.get("duration", 0))
-                if c_dur <= 0:
-                    continue
-                shots = plan["chunks"].get(f"{seg_idx}_{c_idx}", [])
-                if not shots:
-                    shots = [{"duration": c_dur, "sfx_type": "none", "prompt_en": "", "_has_real_motion": False}]
-                for sh in shots:
-                    sd = float(sh.get("duration", c_dur / len(shots)))
-                    has_motion = bool(sh.get("_has_real_motion", True))
-                    if is_card or (is_quran and not enable_quran_sfx) or (not has_motion):
-                        ap = "none"
-                    else:
-                        ap = _normalize_sfx_profile(str(sh.get("sfx_type") or "none"), sh.get("mood", ""))
-                    vol = 0.12 if is_quran else 0.09
-                    if spans and spans[-1]["ap"] == ap and abs(spans[-1]["vol"] - vol) < 0.01 and (spans[-1]["dur"] + sd) <= 28.0:
-                        spans[-1]["dur"] += sd
-                    else:
-                        spans.append({"ap": ap, "dur": sd, "vol": vol, "brief": str(sh.get("prompt_en", ""))[:120]})
-
-        if not spans:
-            return voice_audio_path
-
-        diff_t = total_dur - sum(sp["dur"] for sp in spans)
-        if spans:
-            spans[-1]["dur"] = max(0.3, spans[-1]["dur"] + diff_t)
-
-        wavs: list[Path] = []
-        active_spans = 0
-        with _SFX_LOCK:
-            for i, sp in enumerate(spans):
-                dur, ap, vol = sp["dur"], sp["ap"], sp["vol"]
-                out_w = work_dir / f"sfx_span_{i}.wav"
-                smp = _fetch_sfx_sample(ap, sp["brief"], work_dir, sfx_cache_dir) if ap != "none" else None
-                if smp and smp.exists():
-                    active_spans += 1
-                    gain = SFX_PROFILES[ap].get("gain", 1.0) * vol
-                    _render_seamless_sfx_span(smp, dur, gain, out_w)
-                else:
-                    subprocess.run(
-                        ["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"anullsrc=r=24000:cl=mono:d={dur:.3f}", str(out_w)],
-                        check=True, capture_output=True, timeout=20,
-                    )
-                wavs.append(out_w)
-
-        if active_spans == 0:
-            print("   🔇 لا توجد مشاهد بصوت نشط — الحفاظ على الصوت الصافي.", flush=True)
-            return voice_audio_path
-
-        full_sfx = work_dir / "halal_natural_sfx_full.wav"
-        concat_txt = work_dir / "sfx_concat.txt"
-        concat_txt.write_text("\n".join(f"file '{w.resolve()}'" for w in wavs), encoding="utf-8")
-        subprocess.run(
-            ["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(concat_txt), "-t", f"{total_dur:.3f}", "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(full_sfx)],
-            check=True, capture_output=True, timeout=60,
-        )
-
-        mixed_wav = work_dir / "voice_plus_natural_sfx.wav"
-        fc = (
-            "[0:a]loudnorm=I=-16:TP=-2.0:LRA=11,aresample=24000,aformat=channel_layouts=mono[v];"
-            "[1:a]highpass=f=100,lowpass=f=4800,equalizer=f=2000:t=q:w=1.2:g=-4.5,aresample=24000,aformat=channel_layouts=mono[s];"
-            "[v][s]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[aout]"
-        )
-        subprocess.run(
-            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(voice_audio_path), "-i", str(full_sfx), "-filter_complex", fc, "-map", "[aout]", "-t", f"{total_dur:.3f}", "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(mixed_wav)],
-            check=True, capture_output=True, timeout=120,
-        )
-        if mixed_wav.exists() and mixed_wav.stat().st_size > 15000:
-            print(f"   🔊✅ تم مزج المؤثرات الطبيعية الخفيفة بنجاح ({active_spans}/{len(spans)} مقطعاً نشطاً).", flush=True)
-            return str(mixed_wav)
-    except Exception as e:
-        print(f"   ⚠️ تعذر خلط المؤثر الطبيعي (سيبقى الصوت الصافي): {str(e)[:90]}", flush=True)
-    return voice_audio_path
+            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(smp), "-t", f"{dur:.3f}", "-af", f"volume={gain:.2f},{fade_io},aresample=24
