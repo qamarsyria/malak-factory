@@ -1,7 +1,8 @@
-name: 📅 اليوميات (Daily Content) - Auto-Backup Edition
+name: 📅 اليوميات (Daily Content)
 
 on:
   schedule:
+    # يعمل الساعة 01:30 ظهراً بتوقيت دمشق (10:30 UTC) — ويفحص فارق 62 ساعة + 24 ساعة عن ريل القرآن
     - cron: '30 10 * * *'
   workflow_dispatch:
     inputs:
@@ -18,7 +19,7 @@ on:
           - adhkar
           - dua
       test_rvc_voice:
-        description: 'بصمة RVC'
+        description: 'بصمة RVC (تلقائي حسب النبرة أو بصمة محددة)'
         required: false
         default: 'auto_by_tone'
         type: choice
@@ -30,10 +31,8 @@ on:
           - off
 
 env:
+  # متوقف مؤقتاً للتجربة على تلجرام فقط كما طلبت
   AUTO_PUBLISH: "false"
-  PIP_NO_CACHE_DIR: "1"
-  DEBIAN_FRONTEND: "noninteractive"
-  CACHE_STATE_FILE: "state/cache_state.json"
 
 jobs:
   produce:
@@ -41,23 +40,19 @@ jobs:
     timeout-minutes: 90
     permissions:
       contents: write
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
 
     steps:
-      - name: 🧹 Maximize Build Space
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
-          sudo docker image prune --all --force
-          df -h
-
-      - name: 📥 Checkout
+      - name: Checkout
         uses: actions/checkout@v4
         with:
           token: ${{ secrets.GH_PAT }}
 
-      - name: ⏱️ فحص الجدولة
+      - name: "⏱️ فحص الجدولة (كل 62 ساعة + فارق 24 ساعة عن ريل القرآن)"
         id: check_schedule
         run: |
-          python3 - << 'PY'
+          python - << 'PY'
           import datetime, json, os
           from pathlib import Path
 
@@ -67,7 +62,7 @@ jobs:
                   f.write("should_run=true\n")
               raise SystemExit(0)
 
-          now_dt = datetime.datetime.now(datetime.UTC)
+          now_dt = datetime.datetime.utcnow()
           should_run = True
 
           daily_p = Path("state/daily_state.json")
@@ -76,13 +71,13 @@ jobs:
                   ds = json.loads(daily_p.read_text(encoding="utf-8"))
                   last_daily_str = ds.get("last_publish_utc")
                   if last_daily_str:
-                      last_daily = datetime.datetime.strptime(last_daily_str, "%Y-%m-%d %H:%M").replace(tzinfo=datetime.UTC)
+                      last_daily = datetime.datetime.strptime(last_daily_str, "%Y-%m-%d %H:%M")
                       elapsed_daily = (now_dt - last_daily).total_seconds() / 3600.0
                       if elapsed_daily < 61.5:
-                          print(f"⏳ مرّ {elapsed_daily:.1f} ساعة فقط — تخطي.")
+                          print(f"⏳ مرّ {elapsed_daily:.1f} ساعة فقط على آخر يوميات (المطلوب 62 ساعة) — تخطي.")
                           should_run = False
                       else:
-                          print(f"✅ مرّ {elapsed_daily:.1f} ساعة.")
+                          print(f"✅ مرّ {elapsed_daily:.1f} ساعة على آخر يوميات (≥ 62 ساعة).")
               except Exception as e:
                   print(f"⚠️ تعذر قراءة daily_state.json: {e}")
 
@@ -93,13 +88,13 @@ jobs:
                       qs = json.loads(quran_p.read_text(encoding="utf-8"))
                       for item in reversed(qs.get("history") or []):
                           if isinstance(item, dict) and item.get("variant") == "malak" and item.get("date"):
-                              last_q = datetime.datetime.strptime(item["date"], "%Y-%m-%d %H:%M").replace(tzinfo=datetime.UTC)
+                              last_q = datetime.datetime.strptime(item["date"], "%Y-%m-%d %H:%M")
                               elapsed_q = (now_dt - last_q).total_seconds() / 3600.0
                               if elapsed_q < 23.5:
-                                  print(f"⏳ ريل القرآن نُشر قبل {elapsed_q:.1f} ساعة — تخطي.")
+                                  print(f"⏳ ريل القرآن نُشر قبل {elapsed_q:.1f} ساعة فقط (المطلوب فارق 24 ساعة) — تخطي اليوم.")
                                   should_run = False
                               else:
-                                  print(f"✅ فارق {elapsed_q:.1f} ساعة.")
+                                  print(f"✅ فارق {elapsed_q:.1f} ساعة عن ريل القرآن (≥ 24 ساعة).")
                               break
                   except Exception as e:
                       print(f"⚠️ تعذر قراءة quran_daily_state.json: {e}")
@@ -108,182 +103,110 @@ jobs:
               f.write(f"should_run={'true' if should_run else 'false'}\n")
           PY
 
-      - name: 🐍 Setup Python
+      - name: Setup Python
         if: steps.check_schedule.outputs.should_run == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: '3.10'
-          cache: 'pip'
 
-      - name: 📦 Install Dependencies
+      - name: "🗄️ كاش حزم pip وأوزان RVC"
+        if: steps.check_schedule.outputs.should_run == 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            rvc_models_cache
+          key: daily-rvc-v5-${{ runner.os }}
+          restore-keys: |
+            daily-rvc-v5-
+
+      - name: Install Dependencies
         if: steps.check_schedule.outputs.should_run == 'true'
         run: |
           sudo apt-get update && sudo apt-get install -y --no-install-recommends \
-            ffmpeg git wget curl fonts-hosny-amiri espeak-ng libespeak-ng1 \
+            ffmpeg git wget fonts-hosny-amiri espeak-ng libespeak-ng1 \
             libraqm-dev libfribidi-dev libharfbuzz-dev
-          
-          pip install --upgrade "pip<24.1" "setuptools<81"
+          pip install "pip<24.1" "setuptools<81"
           pip install "numpy==1.26.4" requests edge-tts pillow arabic-reshaper python-bidi \
             "huggingface_hub>=0.24.0,<1.0.0" quranic-phonemizer datasets \
             opencv-python-headless onnxruntime "gradio_client>=1.10.0,<2.0.0"
           pip install --force-reinstall phonemizer==3.2.1
 
-      - name: 📚 Fetch Libraries
+      - name: Fetch All Libraries (Fiqh, Hadith, Quran, Adhkar)
         if: steps.check_schedule.outputs.should_run == 'true'
         run: |
-          python3 -u scripts/fetch_fiqh_library.py
-          python3 -u scripts/fetch_hadith_library.py
-          python3 -u scripts/fetch_ayah_library.py
-          python3 -u scripts/fetch_adhkar_library.py
+          python -u scripts/fetch_fiqh_library.py
+          python -u scripts/fetch_hadith_library.py
+          python -u scripts/fetch_ayah_library.py
+          python -u scripts/fetch_adhkar_library.py
 
-      - name: 🗄️ Level 1: GitHub Cache
+      - name: "🎙️ تجهيز محرك RVC وبصمات v5.0 (charon + algieba + orus)"
         if: steps.check_schedule.outputs.should_run == 'true'
-        id: cache-rvc
-        uses: actions/cache@v4
-        with:
-          path: |
-            rvc/assets/hubert
-            rvc/assets/rmvpe
-            rvc/assets/weights
-            rvc/g_*.index
-          key: rvc-models-v5.0-${{ runner.os }}
-          restore-keys: rvc-models-v5.0-
-
-      - name: 🔄 Level 2 & 3: Auto-Restore (Releases / Telegram)
-        if: steps.check_schedule.outputs.should_run == 'true' && steps.cache-rvc.outputs.cache-hit != 'true'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
-        run: |
-          python3 -u << 'PY_RESTORE'
-          import json, os, subprocess, sys
-          from pathlib import Path
-
-          state_file = Path(os.environ.get("CACHE_STATE_FILE", "state/cache_state.json"))
-          state = json.loads(state_file.read_text(encoding="utf-8")) if state_file.exists() else {}
-
-          # Level 2: GitHub Releases
-          release_tag = state.get("github_release_tag")
-          if release_tag:
-              print(f"📥 محاولة الاستعادة من GitHub Release: {release_tag}")
-              result = subprocess.run(["gh", "release", "download", release_tag, "--dir", "rvc/assets", "--clobber"], capture_output=True, text=True, env={**os.environ, "GITHUB_TOKEN": os.environ["GITHUB_TOKEN"]})
-              if result.returncode == 0 and Path("rvc/assets/hubert/hubert_base.pt").exists():
-                  print("✅ تم الاستعادة من GitHub Releases")
-                  sys.exit(0)
-
-          # Level 3: Telegram
-          telegram_file_id = state.get("telegram_file_id")
-          if telegram_file_id:
-              print("📥 محاولة الاستعادة من تليجرام")
-              bot_token = os.environ["TELEGRAM_BOT_TOKEN"]
-              get_file = subprocess.run(["curl", "-sS", f"https://api.telegram.org/bot{bot_token}/getFile?file_id={telegram_file_id}"], capture_output=True, text=True)
-              try:
-                  file_path = json.loads(get_file.stdout)["result"]["file_path"]
-                  subprocess.run(["curl", "-sS", "-L", "--retry", "3", f"https://api.telegram.org/file/bot{bot_token}/{file_path}", "-o", "rvc_models_backup.zip"], check=True)
-                  Path("rvc/assets").mkdir(parents=True, exist_ok=True)
-                  subprocess.run(["unzip", "-q", "rvc_models_backup.zip", "-d", "rvc/"], check=True)
-                  Path("rvc_models_backup.zip").unlink()
-                  if Path("rvc/assets/hubert/hubert_base.pt").exists():
-                      print("✅ تم الاستعادة من تليجرام")
-                      sys.exit(0)
-              except Exception as e:
-                  print(f"⚠️ فشل الاستعادة من تليجرام: {e}")
-
-          print("⚠️ فشل الاستعادة من الكاش والمصادر الاحتياطية.")
-          sys.exit(1)
-          PY_RESTORE
-
-      - name: 🎙️ Level 4: Original Download (Fallback)
-        if: steps.check_schedule.outputs.should_run == 'true' && steps.cache-rvc.outputs.cache-hit != 'true' && failure()
-        continue-on-error: false
         env:
           GITHUB_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
         run: |
-          echo "⬇️ التحميل من المصدر الأصلي..."
           pip install -q "setuptools<70" wheel python-dotenv av
           pip install -q torch==2.5.0 torchvision==0.20.0 torchaudio==2.5.0 --index-url https://download.pytorch.org/whl/cpu
           pip install -q scipy librosa==0.10.2 soundfile "omegaconf<2.1" "hydra-core<1.1" faiss-cpu==1.7.3 praat-parselmouth pyworld torchcrepe ffmpeg-python fairseq==0.12.2
 
+          rm -rf rvc
           git clone --branch 2.2.231006 --depth 1 https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI.git rvc
           cd rvc
-          grep -rl "torch\.load(" --include="*.py" . | xargs -r sed -i 's/torch\.load(\([^)]*\)map_location="cpu")/torch.load(\1map_location="cpu", weights_only=False)/g'
-          
-          python3 - <<'PY_FIX'
+          grep -rl "torch.load(" --include="*.py" . | xargs -r sed -i 's/torch\.load(\([^)]*\)map_location="cpu")/torch.load(\1map_location="cpu", weights_only=False)/g'
+          python - <<'PY_FIX'
           from pathlib import Path
           p = Path("infer/lib/audio.py")
           if p.exists():
               txt = p.read_text(encoding="utf-8", errors="ignore")
               txt = txt.replace("import av", "av = None")
               txt = txt.replace('av.open(i, "rb")', 'av.open(i, "r")').replace('av.open(o, "wb"', 'av.open(o, "w"')
-              lines = ["", "def load_audio(file, sr):", "    import subprocess, numpy as np", "    file = clean_path(file) if 'clean_path' in globals() else str(file).strip()", "    cmd = ['ffmpeg', '-nostdin', '-threads', '0', '-i', file, '-f', 'f32le', '-acodec', 'pcm_f32le', '-ac', '1', '-ar', str(int(sr)), 'pipe:1']", "    out = subprocess.run(cmd, capture_output=True, check=True).stdout", "    return numpy.frombuffer(out, numpy.float32).flatten()", ""]
+              lines = [
+                  "",
+                  "",
+                  "def load_audio(file, sr):",
+                  "    import subprocess, numpy as np",
+                  "    file = clean_path(file) if 'clean_path' in globals() else file.strip(' ').strip('\"').strip('\\n').strip('\"').strip(' ')",
+                  "    cmd = ['ffmpeg', '-nostdin', '-threads', '0', '-i', file, '-f', 'f32le', '-acodec', 'pcm_f32le', '-ac', '1', '-ar', str(int(sr)), 'pipe:1']",
+                  "    out = subprocess.run(cmd, capture_output=True, check=True).stdout",
+                  "    return np.frombuffer(out, np.float32).flatten()",
+                  "",
+              ]
               p.write_text(txt + "\n".join(lines), encoding="utf-8")
           PY_FIX
-
-          mkdir -p assets/hubert assets/rmvpe assets/weights
-          wget --tries=3 --timeout=30 -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base.pt -O assets/hubert/hubert_base.pt
-          wget --tries=3 --timeout=30 -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/rmvpe.pt -O assets/rmvpe/rmvpe.pt
-          cp -f assets/hubert/hubert_base.pt hubert_base.pt
-          cp -f assets/rmvpe/rmvpe.pt rmvpe.pt
           cd ..
 
+          mkdir -p rvc_models_cache rvc/assets/hubert rvc/assets/rmvpe rvc/assets/weights rvc/assets/pretrained_v2
+          [ -s rvc_models_cache/hubert_base.pt ] || wget --tries=3 --timeout=30 -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base.pt -O rvc_models_cache/hubert_base.pt
+          [ -s rvc_models_cache/rmvpe.pt ] || wget --tries=3 --timeout=30 -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/rmvpe.pt -O rvc_models_cache/rmvpe.pt
+
+          cp -f rvc_models_cache/hubert_base.pt rvc/assets/hubert/hubert_base.pt
+          cp -f rvc_models_cache/hubert_base.pt rvc/hubert_base.pt
+          cp -f rvc_models_cache/rmvpe.pt rvc/assets/rmvpe/rmvpe.pt
+          cp -f rvc_models_cache/rmvpe.pt rvc/rmvpe.pt
+
           for v in charon algieba orus; do
-            wget --tries=3 --timeout=30 -q "https://github.com/qamarsyria/malak-factory/releases/download/v5.0-gemini-rvc/g_${v}.pth" -O "rvc/assets/weights/g_${v}.pth" || echo "⚠️ تعذر تحميل g_${v}.pth"
-            wget --tries=3 --timeout=30 -q "https://github.com/qamarsyria/malak-factory/releases/download/v5.0-gemini-rvc/g_${v}.index" -O "rvc/g_${v}.index" || true
+            if [ ! -s "rvc_models_cache/g_${v}.pth" ]; then
+              echo "⬇️ تحميل بصمة g_${v} من v5.0-gemini-rvc..."
+              wget --tries=3 --timeout=30 -q "https://github.com/qamarsyria/malak-factory/releases/download/v5.0-gemini-rvc/g_${v}.pth" -O "rvc_models_cache/g_${v}.pth" || rm -f "rvc_models_cache/g_${v}.pth"
+            fi
+            if [ ! -s "rvc_models_cache/g_${v}.index" ]; then
+              wget --tries=3 --timeout=30 -q "https://github.com/qamarsyria/malak-factory/releases/download/v5.0-gemini-rvc/g_${v}.index" -O "rvc_models_cache/g_${v}.index" || rm -f "rvc_models_cache/g_${v}.index"
+            fi
+            [ -s "rvc_models_cache/g_${v}.pth" ] && cp -f "rvc_models_cache/g_${v}.pth" "rvc/assets/weights/g_${v}.pth"
+            [ -s "rvc_models_cache/g_${v}.index" ] && cp -f "rvc_models_cache/g_${v}.index" "rvc/g_${v}.index"
           done
           cp -f rvc/assets/weights/g_algieba.pth rvc/assets/weights/clean.pth 2>/dev/null || true
           cp -f rvc/g_algieba.index rvc/clean.index 2>/dev/null || true
+          ls -lh rvc/assets/weights/
 
-      - name: 💾 Auto-Backup to Releases & Telegram
-        if: steps.check_schedule.outputs.should_run == 'true' && steps.cache-rvc.outputs.cache-hit != 'true' && success()
-        env:
-          GITHUB_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
-        run: |
-          python3 -u << 'PY_BACKUP'
-          import json, os, subprocess, zipfile
-          from pathlib import Path
-          from datetime import datetime
-
-          state_file = Path(os.environ.get("CACHE_STATE_FILE", "state/cache_state.json"))
-          state = json.loads(state_file.read_text(encoding="utf-8")) if state_file.exists() else {}
-
-          print("📦 جاري ضغط النماذج للنسخ الاحتياطي...")
-          with zipfile.ZipFile("rvc_models_backup.zip", "w", zipfile.ZIP_DEFLATED) as zipf:
-              for root, dirs, files in os.walk("rvc/assets"):
-                  for file in files:
-                      zipf.write(Path(root) / file, Path(root).relative_to("rvc") / file)
-          
-          release_tag = f"rvc-models-{datetime.now().strftime('%Y%m%d')}"
-          subprocess.run(["gh", "release", "delete", release_tag, "--yes", "--cleanup-tag"], capture_output=True, env={**os.environ, "GITHUB_TOKEN": os.environ["GITHUB_TOKEN"]})
-          subprocess.run(["gh", "release", "create", release_tag, "rvc_models_backup.zip", "--title", f"RVC Backup {datetime.now().strftime('%Y-%m-%d')}", "--notes", "Auto-backup"], capture_output=True, env={**os.environ, "GITHUB_TOKEN": os.environ["GITHUB_TOKEN"]})
-          state["github_release_tag"] = release_tag
-
-          bot_token = os.environ["TELEGRAM_BOT_TOKEN"]
-          channel_id = os.environ["TELEGRAM_CHANNEL_ID"]
-          upload = subprocess.run(["curl", "-sS", "-X", "POST", f"https://api.telegram.org/bot{bot_token}/sendDocument", "-F", f"chat_id={channel_id}", "-F", "document=@rvc_models_backup.zip", "-F", "caption=🤖 نسخة احتياطية تلقائية"], capture_output=True, text=True)
-          
-          try:
-              resp = json.loads(upload.stdout)
-              if resp.get("ok"):
-                  state["telegram_file_id"] = resp["result"]["document"]["file_id"]
-          except: pass
-
-          state_file.parent.mkdir(parents=True, exist_ok=True)
-          state_file.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
-          Path("rvc_models_backup.zip").unlink()
-          print("✅ تم حفظ حالة النسخ الاحتياطي")
-          PY_BACKUP
-
-      - name: 📝 Generate Daily Content
+      - name: Generate Daily Content
         id: gen
         if: steps.check_schedule.outputs.should_run == 'true'
         env:
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           FORCE_CONTENT_TYPE: ${{ github.event.inputs.content_type || 'auto' }}
         run: |
-          python3 -u scripts/generate_daily.py
+          python -u scripts/generate_daily.py
           if [ -f out/latest_episode.txt ]; then
             EP_FILE=$(cat out/latest_episode.txt)
             echo "EP_FILE=$EP_FILE" >> $GITHUB_OUTPUT
@@ -293,7 +216,7 @@ jobs:
             exit 1
           fi
 
-      - name: 🔊 Build Audio
+      - name: Build Audio (Single Version + 100% Tone RVC)
         id: aud
         if: steps.check_schedule.outputs.should_run == 'true' && steps.gen.outputs.EP_FILE != ''
         env:
@@ -313,23 +236,27 @@ jobs:
           EP_FILE: ${{ steps.gen.outputs.EP_FILE }}
           EP_NAME: ${{ steps.gen.outputs.EP_NAME }}
         run: |
-          PYTHONPATH=scripts python3 -u - <<'PY_AUD'
+          PYTHONPATH=scripts python -u - <<'PY_AUD'
           import os, pathlib, sys
           ep = os.environ["EP_FILE"]
           nm = os.environ["EP_NAME"]
           src = pathlib.Path("scripts/story_audio.py").read_text(encoding="utf-8")
+          # الحفاظ على ملف story_audio.py كما هو في المستودع وتمرير الأذكار جافة لتُحوّل بنسبة 100% في الخطوة التالية
           src = src.replace("if apply_mosque_reverb(norm_24k, rvc_wav):", "if False:")
           sys.argv = ["scripts/story_audio.py", ep, f"out/{nm}_yt.mp3", f"out/{nm}_social.mp3", "--mode", "social"]
           exec(compile(src, "scripts/story_audio.py", "exec"), {"__name__": "__main__", "__file__": "scripts/story_audio.py"})
           PY_AUD
 
           if [ "$FORCE_RVC_VOICE" != "off" ]; then
-            echo "🎭 تطبيق البصمات الذكية..."
-            python3 -u scripts/apply_rvc_to_quran.py "out/${EP_NAME}_social.mp3" "out/${EP_NAME}_social_meta.json" "out/${EP_NAME}_social_rvc.mp3"
-            mv -f "out/${EP_NAME}_social_rvc.mp3" "out/${EP_NAME}_social.mp3"
+            echo "🎭 تطبيق البصمات الذكية حسب النبرة (نسبة 100% | الخيار: $FORCE_RVC_VOICE)..."
+            python -u scripts/apply_rvc_to_quran.py \
+              "out/${{ steps.gen.outputs.EP_NAME }}_social.mp3" \
+              "out/${{ steps.gen.outputs.EP_NAME }}_social_meta.json" \
+              "out/${{ steps.gen.outputs.EP_NAME }}_social_rvc.mp3"
+            mv -f "out/${{ steps.gen.outputs.EP_NAME }}_social_rvc.mp3" "out/${{ steps.gen.outputs.EP_NAME }}_social.mp3"
           fi
 
-      - name: 🎬 Build Video
+      - name: Build Video (Single Version)
         id: vid_soc
         if: steps.check_schedule.outputs.should_run == 'true' && steps.aud.outcome == 'success'
         env:
@@ -345,10 +272,14 @@ jobs:
         run: |
           mkdir -p videos
           rm -rf /tmp/story_media_cache
-          python3 -u scripts/story_video.py "out/${{ steps.gen.outputs.EP_NAME }}_social_meta.json" "out/${{ steps.gen.outputs.EP_NAME }}_social.mp3" "videos/${{ steps.gen.outputs.EP_NAME }}_social.mp4" "social"
+          python -u scripts/story_video.py \
+            "out/${{ steps.gen.outputs.EP_NAME }}_social_meta.json" \
+            "out/${{ steps.gen.outputs.EP_NAME }}_social.mp3" \
+            "videos/${{ steps.gen.outputs.EP_NAME }}_social.mp4" \
+            "social"
           rm -rf /tmp/story_media_cache
 
-      - name: 📤 Upload to Telegram
+      - name: Upload to Telegram
         id: tg
         if: steps.check_schedule.outputs.should_run == 'true' && steps.vid_soc.outcome == 'success'
         env:
@@ -357,59 +288,104 @@ jobs:
           EP_NAME: ${{ steps.gen.outputs.EP_NAME }}
         run: |
           META="out/${EP_NAME}_social_meta.json"
-          TITLE=$(python3 -c "import json, sys; print(json.load(open(sys.argv[1], encoding='utf-8')).get('title', 'مقطع يومي'))" "$META")
+          TITLE=$(python -c "import json, sys; print(json.load(open(sys.argv[1], encoding='utf-8')).get('title', 'مقطع يومي'))" "$META")
+
           VIDEO_PATH="videos/${EP_NAME}_social.mp4"
           UPLOAD_FILE="$VIDEO_PATH"
+
           SIZE=$(stat -c%s "$VIDEO_PATH")
-          
+          echo "📹 $VIDEO_PATH ($(awk "BEGIN {printf \"%.1f\", $SIZE/1048576}") MB)"
           if [ $((SIZE / 1024 / 1024)) -gt 45 ]; then
             COMPRESSED="videos/${EP_NAME}_social_tg.mp4"
-            ffmpeg -y -i "$VIDEO_PATH" -vf "scale=720:-2" -c:v libx264 -crf 23 -maxrate 800k -bufsize 1.5M -preset medium -c:a aac -ac 1 -b:a 48k -movflags +faststart "$COMPRESSED"
+            ffmpeg -y -i "$VIDEO_PATH" -vf "scale=720:-2" -c:v libx264 -crf 23 -maxrate 800k -bufsize 1600k -preset medium -c:a aac -ac 1 -b:a 48k -movflags +faststart "$COMPRESSED"
             UPLOAD_FILE="$COMPRESSED"
           fi
 
           CAPTION=$(printf "🎬 [اليوميات]\n%s" "$TITLE")
-          RESP=$(curl --retry 3 --retry-delay 5 -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendVideo" -F "chat_id=${TELEGRAM_CHAT_ID}" -F "video=@${UPLOAD_FILE}" -F "caption=${CAPTION}" -F "supports_streaming=true")
-          python3 -c "import json, sys; d=json.loads(sys.argv[1]); assert d.get('ok'), f'Telegram Error: {d}'; print('✅ تم الرفع:', d['result']['message_id'])" "$RESP"
+          RESP=$(curl --retry 3 --retry-delay 5 -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendVideo" \
+            -F "chat_id=${TELEGRAM_CHAT_ID}" \
+            -F "video=@${UPLOAD_FILE}" \
+            -F "caption=${CAPTION}" \
+            -F "supports_streaming=true")
 
-      - name: 🗄️ Archive to Telegram Channel
-        if: steps.check_schedule.outputs.should_run == 'true' && steps.tg.outcome == 'success'
+          python -c "import json, sys; d=json.loads(sys.argv[1]); assert d.get('ok'), f'Telegram Error: {d}'; print('✅ تم الرفع:', d['result']['message_id'])" "$RESP"
+
+      - name: "🗄️ أرشفة في قناة تلجرام (اختياري)"
+        if: steps.check_schedule.outputs.should_run == 'true' && steps.tg.outcome == 'success' && env.CHANNEL_ID != ''
+        continue-on-error: true
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
           EP_NAME: ${{ steps.gen.outputs.EP_NAME }}
         run: |
           META="out/${EP_NAME}_social_meta.json"
-          TITLE=$(python3 -c "import json; print(json.load(open('$META', encoding='utf-8')).get('title', 'مقطع يومي'))")
-          TYPE=$(python3 -c "import json; print(json.load(open('$META', encoding='utf-8')).get('type', 'general'))")
+          TITLE=$(python -c "import json, sys; print(json.load(open(sys.argv[1], encoding='utf-8')).get('title', 'مقطع يومي'))" "$META")
+          TYPE=$(python -c "import json, sys; print(str(json.load(open(sys.argv[1], encoding='utf-8')).get('story_id', 'daily')).replace('daily_', ''))" "$META")
           DATE=$(date +"%Y-%m-%d")
           CAPTION=$(printf "📂 [أرشيف]\n📌 %s\n🏷️ #%s\n📅 %s\n#أرشيف_اليوميات" "$TITLE" "$TYPE" "$DATE")
-          curl -sS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendDocument" -F "chat_id=${CHANNEL_ID}" -F "document=@videos/${EP_NAME}_social.mp4" -F "caption=${CAPTION}" > /dev/null
+          curl --retry 3 --retry-delay 5 -sS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendDocument" \
+            -F "chat_id=${CHANNEL_ID}" \
+            -F "document=@videos/${EP_NAME}_social.mp4" \
+            -F "caption=${CAPTION}" > /dev/null
 
-      - name: 💾 Save State & Cleanup
+      - name: Publish to YouTube
+        if: steps.check_schedule.outputs.should_run == 'true' && steps.vid_soc.outcome == 'success' && env.AUTO_PUBLISH == 'true'
+        continue-on-error: true
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID || secrets.YT_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET || secrets.YT_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN || secrets.YT_REFRESH_TOKEN }}
+        run: |
+          if [ -f scripts/publish_youtube.py ]; then
+            python -u scripts/publish_youtube.py \
+              "videos/${{ steps.gen.outputs.EP_NAME }}_social.mp4" \
+              "out/${{ steps.gen.outputs.EP_NAME }}_social_meta.json"
+          fi
+
+      - name: Publish to Facebook, Instagram & TikTok (Buffer)
+        if: steps.check_schedule.outputs.should_run == 'true' && steps.vid_soc.outcome == 'success' && env.AUTO_PUBLISH == 'true'
+        continue-on-error: true
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ -n "$BUFFER_API_KEY" ] && [ -f scripts/buffer_publisher.py ]; then
+            python -u scripts/buffer_publisher.py \
+              --video "videos/${{ steps.gen.outputs.EP_NAME }}_social.mp4" \
+              --meta "out/${{ steps.gen.outputs.EP_NAME }}_social_meta.json"
+          fi
+
+      - name: Cleanup and Save State
         if: steps.check_schedule.outputs.should_run == 'true' && steps.tg.outcome == 'success'
         run: |
-          python3 - << 'PY'
+          python - << 'PY'
           import datetime, json
           from pathlib import Path
-          
           p = Path("state/daily_state.json")
-          now_utc = datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%d %H:%M")
-          d = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
-          d["last_publish_utc"] = now_utc
-          p.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
+          if p.exists():
+              d = json.loads(p.read_text(encoding="utf-8"))
+              d["last_publish_utc"] = datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M")
+              p.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
           PY
 
-          rm -rf videos out data/daily/generated data/libraries
-          # نحتفظ بـ rvc/assets لكي يستفيد منها الكاش في المرة القادمة
+          rm -rf videos out data/daily/generated data/libraries rvc
 
-          git config --global --add safe.directory '*'
+          git config --global http.version HTTP/1.1
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f state/daily_state.json state/cache_state.json
-          
+          git add -f state/daily_state.json
           if ! git diff --staged --quiet; then
-            git commit -m "chore: update state [skip ci]"
-            git pull --rebase --autostash -X theirs || true
-            git push origin HEAD:${{ github.ref_name }} || (sleep 5 && git push origin HEAD:${{ github.ref_name }})
+            git commit -m "chore: update daily state [skip ci]"
+            for attempt in 1 2 3; do
+              echo "🔄 محاولة رفع الحالة ($attempt/3)..."
+              git pull --rebase -X theirs --autostash || true
+              if git push || git push "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" "HEAD:${{ github.ref_name }}"; then
+                echo "✅ تم حفظ الحالة بنجاح"
+                exit 0
+              fi
+              sleep $((attempt * 10))
+            done
+            echo "❌ فشل git push بعد 3 محاولات"
+            exit 1
           fi
