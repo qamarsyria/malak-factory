@@ -210,69 +210,70 @@ jobs:
           pip install -q scipy librosa==0.10.2 soundfile transformers==4.39.3 onnxruntime av praat-parselmouth faiss-cpu==1.7.3 pyworld torchcrepe omegaconf ffmpeg-python
           pip install -q fairseq==0.12.2 || echo "⚠️ fairseq skipped"
 
-          if [ ! -s "rvc/assets/weights/g_charon.pth" ] || [ ! -s "rvc/assets/weights/g_algieba.pth" ] || [ ! -s "rvc/assets/weights/g_orus.pth" ]; then
-            rm -rf rvc
-            git clone --depth 1 https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI.git rvc
-            cd rvc
-            grep -rl "torch.load(" --include="*.py" . | xargs -r sed -i 's/torch\.load(\([^)]*\)map_location="cpu")/torch.load(\1map_location="cpu", weights_only=False)/g'
-            mkdir -p assets/hubert_base assets/rmvpe assets/weights assets/pretrained_v2
-            wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base/config.json -O assets/hubert_base/config.json
-            wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base/preprocessor_config.json -O assets/hubert_base/preprocessor_config.json
-            wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base/pytorch_model.bin -O assets/hubert_base/pytorch_model.bin
-            wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/rmvpe.pt -O assets/rmvpe/rmvpe.pt
-            wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/pretrained_v2/f0G48k.pth -O assets/pretrained_v2/f0G48k.pth
-            wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/pretrained_v2/f0D48k.pth -O assets/pretrained_v2/f0D48k.pth
-            cd ..
-
-            python - <<'EOF'
-            import os, requests
-            from pathlib import Path
-
-            repo = os.getenv("GITHUB_REPOSITORY", "qamarsyria/malak-factory")
-            token = os.getenv("GITHUB_TOKEN", "")
-            headers = {"Accept": "application/vnd.github+json"}
-            if token:
-                headers["Authorization"] = f"Bearer {token}"
-
-            targets = {}
-            for v in ("charon", "algieba", "orus"):
-                targets[f"g_{v}.pth"] = Path(f"rvc/assets/weights/g_{v}.pth")
-                targets[f"g_{v}.index"] = Path(f"rvc/g_{v}.index")
-
-            rel_url = f"https://api.github.com/repos/{repo}/releases/tags/v5.0-gemini-rvc"
-            r = requests.get(rel_url, headers=headers, timeout=30)
-            releases = [r.json()] if r.status_code == 200 else []
-            if not releases:
-                r_all = requests.get(f"https://api.github.com/repos/{repo}/releases", headers=headers, timeout=30)
-                if r_all.status_code == 200:
-                    releases = r_all.json()
-
-            for rel in releases:
-                for asset in rel.get("assets", []):
-                    name = asset.get("name", "").strip()
-                    url = asset.get("url")
-                    if name in targets and url and not targets[name].exists():
-                        dl = requests.get(url, headers={**headers, "Accept": "application/octet-stream"}, timeout=180)
-                        if dl.status_code == 200 and len(dl.content) > 1000:
-                            targets[name].write_bytes(dl.content)
-                            print(f"✅ تم تحميل {name} ({len(dl.content) // 1024} KB)")
-
-            for name, dst in targets.items():
-                if not dst.exists() or dst.stat().st_size < 1000:
-                    direct = f"https://github.com/{repo}/releases/download/v5.0-gemini-rvc/{name}"
-                    dl = requests.get(direct, headers={"Authorization": f"Bearer {token}"} if token else {}, timeout=180)
-                    if dl.status_code == 200 and len(dl.content) > 1000:
-                        dst.write_bytes(dl.content)
-                        print(f"✅ تم تحميل {name} عبر الرابط المباشر")
-
-            ready_pths = [v for v in ("charon", "algieba", "orus") if Path(f"rvc/assets/weights/g_{v}.pth").exists()]
-            print(f"📦 البصمات الجاهزة: {ready_pths}")
-            if not ready_pths:
-                raise SystemExit("❌ فشل تحميل البصمات الثلاث من v5.0-gemini-rvc")
-            EOF
-          else
+          if [ -s "rvc/assets/weights/g_charon.pth" ] && [ -s "rvc/assets/weights/g_algieba.pth" ] && [ -s "rvc/assets/weights/g_orus.pth" ]; then
             echo "⚡ تم استخدام مجلد rvc والبصمات من الكاش مباشرة."
+            exit 0
           fi
+
+          rm -rf rvc
+          git clone --depth 1 https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI.git rvc
+          cd rvc
+          grep -rl "torch.load(" --include="*.py" . | xargs -r sed -i 's/torch\.load(\([^)]*\)map_location="cpu")/torch.load(\1map_location="cpu", weights_only=False)/g'
+          mkdir -p assets/hubert_base assets/rmvpe assets/weights assets/pretrained_v2
+          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base/config.json -O assets/hubert_base/config.json
+          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base/preprocessor_config.json -O assets/hubert_base/preprocessor_config.json
+          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base/pytorch_model.bin -O assets/hubert_base/pytorch_model.bin
+          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/rmvpe.pt -O assets/rmvpe/rmvpe.pt
+          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/pretrained_v2/f0G48k.pth -O assets/pretrained_v2/f0G48k.pth
+          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/pretrained_v2/f0D48k.pth -O assets/pretrained_v2/f0D48k.pth
+          cd ..
+
+          python - <<'EOF'
+          import os, requests
+          from pathlib import Path
+
+          repo = os.getenv("GITHUB_REPOSITORY", "qamarsyria/malak-factory")
+          token = os.getenv("GITHUB_TOKEN", "")
+          headers = {"Accept": "application/vnd.github+json"}
+          if token:
+              headers["Authorization"] = f"Bearer {token}"
+
+          targets = {}
+          for v in ("charon", "algieba", "orus"):
+              targets[f"g_{v}.pth"] = Path(f"rvc/assets/weights/g_{v}.pth")
+              targets[f"g_{v}.index"] = Path(f"rvc/g_{v}.index")
+
+          rel_url = f"https://api.github.com/repos/{repo}/releases/tags/v5.0-gemini-rvc"
+          r = requests.get(rel_url, headers=headers, timeout=30)
+          releases = [r.json()] if r.status_code == 200 else []
+          if not releases:
+              r_all = requests.get(f"https://api.github.com/repos/{repo}/releases", headers=headers, timeout=30)
+              if r_all.status_code == 200:
+                  releases = r_all.json()
+
+          for rel in releases:
+              for asset in rel.get("assets", []):
+                  name = asset.get("name", "").strip()
+                  url = asset.get("url")
+                  if name in targets and url and not targets[name].exists():
+                      dl = requests.get(url, headers={**headers, "Accept": "application/octet-stream"}, timeout=180)
+                      if dl.status_code == 200 and len(dl.content) > 1000:
+                          targets[name].write_bytes(dl.content)
+                          print(f"✅ تم تحميل {name} ({len(dl.content) // 1024} KB)")
+
+          for name, dst in targets.items():
+              if not dst.exists() or dst.stat().st_size < 1000:
+                  direct = f"https://github.com/{repo}/releases/download/v5.0-gemini-rvc/{name}"
+                  dl = requests.get(direct, headers={"Authorization": f"Bearer {token}"} if token else {}, timeout=180)
+                  if dl.status_code == 200 and len(dl.content) > 1000:
+                      dst.write_bytes(dl.content)
+                      print(f"✅ تم تحميل {name} عبر الرابط المباشر")
+
+          ready_pths = [v for v in ("charon", "algieba", "orus") if Path(f"rvc/assets/weights/g_{v}.pth").exists()]
+          print(f"📦 البصمات الجاهزة: {ready_pths}")
+          if not ready_pths:
+              raise SystemExit("❌ فشل تحميل البصمات الثلاث من v5.0-gemini-rvc")
+          EOF
 
       - name: "🎨🎙️ تفسير الآيات + رسم الشرائح + تطبيق البصمة + الإرسال لتلجرام"
         if: steps.check_schedule.outputs.should_run == 'true'
