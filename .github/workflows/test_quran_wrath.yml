@@ -1,4 +1,4 @@
-name: "🕌 ريل قرآني مهيب (ملاك المعرفة فقط - كل 62 ساعة بذروة سوريا)"
+name: "🕌 ريل قرآني مهيب (تجربة البصمات الثلاث g_charon / g_algieba / g_orus)"
 
 on:
   schedule:
@@ -6,8 +6,18 @@ on:
     - cron: "0 10 * * *"
   workflow_dispatch:
     inputs:
+      rvc_voice:
+        description: "بصمة الصوت (من v5.0-gemini-rvc)"
+        required: true
+        default: "charon"
+        type: choice
+        options:
+          - charon
+          - algieba
+          - orus
+          - auto
       reciter:
-        description: "قارئ نسخة ملاك المعرفة (auto يختاره Gemini حسب الآيات)"
+        description: "القارئ الأساسي (auto يختاره Gemini حسب الآيات)"
         required: true
         default: "auto"
         type: choice
@@ -53,6 +63,11 @@ on:
         required: false
         default: false
         type: boolean
+      save_state:
+        description: "حفظ تقدم الآيات وسجل الـ 62 ساعة (اتركه معطلاً أثناء تجربة البصمات)"
+        required: false
+        default: false
+        type: boolean
       surah:
         description: "رقم سورة مخصص (اختياري — اتركه 0 للاختيار التلقائي)"
         required: false
@@ -61,6 +76,10 @@ on:
         description: "آية البداية المخصصة (اختياري — اتركه 0 للاختيار التلقائي)"
         required: false
         default: "0"
+
+env:
+  # موقوف مؤقتاً أثناء تجربة البصمات الثلاث (يرسل لتلجرام فقط) — حوّله إلى "true" عند اعتماد النشر العام
+  AUTO_PUBLISH: "false"
 
 concurrency:
   group: daily-quran-reel
@@ -141,7 +160,7 @@ jobs:
           done
           fc-cache -f
 
-      - name: "🎙️ تجهيز محرك RVC وبصمتك (v4.0-clean + ملك)"
+      - name: "🎙️ تجهيز محرك RVC والبصمات الثلاث (v5.0-gemini-rvc)"
         if: steps.check_schedule.outputs.should_run == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
@@ -161,52 +180,58 @@ jobs:
           wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/rmvpe.pt -O assets/rmvpe/rmvpe.pt
           wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/pretrained_v2/f0G48k.pth -O assets/pretrained_v2/f0G48k.pth
           wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/pretrained_v2/f0D48k.pth -O assets/pretrained_v2/f0D48k.pth
-
-          wget -q https://github.com/qamarsyria/malak-factory/releases/download/v4.0-clean/my_clean_voice.pth -O assets/weights/clean.pth
-          wget -q https://github.com/qamarsyria/malak-factory/resolve/main/clean.index -O clean.index 2>/dev/null || \
-          wget -q https://github.com/qamarsyria/malak-factory/releases/download/v4.0-clean/added_my_clean_voice.index -O clean.index
           cd ..
-
-          [ -f "malak_voice.pth" ] && cp -f "malak_voice.pth" "rvc/assets/weights/malak.pth"
-          [ -f "added_malak_voice.index" ] && cp -f "added_malak_voice.index" "rvc/malak.index"
 
           python - <<'EOF'
           import os, requests
           from pathlib import Path
 
-          pth_dst = Path("rvc/assets/weights/malak.pth")
-          idx_dst = Path("rvc/malak.index")
-          if pth_dst.exists() and idx_dst.exists():
-              raise SystemExit(0)
-
-          repo = os.getenv("GITHUB_REPOSITORY", "")
+          repo = os.getenv("GITHUB_REPOSITORY", "qamarsyria/malak-factory")
           token = os.getenv("GITHUB_TOKEN", "")
           headers = {"Accept": "application/vnd.github+json"}
           if token:
               headers["Authorization"] = f"Bearer {token}"
 
-          r = requests.get(f"https://api.github.com/repos/{repo}/releases", headers=headers, timeout=30)
-          if r.status_code != 200:
-              raise SystemExit(0)
+          targets = {}
+          for v in ("charon", "algieba", "orus"):
+              targets[f"g_{v}.pth"] = Path(f"rvc/assets/weights/g_{v}.pth")
+              targets[f"g_{v}.index"] = Path(f"rvc/g_{v}.index")
 
-          for rel in r.json():
+          # محاولة السحب المباشر من إصدار v5.0-gemini-rvc عبر GitHub API (يعمل للخاص والعام)
+          rel_url = f"https://api.github.com/repos/{repo}/releases/tags/v5.0-gemini-rvc"
+          r = requests.get(rel_url, headers=headers, timeout=30)
+          releases = [r.json()] if r.status_code == 200 else []
+          if not releases:
+              r_all = requests.get(f"https://api.github.com/repos/{repo}/releases", headers=headers, timeout=30)
+              if r_all.status_code == 200:
+                  releases = r_all.json()
+
+          for rel in releases:
               for asset in rel.get("assets", []):
-                  name = asset.get("name", "").lower()
+                  name = asset.get("name", "").strip()
                   url = asset.get("url")
-                  if not url:
-                      continue
-                  if "malak" in name and name.endswith(".pth") and not pth_dst.exists():
-                      dl = requests.get(url, headers={**headers, "Accept": "application/octet-stream"}, timeout=120)
-                      if dl.status_code == 200:
-                          pth_dst.write_bytes(dl.content)
-                  elif "malak" in name and name.endswith(".index") and not idx_dst.exists():
-                      dl = requests.get(url, headers={**headers, "Accept": "application/octet-stream"}, timeout=120)
-                      if dl.status_code == 200:
-                          idx_dst.write_bytes(dl.content)
-          print(f"📦 RVC Ready: clean={Path('rvc/assets/weights/clean.pth').exists()} | malak={pth_dst.exists()}")
+                  if name in targets and url and not targets[name].exists():
+                      dl = requests.get(url, headers={**headers, "Accept": "application/octet-stream"}, timeout=180)
+                      if dl.status_code == 200 and len(dl.content) > 1000:
+                          targets[name].write_bytes(dl.content)
+                          print(f"✅ تم تحميل {name} ({len(dl.content) // 1024} KB)")
+
+          # فحص احتياطي عبر التحميل المباشر إذا لزم
+          for name, dst in targets.items():
+              if not dst.exists() or dst.stat().st_size < 1000:
+                  direct = f"https://github.com/{repo}/releases/download/v5.0-gemini-rvc/{name}"
+                  dl = requests.get(direct, headers={"Authorization": f"Bearer {token}"} if token else {}, timeout=180)
+                  if dl.status_code == 200 and len(dl.content) > 1000:
+                      dst.write_bytes(dl.content)
+                      print(f"✅ تم تحميل {name} عبر الرابط المباشر")
+
+          ready_pths = [v for v in ("charon", "algieba", "orus") if Path(f"rvc/assets/weights/g_{v}.pth").exists()]
+          print(f"📦 البصمات الجاهزة: {ready_pths}")
+          if not ready_pths:
+              raise SystemExit("❌ فشل تحميل البصمات الثلاث من v5.0-gemini-rvc")
           EOF
 
-      - name: "🎨🎙️ تفسير الآيات + رسم الشرائح + تطبيق البصمة الصافية + إنتاج الريل"
+      - name: "🎨🎙️ تفسير الآيات + رسم الشرائح + تطبيق البصمة + الإرسال لتلجرام"
         if: steps.check_schedule.outputs.should_run == 'true'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -223,11 +248,12 @@ jobs:
           FREESOUND_API_KEY: ${{ secrets.FREESOUND_API_KEY }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           HF_HARD_TIMEOUT_SEC: "105"
-          RVC_ORIG_PAD_RATIO: "0.15"
-          RVC_MALAK_RATIO: "0.05"
-          RVC_MY_PITCH: "auto"
-          RVC_MALAK_PITCH: "12"
-          RVC_MOSQUE_REVERB: "0.18"
+          RVC_VOICE: ${{ inputs.rvc_voice || 'charon' }}
+          RVC_MY_PITCH: "0"
+          RVC_INDEX_RATE: "0.00"
+          RVC_PROTECT: "0.50"
+          RVC_RMS_MIX: "0.10"
+          RVC_MOSQUE_REVERB: "0.26"
           OMP_NUM_THREADS: "4"
           MKL_NUM_THREADS: "4"
           OPENBLAS_NUM_THREADS: "4"
@@ -274,8 +300,8 @@ jobs:
             $EXTRA_FLAGS \
             --out-prefix "daily_quran_reel"
 
-      - name: "📺 نشر نسخة ملاك المعرفة على يوتيوب Shorts (بالسرعة الطبيعية)"
-        if: steps.check_schedule.outputs.should_run == 'true'
+      - name: "📺 نشر على يوتيوب Shorts (موقوف أثناء التجربة)"
+        if: steps.check_schedule.outputs.should_run == 'true' && env.AUTO_PUBLISH == 'true'
         continue-on-error: true
         env:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
@@ -287,8 +313,8 @@ jobs:
         run: |
           python -u scripts/youtube_publisher.py --video "daily_quran_reel_malak.mp4" --privacy "public"
 
-      - name: "📣 نشر نسخة ملاك المعرفة على (فيسبوك + إنستغرام + تيك توك)"
-        if: steps.check_schedule.outputs.should_run == 'true'
+      - name: "📣 نشر على (فيسبوك + إنستغرام + تيك توك) (موقوف أثناء التجربة)"
+        if: steps.check_schedule.outputs.should_run == 'true' && env.AUTO_PUBLISH == 'true'
         continue-on-error: true
         env:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
@@ -329,18 +355,26 @@ jobs:
           path: "daily_quran_reel_*.mp4"
           if-no-files-found: ignore
 
-      - name: "💾 حفظ سجل التدوير ومنع التكرار وفهرس البنك"
+      - name: "💾 حفظ سجل التدوير وفهرس البنك"
         if: steps.check_schedule.outputs.should_run == 'true'
         run: |
           rm -rf rvc
           git config --global http.version HTTP/1.1
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          for f in state/quran_daily_state.json state/telegram_bank.json state/gemini_bank_catalog.json state/bank_manifest.json; do
+
+          if [ "${{ env.AUTO_PUBLISH }}" = "true" ] || [ "${{ inputs.save_state }}" = "true" ]; then
+            [ -f "state/quran_daily_state.json" ] && git add -f "state/quran_daily_state.json"
+          else
+            echo "🧪 وضع التجربة: إبقاء ترتيب الآيات والـ 62 ساعة دون تغيير."
+            git checkout -- "state/quran_daily_state.json" 2>/dev/null || true
+          fi
+
+          for f in state/telegram_bank.json state/gemini_bank_catalog.json state/bank_manifest.json; do
             [ -f "$f" ] && git add -f "$f"
           done
           if ! git diff --staged --quiet; then
-            git commit -m "chore(quran): update rotation, drawings & bank index [skip ci]"
+            git commit -m "chore(quran): update drawings & bank index [skip ci]"
             for attempt in 1 2 3; do
               echo "🔄 محاولة الحفظ ($attempt/3)..."
               if ! git pull --rebase --autostash; then
@@ -349,7 +383,7 @@ jobs:
                 continue
               fi
               if git push; then
-                echo "✅ تم حفظ السجل وفهرس البنك بنجاح"
+                echo "✅ تم حفظ التحديثات بنجاح"
                 exit 0
               fi
               sleep $((attempt * 8))
@@ -378,7 +412,7 @@ jobs:
           pip install -q requests gradio_client huggingface_hub pillow numpy opencv-python-headless
           for attempt in 1 2 3; do
             sudo apt-get clean
-            if sudo-get_cmd=$(sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg pango1.0-tools fonts-hosny-amiri tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara); then
+            if sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg pango1.0-tools fonts-hosny-amiri tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara; then
               break
             fi
             sleep 5
