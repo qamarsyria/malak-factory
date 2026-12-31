@@ -1,0 +1,254 @@
+name: "🎧 فحص صوتي حاسم (4 عينات في دقيقتين لتلجرام)"
+
+on:
+  workflow_dispatch:
+    inputs:
+      reciter:
+        description: "القارئ للمقارنة"
+        required: true
+        default: "muaiqly"
+        type: choice
+        options:
+          - muaiqly
+          - abdulbasit
+          - dussary
+
+jobs:
+  diag_4_samples:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - name: "📥 سحب المستودع"
+        uses: actions/checkout@v4
+
+      - name: "🐍 إعداد Python"
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: "📦 تثبيت FFmpeg والمكتبات"
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg git wget
+          pip install -q "pip<24.1" "setuptools<70" wheel python-dotenv av requests
+          pip install -q "numpy==1.26.4" torch==2.5.0 torchvision==0.20.0 torchaudio==2.5.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q scipy librosa==0.10.2 soundfile "omegaconf<2.1" "hydra-core<1.1" faiss-cpu==1.7.3 praat-parselmouth pyworld torchcrepe ffmpeg-python fairseq==0.12.2
+
+      - name: "♻️ استرجاع كاش RVC المستقر (2.2.231006)"
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            rvc
+            rvc_models_cache
+          key: rvc-v5-231006-v1
+          restore-keys: |
+            rvc-v5-231006-
+
+      - name: "🎙️ تجهيز RVC (2.2.231006) إذا لم يوجد بالكاش"
+        run: |
+          if [ -s "rvc/assets/rmvpe/rmvpe.pt" ]; then
+            echo "⚡ موجود في الكاش"
+            exit 0
+          fi
+          rm -rf rvc
+          git clone --branch 2.2.231006 --depth 1 https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI.git rvc
+          cd rvc
+          grep -rl "torch.load(" --include="*.py" . | xargs -r sed -i 's/torch\.load(\([^)]*\)map_location="cpu")/torch.load(\1map_location="cpu", weights_only=False)/g'
+          python - <<'PY_FIX'
+          from pathlib import Path
+          p = Path("infer/lib/audio.py")
+          if p.exists():
+              txt = p.read_text(encoding="utf-8", errors="ignore").replace("import av", "av = None")
+              lines = [
+                  "", "",
+                  "def load_audio(file, sr):",
+                  "    import subprocess, numpy as np",
+                  "    file = file.strip(' ').strip('\"').strip('\\n').strip('\"').strip(' ')",
+                  "    cmd = ['ffmpeg', '-nostdin', '-threads', '0', '-i', file, '-f', 'f32le', '-acodec', 'pcm_f32le', '-ac', '1', '-ar', str(int(sr)), 'pipe:1']",
+                  "    out = subprocess.run(cmd, capture_output=True, check=True).stdout",
+                  "    return np.frombuffer(out, np.float32).flatten()",
+                  "",
+              ]
+              p.write_text(txt + "\n".join(lines), encoding="utf-8")
+          PY_FIX
+          cd ..
+
+      - name: "⬇️ تجهيز الموديلات (algieba + orus + v4.0-clean)"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p rvc_models_cache rvc/assets/hubert rvc/assets/rmvpe rvc/assets/weights
+          [ -s rvc_models_cache/hubert_base.pt ] || wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base.pt -O rvc_models_cache/hubert_base.pt
+          [ -s rvc_models_cache/rmvpe.pt ] || wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/rmvpe.pt -O rvc_models_cache/rmvpe.pt
+          cp -f rvc_models_cache/hubert_base.pt rvc/assets/hubert/hubert_base.pt
+          cp -f rvc_models_cache/hubert_base.pt rvc/hubert_base.pt
+          cp -f rvc_models_cache/rmvpe.pt rvc/assets/rmvpe/rmvpe.pt
+          cp -f rvc_models_cache/rmvpe.pt rvc/rmvpe.pt
+
+          python - <<'PY_DL'
+          import os, requests
+          from pathlib import Path
+
+          repo = os.getenv("GITHUB_REPOSITORY", "qamarsyria/malak-factory")
+          token = os.getenv("GITHUB_TOKEN", "")
+          headers = {"Accept": "application/vnd.github+json"}
+          if token:
+              headers["Authorization"] = f"Bearer {token}"
+
+          want = {
+              "v5.0-gemini-rvc": {
+                  "g_algieba.pth": Path("rvc/assets/weights/g_algieba.pth"),
+                  "g_orus.pth": Path("rvc/assets/weights/g_orus.pth"),
+              },
+              "v4.0-clean": {
+                  "my_clean_voice.pth": Path("rvc/assets/weights/clean.pth"),
+              },
+          }
+          for tag, files in want.items():
+              r = requests.get(f"https://api.github.com/repos/{repo}/releases/tags/{tag}", headers=headers, timeout=30)
+              if r.status_code == 200:
+                  for asset in r.json().get("assets", []):
+                      nm = asset.get("name", "")
+                      if nm in files and (not files[nm].exists() or files[nm].stat().st_size < 1000):
+                          dl = requests.get(asset["url"], headers={**headers, "Accept": "application/octet-stream"}, timeout=180)
+                          if dl.status_code == 200:
+                              files[nm].write_bytes(dl.content)
+                              print(f"✅ {tag}/{nm}")
+              for nm, dst in files.items():
+                  if not dst.exists() or dst.stat().st_size < 1000:
+                      dl = requests.get(f"https://github.com/{repo}/releases/download/{tag}/{nm}", headers={"Authorization": f"Bearer {token}"} if token else {}, timeout=180)
+                      if dl.status_code == 200:
+                          dst.write_bytes(dl.content)
+                          print(f"✅ direct {tag}/{nm}")
+          PY_DL
+
+      - name: "🧪 توليد الـ 4 عينات وإرسالها لتلجرام"
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_REPORT_CHAT_ID: ${{ secrets.TELEGRAM_REPORT_CHAT_ID }}
+          RECITER_KEY: ${{ inputs.reciter || 'muaiqly' }}
+          TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD: "1"
+        run: |
+          python -u - <<'PY_TEST'
+          import inspect, os, subprocess, sys
+          from pathlib import Path
+          import requests, soundfile as sf
+
+          RVC_DIR = Path("rvc").resolve()
+          WORK = Path("diag_work")
+          WORK.mkdir(exist_ok=True)
+
+          FOLDERS = {
+              "muaiqly": "MaherAlMuaiqly128kbps",
+              "abdulbasit": "Abdul_Basit_Murattal_192kbps",
+              "dussary": "Yasser_Ad-Dussary_128kbps",
+          }
+          rec_key = os.getenv("RECITER_KEY", "muaiqly")
+          folder = FOLDERS.get(rec_key, "MaherAlMuaiqly128kbps")
+
+          ayah_wavs = []
+          for ay in (21, 22):
+              mp3 = WORK / f"0590{ay}.mp3"
+              wav = WORK / f"0590{ay}_dry.wav"
+              r = requests.get(f"https://everyayah.com/data/{folder}/0590{ay}.mp3", timeout=20)
+              r.raise_for_status()
+              mp3.write_bytes(r.content)
+              subprocess.run([
+                  "ffmpeg", "-y", "-loglevel", "error", "-i", str(mp3),
+                  "-af", "silenceremove=start_periods=1:start_duration=0.01:start_threshold=-65dB,areverse,silenceremove=start_periods=1:start_duration=0.02:start_threshold=-72dB,areverse,highpass=f=65,lowpass=f=15000",
+                  "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(wav)
+              ], check=True)
+              ayah_wavs.append((ay, wav))
+
+          def get_dur(p: Path) -> float:
+              out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(p)], capture_output=True, text=True).stdout
+              return float(out.strip() or 1.0)
+
+          os.environ["weight_root"] = str(RVC_DIR / "assets" / "weights")
+          os.environ["index_root"] = str(RVC_DIR)
+          os.environ["rmvpe_root"] = str(RVC_DIR / "assets" / "rmvpe")
+          sys.path.insert(0, str(RVC_DIR))
+          orig_cwd = os.getcwd()
+          os.chdir(str(RVC_DIR))
+          sys.argv = ["rvc"]
+          from configs.config import Config
+          from infer.modules.vc.modules import VC
+          cfg = Config()
+          os.chdir(orig_cwd)
+
+          vc_cache = {}
+          def convert_rvc(model_fname: str, in_wav: Path, out_wav: Path):
+              if model_fname not in vc_cache:
+                  os.chdir(str(RVC_DIR))
+                  vc = VC(cfg)
+                  vc.get_vc(model_fname)
+                  os.chdir(orig_cwd)
+                  vc_cache[model_fname] = vc
+              vc = vc_cache[model_fname]
+              sig = inspect.signature(vc.vc_single)
+              vals = {
+                  "sid": 0, "input_audio_path": str(in_wav.resolve()), "input_audio": str(in_wav.resolve()),
+                  "f0_up_key": 0, "pitch": 0, "f0_file": None, "f0_method": "rmvpe",
+                  "file_index": "", "file_index2": "", "index_rate": 0.0,
+                  "filter_radius": 3, "resample_sr": 0, "tgt_sr": 0,
+                  "rms_mix_rate": 0.10, "protect": 0.50,
+              }
+              kw = {k: vals[k] for k in sig.parameters if k in vals}
+              os.chdir(str(RVC_DIR))
+              _, opt = vc.vc_single(**kw)
+              os.chdir(orig_cwd)
+              sf.write(str(out_wav.resolve()), opt[1], int(opt[0]))
+
+          CASES = [
+              ("A_algieba_80_20", "g_algieba.pth", 0.80, f"A: g_algieba 80/20 (بلا loudnorm مزدوج) [{rec_key}]"),
+              ("B_algieba_100",   "g_algieba.pth", 1.00, f"B: g_algieba صافي 100% (بلا صدى 55ms) [{rec_key}]"),
+              ("C_orus_100",      "g_orus.pth",    1.00, f"C: g_orus صافي 100% (بلا صدى 55ms) [{rec_key}]"),
+              ("D_clean_v4_100",  "clean.pth",     1.00, f"D: v4.0-clean صافي 100% للمقارنة [{rec_key}]"),
+          ]
+
+          tok = os.environ["TELEGRAM_BOT_TOKEN"].strip()
+          cid = (os.getenv("TELEGRAM_CHAT_ID") or os.getenv("TELEGRAM_REPORT_CHAT_ID") or "").strip()
+
+          for cname, mfile, ratio, title in CASES:
+              if not (RVC_DIR / "assets" / "weights" / mfile).exists():
+                  print(f"⚠️ تخطي {cname}: {mfile} غير موجود")
+                  continue
+              seg_outs = []
+              for ay, dry_w in ayah_wavs:
+                  raw_o = WORK / f"{cname}_{ay}_raw.wav"
+                  fin_o = WORK / f"{cname}_{ay}_fin.wav"
+                  convert_rvc(mfile, dry_w, raw_o)
+                  d_orig, d_rvc = get_dur(dry_w), get_dur(raw_o)
+                  tempo = f"atempo={d_rvc / d_orig:.6f}," if (abs(d_rvc - d_orig) > 0.015 and 0.90 <= d_rvc / d_orig <= 1.10) else ""
+                  eff = d_orig if tempo else d_rvc
+                  fd = min(0.20, max(0.08, eff * 0.08))
+                  fade_st = max(0.0, eff - fd)
+                  if ratio < 0.99:
+                      fc = (
+                          f"[0:a]aresample=48000[o];[1:a]{tempo}aresample=48000[r];"
+                          f"[o][r]amix=inputs=2:duration=first:weights={1.0-ratio:.2f} {ratio:.2f}:normalize=0,"
+                          f"afade=t=in:st=0:d=0.025:curve=qsin,afade=t=out:st={fade_st:.3f}:d={fd:.3f}:curve=qsin,apad=pad_dur=0.55[out]"
+                      )
+                      subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(dry_w), "-i", str(raw_o), "-filter_complex", fc, "-map", "[out]", "-ar", "44100", "-ac", "1", "-c:a", "pcm_s16le", str(fin_o)], check=True)
+                  else:
+                      subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_o), "-af", f"{tempo}afade=t=in:st=0:d=0.025:curve=qsin,afade=t=out:st={fade_st:.3f}:d={fd:.3f}:curve=qsin,apad=pad_dur=0.55", "-ar", "44100", "-ac", "1", "-c:a", "pcm_s16le", str(fin_o)], check=True)
+                  seg_outs.append(fin_o)
+
+              cat = WORK / f"{cname}_cat.txt"
+              cat.write_text("\n".join(f"file '{x.resolve()}'" for x in seg_outs), encoding="utf-8")
+              out_mp3 = WORK / f"{cname}.mp3"
+              subprocess.run([
+                  "ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(cat),
+                  "-af", "highpass=f=70,lowpass=f=14500,loudnorm=I=-16:TP=-1.5:LRA=11",
+                  "-c:a", "libmp3lame", "-b:a", "128k", str(out_mp3)
+              ], check=True)
+
+              with open(out_mp3, "rb") as af:
+                  resp = requests.post(
+                      f"https://api.telegram.org/bot{tok}/sendAudio",
+                      data={"chat_id": cid, "title": title, "caption": f"🧪 {title}\n(الحشر 21-22 | pitch=0 | idx=0.00 | prot=0.50 | rms=0.10)"},
+                      files={"audio": (f"{cname}.mp3", af, "audio/mpeg")},
+                      timeout=60,
+                  )
+              print(f"📤 أُرسل {cname}: {resp.status_code}")
+          PY_TEST
