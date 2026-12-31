@@ -1,4 +1,4 @@
-name: "🕌 ريل قرآني مهيب (نفس محرك اليوميات المستقر 2.2.231006)"
+name: "🕌 ريل قرآني مهيب (إعداد A4 الفائز: g_orus + محاذاة 0ms)"
 
 on:
   schedule:
@@ -7,31 +7,33 @@ on:
   workflow_dispatch:
     inputs:
       rvc_voice:
-        description: "بصمة الصوت (من v5.0-gemini-rvc)"
+        description: "بصمة الصوت (orus هي الفائزة A4)"
         required: true
-        default: "algieba"
+        default: "orus"
         type: choice
         options:
-          - algieba
           - orus
+          - algieba
           - charon
           - auto
       rvc_ratio:
-        description: "نسبة البصمة (1.00 صافية بدون تداخل بحة، 0.80 دمج مع الأصلي)"
+        description: "نسبة البصمة (0.70 هي إعداد A4 الفائز)"
         required: true
-        default: "1.00"
+        default: "0.70"
         type: choice
         options:
-          - "1.00"
+          - "0.70"
+          - "0.65"
+          - "0.75"
           - "0.80"
       reciter:
-        description: "القارئ الأساسي (abdulbasit/muaiqly/qatami طبقتهم دافئة مطابقة للبصمة)"
+        description: "القارئ الأساسي (muaiqly هو قارئ A4 الفائز)"
         required: true
-        default: "abdulbasit"
+        default: "muaiqly"
         type: choice
         options:
-          - abdulbasit
           - muaiqly
+          - abdulbasit
           - qatami
           - auto
           - dussary
@@ -72,7 +74,7 @@ on:
         default: false
         type: boolean
       save_state:
-        description: "حفظ تقدم الآيات وسجل الـ 62 ساعة (اتركه معطلاً أثناء تجربة البصمات)"
+        description: "حفظ تقدم الآيات وسجل الـ 62 ساعة (اتركه معطلاً أثناء التجارب)"
         required: false
         default: false
         type: boolean
@@ -185,18 +187,21 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
+            ~/.cache/pip
             rvc
             rvc_models_cache
           key: rvc-v5-231006-v1
 
-      - name: "🎙️ تجهيز محرك RVC المستقر (2.2.231006) وبصمات v5.0 (نفس اليوميات)"
+      - name: "🎙️ تجهيز محرك RVC المستقر (2.2.231006) وبصمات v5.0"
         if: steps.check_schedule.outputs.should_run == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
         run: |
-          pip install -q "setuptools<70" wheel python-dotenv av
-          pip install -q torch==2.5.0 torchvision==0.20.0 torchaudio==2.5.0 --index-url https://download.pytorch.org/whl/cpu
-          pip install -q scipy librosa==0.10.2 soundfile "omegaconf<2.1" "hydra-core<1.1" faiss-cpu==1.7.3 praat-parselmouth pyworld torchcrepe ffmpeg-python fairseq==0.12.2
+          pip install -q "setuptools<70" wheel python-dotenv
+          pip install -q torch==2.5.0 torchaudio==2.5.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q scipy librosa==0.10.2 soundfile "omegaconf==2.0.6" "hydra-core==1.0.7" \
+            faiss-cpu==1.7.3 praat-parselmouth pyworld torchcrepe ffmpeg-python bitarray regex tqdm sacrebleu cython
+          pip install -q --no-deps fairseq==0.12.2
 
           if [ -s "rvc/assets/weights/g_charon.pth" ] && [ -s "rvc/assets/weights/g_algieba.pth" ] && [ -s "rvc/assets/weights/g_orus.pth" ] && [ -s "rvc/assets/rmvpe/rmvpe.pt" ]; then
             echo "⚡ تم استخدام محرك RVC (2.2.231006) والبصمات من الكاش مباشرة."
@@ -211,15 +216,12 @@ jobs:
           from pathlib import Path
           p = Path("infer/lib/audio.py")
           if p.exists():
-              txt = p.read_text(encoding="utf-8", errors="ignore")
-              txt = txt.replace("import av", "av = None")
-              txt = txt.replace('av.open(i, "rb")', 'av.open(i, "r")').replace('av.open(o, "wb"', 'av.open(o, "w"')
+              txt = p.read_text(encoding="utf-8", errors="ignore").replace("import av", "av = None")
               lines = [
-                  "",
-                  "",
+                  "", "",
                   "def load_audio(file, sr):",
                   "    import subprocess, numpy as np",
-                  "    file = clean_path(file) if 'clean_path' in globals() else file.strip(' ').strip('\"').strip('\\n').strip('\"').strip(' ')",
+                  "    file = file.strip(' ').strip('\"').strip('\\n').strip('\"').strip(' ')",
                   "    cmd = ['ffmpeg', '-nostdin', '-threads', '0', '-i', file, '-f', 'f32le', '-acodec', 'pcm_f32le', '-ac', '1', '-ar', str(int(sr)), 'pipe:1']",
                   "    out = subprocess.run(cmd, capture_output=True, check=True).stdout",
                   "    return np.frombuffer(out, np.float32).flatten()",
@@ -293,7 +295,7 @@ jobs:
               raise SystemExit("❌ فشل تحميل البصمات الثلاث من v5.0-gemini-rvc")
           EOF
 
-      - name: "🎨🎙️ تفسير الآيات + رسم الشرائح + تطبيق البصمة + الإرسال لتلجرام"
+      - name: "🎨🎙️ تفسير الآيات + رسم الشرائح + تطبيق إعداد A4 + الإرسال لتلجرام"
         if: steps.check_schedule.outputs.should_run == 'true'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -312,13 +314,13 @@ jobs:
           HF_HARD_TIMEOUT_SEC: "105"
           QURAN_USE_WORK_CACHE: "1"
           TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD: "1"
-          RVC_VOICE: ${{ inputs.rvc_voice || 'algieba' }}
-          RVC_CLEAN_RATIO: ${{ inputs.rvc_ratio || '1.00' }}
+          RVC_VOICE: ${{ inputs.rvc_voice || 'orus' }}
+          RVC_CLEAN_RATIO: ${{ inputs.rvc_ratio || '0.70' }}
           RVC_MY_PITCH: "0"
           RVC_INDEX_RATE: "0.00"
           RVC_PROTECT: "0.50"
-          RVC_RMS_MIX: "0.22"
-          RVC_MOSQUE_REVERB: "0.14"
+          RVC_RMS_MIX: "0.10"
+          RVC_MOSQUE_REVERB: "0.00"
           OMP_NUM_THREADS: "2"
           MKL_NUM_THREADS: "2"
         run: |
@@ -355,7 +357,7 @@ jobs:
           fi
           python -u scripts/run_quran_reel_with_rvc.py \
             --preset "${{ inputs.preset || 'auto' }}" \
-            --reciter "${{ inputs.reciter || 'abdulbasit' }}" \
+            --reciter "${{ inputs.reciter || 'muaiqly' }}" \
             --surah "${{ inputs.surah || '0' }}" \
             --start-ayah "${{ inputs.start_ayah || '0' }}" \
             --sfx-vol "${{ inputs.sfx_vol || '0.08' }}" \
