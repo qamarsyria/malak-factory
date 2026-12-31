@@ -2,10 +2,9 @@
   "version": 11,
   "total_clips": 140,
   "gemini_custom_count": 8,
-  "existing_in_telegram": 24,
-  "pending_count": 123,
+  "existing_in_telegram": 25,
+  "pending_count": 122,
   "pending_tags": [
-    "world_enchanted_forest",
     "world_desert_oasis",
     "world_desert_sunrise",
     "world_ocean_day",
