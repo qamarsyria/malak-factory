@@ -255,7 +255,7 @@ jobs:
             fi
           fi
 
-      - name: Build Audio (Single Version + 100% Tone RVC)
+      - name: Build Audio (Single Version + Timbre RVC Pitch=0)
         id: aud
         if: steps.check_schedule.outputs.should_run == 'true' && steps.gen.outputs.EP_FILE != ''
         env:
@@ -266,10 +266,10 @@ jobs:
           TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD: "1"
           RVC_TONE_ROUTER: "1"
           FORCE_RVC_VOICE: ${{ github.event.inputs.test_rvc_voice || 'auto_by_tone' }}
-          RVC_CLEAN_RATIO: "1.00"
+          RVC_CLEAN_RATIO: "0.80"
           RVC_MALAK_RATIO: "0.00"
           RVC_TEMPO_SLOW: "1.00"
-          RVC_MY_PITCH: "auto"
+          RVC_MY_PITCH: "0"
           OMP_NUM_THREADS: "2"
           MKL_NUM_THREADS: "2"
           EP_FILE: ${{ steps.gen.outputs.EP_FILE }}
@@ -305,7 +305,7 @@ jobs:
           elif [ -f out/.rvc_done ] && [ "$(cat out/.rvc_done)" = "$FORCE_RVC_VOICE" ] && [ -s "out/${EP_NAME}_social.mp3" ] && [ -s "out/${EP_NAME}_social_meta.json" ]; then
             echo "♻️ تحويل RVC ($FORCE_RVC_VOICE) موجود في الكاش — تخطي إعادة التحويل!"
           else
-            echo "🎭 تطبيق البصمات الذكية حسب النبرة (نسبة 100% | الخيار: $FORCE_RVC_VOICE)..."
+            echo "🎭 تغيير جرس الصوت فقط (pitch=0 | tempo=1.00 | idx=0.00 | نسبة 80% | الخيار: $FORCE_RVC_VOICE)..."
             cp -f "out/${EP_NAME}_social_dry.mp3" "out/${EP_NAME}_social.mp3"
             cp -f "out/${EP_NAME}_social_dry_meta.json" "out/${EP_NAME}_social_meta.json"
             python -u scripts/apply_rvc_to_quran.py \
@@ -317,7 +317,7 @@ jobs:
             rm -f videos/.vid_done
           fi
 
-      - name: Build Video (Avatar AI Cinema + Bank + 8D)
+      - name: Build Video (Avatar AI Cinema + Bank + Live Fallback + 8D)
         id: vid_soc
         if: steps.check_schedule.outputs.should_run == 'true' && steps.aud.outcome == 'success'
         env:
@@ -336,6 +336,7 @@ jobs:
           CINEMA_ANIME_MODE: "1"
           CINEMA_AVATAR_MODE: "1"
           ENABLE_HERO_I2V: "1"
+          PREFER_LIVE_VIDEO_ON_I2V_FAIL: "1"
           MAX_HERO_I2V_SHOTS: "12"
           MAX_I2V_EPISODE_SEC: "720"
           ALLOW_STOCK_FALLBACK: "1"
