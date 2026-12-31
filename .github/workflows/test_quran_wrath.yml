@@ -1,4 +1,4 @@
-name: "🕌 ريل قرآني مهيب (تجربة البصمات الثلاث + نظام الكاش)"
+name: "🕌 ريل قرآني مهيب (نفس محرك اليوميات المستقر 2.2.231006)"
 
 on:
   schedule:
@@ -16,38 +16,27 @@ on:
           - orus
           - charon
           - auto
-      rvc_pitch:
-        description: "موازنة الطبقة (auto يضبط الطبقة لمدى البصمة تلقائياً لمنع البحة)"
+      rvc_ratio:
+        description: "نسبة البصمة (0.80 نفس اليوميات بالضبط، 1.00 بصمة فقط)"
+        required: true
+        default: "0.80"
+        type: choice
+        options:
+          - "0.80"
+          - "0.90"
+          - "1.00"
+      reciter:
+        description: "القارئ الأساسي (auto للتدوير أو اختر قارئاً)"
         required: true
         default: "auto"
         type: choice
         options:
           - auto
-          - "-4"
-          - "-2"
-          - "0"
-      rvc_index_rate:
-        description: "نسبة index (0.15 متوازن: يحفظ العين والراء ويمنع البحة)"
-        required: true
-        default: "0.15"
-        type: choice
-        options:
-          - "0.15"
-          - "0.20"
-          - "0.10"
-          - "0.25"
-      reciter:
-        description: "القارئ الأساسي (abdulbasit/muaiqly/qatami طبقتهم أنسب للبصمات)"
-        required: true
-        default: "abdulbasit"
-        type: choice
-        options:
           - abdulbasit
           - muaiqly
           - qatami
           - dussary
           - sudais
-          - auto
       preset:
         description: "نوع المشاهد (auto للتنويع التلقائي)"
         required: true
@@ -192,50 +181,64 @@ jobs:
           done
           fc-cache -f
 
-      - name: "♻️ استرجاع كاش محرك RVC والبصمات"
+      - name: "♻️ استرجاع كاش محرك RVC (2.2.231006) والبصمات"
         if: steps.check_schedule.outputs.should_run == 'true'
         id: rvc_cache
         uses: actions/cache@v4
         with:
-          path: rvc
-          key: rvc-v5-gemini-v2
+          path: |
+            rvc
+            rvc_models_cache
+          key: rvc-v5-231006-v1
 
-      - name: "🎙️ تجهيز محرك RVC المستقر (RMVPE) + البصمات الثلاث"
+      - name: "🎙️ تجهيز محرك RVC المستقر (2.2.231006) وبصمات v5.0 (نفس اليوميات)"
         if: steps.check_schedule.outputs.should_run == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
         run: |
+          pip install -q "setuptools<70" wheel python-dotenv av
           pip install -q torch==2.5.0 torchvision==0.20.0 torchaudio==2.5.0 --index-url https://download.pytorch.org/whl/cpu
-          pip install -q scipy librosa==0.10.2 soundfile transformers==4.39.3 onnxruntime av praat-parselmouth faiss-cpu==1.7.3 pyworld torchcrepe omegaconf ffmpeg-python
-          pip install -q fairseq==0.12.2 || echo "⚠️ fairseq skipped"
+          pip install -q scipy librosa==0.10.2 soundfile "omegaconf<2.1" "hydra-core<1.1" faiss-cpu==1.7.3 praat-parselmouth pyworld torchcrepe ffmpeg-python fairseq==0.12.2
 
-          if [ -s "rvc/assets/weights/g_charon.pth" ] && [ -s "rvc/assets/weights/g_algieba.pth" ] && [ -s "rvc/assets/weights/g_orus.pth" ] && [ -f "rvc/infer/rmvpe.py" ]; then
-            echo "⚡ تم استخدام مجلد rvc المستقر والبصمات من الكاش مباشرة."
+          if [ -s "rvc/assets/weights/g_charon.pth" ] && [ -s "rvc/assets/weights/g_algieba.pth" ] && [ -s "rvc/assets/weights/g_orus.pth" ] && [ -s "rvc/assets/rmvpe/rmvpe.pt" ]; then
+            echo "⚡ تم استخدام محرك RVC (2.2.231006) والبصمات من الكاش مباشرة."
             exit 0
           fi
 
           rm -rf rvc
-          mkdir -p rvc && cd rvc
-          git init -q
-          git remote add origin https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI.git
-          if git fetch --depth 1 origin 81eed5e8f68b6bed1789f682fe78cdd324495afc 2>/dev/null; then
-            git checkout -q FETCH_HEAD
-          else
-            cd .. && rm -rf rvc
-            git clone --depth 10 https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI.git rvc
-            cd rvc
-            git checkout -q 81eed5e8f68b6bed1789f682fe78cdd324495afc
-          fi
-
+          git clone --branch 2.2.231006 --depth 1 https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI.git rvc
+          cd rvc
           grep -rl "torch.load(" --include="*.py" . | xargs -r sed -i 's/torch\.load(\([^)]*\)map_location="cpu")/torch.load(\1map_location="cpu", weights_only=False)/g'
-          mkdir -p assets/hubert_base assets/rmvpe assets/weights assets/pretrained_v2
-          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base/config.json -O assets/hubert_base/config.json
-          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base/preprocessor_config.json -O assets/hubert_base/preprocessor_config.json
-          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base/pytorch_model.bin -O assets/hubert_base/pytorch_model.bin
-          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/rmvpe.pt -O assets/rmvpe/rmvpe.pt
-          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/pretrained_v2/f0G48k.pth -O assets/pretrained_v2/f0G48k.pth
-          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/pretrained_v2/f0D48k.pth -O assets/pretrained_v2/f0D48k.pth
+          python - <<'PY_FIX'
+          from pathlib import Path
+          p = Path("infer/lib/audio.py")
+          if p.exists():
+              txt = p.read_text(encoding="utf-8", errors="ignore")
+              txt = txt.replace("import av", "av = None")
+              txt = txt.replace('av.open(i, "rb")', 'av.open(i, "r")').replace('av.open(o, "wb"', 'av.open(o, "w"')
+              lines = [
+                  "",
+                  "",
+                  "def load_audio(file, sr):",
+                  "    import subprocess, numpy as np",
+                  "    file = clean_path(file) if 'clean_path' in globals() else file.strip(' ').strip('\"').strip('\\n').strip('\"').strip(' ')",
+                  "    cmd = ['ffmpeg', '-nostdin', '-threads', '0', '-i', file, '-f', 'f32le', '-acodec', 'pcm_f32le', '-ac', '1', '-ar', str(int(sr)), 'pipe:1']",
+                  "    out = subprocess.run(cmd, capture_output=True, check=True).stdout",
+                  "    return np.frombuffer(out, np.float32).flatten()",
+                  "",
+              ]
+              p.write_text(txt + "\n".join(lines), encoding="utf-8")
+          PY_FIX
           cd ..
+
+          mkdir -p rvc_models_cache rvc/assets/hubert rvc/assets/rmvpe rvc/assets/weights rvc/assets/pretrained_v2
+          [ -s rvc_models_cache/hubert_base.pt ] || wget --tries=3 --timeout=30 -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base.pt -O rvc_models_cache/hubert_base.pt
+          [ -s rvc_models_cache/rmvpe.pt ] || wget --tries=3 --timeout=30 -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/rmvpe.pt -O rvc_models_cache/rmvpe.pt
+
+          cp -f rvc_models_cache/hubert_base.pt rvc/assets/hubert/hubert_base.pt
+          cp -f rvc_models_cache/hubert_base.pt rvc/hubert_base.pt
+          cp -f rvc_models_cache/rmvpe.pt rvc/assets/rmvpe/rmvpe.pt
+          cp -f rvc_models_cache/rmvpe.pt rvc/rmvpe.pt
 
           python - <<'EOF'
           import os, requests
@@ -249,8 +252,8 @@ jobs:
 
           targets = {}
           for v in ("charon", "algieba", "orus"):
-              targets[f"g_{v}.pth"] = Path(f"rvc/assets/weights/g_{v}.pth")
-              targets[f"g_{v}.index"] = Path(f"rvc/g_{v}.index")
+              targets[f"g_{v}.pth"] = Path(f"rvc_models_cache/g_{v}.pth")
+              targets[f"g_{v}.index"] = Path(f"rvc_models_cache/g_{v}.index")
 
           rel_url = f"https://api.github.com/repos/{repo}/releases/tags/v5.0-gemini-rvc"
           r = requests.get(rel_url, headers=headers, timeout=30)
@@ -264,7 +267,7 @@ jobs:
               for asset in rel.get("assets", []):
                   name = asset.get("name", "").strip()
                   url = asset.get("url")
-                  if name in targets and url and not targets[name].exists():
+                  if name in targets and url and (not targets[name].exists() or targets[name].stat().st_size < 1000):
                       dl = requests.get(url, headers={**headers, "Accept": "application/octet-stream"}, timeout=180)
                       if dl.status_code == 200 and len(dl.content) > 1000:
                           targets[name].write_bytes(dl.content)
@@ -277,6 +280,14 @@ jobs:
                   if dl.status_code == 200 and len(dl.content) > 1000:
                       dst.write_bytes(dl.content)
                       print(f"✅ تم تحميل {name} عبر الرابط المباشر")
+
+          for v in ("charon", "algieba", "orus"):
+              p_src = Path(f"rvc_models_cache/g_{v}.pth")
+              i_src = Path(f"rvc_models_cache/g_{v}.index")
+              if p_src.exists():
+                  Path(f"rvc/assets/weights/g_{v}.pth").write_bytes(p_src.read_bytes())
+              if i_src.exists():
+                  Path(f"rvc/g_{v}.index").write_bytes(i_src.read_bytes())
 
           ready_pths = [v for v in ("charon", "algieba", "orus") if Path(f"rvc/assets/weights/g_{v}.pth").exists()]
           print(f"📦 البصمات الجاهزة: {ready_pths}")
@@ -302,16 +313,16 @@ jobs:
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           HF_HARD_TIMEOUT_SEC: "105"
           QURAN_USE_WORK_CACHE: "1"
+          TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD: "1"
           RVC_VOICE: ${{ inputs.rvc_voice || 'algieba' }}
-          RVC_MY_PITCH: ${{ inputs.rvc_pitch || 'auto' }}
-          RVC_INDEX_RATE: ${{ inputs.rvc_index_rate || '0.15' }}
-          RVC_PROTECT: "0.45"
-          RVC_RMS_MIX: "0.25"
+          RVC_CLEAN_RATIO: ${{ inputs.rvc_ratio || '0.80' }}
+          RVC_MY_PITCH: "0"
+          RVC_INDEX_RATE: "0.00"
+          RVC_PROTECT: "0.50"
+          RVC_RMS_MIX: "0.10"
           RVC_MOSQUE_REVERB: "0.14"
-          OMP_NUM_THREADS: "4"
-          MKL_NUM_THREADS: "4"
-          OPENBLAS_NUM_THREADS: "4"
-          NUMEXPR_NUM_THREADS: "4"
+          OMP_NUM_THREADS: "2"
+          MKL_NUM_THREADS: "2"
         run: |
           python - << 'PY'
           import json
@@ -346,7 +357,7 @@ jobs:
           fi
           python -u scripts/run_quran_reel_with_rvc.py \
             --preset "${{ inputs.preset || 'auto' }}" \
-            --reciter "${{ inputs.reciter || 'abdulbasit' }}" \
+            --reciter "${{ inputs.reciter || 'auto' }}" \
             --surah "${{ inputs.surah || '0' }}" \
             --start-ayah "${{ inputs.start_ayah || '0' }}" \
             --sfx-vol "${{ inputs.sfx_vol || '0.08' }}" \
@@ -488,7 +499,7 @@ jobs:
           pip install -q requests gradio_client huggingface_hub pillow numpy opencv-python-headless
           for attempt in 1 2 3; do
             sudo apt-get clean
-            if sudo-get_cmd=$(sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg pango1.0-tools fonts-hosny-amiri tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara); then
+            if sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg pango1.0-tools fonts-hosny-amiri tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara; then
               break
             fi
             sleep 5
