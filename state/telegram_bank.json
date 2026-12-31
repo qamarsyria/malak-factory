@@ -736,6 +736,31 @@
         "keywords_ar": "يراعات ذهبية، زهور مضيئة، شفق سحري، سكون الليل",
         "prompt_en": "Vertical 9:16 mesmerizing close-up of luminous golden fireflies gently ascending above glowing bioluminescent lotus blossoms floating on a tranquil crystal lake. A faint ethereal emerald aurora dances across the twilight sky in the background, framing mystical"
       }
+    ],
+    "none": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBQhrNoTevOv5cL-UTKWrDLpKNqHF8wACNCMAAgokuVFfM1cESRM88z0E",
+        "msg_id": 1288,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "md5": "2fcc9f2502b58f170e8b0a14378b9d55",
+        "keywords_ar": "غابة خيالية قديمة ذات أشعة شمس ذهبية ومياه زمردية",
+        "prompt_en": "Vast ancient fantasy forest with colossal glowing trees and radiant golden daylight filtering through the lush canopy, carpet of glowing moss and pristine emerald waters, timeless and stable visual tone, Avatar style"
+      }
+    ],
+    "islamic_avatar_daily_fiqh_s3_c0_0": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBQlrNoVow8_yxnDX94-Ls5O6QvCregACNSMAAgokuVHPiFw4Cm5c-D0E",
+        "msg_id": 1289,
+        "duration": 10.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:20952",
+        "md5": "4da00ec7003f950916a98728b7f518a4",
+        "keywords_ar": "قَطَرَات نَدى مُضِيئَة يَرَاعَات ذَهَبِيَّة",
+        "prompt_en": "Close-up cinematic macro shot of delicate glowing morning dew drops glistening on bioluminescent emerald leaves, peaceful golden fireflies drifting gently in soft twilight air over a calm lake, ultra detailed photorealistic background."
+      }
     ]
   },
   "last_update_id": 0,

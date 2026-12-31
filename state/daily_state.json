@@ -1,13 +1,14 @@
 {
-  "run_count": 38,
+  "run_count": 39,
   "adhkar_slot_idx": 3,
   "adhkar_vis_idx": 8,
-  "last_cta_idx": 10,
+  "last_cta_idx": 4,
   "used_ids": {
     "fiqh": [
       "binbaz-17232",
       "binbaz-2512",
-      "binbaz-16812"
+      "binbaz-16812",
+      "binbaz-18654"
     ],
     "hadith": [
       "henc-66326",
