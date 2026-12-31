@@ -27,8 +27,10 @@ SALAF_SYSTEM_PROMPT = """أنت محرر ومُقدِّم محتوى إسلام�
 قواعد إلزامية لا يجوز مخالفتها أبداً:
 1. الأمانة العلمية التامة: التزم التزاماً صارماً بالحكم الشرعي والدليل والمعنى الموجود في المصادر المرفقة؛ لا تغيّر حكماً ولا تخترع حديثاً أو قصة أو سبب نزول غير وارد فيها.
 2. النصوص الشرعية (متن الآية، الحديث النبوي، الدعاء أو الذكر المأثور): تُنقل كما هي بالضبط دون تحريف.
-3. أسلوب الطرح واللغة (حاسم جداً):
-   - يُمنع منعاً باتاً أسلوب الثمانينات الجاف وصيغ الأسئلة المعلّبة القديمة ("سأل سائل"، "سُئل الشيخ"، "سأل فلان وقال علتان"، "نتوقف اليوم مع..."، "في هذا المقطع..."، "مما لا شك فيه...").
+3. كسر الكلاسيكية والممنوعات اللفظية (حاسم جداً):
+   - يُمنع منعاً باتاً بدء أي فقرة أو مقطع بهذه العبارات الكلاسيكية المستهلكة:
+     ("هل تفكرت"، "هل ظننت"، "هل تساءلت"، "هل تعلم"، "تأمل معي"، "تأملوا معي"، "سأل سائل"، "سُئل الشيخ"، "نتوقف اليوم مع"، "في هذا المقطع"، "مما لا شك فيه"، "في عالمنا اليوم"، "كثيراً ما نسمع").
+   - ادخل في الفكرة أو الموقف من أول ثانية بجملة قصيرة خاطفة (8 إلى 13 كلمة).
    - اكتب بلغة عربية معاصرة **سهلة جداً وواضحة ومباشرة** يفهمها كل الناس: جمل قصيرة، واضحة، سلسة النطق في القراءة الآلية (TTS)، بدون مفردات معجمية ثقيلة أو عامية مغرقة تشوه النطق.
    - إذا وجدت أي كلمة صعبة أو تراثية في الحديث أو الآية أو الفتوى (مثل: ضلع الدين، تحفّهم، كظم، السكينة، غشيتهم، أشططت)، اشرح معناها فوراً بكلمات يومية بسيطة ("والمقصود بها...").
 4. قواعد النطق والتصوير التقنية:
@@ -40,11 +42,36 @@ SALAF_SYSTEM_PROMPT = """أنت محرر ومُقدِّم محتوى إسلام�
 5. أعد JSON فقط بالبنية المطلوبة دون أي كلام قبله أو بعده."""
 
 HOOK_STYLES = [
-    "ابدأ بموقف يومي حقيقي يتكرر في البيت أو العمل أو الهاتف، وادخل منه فوراً في الفائدة الشرعية.",
-    "ابدأ بتصحيح فكرة مغلوطة شائعة بين الناس بأسلوب هادئ وذكي ولطيف.",
-    "ابدأ بالتقاط كلمة أو جملة دقيقة في النص الشرعي يمر الناس عليها دون الانتباه لمعناها العميق، ثم وضّحها ببساطة.",
-    "ابدأ بمدخل دافئ وقريب من القلب يلامس همّاً يومياً يعيشه المستمع الآن، وادخل مباشرة في المضمون.",
+    "الدخول من وسط الموقف مباشرة: ابدأ بمشهد أو غلطة يومية سريعة تحدث في البيت أو المسجد أو العمل (بدون قول هل تفكرت أو هل ظننت)، وادخل منها فوراً في المضمون.",
+    "كسر فكرة شائعة مغلوطة: ابدأ بجملة تصحح اعتقاداً منتشراً بين الناس بهدوء ووضوح من أول ثانية (مثال: كثيرون يظنون أن كذا، لكن الحقيقة الشرعية...).",
+    "عدسة الكلمة الدقيقة: التقط كلمة واحدة في النص الشرعي يمر الناس عليها سريعاً، واكشف معناها الحقيقي المفاجئ في جملة أولى خاطفة.",
+    "السؤال الواقعي المفاجئ: اطرح سؤالاً يمس موقفاً محرجاً أو محيراً يقع فيه المسلم يومياً بعبارة سريعة قصيرة جداً.",
+    "الخطف القصصي السريع: ابدأ بأهم لحظة أو حركة في المشهد أو المعنى فوراً بدون تمهيد إنشائي، واجعل الجملة الأولى أقل من 12 كلمة.",
+    "القاعدة الذهبية المختصرة: ابدأ بقاعدة عملية واحدة تلخص الموضوع وتثير فضول المستمع لمعرفة سببها وتفصيلها.",
 ]
+
+FIQH_DIALOGUE_CASTS = [
+    {"q_desc": "شاب مستفسر", "q_voice": "Achird",        "a_desc": "شيخ كبير وقور",  "a_voice": "Algenib"},
+    {"q_desc": "شاب عفوي",   "q_voice": "Puck",          "a_desc": "معلم هادئ متزن", "a_voice": "Sadaltager"},
+    {"q_desc": "فتى يافع",   "q_voice": "Enceladus",     "a_desc": "جد حنون وقور",   "a_voice": "Umbriel"},
+    {"q_desc": "صديق محتار", "q_voice": "Zubenelgenubi", "a_desc": "صاحبه العارف",   "a_voice": "Orus"},
+    {"q_desc": "رجل متسائل", "q_voice": "Iapetus",       "a_desc": "شيخ رصين هادئ",  "a_voice": "Charon"},
+]
+
+_CLICHE_OPENER_RE = re.compile(
+    r"^\s*(?:"
+    r"هل\s+(?:تفكرت|ظننت|فكرت|تساءلت|تعلم|تخيلت|سمعت|سبق)|"
+    r"تأمل(?:وا)?\s+(?:معي|في|هذا|هذه)|"
+    r"في\s+(?:هذا\s+المقطع|عالمنا|حياتنا\s+اليومية)|"
+    r"مما\s+لا\s+شك\s+فيه|"
+    r"كثيراً\s+ما\s+نسمع|"
+    r"سأل\s+سائل|سُئل\s+الشيخ"
+    r")(?:\s|،|$)"
+)
+
+_SPEAKER_LABEL_PREFIX_RE = re.compile(
+    r"^\s*(?:الشاب|الشيخ|السائل|المجيب|الجد|الفتى|الأب|الابن|الصديق|الأول|الثاني|المعلم|الطالب)\s*[:：\-]\s*"
+)
 
 ADHKAR_VISUALS_DAY = [
     "birds flying green trees nature",
@@ -244,6 +271,11 @@ def make_title_safe(title: str, fallback: str) -> str:
     return t
 
 
+def _has_cliche_opener(text: str) -> bool:
+    plain = re.sub(r"[\u064B-\u065F\u0670]", "", (text or "").strip())
+    return bool(_CLICHE_OPENER_RE.match(plain))
+
+
 def load_library(filename: str) -> list:
     path = LIBRARIES_DIR / filename
     if not path.exists():
@@ -307,112 +339,130 @@ def _thinking_config(model: str) -> dict | None:
     return None
 
 
-def call_llm_json(user_prompt: str, max_tokens: int = 3400) -> dict | None:
-    pool = get_pool()
-    breaker = get_breaker()
-    models = discover_and_cache(force=False)[:8]
+def call_llm_json(user_prompt: str, max_tokens: int = 3400, opener_key: str = "intro") -> dict | None:
+    def _once(prompt_txt: str) -> dict | None:
+        pool = get_pool()
+        breaker = get_breaker()
+        models = discover_and_cache(force=False)[:8]
 
-    for model in models:
-        if breaker.is_open(f"model:{model}"):
-            continue
+        for model in models:
+            if breaker.is_open(f"model:{model}"):
+                continue
 
-        use_thinking = True
-        use_temperature = True
-        valid_tries = 0
-        dead_skips = 0
+            use_thinking = True
+            use_temperature = True
+            valid_tries = 0
+            dead_skips = 0
 
-        while valid_tries < 2:
-            try:
-                key = pool.get_current()
-                if not key:
-                    return None
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
-                gen_cfg: dict = {
-                    "maxOutputTokens": max_tokens,
-                    "responseMimeType": "application/json",
-                }
-                if use_temperature:
-                    gen_cfg["temperature"] = 0.40
-                if use_thinking:
-                    tc = _thinking_config(model)
-                    if tc:
-                        gen_cfg["thinkingConfig"] = tc
+            while valid_tries < 2:
+                try:
+                    key = pool.get_current()
+                    if not key:
+                        return None
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
+                    gen_cfg: dict = {
+                        "maxOutputTokens": max_tokens,
+                        "responseMimeType": "application/json",
+                    }
+                    if use_temperature:
+                        gen_cfg["temperature"] = 0.55
+                    if use_thinking:
+                        tc = _thinking_config(model)
+                        if tc:
+                            gen_cfg["thinkingConfig"] = tc
 
-                body = {
-                    "systemInstruction": {"parts": [{"text": SALAF_SYSTEM_PROMPT}]},
-                    "contents": [{"parts": [{"text": user_prompt}]}],
-                    "generationConfig": gen_cfg,
-                }
-                r = requests.post(url, json=body, timeout=(15, 65))
+                    body = {
+                        "systemInstruction": {"parts": [{"text": SALAF_SYSTEM_PROMPT}]},
+                        "contents": [{"parts": [{"text": prompt_txt}]}],
+                        "generationConfig": gen_cfg,
+                    }
+                    r = requests.post(url, json=body, timeout=(15, 65))
 
-                if r.status_code == 200:
-                    resp = r.json()
-                    cand = (resp.get("candidates") or [{}])[0]
-                    finish = cand.get("finishReason", "")
-                    parts = cand.get("content", {}).get("parts", [])
-                    txt = "".join(p.get("text", "") for p in parts if not p.get("thought") and p.get("text"))
-                    parsed = _extract_json(txt)
-                    if parsed:
+                    if r.status_code == 200:
+                        resp = r.json()
+                        cand = (resp.get("candidates") or [{}])[0]
+                        finish = cand.get("finishReason", "")
+                        parts = cand.get("content", {}).get("parts", [])
+                        txt = "".join(p.get("text", "") for p in parts if not p.get("thought") and p.get("text"))
+                        parsed = _extract_json(txt)
+                        if parsed:
+                            if hasattr(pool, "_advance"):
+                                pool._advance()
+                            breaker.record_success(f"model:{model}")
+                            print(f"   🤖 تم التوليد عبر Gemini ({model})", flush=True)
+                            return parsed
+                        print(f"   ⚠️ {model}: رد JSON غير مكتمل (finish={finish})", flush=True)
+                        break
+
+                    elif r.status_code == 401 or (r.status_code == 403 and "api key" in r.text.lower()):
+                        pool.mark_dead(f"HTTP {r.status_code}")
+                        dead_skips += 1
+                        if dead_skips >= 20:
+                            break
+                        continue
+
+                    elif r.status_code == 400:
+                        low_err = r.text.lower()
+                        if use_thinking and "thinking" in low_err:
+                            use_thinking = False
+                            continue
+                        if use_temperature and ("temperature" in low_err or "sampling" in low_err):
+                            use_temperature = False
+                            continue
+                        print(f"   ⚠️ {model}: HTTP 400 ({r.text[:140]})", flush=True)
+                        breaker.record_failure(f"model:{model}")
+                        break
+
+                    elif r.status_code == 429:
+                        print(f"   ⏸️ {model}: 429 تدوير المفتاح", flush=True)
+                        pool.mark_failed(75)
+                        valid_tries += 1
+                        time.sleep(2)
+                        continue
+
+                    elif r.status_code in (403, 404):
+                        print(f"   ⚠️ {model}: HTTP {r.status_code}", flush=True)
+                        breaker.record_failure(f"model:{model}")
+                        break
+
+                    else:
+                        print(f"   ⚠️ {model}: HTTP {r.status_code}", flush=True)
+                        valid_tries += 1
                         if hasattr(pool, "_advance"):
                             pool._advance()
-                        breaker.record_success(f"model:{model}")
-                        print(f"   🤖 تم التوليد عبر Gemini ({model})", flush=True)
-                        return parsed
-                    print(f"   ⚠️ {model}: رد JSON غير مكتمل (finish={finish})", flush=True)
-                    break
-
-                elif r.status_code == 401 or (r.status_code == 403 and "api key" in r.text.lower()):
-                    pool.mark_dead(f"HTTP {r.status_code}")
-                    dead_skips += 1
-                    if dead_skips >= 20:
-                        break
-                    continue
-
-                elif r.status_code == 400:
-                    low_err = r.text.lower()
-                    if use_thinking and "thinking" in low_err:
-                        use_thinking = False
+                        time.sleep(2)
                         continue
-                    if use_temperature and ("temperature" in low_err or "sampling" in low_err):
-                        use_temperature = False
-                        continue
-                    print(f"   ⚠️ {model}: HTTP 400 ({r.text[:140]})", flush=True)
-                    breaker.record_failure(f"model:{model}")
-                    break
 
-                elif r.status_code == 429:
-                    print(f"   ⏸️ {model}: 429 تدوير المفتاح", flush=True)
-                    pool.mark_failed(75)
-                    valid_tries += 1
-                    time.sleep(2)
-                    continue
-
-                elif r.status_code in (403, 404):
-                    print(f"   ⚠️ {model}: HTTP {r.status_code}", flush=True)
-                    breaker.record_failure(f"model:{model}")
-                    break
-
-                else:
-                    print(f"   ⚠️ {model}: HTTP {r.status_code}", flush=True)
-                    valid_tries += 1
+                except requests.exceptions.Timeout:
+                    print(f"   ⏱️ {model}: Timeout", flush=True)
                     if hasattr(pool, "_advance"):
                         pool._advance()
-                    time.sleep(2)
-                    continue
+                    break
+                except Exception as e:
+                    print(f"   ⚠️ {model}: {str(e)[:90]}", flush=True)
+                    break
+        return None
 
-            except requests.exceptions.Timeout:
-                print(f"   ⏱️ {model}: Timeout", flush=True)
-                if hasattr(pool, "_advance"):
-                    pool._advance()
-                break
-            except Exception as e:
-                print(f"   ⚠️ {model}: {str(e)[:90]}", flush=True)
-                break
+    res = _once(user_prompt)
+    if res and opener_key:
+        first_txt = ""
+        if opener_key == "dialogue" and isinstance(res.get("dialogue"), list) and res["dialogue"]:
+            first_txt = str((res["dialogue"][0] or {}).get("text", ""))
+        else:
+            first_txt = str(res.get(opener_key, ""))
+        if _has_cliche_opener(first_txt):
+            print("   🔄 افتتاحية كلاسيكية مكررة — إعادة الصياغة بخطاف حي مباشرة...", flush=True)
+            retry_prompt = (
+                user_prompt
+                + "\n\nتنبيه عاجل: محاولتك السابقة بدأت بعبارة كلاسيكية ممنوعة. أعد الكتابة وابدأ مباشرةً من قلب الموقف أو بفكرة خاطفة من 8 إلى 12 كلمة بدون (هل تفكرت / هل ظننت / هل تعلم / تأمل)."
+            )
+            res2 = _once(retry_prompt)
+            if res2:
+                return res2
+    return res
 
-    return None
 
-
-def build_fiqh_episode(used_ids: list[str], hook_style: str) -> tuple[str, list[dict], list[str]]:
+def build_fiqh_episode(used_ids: list[str], hook_style: str, run_idx: int = 0) -> tuple[str, list[dict], list[str]]:
     lib = load_library("fiqh-library.json.gz")
     if not lib:
         raise RuntimeError("❌ مكتبة الفقه فارغة.")
@@ -428,41 +478,72 @@ def build_fiqh_episode(used_ids: list[str], hook_style: str) -> tuple[str, list[
     scholar = item.get("scholar", "أهل العلم")
     source = item.get("source", "المصادر الشرعية الموثوقة")
 
-    prompt = f"""لدينا مسألة فقهية موثقة نريد تحويلها إلى فقرة «سؤال وجواب فقهي» بأسلوب عصري حلو ولطيف ومباشر:
+    cast = FIQH_DIALOGUE_CASTS[run_idx % len(FIQH_DIALOGUE_CASTS)]
+
+    prompt = f"""لدينا مسألة فقهية موثقة نريد تحويلها إلى **حوار عفوي حي وسلس بين شخصين** ({cast['q_desc']} و {cast['a_desc']}) يتحدثان بلغة طبيعية هادئة قريبة من واقعنا اليومي:
 
 السؤال الخام في الكتاب: {question[:700]}
 الفتوى الموثقة من {scholar}: {answer[:3200]}
 
-قواعد صارمة للأسلوب:
-- نريد **سؤالاً فقهياً واضحاً وجواباً حاسماً مباشرة**، لكن بأسلوب حلو ومعاصر وحيّ يلامس واقع الناس!
-- ممنوع تماماً القوالب القديمة المبتذلة مثل: ("سأل سائل"، "سُئل الشيخ"، "سأل رجل فقال"، "الجواب: الحمد لله"، "مما لا شك فيه").
-- كيف نصيغها بشكل جميل؟
-  1) `nice_question`: اطرح السؤال الفقهي بذكاء وأسلوب محبب وقريب للناس من جملة أو جملتين ينتهيان بعلامة استفهام `؟`.
-  2) `direct_answer`: أجب فوراً وبكل وضوح ولطف عن السؤال بالحكم الشرعي الصافي، مع ذكر الشرط أو التفصيل الأساسي في جملتين إلى ثلاث جمل واضحة.
-  3) `why_and_example`: اشرح الدليل أو الحكمة الشرعية ببساطة وحلاوة، واذكر مثالاً واقعياً صغيراً من حياتنا يثبت الفهم، وبسّط أي لفظ فقهي صعب في ثلاث إلى أربع جمل قصيرة.
-  4) `source_credit`: خاتمة لطيفة مختصرة تذكر العالم الموثوق (مثل: هذا ما أفتى به الشيخ {scholar} رحمه الله).
+أسلوب البداية المطلوب:
+{hook_style}
+
+قواعد صارمة جداً لنجاح الحوار:
+1. حوار طبيعي بين طرفين (`q`: السائل {cast['q_desc']}، `a`: المجيب {cast['a_desc']}) من **5 إلى 6 تبادلات قصيرة سريعة** فقط (حتى لا يطول المقطع عن دقيقة).
+2. **الأسلوب الهادئ الطبيعي:** اكتب كلاماً واقعياً عفوياً ومحترماً بدون مبالغة أو تهويل أو صياح، و**ممنوع تماماً** كتابة اسم المتحدث أو لقبه قبل الجملة (لا تكتب "الشاب:" أو "الشيخ:" أو "السائل:" إطلاقاً!).
+3. هيكل الحوار المقترح:
+   - جملة 1 (`q`): يدخل في موقف واقعي أو استفسار يومي مباشر بعفوية تامة (أقل من 16 كلمة، بدون "سأل سائل" أو "هل تفكرت").
+   - جملة 2 (`a`): جواب مباشر لطيف يوضح الحكم الفقهي فوراً من الفتوى المرفقة.
+   - جملة 3 (`q`): استفسار متابعة عفوي يخطر في بال المشاهد ("طيب وإذا نسيت..." أو "وهل يختلف الحكم لو...").
+   - جملة 4 (`a`): شرح التفصيل أو العلة والدليل بأسلوب مبسط جداً ومثال واقعي قصير.
+   - (اختياري) جملة 5 (`q`) و 6 (`a`): لمسة ختامية طبيعية تثبت المعلومة بوضوح.
+4. التزم بالحكم الشرعي والدليل حرفياً من الفتوى المرفقة دون تحريف.
 
 أعد JSON فقط:
 {{
-  "title": "عنوان سؤال فقهي قصير وجذاب أقل من 45 حرفاً بدون أقواس",
-  "nice_question": "...",
-  "direct_answer": "...",
-  "why_and_example": "...",
-  "source_credit": "..."
+  "title": "عنوان مشوق أقل من 45 حرفاً بدون أقواس",
+  "dialogue": [
+    {{"speaker": "q", "text": "..."}},
+    {{"speaker": "a", "text": "..."}},
+    {{"speaker": "q", "text": "..."}},
+    {{"speaker": "a", "text": "..."}}
+  ],
+  "source_credit": "خاتمة هادئة من جملة واحدة تذكر أن الفتوى من كلام الشيخ {scholar} رحمه الله في {source}."
 }}"""
 
-    res = call_llm_json(prompt)
-    if not isinstance(res, dict) or not res.get("nice_question") or not res.get("direct_answer"):
-        raise RuntimeError(f"❌ فشل LLM في توليد صياغة الفقه ({item.get('id')}).")
+    res = call_llm_json(prompt, max_tokens=3600, opener_key="dialogue")
+    raw_dlg = (res or {}).get("dialogue") if isinstance(res, dict) else None
+    if not isinstance(raw_dlg, list) or len(raw_dlg) < 3:
+        raise RuntimeError(f"❌ فشل LLM في توليد الحوار الفقهي ({item.get('id')}).")
 
-    title = make_title_safe(res.get("title", ""), "سؤال وجواب فقهي")
-    segments = [
-        {"type": "intro",     "voice": "Puck",       "text": make_tts_safe(res["nice_question"])},
-        {"type": "fiqh",      "voice": "Orus",       "text": make_tts_safe(res["direct_answer"])},
-        {"type": "narration", "voice": "Charon",     "text": make_tts_safe(res.get("why_and_example", ""))},
-        {"type": "summary",   "voice": "Rasalgethi", "text": make_tts_safe(res.get("source_credit", f"المرجع: فتاوى {scholar} رحمه الله في {source}."))},
-    ]
-    segments = [s for s in segments if s.get("text")]
+    title = make_title_safe(res.get("title", ""), "حوار فقهي")
+    segments: list[dict] = []
+    for idx, turn in enumerate(raw_dlg[:6]):
+        if not isinstance(turn, dict):
+            continue
+        spk = str(turn.get("speaker", "")).strip().lower()
+        raw_t = _SPEAKER_LABEL_PREFIX_RE.sub("", str(turn.get("text", "")))
+        clean_t = make_tts_safe(raw_t)
+        if not clean_t:
+            continue
+        is_q = (spk == "q")
+        seg_type = "intro" if idx == 0 else ("narration" if is_q else "fiqh")
+        segments.append({
+            "type": seg_type,
+            "voice": cast["q_voice"] if is_q else cast["a_voice"],
+            "text": clean_t,
+        })
+
+    credit = make_tts_safe(res.get("source_credit", f"هذا ما أفتى به الشيخ {scholar} رحمه الله في {source}."))
+    if credit:
+        segments.append({
+            "type": "summary",
+            "voice": cast["a_voice"],
+            "text": credit,
+        })
+
+    if len(segments) < 3:
+        raise RuntimeError(f"❌ الحوار الفقهي الناتج قصير جداً ({item.get('id')}).")
     return title, segments, used_ids
 
 
@@ -551,25 +632,25 @@ def build_hadith_episode(used_ids: list[str], hook_style: str) -> tuple[str, lis
 معاني الكلمات: {words_text}
 أبرز الفوائد: {hints_text}
 
-أسلوب الافتتاحية:
+أسلوب الافتتاحية المطلوب (ممنوع هل تفكرت / هل ظننت / تأمل معي):
 {hook_style}
 
 المطلوب بدقة في JSON:
 {{
   "title": "عنوان واضح وجذاب أقل من 45 حرفاً بدون أقواس",
-  "intro": "مدخل سريع ذكي من جملة أو جملتين يربط موضوع الحديث بواقع المستمع بدون مقدمات مملة.",
+  "intro": "خطاف سريع مشوق من 8 إلى 14 كلمة يربط الحديث بموقف يومي حي فوراً بدون مقدمات تقليدية.",
   "hadith_breakdown": "تفصيل الحديث النبوي جملةً جملةً بالترتيب: خذ كل عبارة من الحديث واشرح معناها المراد بدقة، وترجم كل كلمة صعبة أو غريبة فور ورودها بعبارة سهلة جداً (مثل: قوله كذا يعني كذا)، دون قفز أو تعميم في 4 إلى 6 جمل واضحة ومفصلة.",
   "practical_benefits": "أهم فائدتين عمليتين نطبقهما في يومنا من هذا الحديث في جملتين إلى ثلاث جمل قصيرة.",
   "takhrij_credit": "خاتمة مختصرة: رواه {attribution} وهو حديث {grade}."
 }}"""
 
-    res = call_llm_json(prompt, max_tokens=3600)
+    res = call_llm_json(prompt, max_tokens=3600, opener_key="intro")
     if not isinstance(res, dict) or not res.get("hadith_breakdown"):
         raise RuntimeError(f"❌ فشل LLM في توليد تفصيل الحديث ({item.get('id')}).")
 
     title = make_title_safe(res.get("title", ""), "شرح وتفصيل حديث شريف")
     segments = [
-        {"type": "intro",     "voice": "Puck",       "text": make_tts_safe(res.get("intro", "تأمل معي هذا الحديث النبوي العظيم وتفصيل معانيه."))},
+        {"type": "intro",     "voice": "Puck",       "text": make_tts_safe(res.get("intro", "جملة نبوية قصيرة تغيّر نظرتك ليومك كله."))},
         {"type": "hadith",    "voice": "Orus",       "text": make_tts_safe(matn)},
         {"type": "narration", "voice": "Charon",     "text": make_tts_safe(res["hadith_breakdown"])},
         {"type": "narration", "voice": "Charon",     "text": make_tts_safe(res.get("practical_benefits", ""))},
@@ -639,7 +720,7 @@ def build_quran_episode(used_ids: list[str], hook_style: str) -> tuple[str, list
 مقتطف من تفسير ابن كثير رحمه الله:
 {ibn_kathir[:1100] if ibn_kathir else "غير متوفر"}
 
-أسلوب الافتتاحية:
+أسلوب الافتتاحية المطلوب (ممنوع هل تفكرت / هل ظننت / تأمل معي):
 {hook_style}
 
 المطلوب بدقة في JSON:
@@ -647,18 +728,18 @@ def build_quran_episode(used_ids: list[str], hook_style: str) -> tuple[str, list
 - إذا ذُكرت للآية **قصة حقيقية أو سبب نزول ثابت** في التفسير الميسر أو ابن كثير، احكِ القصة أولاً بأسلوب مشوق واضح ثم وضّح معنى الآية؛ وإذا **لم يكن للآية قصة** في المصادر المرفقة، لا تخترع قصة أبداً واشرح معناها ورسالتها من التفسير الميسر مباشرة بوضوح وعمق.
 {{
   "title": "عنوان مشوق أقل من 45 حرفاً بدون أقواس",
-  "intro": "مدخل قصير من جملة واحدة أو جملتين يمهّد للآية من سورة {s_name}.",
+  "intro": "خطاف مشوّق من جملة واحدة قصيرة (8 إلى 14 كلمة) يبدأ من قلب الفكرة أو موقف يومي ويربط بالآية من سورة {s_name} مباشرة دون أي عبارة تقليدية.",
   "tafsir_story": "الشرح من التفسير الميسر (مع حكايتها أو سبب نزولها إن وجد في المصادر فقط) بلغة عربية سهلة واضحة ومؤثرة في 4 إلى 5 جمل قصيرة.",
   "takeaway": "الخلاصة العملية في جملة واحدة مع الإشارة للتفسير الميسر."
 }}"""
 
-    res = call_llm_json(prompt)
+    res = call_llm_json(prompt, opener_key="intro")
     if not isinstance(res, dict) or not res.get("tafsir_story"):
         raise RuntimeError(f"❌ فشل LLM في توليد تفسير الآية {s_num}:{a_num}.")
 
     title = make_title_safe(res.get("title", ""), f"آية وحكاية: سورة {s_name}")
     segments = [
-        {"type": "intro", "voice": "Puck", "text": make_tts_safe(res.get("intro", f"تأمل هذه الآية الكريمة من سورة {s_name}."))},
+        {"type": "intro", "voice": "Puck", "text": make_tts_safe(res.get("intro", f"كلمات قصيرة في سورة {s_name} تضع النقاط على الحروف."))},
         {
             "type": "quran",
             "include_istiadha": True,
@@ -751,7 +832,7 @@ def build_adhkar_episode(used_ids: list[str], state: dict, hook_style: str) -> t
 
 {adhkar_bundle}
 
-أسلوب الافتتاحية:
+أسلوب الافتتاحية (ممنوع هل تفكرت / هل ظننت):
 {hook_style}
 
 قواعد صارمة جداً للأذكار:
@@ -762,7 +843,7 @@ def build_adhkar_episode(used_ids: list[str], state: dict, hook_style: str) -> t
 أعد JSON فقط بحيث يكون عنصر `items` مصفوفة كائنات (objects) عددها {len(picked_list)}:
 {{
   "title": "عنوان مختصر أقل من 45 حرفاً يبدأ بـ {slot_label}",
-  "intro": "مدخل دافئ وقور من جملة أو جملتين لـ {slot_label}.",
+  "intro": "مدخل حي ودافئ من 8 إلى 14 كلمة لـ {slot_label} يدخل مباشرة بدون مقدمات تقليدية.",
   "items": [
     {{
       "lead_in": "تمهيد لطيف من جملة واحدة بدون ذكر عدد التكرار.",
@@ -773,7 +854,7 @@ def build_adhkar_episode(used_ids: list[str], state: dict, hook_style: str) -> t
   "closing": "خاتمة لطيفة تذكر ببركة المداومة على هذا الذكر من حصن المسلم."
 }}"""
 
-    res = call_llm_json(prompt)
+    res = call_llm_json(prompt, opener_key="intro")
     if not isinstance(res, dict) or not isinstance(res.get("items"), list) or not res["items"]:
         raise RuntimeError(f"❌ فشل LLM في توليد شرح الأذكار ({slot_label}).")
 
@@ -790,7 +871,7 @@ def build_adhkar_episode(used_ids: list[str], state: dict, hook_style: str) -> t
             "type": "intro",
             "voice": "Puck",
             "visual": _next_vis(0),
-            "text": make_tts_safe(res.get("intro", f"هيا نردّد معاً من {slot_label} بحضور قلب وخشوع.")),
+            "text": make_tts_safe(res.get("intro", f"لحظة سكينة نردّد فيها معاً من {slot_label}.")),
         }
     ]
     for idx, src_item in enumerate(picked_list):
@@ -851,13 +932,13 @@ def build_dua_episode(used_ids: list[str], hook_style: str) -> tuple[str, list[d
 الأدعية المعتمدة ({len(duas_list)} أدعية صحيحة تُستخدم كلها بالترتيب بدون تحريف):
 {duas_bundle}
 
-أسلوب الافتتاحية المطلوب:
+أسلوب الافتتاحية المطلوب (ممنوع هل تفكرت / هل ظننت):
 {hook_style}
 
 المطلوب: صياغة رحلة دعاء تلمس القلب وتفهم المستمع معنى الكلمات الدقيقة في كل دعاء بلغة عربية بسيطة جداً ومفهومة للجميع:
 {{
   "title": "عنوان مختصر دافئ أقل من 45 حرفاً يعبر عن {topic_name}",
-  "intro": "مدخل إنساني واقعي من جملتين يلامس حاجة الناس لهذا الدعاء بدون مقدمات تقليدية.",
+  "intro": "مدخل إنساني واقعي من 8 إلى 14 كلمة يلامس حاجة الناس لهذا الدعاء فوراً بدون مقدمات تقليدية.",
   "items": [
     {{
       "lead_in": "تمهيد قريب للقلب من جملة أو جملتين يوضح متى يُستحب هذا الدعاء.",
@@ -868,7 +949,7 @@ def build_dua_episode(used_ids: list[str], hook_style: str) -> tuple[str, list[d
   "etiquette_closing": "خاتمة من جملتين إلى ثلاث تذكر بآداب استجابة الدعاء وحضور القلب."
 }}"""
 
-    res = call_llm_json(prompt, max_tokens=3600)
+    res = call_llm_json(prompt, max_tokens=3600, opener_key="intro")
     if not isinstance(res, dict) or not isinstance(res.get("items"), list) or not res["items"]:
         raise RuntimeError(f"❌ فشل LLM في توليد فقرة الدعاء ({topic_obj['id']}).")
 
@@ -877,7 +958,7 @@ def build_dua_episode(used_ids: list[str], hook_style: str) -> tuple[str, list[d
         {
             "type": "intro",
             "voice": "Puck",
-            "text": make_tts_safe(res.get("intro", f"عندما تضيق بك السبل، تذكر أن باب الدعاء لا يغلق أبداً، وهذه جوامع {topic_name}.")),
+            "text": make_tts_safe(res.get("intro", f"في الأوقات التي يضيق بها الصدر، هذه أصدق كلمات ترفعها إلى الله في {topic_name}.")),
         }
     ]
     for idx, src_dua in enumerate(duas_list):
@@ -941,11 +1022,12 @@ def main():
 
     used_list = state["used_ids"].get(current_type, [])
     hook_style = HOOK_STYLES[state["run_count"] % len(HOOK_STYLES)]
+    run_idx = state["run_count"]
     state["run_count"] += 1
     print(f"🔄 التشغيل #{state['run_count']} | النوع: {current_type} | المستخدم سابقاً: {len(used_list)}", flush=True)
 
     if current_type == "fiqh":
-        title, segments, used_list = build_fiqh_episode(used_list, hook_style)
+        title, segments, used_list = build_fiqh_episode(used_list, hook_style, run_idx=run_idx)
     elif current_type == "hadith":
         title, segments, used_list = build_hadith_episode(used_list, hook_style)
     elif current_type == "quran":
