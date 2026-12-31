@@ -16,47 +16,38 @@ on:
           - orus
           - charon
           - auto
-      rvc_blend_mode:
-        description: "معالجة الخلفية (mist_light تذويب ضبابي بلا صوت مزدوج، pure بصمة فقط 100%)"
-        required: true
-        default: "mist_light"
-        type: choice
-        options:
-          - mist_light
-          - mist_warm
-          - pure
       rvc_pitch:
-        description: "تعديل الطبقة (0 يحفظ التجويد والمخارج 100% مثل اليوميات)"
-        required: true
-        default: "0"
-        type: choice
-        options:
-          - "0"
-          - auto
-          - "-1"
-          - "-2"
-          - "1"
-      rvc_index_rate:
-        description: "نسبة index (0.00 يحمي حرف العين والراء 100%)"
-        required: true
-        default: "0.00"
-        type: choice
-        options:
-          - "0.00"
-          - "0.10"
-          - "0.20"
-      reciter:
-        description: "القارئ الأساسي (auto يختاره Gemini حسب الآيات)"
+        description: "موازنة الطبقة (auto يضبط الطبقة لمدى البصمة تلقائياً لمنع البحة)"
         required: true
         default: "auto"
         type: choice
         options:
           - auto
-          - dussary
-          - muaiqly
-          - sudais
+          - "-4"
+          - "-2"
+          - "0"
+      rvc_index_rate:
+        description: "نسبة index (0.15 متوازن: يحفظ العين والراء ويمنع البحة)"
+        required: true
+        default: "0.15"
+        type: choice
+        options:
+          - "0.15"
+          - "0.20"
+          - "0.10"
+          - "0.25"
+      reciter:
+        description: "القارئ الأساسي (abdulbasit/muaiqly/qatami طبقتهم أنسب للبصمات)"
+        required: true
+        default: "abdulbasit"
+        type: choice
+        options:
           - abdulbasit
+          - muaiqly
           - qatami
+          - dussary
+          - sudais
+          - auto
       preset:
         description: "نوع المشاهد (auto للتنويع التلقائي)"
         required: true
@@ -312,12 +303,11 @@ jobs:
           HF_HARD_TIMEOUT_SEC: "105"
           QURAN_USE_WORK_CACHE: "1"
           RVC_VOICE: ${{ inputs.rvc_voice || 'algieba' }}
-          RVC_BLEND_MODE: ${{ inputs.rvc_blend_mode || 'mist_light' }}
-          RVC_MY_PITCH: ${{ inputs.rvc_pitch || '0' }}
-          RVC_INDEX_RATE: ${{ inputs.rvc_index_rate || '0.00' }}
-          RVC_PROTECT: "0.50"
-          RVC_RMS_MIX: "0.10"
-          RVC_MOSQUE_REVERB: "0.18"
+          RVC_MY_PITCH: ${{ inputs.rvc_pitch || 'auto' }}
+          RVC_INDEX_RATE: ${{ inputs.rvc_index_rate || '0.15' }}
+          RVC_PROTECT: "0.45"
+          RVC_RMS_MIX: "0.25"
+          RVC_MOSQUE_REVERB: "0.14"
           OMP_NUM_THREADS: "4"
           MKL_NUM_THREADS: "4"
           OPENBLAS_NUM_THREADS: "4"
@@ -356,7 +346,7 @@ jobs:
           fi
           python -u scripts/run_quran_reel_with_rvc.py \
             --preset "${{ inputs.preset || 'auto' }}" \
-            --reciter "${{ inputs.reciter || 'auto' }}" \
+            --reciter "${{ inputs.reciter || 'abdulbasit' }}" \
             --surah "${{ inputs.surah || '0' }}" \
             --start-ayah "${{ inputs.start_ayah || '0' }}" \
             --sfx-vol "${{ inputs.sfx_vol || '0.08' }}" \
@@ -498,7 +488,7 @@ jobs:
           pip install -q requests gradio_client huggingface_hub pillow numpy opencv-python-headless
           for attempt in 1 2 3; do
             sudo apt-get clean
-            if sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg pango1.0-tools fonts-hosny-amiri tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara; then
+            if sudo-get_cmd=$(sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg pango1.0-tools fonts-hosny-amiri tesseract-ocr tesseract-ocr-eng tesseract-ocr-ara); then
               break
             fi
             sleep 5
