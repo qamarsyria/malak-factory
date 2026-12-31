@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scripts/run_quran_reel_with_rvc.py — صوت بشري واحد رخم بلا خشخشة أو بحة + صدى جامع كبير ولمسة 8D هادئة."""
+"""scripts/run_quran_reel_with_rvc.py — تطبيق البصمات الثلاث (g_charon / g_algieba / g_orus) على ريل القرآن مع الحفاظ الكامل على المخارج والتجويد + صدى الجامع ولمسة 8D هادئة."""
 import math
 import os
 import random
@@ -24,6 +24,29 @@ _ORIG_RENDER_HEADER = dqr._render_header_png
 _ORIG_FETCH_CLIPS = dqr._fetch_clips
 _ORIG_RUN = dqr._run
 _ORIG_DL_ISTIADHA = dqr._dl_istiadha_audio
+
+_PRESET_TO_VOICE = {
+    "hellfire": "charon",
+    "volcano": "charon",
+    "thunder": "charon",
+    "earthquake": "charon",
+    "wind": "charon",
+    "flood": "charon",
+    "apocalypse_sky": "charon",
+    "rain": "algieba",
+    "water_spring": "algieba",
+    "waterfall": "algieba",
+    "birds": "algieba",
+    "paradise": "algieba",
+    "stories": "orus",
+    "cosmos": "orus",
+}
+
+_VOICE_NATURAL_HZ = {
+    "charon": 126.0,
+    "algieba": 140.0,
+    "orus": 134.0,
+}
 
 
 def _patched_passes_spectral_audit(path: Path, sfx_profile: str = "") -> bool:
@@ -156,7 +179,38 @@ def _safe_fetch_clips(*args, **kwargs):
     return res
 
 
-def _detect_accurate_pitch(wav_48k: Path, target_hz: float = 166.0) -> int:
+def _get_cli_preset() -> str:
+    for i, a in enumerate(sys.argv):
+        if a == "--preset" and i + 1 < len(sys.argv):
+            return sys.argv[i + 1].strip().lower()
+        if a.startswith("--preset="):
+            return a.split("=", 1)[1].strip().lower()
+    return "auto"
+
+
+def _resolve_gemini_voice(rvc_dir: Path) -> tuple[str, str, str, str]:
+    req = os.getenv("RVC_VOICE", "charon").strip().lower().removeprefix("g_")
+    if req not in ("charon", "algieba", "orus"):
+        preset = _get_cli_preset()
+        if preset in _PRESET_TO_VOICE:
+            req = _PRESET_TO_VOICE[preset]
+        else:
+            run_num = int(os.getenv("GITHUB_RUN_NUMBER", "0") or 0)
+            req = ("charon", "algieba", "orus")[run_num % 3]
+
+    order = [req] + [v for v in ("charon", "algieba", "orus") if v != req]
+    for v in order:
+        model_fname = f"g_{v}.pth"
+        model_rel = f"assets/weights/{model_fname}"
+        if (rvc_dir / model_rel).exists():
+            idx_fname = f"g_{v}.index"
+            idx_rel = idx_fname if (rvc_dir / idx_fname).exists() else ""
+            return v, model_fname, model_rel, idx_rel
+
+    return "", "", "", ""
+
+
+def _detect_accurate_pitch(wav_48k: Path, target_hz: float = 136.0) -> int:
     try:
         import librosa
         import numpy as np
@@ -165,47 +219,171 @@ def _detect_accurate_pitch(wav_48k: Path, target_hz: float = 166.0) -> int:
             y, fmin=librosa.note_to_hz("C2"), fmax=librosa.note_to_hz("C6"), sr=24000
         )
         f0_v = f0[voiced_flag]
+        f0_v = f0_v[f0_v >= 75.0]
         if len(f0_v) >= 10:
             med_hz = float(np.median(f0_v))
             shift = round(12.0 * math.log2(target_hz / med_hz))
-            clamped = max(-3, min(2, shift))
-            print(f"   🎯 موازن الباتش الدقيق: تردد القارئ={med_hz:.1f} Hz ← الهدف={target_hz:.0f} Hz ← pitch={clamped:+d}", flush=True)
+            clamped = max(-2, min(2, shift))
+            print(f"   🎯 موازن التردد: القارئ={med_hz:.1f} Hz ← الهدف={target_hz:.0f} Hz ← pitch={clamped:+d}", flush=True)
             return clamped
     except Exception as e:
-        print(f"   ⚠️ تعذر تحليل التردد ({e}) — استخدام pitch=-2", flush=True)
-    return -2
+        print(f"   ⚠️ تعذر تحليل التردد ({e}) — استخدام pitch=0", flush=True)
+    return 0
+
+
+def _local_sync_tempo(orig_dur: float, track_dur: float) -> str:
+    if orig_dur > 0 and track_dur > 0 and abs(track_dur - orig_dur) > 0.015:
+        sync_tempo = track_dur / orig_dur
+        if 0.90 <= sync_tempo <= 1.10:
+            return f"atempo={sync_tempo:.6f},"
+    return ""
+
+
+def _local_run_rvc_cli(
+    rvc_dir: Path,
+    in_wav: Path,
+    out_wav: Path,
+    model_rel: str,
+    index_rel: str,
+    pitch: int,
+    protect: float,
+    index_rate: float,
+    rms_mix: float,
+):
+    rmvpe_src = rvc_dir / "assets" / "rmvpe" / "rmvpe.pt"
+    rmvpe_root = rvc_dir / "rmvpe.pt"
+    if rmvpe_src.exists() and not rmvpe_root.exists():
+        try:
+            rmvpe_root.symlink_to(rmvpe_src)
+        except Exception:
+            shutil.copy2(rmvpe_src, rmvpe_root)
+
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(rvc_dir)
+    env["TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD"] = "1"
+    if out_wav.exists():
+        out_wav.unlink()
+
+    cli_script = "infer/cli.py" if (rvc_dir / "infer" / "cli.py").exists() else "tools/infer_cli.py"
+    cmd = [
+        sys.executable, cli_script,
+        "--model", model_rel,
+        "--input", str(in_wav.resolve()),
+        "--output", str(out_wav.resolve()),
+        "--index", index_rel if index_rate > 0.0 else "",
+        "--f0-method", "rmvpe",
+        "--pitch", str(pitch),
+        "--protect", str(protect),
+        "--index-rate", str(index_rate),
+        "--rms-mix-rate", str(rms_mix),
+    ]
+    res = subprocess.run(cmd, cwd=str(rvc_dir), env=env, capture_output=True, text=True, timeout=600)
+    if res.returncode != 0 or not out_wav.exists() or out_wav.stat().st_size < 1000:
+        raise RuntimeError(f"❌ فشل RVC ({model_rel}): {res.stderr[-500:]}")
+
+
+def _local_run_rvc_chunked(
+    rvc_dir: Path,
+    rvc_mod,
+    in_wav: Path,
+    out_wav: Path,
+    model_fname: str,
+    model_rel: str,
+    index_rel: str,
+    pitch: int,
+    protect: float,
+    index_rate: float,
+    rms_mix: float,
+):
+    if rvc_mod is not None and hasattr(rvc_mod, "_run_rvc_chunked"):
+        rvc_mod._run_rvc_chunked(
+            in_wav, out_wav, model_fname, model_rel, index_rel,
+            pitch, protect, index_rate, rms_mix,
+        )
+        return
+
+    def _run_one(p_in: Path, p_out: Path):
+        if rvc_mod is not None and hasattr(rvc_mod, "run_rvc_fast"):
+            rvc_mod.run_rvc_fast(
+                p_in, p_out, model_fname, model_rel, index_rel,
+                pitch, protect, index_rate, rms_mix,
+            )
+        else:
+            _local_run_rvc_cli(
+                rvc_dir, p_in, p_out, model_rel, index_rel,
+                pitch, protect, index_rate, rms_mix,
+            )
+
+    dur = dqr._get_dur(in_wav)
+    if dur <= 16.0:
+        _run_one(in_wav, out_wav)
+        return
+
+    chunk_dir = out_wav.parent / f"{out_wav.stem}_parts"
+    chunk_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-loglevel", "error", "-i", str(in_wav),
+                "-f", "segment", "-segment_time", "14",
+                "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le",
+                str(chunk_dir / "part_%03d.wav"),
+            ],
+            check=True, capture_output=True, timeout=60,
+        )
+        parts = sorted(chunk_dir.glob("part_*.wav"))
+        out_parts: list[Path] = []
+        for idx, p in enumerate(parts):
+            if dqr._get_dur(p) < 0.35:
+                continue
+            po = chunk_dir / f"out_{idx:03d}.wav"
+            _run_one(p, po)
+            out_parts.append(po)
+        if not out_parts:
+            _run_one(in_wav, out_wav)
+            return
+        cat_txt = chunk_dir / "concat.txt"
+        cat_txt.write_text("\n".join(f"file '{x.resolve()}'" for x in out_parts), encoding="utf-8")
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0",
+                "-i", str(cat_txt), "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(out_wav),
+            ],
+            check=True, capture_output=True, timeout=60,
+        )
+    finally:
+        shutil.rmtree(chunk_dir, ignore_errors=True)
 
 
 def _apply_rvc_and_polish_to_rec(rec_wav: Path):
     if not rec_wav.exists() or rec_wav.stat().st_size < 10000:
         return
 
+    rvc_mod = None
     try:
-        import apply_rvc_to_quran as rvc_mod
+        import apply_rvc_to_quran as _mod
+        rvc_mod = _mod
     except Exception as e:
-        print(f"⚠️ تعذر استيراد apply_rvc_to_quran ({e}) — إكمال بالصوت الأصلي.", flush=True)
-        return
+        print(f"⚠️ تعذر استيراد apply_rvc_to_quran ({e}) — استخدام محرك RVC المدمج.", flush=True)
 
-    clean_w = rvc_mod.RVC_DIR / "assets" / "weights" / "clean.pth"
-    if not clean_w.exists():
-        print(f"⚠️ موديل RVC غير موجود ({clean_w}) — إكمال بالصوت الأصلي.", flush=True)
+    rvc_dir = Path(getattr(rvc_mod, "RVC_DIR", _REPO_ROOT / "rvc")) if rvc_mod is not None else (_REPO_ROOT / "rvc")
+    voice_key, model_fname, model_rel, index_rel = _resolve_gemini_voice(rvc_dir)
+    if not model_fname:
+        print(f"⚠️ لم يتم العثور على أي من البصمات الثلاث في {rvc_dir / 'assets/weights'} — إكمال بالصوت الأصلي.", flush=True)
         return
 
     orig_dur = dqr._get_dur(rec_wav)
     mosque_reverb = max(0.0, min(0.40, float(os.getenv("RVC_MOSQUE_REVERB", "0.26"))))
-    use_malak_sheen = os.getenv("RVC_MALAK_RATIO", "0.08").strip() != "0"
-
-    clean_idx = "clean.index" if (rvc_mod.RVC_DIR / "clean.index").exists() else ""
-    malak_info = rvc_mod._resolve_malak_model() if use_malak_sheen else None
+    index_rate = max(0.0, min(1.0, float(os.getenv("RVC_INDEX_RATE", "0.00"))))
+    protect = max(0.0, min(0.50, float(os.getenv("RVC_PROTECT", "0.50"))))
+    rms_mix = max(0.0, min(1.0, float(os.getenv("RVC_RMS_MIX", "0.10"))))
 
     tmp_dir = Path(tempfile.mkdtemp(prefix="quran_rvc_"))
     try:
         in_48k = tmp_dir / "in_48k.wav"
         pre_wav = tmp_dir / "pre_48k.wav"
-        clean_raw = tmp_dir / "clean_raw.wav"
-        clean_smooth = tmp_dir / "clean_smooth.wav"
-        malak_raw = tmp_dir / "malak_raw.wav"
-        malak_veil = tmp_dir / "malak_veil.wav"
+        voice_raw = tmp_dir / "voice_raw.wav"
+        voice_smooth = tmp_dir / "voice_smooth.wav"
         dry_mono = tmp_dir / "dry_mono.wav"
         final_44k = tmp_dir / "final_44k.wav"
 
@@ -217,81 +395,51 @@ def _apply_rvc_and_polish_to_rec(rec_wav: Path):
 
         subprocess.run(
             ["ffmpeg", "-y", "-loglevel", "error", "-i", str(in_48k),
-             "-af", "highpass=f=70,lowpass=f=15500,afftdn=nr=2:nf=-52",
+             "-af", "highpass=f=65,lowpass=f=15500,afftdn=nr=2:nf=-52",
              "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(pre_wav)],
             check=True, timeout=60,
         )
 
-        raw_pitch_env = os.getenv("RVC_MY_PITCH", "auto").strip().lower()
+        raw_pitch_env = os.getenv("RVC_MY_PITCH", "0").strip().lower()
         if raw_pitch_env == "auto":
-            clean_pitch = _detect_accurate_pitch(pre_wav, target_hz=166.0)
+            target_hz = _VOICE_NATURAL_HZ.get(voice_key, 136.0)
+            rvc_pitch = _detect_accurate_pitch(pre_wav, target_hz=target_hz)
         else:
-            clean_pitch = max(-4, min(3, int(raw_pitch_env)))
+            rvc_pitch = max(-12, min(12, int(raw_pitch_env)))
 
         print(
-            f"🎙️✨ بصمة صافية 100% (clean [pitch={clean_pitch:+d}] + 0% أصلي"
-            + (" + هالة ملك داخل الصدى" if malak_info else "")
-            + f" + جامع={mosque_reverb*100:.0f}% + 8D هادئ) على {orig_dur:.1f}ث...",
+            f"🎙️✨ تطبيق البصمة ({model_fname} | pitch={rvc_pitch:+d} | idx={index_rate:.2f} | prot={protect:.2f} | rms={rms_mix:.2f} | جامع={mosque_reverb*100:.0f}% + 8D هادئ) على {orig_dur:.1f}ث...",
             flush=True,
         )
 
-        rvc_mod.run_rvc_fast(
-            pre_wav, clean_raw,
-            "clean.pth", "assets/weights/clean.pth", clean_idx,
-            clean_pitch, 0.50, 0.26, 0.22,
+        _local_run_rvc_chunked(
+            rvc_dir, rvc_mod,
+            pre_wav, voice_raw,
+            model_fname, model_rel, index_rel,
+            rvc_pitch, protect, index_rate, rms_mix,
         )
 
         clean_af = (
-            "highpass=f=85,lowpass=f=12800,afftdn=nr=4:nf=-46,"
-            "equalizer=f=145:t=q:w=1.2:g=1.4,"
-            "equalizer=f=240:t=q:w=1.3:g=-2.2,"
-            "equalizer=f=1850:t=q:w=1.3:g=1.5,"
-            "equalizer=f=3250:t=q:w=1.3:g=2.4,"
-            "equalizer=f=5400:t=q:w=1.2:g=-1.4,"
-            "acompressor=threshold=0.13:ratio=1.9:attack=20:release=210"
+            "highpass=f=70,lowpass=f=14800,"
+            "equalizer=f=240:t=q:w=1.5:g=-2.0,"
+            "equalizer=f=2800:t=q:w=1.3:g=2.4,"
+            "equalizer=f=5000:t=q:w=1.2:g=1.8,"
+            "acompressor=threshold=0.14:ratio=1.8:attack=20:release=200"
         )
         subprocess.run(
-            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(clean_raw),
-             "-af", clean_af, "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(clean_smooth)],
+            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(voice_raw),
+             "-af", clean_af, "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(voice_smooth)],
             check=True, timeout=90,
         )
 
-        c_mean, _ = dqr._measure_audio_stats(clean_smooth, "anull", 90)
-        c_align = rvc_mod._sync_tempo_filter(orig_dur, dqr._get_dur(clean_smooth))
-
-        if malak_info is not None:
-            m_fn, m_rel, m_idx = malak_info
-            rvc_mod.run_rvc_fast(
-                pre_wav, malak_raw, m_fn, m_rel, m_idx,
-                clean_pitch, 0.50, 0.22, 0.22,
-            )
-            malak_af = "highpass=f=260,lowpass=f=1900,aecho=0.85:0.75:20|38:0.35|0.18,afftdn=nr=4:nf=-46"
-            subprocess.run(
-                ["ffmpeg", "-y", "-loglevel", "error", "-i", str(malak_raw),
-                 "-af", malak_af, "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(malak_veil)],
-                check=True, timeout=90,
-            )
-            m_mean, _ = dqr._measure_audio_stats(malak_veil, "anull", 90)
-            m_gain_db = max(-26.0, min(-14.0, (c_mean - 21.0) - m_mean)) if (c_mean > -60.0 and m_mean > -60.0) else -21.0
-            m_align = rvc_mod._sync_tempo_filter(orig_dur, dqr._get_dur(malak_veil))
-            fc_dry = (
-                f"[0:a]{c_align}aresample=48000[c_tr];"
-                f"[1:a]{m_align}volume={m_gain_db:.2f}dB,aresample=48000[m_tr];"
-                "[c_tr][m_tr]amix=inputs=2:duration=first:weights=1.0 1.0:normalize=0,"
-                f"apad,atrim=0:{orig_dur:.3f}[dry]"
-            )
-            subprocess.run(
-                ["ffmpeg", "-y", "-loglevel", "error", "-i", str(clean_smooth), "-i", str(malak_veil),
-                 "-filter_complex", fc_dry, "-map", "[dry]", "-ac", "1", "-c:a", "pcm_s16le", str(dry_mono)],
-                check=True, timeout=90,
-            )
-        else:
-            subprocess.run(
-                ["ffmpeg", "-y", "-loglevel", "error", "-i", str(clean_smooth),
-                 "-af", f"{c_align}apad,atrim=0:{orig_dur:.3f},aresample=48000",
-                 "-ac", "1", "-c:a", "pcm_s16le", str(dry_mono)],
-                check=True, timeout=60,
-            )
+        sync_fn = getattr(rvc_mod, "_sync_tempo_filter", _local_sync_tempo) if rvc_mod is not None else _local_sync_tempo
+        c_align = sync_fn(orig_dur, dqr._get_dur(voice_smooth))
+        subprocess.run(
+            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(voice_smooth),
+             "-af", f"{c_align}apad,atrim=0:{orig_dur:.3f},aresample=48000",
+             "-ac", "1", "-c:a", "pcm_s16le", str(dry_mono)],
+            check=True, timeout=60,
+        )
 
         # مؤثرات جامع فخمة (6 طبقات انعكاس ستيريو عبر join مضمون التوافق) + 8D هادئ
         fc_spatial = (
@@ -314,7 +462,7 @@ def _apply_rvc_and_polish_to_rec(rec_wav: Path):
         if final_44k.exists() and final_44k.stat().st_size > 20000:
             rec_wav.unlink(missing_ok=True)
             final_44k.rename(rec_wav)
-            print(f"✅ تم تجهيز الصوت الفخم (جامع + 8D هادئ + 100% clean) ({dqr._get_dur(rec_wav):.2f}ث)", flush=True)
+            print(f"✅ تم تجهيز الصوت ببصمة {model_fname} (جامع + 8D هادئ) ({dqr._get_dur(rec_wav):.2f}ث)", flush=True)
     except Exception as e:
         print(f"⚠️ فشل RVC للريل ({e}) — إكمال بالصوت الأصلي.", flush=True)
     finally:
