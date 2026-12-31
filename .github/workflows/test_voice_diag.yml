@@ -100,9 +100,6 @@ jobs:
                   "g_algieba.pth": Path("rvc/assets/weights/g_algieba.pth"),
                   "g_orus.pth": Path("rvc/assets/weights/g_orus.pth"),
               },
-              "v4.0-clean": {
-                  "my_clean_voice.pth": Path("rvc/assets/weights/clean.pth"),
-              },
           }
           for tag, files in want.items():
               r = requests.get(f"https://api.github.com/repos/{repo}/releases/tags/{tag}", headers=headers, timeout=30)
@@ -122,7 +119,7 @@ jobs:
                           print(f"✅ direct {tag}/{nm}")
           PY_DL
 
-      - name: "🧪 توليد الـ 4 عينات وإرسالها لتلجرام"
+      - name: "🧪 توليد A1..A4 بمحاذاه 0ms وتساوي RMS وإرسالها لتلجرام"
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -133,7 +130,9 @@ jobs:
           python -u - <<'PY_TEST'
           import inspect, os, subprocess, sys
           from pathlib import Path
+          import numpy as np
           import requests, soundfile as sf
+          from scipy import signal
 
           RVC_DIR = Path("rvc").resolve()
           WORK = Path("diag_work")
@@ -200,39 +199,84 @@ jobs:
               os.chdir(orig_cwd)
               sf.write(str(out_wav.resolve()), opt[1], int(opt[0]))
 
+          def align_and_match(orig_w: Path, rvc_w: Path, aligned_rvc_out: Path, matched_orig_out: Path):
+              # إعادة ضبط تردد RVC إلى 48k وإجراء محاذاة عينة-لعينة وتساوي RMS
+              rvc_48 = rvc_w.with_suffix(".48k.wav")
+              subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(rvc_w), "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(rvc_48)], check=True)
+              x_o, sr = sf.read(str(orig_w), dtype="float32")
+              x_r, _ = sf.read(str(rvc_48), dtype="float32")
+
+              # موازنة الطول إذا اختلف بسيطاً
+              if len(x_r) > 0 and abs(len(x_r) - len(x_o)) > 100:
+                  idx = np.linspace(0, len(x_r) - 1, len(x_o))
+                  x_r = np.interp(idx, np.arange(len(x_r)), x_r).astype(np.float32)
+
+              # حساب فرق التأخير الدقيق عبر Cross-Correlation على أول 4 ثوانٍ
+              n_cmp = min(len(x_o), len(x_r), 48000 * 4)
+              eo = np.abs(x_o[:n_cmp])
+              er = np.abs(x_r[:n_cmp])
+              corr = signal.correlate(er - er.mean(), eo - eo.mean(), mode="full")
+              lag = int(np.argmax(corr) - (n_cmp - 1))
+              lag = max(-2400, min(2400, lag))
+              if lag > 0:
+                  x_r = np.pad(x_r[lag:], (0, lag))
+              elif lag < 0:
+                  x_r = np.pad(x_r, (-lag, 0))[:len(x_o)]
+              x_r = x_r[:len(x_o)]
+              x_o = x_o[:len(x_r)]
+
+              rms_o = float(np.sqrt(np.mean(x_o ** 2)) + 1e-8)
+              rms_r = float(np.sqrt(np.mean(x_r ** 2)) + 1e-8)
+              x_o_matched = np.clip(x_o * (rms_r / rms_o), -0.98, 0.98)
+              print(f"   🎛️ محاذاة lag={lag} samples ({lag/48.0:.1f}ms) | gain={rms_r/rms_o:.2f}x", flush=True)
+
+              sf.write(str(aligned_rvc_out), x_r, 48000)
+              sf.write(str(matched_orig_out), x_o_matched, 48000)
+
+          # نحسب RVC مرة واحدة لكل موديل
+          rvc_cache_wavs = {}
+          for mkey, mfile in (("algieba", "g_algieba.pth"), ("orus", "g_orus.pth")):
+              rvc_cache_wavs[mkey] = []
+              for ay, dry_w in ayah_wavs:
+                  raw_o = WORK / f"{mkey}_{ay}_raw.wav"
+                  al_r = WORK / f"{mkey}_{ay}_rvc48.wav"
+                  ma_o = WORK / f"{mkey}_{ay}_orig48.wav"
+                  convert_rvc(mfile, dry_w, raw_o)
+                  align_and_match(dry_w, raw_o, al_r, ma_o)
+                  rvc_cache_wavs[mkey].append((ay, ma_o, al_r))
+
           CASES = [
-              ("A_algieba_80_20", "g_algieba.pth", 0.80, f"A: g_algieba 80/20 (بلا loudnorm مزدوج) [{rec_key}]"),
-              ("B_algieba_100",   "g_algieba.pth", 1.00, f"B: g_algieba صافي 100% (بلا صدى 55ms) [{rec_key}]"),
-              ("C_orus_100",      "g_orus.pth",    1.00, f"C: g_orus صافي 100% (بلا صدى 55ms) [{rec_key}]"),
-              ("D_clean_v4_100",  "clean.pth",     1.00, f"D: v4.0-clean صافي 100% للمقارنة [{rec_key}]"),
+              ("A1_algieba_70_30", "algieba", 0.70, False, f"A1: g_algieba 70/30 محاذاة 0ms [{rec_key}]"),
+              ("A2_algieba_60_40", "algieba", 0.60, False, f"A2: g_algieba 60/40 وضوح أحرف أعلى [{rec_key}]"),
+              ("A3_algieba_band",  "algieba", 0.75, True,  f"A3: g_algieba 75% + حروف الأصلي (1200-5500Hz) [{rec_key}]"),
+              ("A4_orus_70_30",    "orus",    0.70, False, f"A4: g_orus 70/30 محاذاة 0ms [{rec_key}]"),
           ]
 
           tok = os.environ["TELEGRAM_BOT_TOKEN"].strip()
           cid = (os.getenv("TELEGRAM_CHAT_ID") or os.getenv("TELEGRAM_REPORT_CHAT_ID") or "").strip()
 
-          for cname, mfile, ratio, title in CASES:
-              if not (RVC_DIR / "assets" / "weights" / mfile).exists():
-                  print(f"⚠️ تخطي {cname}: {mfile} غير موجود")
-                  continue
+          for cname, mkey, ratio, band_mode, title in CASES:
               seg_outs = []
-              for ay, dry_w in ayah_wavs:
-                  raw_o = WORK / f"{cname}_{ay}_raw.wav"
+              for ay, ma_o, al_r in rvc_cache_wavs[mkey]:
                   fin_o = WORK / f"{cname}_{ay}_fin.wav"
-                  convert_rvc(mfile, dry_w, raw_o)
-                  d_orig, d_rvc = get_dur(dry_w), get_dur(raw_o)
-                  tempo = f"atempo={d_rvc / d_orig:.6f}," if (abs(d_rvc - d_orig) > 0.015 and 0.90 <= d_rvc / d_orig <= 1.10) else ""
-                  eff = d_orig if tempo else d_rvc
+                  eff = get_dur(al_r)
                   fd = min(0.20, max(0.08, eff * 0.08))
                   fade_st = max(0.0, eff - fd)
-                  if ratio < 0.99:
+                  if band_mode:
+                      # نأخذ من الأصلي فقط نطاق وضوح الحروف (ط ع ر هـ: 1200-5500Hz) بدون تداخل القرار
                       fc = (
-                          f"[0:a]aresample=48000[o];[1:a]{tempo}aresample=48000[r];"
+                          f"[0:a]highpass=f=1200,lowpass=f=5500[o_letters];"
+                          f"[1:a]aresample=48000[r];"
+                          f"[o_letters][r]amix=inputs=2:duration=first:weights=0.35 {ratio:.2f}:normalize=0,"
+                          f"afade=t=in:st=0:d=0.025:curve=qsin,afade=t=out:st={fade_st:.3f}:d={fd:.3f}:curve=qsin,apad=pad_dur=0.55[out]"
+                      )
+                  else:
+                      fc = (
+                          f"[0:a]aresample=48000[o];[1:a]aresample=48000[r];"
                           f"[o][r]amix=inputs=2:duration=first:weights={1.0-ratio:.2f} {ratio:.2f}:normalize=0,"
                           f"afade=t=in:st=0:d=0.025:curve=qsin,afade=t=out:st={fade_st:.3f}:d={fd:.3f}:curve=qsin,apad=pad_dur=0.55[out]"
                       )
-                      subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(dry_w), "-i", str(raw_o), "-filter_complex", fc, "-map", "[out]", "-ar", "44100", "-ac", "1", "-c:a", "pcm_s16le", str(fin_o)], check=True)
-                  else:
-                      subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_o), "-af", f"{tempo}afade=t=in:st=0:d=0.025:curve=qsin,afade=t=out:st={fade_st:.3f}:d={fd:.3f}:curve=qsin,apad=pad_dur=0.55", "-ar", "44100", "-ac", "1", "-c:a", "pcm_s16le", str(fin_o)], check=True)
+                  subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(ma_o), "-i", str(al_r), "-filter_complex", fc, "-map", "[out]", "-ar", "44100", "-ac", "1", "-c:a", "pcm_s16le", str(fin_o)], check=True)
                   seg_outs.append(fin_o)
 
               cat = WORK / f"{cname}_cat.txt"
@@ -247,7 +291,7 @@ jobs:
               with open(out_mp3, "rb") as af:
                   resp = requests.post(
                       f"https://api.telegram.org/bot{tok}/sendAudio",
-                      data={"chat_id": cid, "title": title, "caption": f"🧪 {title}\n(الحشر 21-22 | pitch=0 | idx=0.00 | prot=0.50 | rms=0.10)"},
+                      data={"chat_id": cid, "title": title, "caption": f"🧪 {title}"},
                       files={"audio": (f"{cname}.mp3", af, "audio/mpeg")},
                       timeout=60,
                   )
