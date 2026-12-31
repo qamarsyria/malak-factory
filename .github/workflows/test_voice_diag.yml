@@ -1,4 +1,4 @@
-name: "🎧 فحص صوتي حاسم (4 عينات في دقيقتين لتلجرام)"
+name: "🎧 فحص صوتي حاسم (4 عينات في 3 دقائق لتلجرام)"
 
 on:
   workflow_dispatch:
@@ -16,7 +16,7 @@ on:
 jobs:
   diag_4_samples:
     runs-on: ubuntu-22.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: "📥 سحب المستودع"
         uses: actions/checkout@v4
@@ -26,34 +26,38 @@ jobs:
         with:
           python-version: "3.10"
 
-      - name: "📦 تثبيت FFmpeg والمكتبات"
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg git wget
-          pip install -q "pip<24.1" "setuptools<70" wheel python-dotenv av requests
-          pip install -q "numpy==1.26.4" torch==2.5.0 torchvision==0.20.0 torchaudio==2.5.0 --index-url https://download.pytorch.org/whl/cpu
-          pip install -q scipy librosa==0.10.2 soundfile "omegaconf<2.1" "hydra-core<1.1" faiss-cpu==1.7.3 praat-parselmouth pyworld torchcrepe ffmpeg-python fairseq==0.12.2
-
-      - name: "♻️ استرجاع كاش RVC المستقر (2.2.231006)"
+      - name: "♻️ استرجاع كاش pip و RVC"
         uses: actions/cache/restore@v4
         with:
           path: |
+            ~/.cache/pip
             rvc
             rvc_models_cache
-          key: rvc-v5-231006-v1
+          key: diag-cache-v1
           restore-keys: |
             rvc-v5-231006-
+            daily-rvc-v5-
 
-      - name: "🎙️ تجهيز RVC (2.2.231006) إذا لم يوجد بالكاش"
+      - name: "📦 تثبيت سريع للمكتبات (بلا تعليق pip)"
         run: |
-          if [ -s "rvc/assets/rmvpe/rmvpe.pt" ]; then
-            echo "⚡ موجود في الكاش"
-            exit 0
-          fi
-          rm -rf rvc
-          git clone --branch 2.2.231006 --depth 1 https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI.git rvc
-          cd rvc
-          grep -rl "torch.load(" --include="*.py" . | xargs -r sed -i 's/torch\.load(\([^)]*\)map_location="cpu")/torch.load(\1map_location="cpu", weights_only=False)/g'
-          python - <<'PY_FIX'
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
+          pip install -q "pip<24.1" "setuptools<70" wheel
+          pip install -q torch==2.5.0 torchaudio==2.5.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q "numpy==1.26.4" requests scipy librosa==0.10.2 soundfile faiss-cpu==1.7.3 \
+            praat-parselmouth ffmpeg-python python-dotenv "omegaconf==2.0.6" "hydra-core==1.0.7" \
+            bitarray regex tqdm sacrebleu cython
+          pip install -q --no-deps fairseq==0.12.2
+
+      - name: "🎙️ تجهيز RVC (2.2.231006) والموديلات"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
+        run: |
+          if [ ! -s "rvc/infer/modules/vc/modules.py" ]; then
+            rm -rf rvc
+            git clone --branch 2.2.231006 --depth 1 https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI.git rvc
+            cd rvc
+            grep -rl "torch.load(" --include="*.py" . | xargs -r sed -i 's/torch\.load(\([^)]*\)map_location="cpu")/torch.load(\1map_location="cpu", weights_only=False)/g'
+            python - <<'PY_FIX'
           from pathlib import Path
           p = Path("infer/lib/audio.py")
           if p.exists():
@@ -70,12 +74,9 @@ jobs:
               ]
               p.write_text(txt + "\n".join(lines), encoding="utf-8")
           PY_FIX
-          cd ..
+            cd ..
+          fi
 
-      - name: "⬇️ تجهيز الموديلات (algieba + orus + v4.0-clean)"
-        env:
-          GITHUB_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
-        run: |
           mkdir -p rvc_models_cache rvc/assets/hubert rvc/assets/rmvpe rvc/assets/weights
           [ -s rvc_models_cache/hubert_base.pt ] || wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base.pt -O rvc_models_cache/hubert_base.pt
           [ -s rvc_models_cache/rmvpe.pt ] || wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/rmvpe.pt -O rvc_models_cache/rmvpe.pt
