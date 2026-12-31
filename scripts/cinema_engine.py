@@ -1,9 +1,9 @@
 """
-cinema_engine.py — محرك الفهم العميق والتفسير الدقيق (v19.3)
+cinema_engine.py — محرك الفهم العميق والتفسير الدقيق (v19.4)
 - تمديد الشريحة من آخر إطار حقيقي (_extract_last_frame) بدون تكرار (-stream_loop) وبدون عكس (Ping-Pong).
 - إصلاح حساب offset في xfade والتحقق من المدد لمنع قص الفيديو أو فقدان التزامن نهائياً.
-- تحسين تدوير سبيسات وتوكنات ZeroGPU في Wan 2.2 لضمان تحريك أكبر عدد ممكن من اللوحات.
-- يدعم وضع CINEMA_AVATAR_MODE=1 لليوميات والأذكار (طبيعة سحرية واقعية بأسلوب أفاتار + جزيئات نور 3D) مع إبقاء القصص التاريخية كما هي تماماً.
+- منع حرق توكنات HF_TOKENS السليمة عند تعطل سبيس، وفصل كوتا الصور عن كوتا I2V.
+- جلب فيديو طبيعة حي تلقائياً عند فشل تحريك I2V (PREFER_LIVE_VIDEO_ON_I2V_FAIL=1) حتى لا يظهر ماء جامد.
 """
 
 from __future__ import annotations
@@ -79,7 +79,7 @@ except Exception:
 CINEMA_AVAILABLE = HAS_CV2 and (np is not None)
 CINEMA_FPS = max(12, int(os.getenv("CINEMA_FPS", "24")))
 CINEMA_AVATAR_MODE = os.getenv("CINEMA_AVATAR_MODE", "0") == "1"
-UA_HEADER = {"User-Agent": "MalakAlMarifa/19.3 (https://github.com/qamarsyria/malak-factory)"}
+UA_HEADER = {"User-Agent": "MalakAlMarifa/19.4 (https://github.com/qamarsyria/malak-factory)"}
 
 _STATE_LOCK = threading.Lock()
 _CLIENT_INIT_LOCK = threading.Lock()
@@ -145,10 +145,10 @@ AVATAR_STYLE_BY_MOOD = {
 }
 
 AVATAR_FALLBACK_SCENES = [
-    ("lush emerald waterfall cascading down mossy cliffs into a glowing turquoise lagoon with golden sunbeams and drifting fireflies", "glowing waterfall emerald forest"),
-    ("tranquil misty enchanted forest bathed in warm volumetric sunrays with softly glowing cyan-gold flowers and floating light motes", "magical forest sunbeams mist"),
-    ("mirror-still alpine crystal lake reflecting vibrant aurora borealis and starry night sky amid misty peaks", "aurora borealis lake stars"),
-    ("serene blossom-lined canyon river with soft pastel petals drifting on turquoise water under golden sunset clouds", "cherry blossom river sunset"),
+    ("lush emerald waterfall cascading down mossy cliffs into a glowing turquoise lagoon with golden sunbeams and drifting fireflies", "waterfall forest"),
+    ("tranquil misty enchanted forest bathed in warm volumetric sunrays with softly glowing cyan-gold flowers and floating light motes", "misty forest sunbeams"),
+    ("mirror-still alpine crystal lake reflecting vibrant aurora borealis and starry night sky amid misty peaks", "aurora borealis lake"),
+    ("serene blossom-lined canyon river with soft pastel petals drifting on turquoise water under golden sunset clouds", "river forest stream"),
 ]
 
 CINEMATIC_HUMAN_STYLE = (
@@ -361,7 +361,8 @@ _SAADI_SURAH_MEM: dict[int, dict[int, str]] = {}
 
 _RUNTIME_STATE = {
     "hf_checked": False,
-    "zerogpu_exhausted": False,
+    "zerogpu_img_exhausted": False,
+    "zerogpu_i2v_exhausted": False,
     "i2v_disabled": False,
     "i2v_consecutive_fails": 0,
     "hf_inference_disabled": False,
@@ -525,6 +526,18 @@ def _get_hf_tokens_pool() -> list[str]:
         avail = [t for t in tokens if t not in _RUNTIME_STATE["exhausted_tokens"]]
     random.shuffle(avail)
     return avail
+
+
+def _is_hf_token_valid(hf_token: str) -> bool:
+    try:
+        r = requests.get(
+            "https://huggingface.co/api/whoami-v2",
+            headers={"Authorization": f"Bearer {hf_token}"},
+            timeout=8,
+        )
+        return r.status_code != 401
+    except Exception:
+        return True
 
 
 def _mark_hf_token_exhausted(tok: str | None, reason: str = ""):
@@ -1130,39 +1143,41 @@ def _pull_from_bank_by_origins(
         cand_tags.extend(avatar_tags)
 
     for tg in cand_tags:
+        chosen = None
+        org = ""
+        fid = ""
         with _BANK_LOCK:
-            if tg in _RUNTIME_STATE["run_used_tags"]:
+            if tg in _RUNTIME_STATE["run_used_tags"] or tg not in b_clips:
                 continue
-        if tg not in b_clips:
-            continue
-        entries = b_clips[tg] if isinstance(b_clips[tg], list) else [b_clips[tg]]
-        matching = []
-        with _BANK_LOCK:
+            entries = b_clips[tg] if isinstance(b_clips[tg], list) else [b_clips[tg]]
             used_fids = _RUNTIME_STATE["run_used_fids"]
+            matching = []
             for e in entries:
                 if not isinstance(e, dict) or not e.get("file_id"):
                     continue
-                org = telegram_bank.infer_entry_origin(e, tg)
-                if org in target_origins and e["file_id"] not in used_fids:
-                    matching.append((e, org))
-        if not matching:
-            continue
-        random.shuffle(matching)
-        chosen, org = matching[0]
-        fid = chosen["file_id"]
+                e_org = telegram_bank.infer_entry_origin(e, tg)
+                if e_org in target_origins and e["file_id"] not in used_fids:
+                    matching.append((e, e_org))
+            if not matching:
+                continue
+            random.shuffle(matching)
+            chosen, org = matching[0]
+            fid = chosen["file_id"]
+            # حجز الوسم والبصمة ذرياً فوراً لمنع تكراره من الـ 3 ثريدات المتوازية
+            _RUNTIME_STATE["run_used_tags"].add(tg)
+            _RUNTIME_STATE["run_used_fids"].add(fid)
+
         tmp_dl = out_mp4.with_suffix(f".bk_{org}.mp4")
         if telegram_bank.download_file_id(fid, tmp_dl) and tmp_dl.exists() and tmp_dl.stat().st_size > 15000:
-            with _BANK_LOCK:
-                _RUNTIME_STATE["run_used_fids"].add(fid)
             if org == "manual":
-                with _BANK_LOCK:
-                    _RUNTIME_STATE["run_used_tags"].add(tg)
                 shutil.move(str(tmp_dl), str(out_mp4))
                 print(f"   🖐️✅ [المخزن — يدوي] #{tg}", flush=True)
                 return out_mp4, f"manual:{tg}"
 
             if not _verify_video_motion(tmp_dl):
                 tmp_dl.unlink(missing_ok=True)
+                with _BANK_LOCK:
+                    _RUNTIME_STATE["run_used_tags"].discard(tg)
                 continue
 
             frames = _extract_video_frames(tmp_dl, max_frames=4)
@@ -1186,14 +1201,16 @@ def _pull_from_bank_by_origins(
                 shutil.rmtree(frames[0].parent, ignore_errors=True)
             if bad:
                 tmp_dl.unlink(missing_ok=True)
+                with _BANK_LOCK:
+                    _RUNTIME_STATE["run_used_tags"].discard(tg)
                 continue
-            with _BANK_LOCK:
-                _RUNTIME_STATE["run_used_tags"].add(tg)
             shutil.move(str(tmp_dl), str(out_mp4))
             lbl = "رسومات سابقة بالمخزن" if org == "ai_drawn" else "مخزن مستورد"
             print(f"   {'🎨✅' if org == 'ai_drawn' else '🎞️✅'} [{lbl}] #{tg}", flush=True)
             return out_mp4, f"{org}:{tg}"
         tmp_dl.unlink(missing_ok=True)
+        with _BANK_LOCK:
+            _RUNTIME_STATE["run_used_tags"].discard(tg)
     return None, ""
 
 
@@ -1316,7 +1333,7 @@ def _fallback_shots_for_chunk(
             av_p, av_q = AVATAR_FALLBACK_SCENES[(seg_idx + c_idx + i) % len(AVATAR_FALLBACK_SCENES)]
             if mood == "wrath_torment":
                 av_p = "volcanic obsidian canyon with glowing fiery magma rivers and dark embers under dramatic rim lighting"
-                av_q = "volcano lava night dramatic"
+                av_q = "volcano lava night"
             shots.append({
                 "sub_idx": i,
                 "duration": round(c_dur / n_shots, 3),
@@ -1649,7 +1666,7 @@ def plan_episode_shots(meta: dict, audio_path: str | None = None) -> dict:
 مخزون البنك المتاح (اختر من `islamic_avatar_*` أو غيره في `bank_tags` إن طابق المشهد ولم يتكرر):
 {bank_catalog_txt}
 🚫 ممنوع تكرار: [{used_tags_txt}] | [{used_scenes_txt}]
-قواعد: صفر بشر/نساء/ملائكة/أصنام. `fallback_query` يجب أن يكون استعلام فيديو Pexels/Pixabay قصير وجميل مثل `glowing waterfall forest` أو `aurora borealis lake`.
+قواعد: صفر بشر/نساء/ملائكة/أصنام. `fallback_query` يجب أن يكون استعلام فيديو Pexels/Pixabay من كلمتين إلى ثلاث مثل `waterfall forest` أو `forest stream` أو `aurora lake`.
 
 المدخلات:
 {batch_desc}
@@ -1673,7 +1690,7 @@ def plan_episode_shots(meta: dict, audio_path: str | None = None) -> dict:
           "duration": 10.0,
           "prompt_en": "lush photorealistic Avatar-style glowing natural scene...",
           "motion_en": "serene camera glide, gentle water/mist flow and drifting luminous light motes",
-          "fallback_query": "glowing waterfall emerald forest"
+          "fallback_query": "waterfall forest"
         }}
       ]
     }}
@@ -1975,7 +1992,12 @@ def _get_gradio_client(space_id: str, hf_token: str | None = None):
         except Exception as e:
             msg = str(e)
             if hf_token and ("401" in msg or "403" in msg or "invalid" in msg.lower()):
-                _mark_hf_token_exhausted(hf_token, "auth")
+                if not _is_hf_token_valid(hf_token):
+                    _mark_hf_token_exhausted(hf_token, "invalid_token")
+                    return None
+                print(f"   ⚠️ Space رفض الوصول ({space_id}) مع توكن سليم: {msg[:90]}", flush=True)
+                with _STATE_LOCK:
+                    _RUNTIME_STATE["bad_spaces"].add(space_id)
                 return None
             print(f"   ⚠️ تعذر فتح Space ({space_id}): {msg[:90]}", flush=True)
             with _STATE_LOCK:
@@ -2332,7 +2354,7 @@ def _call_zerogpu_image(prompt: str, neg_prompt: str, seed: int, out_path: Path)
     if not _ensure_gradio_available():
         return False
     with _STATE_LOCK:
-        if _RUNTIME_STATE["zerogpu_exhausted"]:
+        if _RUNTIME_STATE["zerogpu_img_exhausted"]:
             return False
 
     tok_candidates = _get_hf_tokens_pool() + [None]
@@ -2364,11 +2386,19 @@ def _call_zerogpu_image(prompt: str, neg_prompt: str, seed: int, out_path: Path)
                 msg = str(e).lower()
                 if any(k in msg for k in _QUOTA_ERR_KEYS):
                     if tok is not None:
-                        _mark_hf_token_exhausted(tok, "quota/auth")
+                        if "401" in msg and not _is_hf_token_valid(tok):
+                            _mark_hf_token_exhausted(tok, "invalid_token")
+                        elif any(q in msg for q in ("quota", "runs limit", "exceeded", "too many requests", "rate limit")):
+                            _mark_hf_token_exhausted(tok, "quota")
+                        else:
+                            print(f"   ⚠️ ZeroGPU space auth ({space_id}): {str(e)[:80]}", flush=True)
+                            with _STATE_LOCK:
+                                _RUNTIME_STATE["bad_spaces"].add(space_id)
+                            continue
                         break
                     else:
                         with _STATE_LOCK:
-                            _RUNTIME_STATE["zerogpu_exhausted"] = True
+                            _RUNTIME_STATE["zerogpu_img_exhausted"] = True
                         return False
                 print(f"   ⚠️ ZeroGPU ({space_id}): {str(e)[:90]}", flush=True)
             finally:
@@ -2401,7 +2431,7 @@ def _call_hf_inference_image(prompt: str, neg_prompt: str, out_path: Path) -> bo
         except Exception as e:
             msg = str(e).lower()
             if any(k in msg for k in ("401", "402", "403", "credit", "payment", "subscribe", "unauthorized")):
-                if "401" in msg or "403" in msg:
+                if "401" in msg and not _is_hf_token_valid(hf_token):
                     _mark_hf_token_exhausted(hf_token, "HF Inf 401")
                 else:
                     _RUNTIME_STATE["hf_inference_disabled"] = True
@@ -2569,26 +2599,40 @@ def _fallback_stock_media(
 ) -> Path | None:
     if os.getenv("ALLOW_STOCK_FALLBACK", "0") != "1":
         return None
-    safe_q = (query or "").strip() or ("glowing waterfall emerald forest" if CINEMA_AVATAR_MODE else "desert canyon sunset")
+    safe_q = (query or "").strip() or ("waterfall forest" if CINEMA_AVATAR_MODE else "desert canyon sunset")
     mood = shot.get("mood", "")
     sfx_prof = shot.get("sfx_type", "none")
     draw_tag = shot.get("draw_tag", f"stock_{int(time.time())}")
     kw_ar = shot.get("keywords_ar", narration_ar[:60])
     clip_cap = min(15.0, max(10.0, float(shot.get("duration") or 12.0)))
 
+    queries_to_try = [safe_q]
+    if len(safe_q.split()) >= 3:
+        short_q = " ".join(safe_q.split()[:2])
+        if short_q not in queries_to_try:
+            queries_to_try.append(short_q)
+    if CINEMA_AVATAR_MODE:
+        fb_pool = ("volcano lava", "fire embers") if mood == "wrath_torment" else ("waterfall forest", "forest stream", "aurora lake", "misty forest")
+        for aq in fb_pool:
+            if aq not in queries_to_try:
+                queries_to_try.append(aq)
+    queries_to_try = queries_to_try[:3]
+
     pexels_key = (os.getenv("PEXELS_API_KEY") or os.getenv("PEXELS_KEY") or "").strip()
     with _STATE_LOCK:
         _RUNTIME_STATE["used_stock_queries"].add(safe_q)
 
     if pexels_key:
-        try:
-            r = requests.get(
-                "https://api.pexels.com/videos/search",
-                headers={"Authorization": pexels_key},
-                params={"query": safe_q, "orientation": "portrait", "per_page": 10, "page": 1},
-                timeout=12,
-            )
-            if r.status_code == 200:
+        for q_try in queries_to_try:
+            try:
+                r = requests.get(
+                    "https://api.pexels.com/videos/search",
+                    headers={"Authorization": pexels_key},
+                    params={"query": q_try, "orientation": "portrait", "per_page": 10, "page": 1},
+                    timeout=12,
+                )
+                if r.status_code != 200:
+                    continue
                 cands = []
                 for v in r.json().get("videos", []):
                     sid = f"pexels:{v.get('id')}"
@@ -2641,22 +2685,25 @@ def _fallback_stock_media(
                                     shutil.move(str(clip_hd), str(out_vid_path))
                                     _RUNTIME_STATE["bank_stock_ids"].add(c["sid"])
                                     _store_clip_to_bank(out_vid_path, draw_tag, "stock", sfx_prof, "stock:pexels_hd", stock_id=c["sid"], keywords_ar=kw_ar, prompt_en=expected_scene)
+                                    print(f"   🎞️✅ [فيديو طبيعة حي Pexels] {q_try}", flush=True)
                                     return out_vid_path
                                 clip_hd.unlink(missing_ok=True)
                     except Exception:
                         pass
                     tmp_vid.unlink(missing_ok=True)
-        except Exception:
-            pass
+            except Exception:
+                pass
 
     if PIXABAY_KEY:
-        try:
-            r = requests.get(
-                "https://pixabay.com/api/videos/",
-                params={"key": PIXABAY_KEY, "q": safe_q, "video_type": "film", "safesearch": "true", "per_page": 14, "min_width": 720},
-                timeout=15,
-            )
-            if r.status_code == 200:
+        for q_try in queries_to_try:
+            try:
+                r = requests.get(
+                    "https://pixabay.com/api/videos/",
+                    params={"key": PIXABAY_KEY, "q": q_try, "video_type": "film", "safesearch": "true", "per_page": 14, "min_width": 720},
+                    timeout=15,
+                )
+                if r.status_code != 200:
+                    continue
                 hits = r.json().get("hits", [])
                 random.shuffle(hits)
                 cands = []
@@ -2711,13 +2758,14 @@ def _fallback_stock_media(
                                     shutil.move(str(clip_hd), str(out_vid_path))
                                     _RUNTIME_STATE["bank_stock_ids"].add(c["sid"])
                                     _store_clip_to_bank(out_vid_path, draw_tag, "stock", sfx_prof, "stock:pixabay_hd", stock_id=c["sid"], keywords_ar=kw_ar, prompt_en=expected_scene)
+                                    print(f"   🎞️✅ [فيديو طبيعة حي Pixabay] {q_try}", flush=True)
                                     return out_vid_path
                                 clip_hd.unlink(missing_ok=True)
                     except Exception:
                         pass
                     tmp_vid.unlink(missing_ok=True)
-        except Exception:
-            pass
+            except Exception:
+                pass
 
     return None
 
@@ -2929,7 +2977,7 @@ def generate_and_guard_shot(
         return bank_stock, False
 
     stock_res = _fallback_stock_media(
-        shot.get("fallback_query", "glowing waterfall emerald forest" if CINEMA_AVATAR_MODE else "desert canyon sunset"),
+        shot.get("fallback_query", "waterfall forest" if CINEMA_AVATAR_MODE else "desert canyon sunset"),
         allow_humans=allow_humans,
         allow_animals=allow_animals,
         expected_scene=expected_scene,
@@ -2959,7 +3007,7 @@ def try_upgrade_hero_i2v(
     if os.getenv("ENABLE_HERO_I2V", "1") != "1" or not _ensure_gradio_available():
         return None
     with _STATE_LOCK:
-        if _RUNTIME_STATE["zerogpu_exhausted"] or _RUNTIME_STATE["i2v_disabled"]:
+        if _RUNTIME_STATE["zerogpu_i2v_exhausted"] or _RUNTIME_STATE["i2v_disabled"]:
             return None
 
     cached_i2v = _cache_root() / f"hero_i2v_{shot_id}_{W}x{H}.mp4"
@@ -2994,7 +3042,7 @@ def try_upgrade_hero_i2v(
             if (
                 attempts_for_shot >= max_attempts_per_shot
                 or _RUNTIME_STATE["i2v_disabled"]
-                or _RUNTIME_STATE["zerogpu_exhausted"]
+                or _RUNTIME_STATE["zerogpu_i2v_exhausted"]
             ):
                 break
             if space_id in _RUNTIME_STATE["bad_spaces"]:
@@ -3005,7 +3053,7 @@ def try_upgrade_hero_i2v(
             if attempts_for_shot >= max_attempts_per_shot:
                 break
             with _STATE_LOCK:
-                if _RUNTIME_STATE["i2v_disabled"] or _RUNTIME_STATE["zerogpu_exhausted"]:
+                if _RUNTIME_STATE["i2v_disabled"] or _RUNTIME_STATE["zerogpu_i2v_exhausted"]:
                     break
 
             client = _get_gradio_client(space_id, tok)
@@ -3101,10 +3149,18 @@ def try_upgrade_hero_i2v(
                 msg = str(e).lower()
                 if any(k in msg for k in _QUOTA_ERR_KEYS):
                     if tok is not None:
-                        _mark_hf_token_exhausted(tok, "I2V quota/auth")
+                        if "401" in msg and not _is_hf_token_valid(tok):
+                            _mark_hf_token_exhausted(tok, "invalid_token")
+                        elif any(q in msg for q in ("quota", "runs limit", "exceeded", "too many requests", "rate limit")):
+                            _mark_hf_token_exhausted(tok, "I2V quota")
+                        else:
+                            print(f"   ⚠️ I2V space auth ({space_id}): {str(e)[:80]}", flush=True)
+                            with _STATE_LOCK:
+                                _RUNTIME_STATE["bad_spaces"].add(space_id)
+                            break
                         continue
                     with _STATE_LOCK:
-                        _RUNTIME_STATE["zerogpu_exhausted"] = True
+                        _RUNTIME_STATE["zerogpu_i2v_exhausted"] = True
                     return None
                 print(f"   ⚠️ I2V فشل ({space_id}): {str(e)[:90]}", flush=True)
                 with _STATE_LOCK:
@@ -3117,7 +3173,7 @@ def try_upgrade_hero_i2v(
         _RUNTIME_STATE["i2v_consecutive_fails"] += 1
         if _RUNTIME_STATE["i2v_consecutive_fails"] >= 8:
             _RUNTIME_STATE["i2v_disabled"] = True
-            print("   ⏭️ إيقاف محاولات I2V مؤقتاً — تحريك بقية اللوحات المرسومة بمحرك 3D Depth.", flush=True)
+            print("   ⏭️ إيقاف محاولات I2V مؤقتاً — التبديل للفيديو الحي / محرك 3D Depth.", flush=True)
     return None
 
 
@@ -3302,6 +3358,32 @@ def prepare_and_render_episode_chunks(
                 if vid_p:
                     asset["i2v_path"] = vid_p
                     asset["has_real_motion"] = True
+
+    if os.getenv("PREFER_LIVE_VIDEO_ON_I2V_FAIL", "1") == "1" and os.getenv("ALLOW_STOCK_FALLBACK", "0") == "1":
+        for key, asset in shot_assets.items():
+            if asset["i2v_path"] is not None:
+                continue
+            sh = asset["shot"]
+            shot_id = asset["shot_id"]
+            live_mp4 = _cache_root() / f"live_fb_{shot_id}.mp4" if _share_enabled() else (work_dir / f"live_fb_{shot_id}.mp4")
+            bank_stk, _ = _pull_from_bank_by_origins(sh, ("stock",), live_mp4)
+            if bank_stk:
+                asset["i2v_path"] = bank_stk
+                asset["has_real_motion"] = True
+                continue
+            stk_res = _fallback_stock_media(
+                sh.get("fallback_query", "waterfall forest" if CINEMA_AVATAR_MODE else "desert canyon sunset"),
+                allow_humans=bool(sh.get("allow_humans", False)),
+                allow_animals=bool(sh.get("allow_animals", False)),
+                expected_scene=str(sh.get("prompt_en", "")),
+                narration_ar=str(sh.get("narration_ar", "")),
+                out_vid_path=live_mp4,
+                used_urls=used_urls,
+                shot=sh,
+            )
+            if stk_res and stk_res.exists():
+                asset["i2v_path"] = stk_res
+                asset["has_real_motion"] = True
 
     for asset in shot_assets.values():
         asset["shot"]["_has_real_motion"] = bool(asset.get("has_real_motion", False))
