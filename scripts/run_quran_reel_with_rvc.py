@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """scripts/run_quran_reel_with_rvc.py
-- مطابق تماماً لإعدادات اليوميات الناجحة: RVC 2.2.231006 + pitch=0 + index_rate=0.00 + protect=0.50 + rms_mix=0.10.
-- نسبة البصمة الافتراضية 80% + 20% أصلي (بلا أي صوت مزدوج لأن pitch=0 وindex=0.00 متطابقان تماماً في الطور والمخرج).
-- يحفظ ط ع ر هـ والتجويد 100% + يعالج كل آية كاملة (حتى 35ث) + تلاشي حريري 0.22ث + صدى جامع خفيف.
+- إزالة تداخل الطور (80/20) والبوست القاسي (2800/5000Hz) المسبّبين للبحة، مع filter_radius=5 لتنعيم النبرة.
+- حصر التدوير التلقائي في القراء ذوي الطبقة الدافئة المتوافقة مع البصمة (abdulbasit / muaiqly / qatami) عند pitch=0.
+- يحافظ على ط ع ر هـ 100% + تلاشي حريري 0.22ث + صدى جامع نقي.
 """
 import inspect
 import json
@@ -20,6 +20,8 @@ sys.path.insert(0, str(_REPO_ROOT / "scripts"))
 
 import daily_quran_reel as dqr
 
+# حصر التدوير التلقائي في القراء ذوي الطبقة المتوازنة مع البصمة (بدون السديس الحاد جداً عند pitch=0)
+dqr.RECITER_ROTATION_ORDER = ["abdulbasit", "muaiqly", "qatami"]
 dqr.AYAH_SCENE_PROFILES["apocalypse_sky"]["fallback_themes"] = ["hellfire", "earthquake", "thunder", "wind"]
 dqr.AYAH_SCENE_PROFILES["cosmos"]["fallback_themes"] = ["stories", "apocalypse_sky"]
 dqr.SFX_FALLBACK_CHAIN["hellfire"] = ["volcano"]
@@ -469,7 +471,7 @@ def _run_rvc_inprocess(
         "file_index": idx_abs,
         "file_index2": idx_abs,
         "index_rate": float(index_rate),
-        "filter_radius": 3,
+        "filter_radius": 5,
         "resample_sr": 0,
         "tgt_sr": 0,
         "rms_mix_rate": float(rms_mix),
@@ -553,21 +555,21 @@ def _sync_tempo_filter(orig_dur: float, track_dur: float) -> str:
 
 
 def _convert_segs_individually(segs: list[dict]):
-    """نفس معادلة اليوميات: pitch=0 + idx=0.00 + protect=0.50 + rms=0.10 + EQ وضوح الحروف + 80%/20%."""
+    """صوت صافي 100% بلا تداخل طور ولا رفع ترددات البحة (filter_radius=5 + pitch=0 + idx=0.00 + prot=0.50)."""
     rvc_dir = _REPO_ROOT / "rvc"
     voice_key, model_fname, _, index_rel = _resolve_gemini_voice(rvc_dir)
     if not model_fname:
         raise RuntimeError(f"❌ لم يتم العثور على أي من البصمات الثلاث في {rvc_dir / 'assets/weights'}")
 
-    rvc_ratio = max(0.0, min(1.0, float(os.getenv("RVC_CLEAN_RATIO", "0.80"))))
+    rvc_ratio = max(0.0, min(1.0, float(os.getenv("RVC_CLEAN_RATIO", "1.00"))))
     orig_ratio = round(1.0 - rvc_ratio, 4)
     index_rate = max(0.0, min(1.0, float(os.getenv("RVC_INDEX_RATE", "0.00"))))
     protect = max(0.0, min(0.50, float(os.getenv("RVC_PROTECT", "0.50"))))
-    rms_mix = max(0.0, min(1.0, float(os.getenv("RVC_RMS_MIX", "0.10"))))
+    rms_mix = max(0.0, min(1.0, float(os.getenv("RVC_RMS_MIX", "0.22"))))
     chosen_pitch = max(-12, min(12, int(os.getenv("RVC_MY_PITCH", "0"))))
 
     print(
-        f"🎙️✨ تطبيق معادلة اليوميات على الريل ({model_fname} | ratio={int(rvc_ratio*100)}%/{int(orig_ratio*100)}% | pitch={chosen_pitch:+d} | idx={index_rate:.2f} | prot={protect:.2f} | rms={rms_mix:.2f})...",
+        f"🎙️✨ تطبيق البصمة الصافية ({model_fname} | ratio={int(rvc_ratio*100)}%/{int(orig_ratio*100)}% | pitch={chosen_pitch:+d} | idx={index_rate:.2f} | prot={protect:.2f} | rms={rms_mix:.2f})...",
         flush=True,
     )
 
@@ -576,7 +578,7 @@ def _convert_segs_individually(segs: list[dict]):
         dry_src = Path(seg.get("dry_wav") or wav_p)
         if not dry_src.exists() or dry_src.stat().st_size < 10000:
             continue
-        rvc_marker = wav_p.with_suffix(f".rvc_{voice_key}_r{int(rvc_ratio*100)}.done")
+        rvc_marker = wav_p.with_suffix(f".rvc_{voice_key}_p{chosen_pitch}_r{int(rvc_ratio*100)}.done")
         if rvc_marker.exists() and wav_p.exists():
             print(f"   ♻️ تخطي آية {seg['ayah']} (محوّلة مسبقاً في الكاش)", flush=True)
             continue
@@ -596,7 +598,7 @@ def _convert_segs_individually(segs: list[dict]):
 
             _patched_run(
                 ["ffmpeg", "-y", "-loglevel", "error", "-i", str(dry_src),
-                 "-af", "highpass=f=65,lowpass=f=15500",
+                 "-af", "highpass=f=65,lowpass=f=15000",
                  "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(pre_48k)],
                 40,
             )
@@ -607,17 +609,16 @@ def _convert_segs_individually(segs: list[dict]):
                 chosen_pitch, protect, index_rate, rms_mix,
             )
 
-            # نفس _postprocess_rvc_track في apply_rvc_to_quran.py لحماية وإبراز (ط ع ر هـ)
-            rvc_clarity_af = (
-                "highpass=f=70,lowpass=f=15000,"
-                "equalizer=f=240:t=q:w=1.5:g=-2.0,"
-                "equalizer=f=2800:t=q:w=1.3:g=2.5,"
-                "equalizer=f=5000:t=q:w=1.2:g=2.0,"
+            # تنعيم لطيف يزيل البحة/الخشخشة (تخفيف 3400Hz وسقف 12500Hz بدل التضخيم الحاد)
+            rvc_smooth_af = (
+                "highpass=f=75,lowpass=f=12500,"
+                "equalizer=f=240:t=q:w=1.4:g=-1.5,"
+                "equalizer=f=3400:t=q:w=1.2:g=-1.5,"
                 "loudnorm=I=-16:TP=-1.5:LRA=11,alimiter=limit=0.95"
             )
             _patched_run(
                 ["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_rvc),
-                 "-af", rvc_clarity_af, "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(rvc_dry)],
+                 "-af", rvc_smooth_af, "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(rvc_dry)],
                 60,
             )
 
@@ -630,7 +631,7 @@ def _convert_segs_individually(segs: list[dict]):
             if orig_ratio > 0.005:
                 _patched_run(
                     ["ffmpeg", "-y", "-loglevel", "error", "-i", str(pre_48k),
-                     "-af", "highpass=f=65,lowpass=f=15500,loudnorm=I=-16:TP=-1.5:LRA=11,alimiter=limit=0.95",
+                     "-af", "highpass=f=65,lowpass=f=13000,loudnorm=I=-16:TP=-1.5:LRA=11,alimiter=limit=0.95",
                      "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(orig_norm)],
                     40,
                 )
