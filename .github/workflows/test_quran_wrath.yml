@@ -9,34 +9,42 @@ on:
       rvc_voice:
         description: "بصمة الصوت (من v5.0-gemini-rvc)"
         required: true
-        default: "charon"
+        default: "algieba"
         type: choice
         options:
-          - charon
           - algieba
           - orus
+          - charon
           - auto
-      rvc_pitch:
-        description: "موازنة الطبقة (auto يقرّب نبرة القارئ للبصمة بحد ±3 لحماية التجويد)"
+      rvc_blend_mode:
+        description: "معالجة الخلفية (mist_light تذويب ضبابي بلا صوت مزدوج، pure بصمة فقط 100%)"
         required: true
-        default: "auto"
+        default: "mist_light"
         type: choice
         options:
-          - auto
+          - mist_light
+          - mist_warm
+          - pure
+      rvc_pitch:
+        description: "تعديل الطبقة (0 يحفظ التجويد والمخارج 100% مثل اليوميات)"
+        required: true
+        default: "0"
+        type: choice
+        options:
           - "0"
+          - auto
+          - "-1"
           - "-2"
-          - "-3"
           - "1"
       rvc_index_rate:
-        description: "قوة بروز جرس البصمة (0.28 متوازن وواضح، 0.15 خفيف، 0.40 قوي)"
+        description: "نسبة index (0.00 يحمي حرف العين والراء 100%)"
         required: true
-        default: "0.28"
+        default: "0.00"
         type: choice
         options:
-          - "0.28"
-          - "0.20"
-          - "0.38"
+          - "0.00"
           - "0.10"
+          - "0.20"
       reciter:
         description: "القارئ الأساسي (auto يختاره Gemini حسب الآيات)"
         required: true
@@ -303,12 +311,13 @@ jobs:
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           HF_HARD_TIMEOUT_SEC: "105"
           QURAN_USE_WORK_CACHE: "1"
-          RVC_VOICE: ${{ inputs.rvc_voice || 'charon' }}
-          RVC_MY_PITCH: ${{ inputs.rvc_pitch || 'auto' }}
-          RVC_INDEX_RATE: ${{ inputs.rvc_index_rate || '0.28' }}
+          RVC_VOICE: ${{ inputs.rvc_voice || 'algieba' }}
+          RVC_BLEND_MODE: ${{ inputs.rvc_blend_mode || 'mist_light' }}
+          RVC_MY_PITCH: ${{ inputs.rvc_pitch || '0' }}
+          RVC_INDEX_RATE: ${{ inputs.rvc_index_rate || '0.00' }}
           RVC_PROTECT: "0.50"
-          RVC_RMS_MIX: "0.18"
-          RVC_MOSQUE_REVERB: "0.24"
+          RVC_RMS_MIX: "0.10"
+          RVC_MOSQUE_REVERB: "0.18"
           OMP_NUM_THREADS: "4"
           MKL_NUM_THREADS: "4"
           OPENBLAS_NUM_THREADS: "4"
@@ -435,7 +444,7 @@ jobs:
       - name: "💾 حفظ سجل التدوير وفهرس البنك"
         if: steps.check_schedule.outputs.should_run == 'true'
         run: |
-          rm -rf rvc .quran_work_cache
+          rm -rf .quran_work_cache
           git config --global http.version HTTP/1.1
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
