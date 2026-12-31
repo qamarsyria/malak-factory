@@ -310,6 +310,33 @@
         "origin": "stock",
         "stock_id": "pixabay:14955",
         "md5": "c65d75d96c5b1a22766eac67665c5f6f"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBRdrNqk8QIDrLzyt8ui82CHkLthzyQACfSMAAgokuVHC75fO7qnI1D0E",
+        "msg_id": 1303,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:71122",
+        "md5": "2e62f0db1aa4d9a09423ec7085bfdc10"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBRhrNqlLJ5ionimPsAmRi9FSzsT0qwACfiMAAgokuVEz0NC-zM66sD0E",
+        "msg_id": 1304,
+        "duration": 6.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:368458",
+        "md5": "89fb71502336049d6a52349501415efd"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBRlrNql6MayOkws9d5gEXQQI0IoTsAACfyMAAgokuVH-OU1w1QyLoT0E",
+        "msg_id": 1305,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:218016",
+        "md5": "34c42a1b6f9c722b25e50fe05bbbac50"
       }
     ],
     "islamic_volcano_eruption": [
@@ -452,6 +479,36 @@
         "stock_id": "pixabay:188595",
         "audio_profile": "water_spring",
         "md5": "5ddd120dc7e5d11e23ebd5c507daee00"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBRVrNqjEmB67RLLVIkjyHGVUTbpVTQACeyMAAgokuVGZRqRGVtfGmT0E",
+        "msg_id": 1301,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:6962",
+        "audio_profile": "water_spring",
+        "md5": "a634d726db2500a7576ea193cf02aaf3"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBRprNqmK6ceyEkFeZ2eigZD9hfpQHAACgCMAAgokuVGTuLUQDF6i0j0E",
+        "msg_id": 1306,
+        "duration": 6.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:381",
+        "audio_profile": "water_spring",
+        "md5": "6708ba3b828555b4f194dbda2db598d1"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBRtrNqmSF_OWvUYh-DzHHhUcEAtorQACgSMAAgokuVGeCy5zmdUi1T0E",
+        "msg_id": 1307,
+        "duration": 6.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:380",
+        "audio_profile": "water_spring",
+        "md5": "fdf2ab650be92d9fbbc9c46a7847bccb"
       }
     ],
     "islamic_q_s44_a43_sub1": [
@@ -769,6 +826,18 @@
         "md5": "4da00ec7003f950916a98728b7f518a4",
         "keywords_ar": "قَطَرَات نَدى مُضِيئَة يَرَاعَات ذَهَبِيَّة",
         "prompt_en": "Close-up cinematic macro shot of delicate glowing morning dew drops glistening on bioluminescent emerald leaves, peaceful golden fireflies drifting gently in soft twilight air over a calm lake, ultra detailed photorealistic background."
+      }
+    ],
+    "world_enchanted_forest": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBRZrNqksDrlxPP3w1qG2VCh3_yPtGAACfCMAAgokuVHCFixdFNp8OD0E",
+        "msg_id": 1302,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:153821",
+        "audio_profile": "water_spring",
+        "md5": "45f793f008d3e35035340c144a743fa1"
       }
     ]
   },
