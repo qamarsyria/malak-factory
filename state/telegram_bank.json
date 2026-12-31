@@ -87,6 +87,16 @@
         "origin": "stock",
         "stock_id": "pixabay:181014",
         "md5": "e81a70f1a4fefc365cd598d1416d8f4f"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBQABazZmYTloXhewII1qT_iIH3hcj8EAAgsjAAIKJLlRemZrnODQHVc9BA",
+        "msg_id": 1280,
+        "duration": 6.0,
+        "source": "hf:linoyts/wan2-2-i2v-rCM",
+        "origin": "ai_drawn",
+        "md5": "bdd779cd849a1190de90d9d2441d4e60",
+        "keywords_ar": "غابات مضيئة شلالات متوهجة",
+        "prompt_en": "Cinematic vertical 9:16 wide shot of an enchanting mystical Avatar-inspired rainforest sanctuary at twilight, featuring bioluminescent turquoise waterfalls, soft floating silver mists, and glowing flora."
       }
     ],
     "islamic_okhdood_trench": [
@@ -542,6 +552,17 @@
         "md5": "836b915a658efbabd674694d49595631",
         "keywords_ar": "شرفة قصر ملكي فخم في مملكة سبأ، الأرضية مكونة من ألواح زجاجية شفافة ومصقولة تكشف عن مياه متدفقة صافية تحتها، مع أقواس حجرية ضخمة منحوتة، إضاءة شمس طبيعية، بدون أشخاص.",
         "prompt_en": "Cinematic IMAX 70mm shot of a grand royal terrace in an ancient kingdom, floor constructed entirely of polished transparent glass panels, deep shimmering water flowing underneath the glass floor, towering carved limestone arches in the background, natural sunl"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBQZrNmk5sQEnewABQOxsRxwweN4iNzkAAhIjAAIKJLlRMXfqJOLjA9Y9BA",
+        "msg_id": 1286,
+        "duration": 13.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:395345",
+        "md5": "a20b4cfbd0ed037e7e5c34ee97026b3a",
+        "keywords_ar": "بحيرة زمردية هادئة انعكاس النجوم",
+        "prompt_en": "Photorealistic vertical 9:16 cinematic shot of a serene glassy mountain lake reflecting a vibrant northern lights ribbon and glowing aquatic plants, evoking deep spiritual reflection."
       }
     ],
     "islamic_musa_twelve_springs": [
@@ -611,6 +632,16 @@
         "md5": "6ab330f85e46a0e3bad7469939bc5f1d",
         "keywords_ar": "قصور فخمة مضيئة لأبواب الجنة المبنية من الذهب والفضة، وأنهار صافية تجري بسلاسة على أرض خضراء زمردية مرصعة باللآلئ والياقوت تحت أشجار ظليلة مثمرة بغطاء نباتي كثيف.",
         "prompt_en": "Monumental luminous Paradise palaces and wide open gates built of alternating gleaming gold and silver bricks, crystal-clear luminous rivers flowing smoothly across the surface of lush emerald ground lined with pearls and rubies beneath soaring shade trees lad"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBQJrNmgxt2UOkm4Xh2Ehxjh9IJhy0AACDSMAAgokuVGHdA9ndsjcqz0E",
+        "msg_id": 1282,
+        "duration": 9.0,
+        "source": "hf:r3gm/wan2-2-fp8da-aoti-preview",
+        "origin": "ai_drawn",
+        "md5": "19979ec1a142f2381f73b692dda7feda",
+        "keywords_ar": "سماء الليل النجوم أوراورا",
+        "prompt_en": "Vertical 9:16 majestic grand panorama illustrating the descent of night. A gentle velvet cloak of darkness dotted with brilliant starlight over glowing emerald forests and crystal streams."
       }
     ],
     "islamic_avatar_descriptive_scene": [
@@ -633,6 +664,16 @@
         "md5": "4555213b2065c2e3977dd6c5e974e924",
         "keywords_ar": "شلال زمردي يراعات ذهبية سماء مرصعة بالنجوم",
         "prompt_en": "A tranquil emerald waterfall cascading into a crystal-clear pool, surrounded by glowing moss and delicate floating fireflies under a peaceful starry sky."
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBQNrNmiRp_J1aW_qgrI9D-XxRk39ewACDiMAAgokuVGgUKbWw91B5T0E",
+        "msg_id": 1283,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "md5": "54416bc41f69e8573b09d1c3ccddabcf",
+        "keywords_ar": "طبيعة ساحرة أبعاد أباتشي",
+        "prompt_en": "Vertical 9:16 cinematic shot of towering ancient limestone spires surrounded by floating silver mists, glowing blue moss, and serene lotus pools reflecting gentle starlight."
       }
     ],
     "islamic_avatar_divine_pathways": [
@@ -645,6 +686,55 @@
         "md5": "93f762ff15545ff69bc50a370ab10c8e",
         "keywords_ar": "أنهار متوهجة وغابات مضيئة تحت سماء المطر والضوء",
         "prompt_en": "Photorealistic Avatar-inspired landscape contrasting a tranquil glowing emerald river bank lined with radiant gold flora against distant thunderous indigo clouds lit by magical lightning flashes, representing divine choice and peaceful reward."
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBQRrNmkEoafrLYIDgEpRf3WyReU7sgACDyMAAgokuVEDwjjjBQABOSQ9BA",
+        "msg_id": 1284,
+        "duration": 10.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:169249",
+        "md5": "3f582592d7778e0f1fb64a123d05ceb3",
+        "keywords_ar": "غطاء الليل الكوني نهر زمردي متوهج أفق أزرق مهيب هدوء إلهي",
+        "prompt_en": "Vertical 9:16 majestic grand panorama illustrating the descent of night. A gentle velvet cloak of deep midnight blue spreads across rolling verdant hills, cut through by a tranquil winding river glowing with faint emerald bioluminescence. Shimmering celestial "
+      }
+    ],
+    "avatar_dawn_river_knowledge": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBQFrNmcrgvLZxL5NWzGlcp8u18xJygACDCMAAgokuVEk_HQAAQglZzY9BA",
+        "msg_id": 1281,
+        "duration": 6.0,
+        "source": "hf:linoyts/wan2-2-i2v-rCM",
+        "origin": "ai_drawn",
+        "md5": "4ad3d6c3359f53647d8d1fbc5a561677",
+        "keywords_ar": "غابة مضيئة سحرية، شروق ذهبي، نهر زمردي هادئ، ضباب متلألئ، أشعة الشمس بين الأشجار",
+        "prompt_en": "Vertical 9:16 photorealistic Avatar-inspired landscape at pre-dawn twilight. Majestic ancient canopy trees with subtle glowing golden veins overhang a pristine emerald river. The crystal water softly reflects distant fading stars and the first warm golden rays"
+      }
+    ],
+    "islamic_avatar_bioluminescent_waterfall": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBQVrNmkmDMuzYs0J_s0CTL4f5OHYIQACESMAAgokuVFTS2YnSTyaET0E",
+        "msg_id": 1285,
+        "duration": 10.9,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:174860",
+        "md5": "f64a43221565eab10ff363003eb1f6a9",
+        "keywords_ar": "شلال زمردي هادئ نباتات مضيئة بركة نقية سكون الليل سحر أفاتار",
+        "prompt_en": "Vertical 9:16 cinematic shot of a secluded bioluminescent rainforest sanctuary resting in peaceful night silence. Gentle cascading waterfalls of luminous turquoise flow softly into a glassy crystal-clear pool, surrounded by giant pulsating sapphire ferns and t"
+      }
+    ],
+    "avatar_channel_outro_light": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBQdrNmlnJSS9QSdlxbCYY4Bb5RnMrgACEyMAAgokuVGpSRbvZ8CuxT0E",
+        "msg_id": 1287,
+        "duration": 10.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:356398",
+        "md5": "d727b88299e554a5a6f54ca7c579b8fa",
+        "keywords_ar": "يراعات ذهبية، زهور مضيئة، شفق سحري، سكون الليل",
+        "prompt_en": "Vertical 9:16 mesmerizing close-up of luminous golden fireflies gently ascending above glowing bioluminescent lotus blossoms floating on a tranquil crystal lake. A faint ethereal emerald aurora dances across the twilight sky in the background, framing mystical"
       }
     ]
   },
