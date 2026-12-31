@@ -199,9 +199,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: rvc
-          key: rvc-v5-gemini-v1
+          key: rvc-v5-gemini-v2
 
-      - name: "🎙️ تجهيز محرك RVC والبصمات الثلاث (v5.0-gemini-rvc)"
+      - name: "🎙️ تجهيز محرك RVC المستقر (RMVPE) + البصمات الثلاث"
         if: steps.check_schedule.outputs.should_run == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
@@ -210,14 +210,24 @@ jobs:
           pip install -q scipy librosa==0.10.2 soundfile transformers==4.39.3 onnxruntime av praat-parselmouth faiss-cpu==1.7.3 pyworld torchcrepe omegaconf ffmpeg-python
           pip install -q fairseq==0.12.2 || echo "⚠️ fairseq skipped"
 
-          if [ -s "rvc/assets/weights/g_charon.pth" ] && [ -s "rvc/assets/weights/g_algieba.pth" ] && [ -s "rvc/assets/weights/g_orus.pth" ]; then
-            echo "⚡ تم استخدام مجلد rvc والبصمات من الكاش مباشرة."
+          if [ -s "rvc/assets/weights/g_charon.pth" ] && [ -s "rvc/assets/weights/g_algieba.pth" ] && [ -s "rvc/assets/weights/g_orus.pth" ] && [ -f "rvc/infer/rmvpe.py" ]; then
+            echo "⚡ تم استخدام مجلد rvc المستقر والبصمات من الكاش مباشرة."
             exit 0
           fi
 
           rm -rf rvc
-          git clone --depth 1 https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI.git rvc
-          cd rvc
+          mkdir -p rvc && cd rvc
+          git init -q
+          git remote add origin https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI.git
+          if git fetch --depth 1 origin 81eed5e8f68b6bed1789f682fe78cdd324495afc 2>/dev/null; then
+            git checkout -q FETCH_HEAD
+          else
+            cd .. && rm -rf rvc
+            git clone --depth 10 https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI.git rvc
+            cd rvc
+            git checkout -q 81eed5e8f68b6bed1789f682fe78cdd324495afc
+          fi
+
           grep -rl "torch.load(" --include="*.py" . | xargs -r sed -i 's/torch\.load(\([^)]*\)map_location="cpu")/torch.load(\1map_location="cpu", weights_only=False)/g'
           mkdir -p assets/hubert_base assets/rmvpe assets/weights assets/pretrained_v2
           wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base/config.json -O assets/hubert_base/config.json
