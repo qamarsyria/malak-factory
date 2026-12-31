@@ -1,9 +1,8 @@
 """
-apply_rvc_to_quran.py — تطبيق البصمات الصوتية على آيات القرآن (والأذكار عند تفعيل موجه النبرات)
-- يحافظ على التوافق الكامل مع ورك فلو القصص (النسب الافتراضية 65% أصلي + 30% clean + 5% ملك).
-- إصلاح تحليل طبقة الصوت (إزالة مضاعفة الأصوات الرجالية العميقة < 95Hz) وإصلاح استدعاء Gemini لـ thinkingBudget=0.
-- يحترم ENABLE_ADHKAR_RVC ويطابق طبقة الصوت الطبيعية عند اختيار FORCE_RVC_VOICE يدوياً.
-- يزيل اسم القارئ من _meta.json تلقائياً (HIDE_RECITER_NAME=1 افتراضياً).
+apply_rvc_to_quran.py — تطبيق البصمات الصوتية لتغيير جرس القارئ مع الحفاظ الكامل على الحروف والمدود والتجويد
+- يحفظ المقام والمدود 100% عبر RVC_MY_PITCH=0 و RVC_TEMPO_SLOW=1.00 (بدون تغيير تردد أو تمطيط).
+- يوقف استبدال المخارج الأجنبية عبر index_rate=0.00 ويرفع protect=0.50 لحماية الحروف المهموسة والساكنة.
+- يحترم ENABLE_ADHKAR_RVC ويزيل اسم القارئ من _meta.json تلقائياً (HIDE_RECITER_NAME=1 افتراضياً).
 """
 
 import gzip
@@ -32,8 +31,8 @@ GAP_SEC = 0.20
 CLEAN_VOICE_RATIO = max(0.0, min(1.0, float(os.getenv("RVC_CLEAN_RATIO", "0.30"))))
 MALAK_VOICE_RATIO = max(0.0, min(1.0, float(os.getenv("RVC_MALAK_RATIO", "0.05"))))
 ORIG_VOICE_RATIO = max(0.0, round(1.0 - CLEAN_VOICE_RATIO - MALAK_VOICE_RATIO, 4))
-RVC_TEMPO_SLOW = max(0.65, min(1.0, float(os.getenv("RVC_TEMPO_SLOW", "0.75"))))
-DEFAULT_PITCH_SPEC = os.getenv("RVC_MY_PITCH", "-6").strip()
+RVC_TEMPO_SLOW = max(0.65, min(1.0, float(os.getenv("RVC_TEMPO_SLOW", "1.00"))))
+DEFAULT_PITCH_SPEC = os.getenv("RVC_MY_PITCH", "0").strip()
 DEFAULT_MALAK_PITCH_SPEC = os.getenv("RVC_MALAK_PITCH", "6").strip()
 
 TONE_ROUTER_ENABLED = os.getenv("RVC_TONE_ROUTER", "0") == "1"
@@ -46,44 +45,44 @@ TONE_PROFILES = {
         "label": "🔥 غضب ووعيد",
         "model": "g_charon.pth",
         "index": "g_charon.index",
-        "target_hz": 108.0,
-        "index_rate": 0.85,
-        "protect": 0.33,
+        "target_hz": 126.0,
+        "index_rate": 0.00,
+        "protect": 0.50,
         "echo": "apad=pad_dur=0.45,aecho=0.90:0.90:80|160:0.13|0.06,loudnorm=I=-15:TP=-1.5:LRA=10,alimiter=limit=0.95",
     },
     "khushu": {
         "label": "🤲 خشوع وتضرع",
         "model": "g_algieba.pth",
         "index": "g_algieba.index",
-        "target_hz": 118.0,
-        "index_rate": 0.82,
-        "protect": 0.35,
+        "target_hz": 136.0,
+        "index_rate": 0.00,
+        "protect": 0.50,
         "echo": "apad=pad_dur=0.45,aecho=0.90:0.90:75|150:0.13|0.06,loudnorm=I=-15:TP=-1.5:LRA=10,alimiter=limit=0.95",
     },
     "serenity": {
         "label": "🌿 سكينة ورحمة",
         "model": "g_algieba.pth",
         "index": "g_algieba.index",
-        "target_hz": 126.0,
-        "index_rate": 0.80,
-        "protect": 0.38,
+        "target_hz": 142.0,
+        "index_rate": 0.00,
+        "protect": 0.50,
         "echo": "apad=pad_dur=0.40,aecho=0.90:0.90:60|120:0.09|0.04,loudnorm=I=-15:TP=-1.5:LRA=10,alimiter=limit=0.95",
     },
     "narration": {
         "label": "📖 سرد واتزان",
         "model": "g_orus.pth",
         "index": "g_orus.index",
-        "target_hz": 118.0,
-        "index_rate": 0.82,
-        "protect": 0.35,
+        "target_hz": 136.0,
+        "index_rate": 0.00,
+        "protect": 0.50,
         "echo": "apad=pad_dur=0.40,aecho=0.90:0.90:65|135:0.10|0.04,loudnorm=I=-15:TP=-1.5:LRA=10,alimiter=limit=0.95",
     },
 }
 
 _NATURAL_HZ_BY_VOICE = {
-    "charon": 108.0,
-    "algieba": 122.0,
-    "orus": 118.0,
+    "charon": 126.0,
+    "algieba": 140.0,
+    "orus": 134.0,
 }
 
 _AYAH_TEXT_CACHE: dict[str, str] = {}
@@ -239,7 +238,7 @@ def run_rvc_fast(
 ):
     vc, sf = _get_inprocess_rvc(model_filename)
     if vc is not None and sf is not None:
-        idx_abs = str((RVC_DIR / index_rel).resolve()) if index_rel else ""
+        idx_abs = str((RVC_DIR / index_rel).resolve()) if (index_rel and index_rate > 0.0) else ""
         sig = inspect.signature(vc.vc_single)
         all_vals = {
             "sid": 0,
@@ -279,7 +278,7 @@ def run_rvc_fast(
         finally:
             os.chdir(orig_cwd)
 
-    run_rvc_cli(in_wav, out_wav, model_rel, index_rel, pitch, protect, index_rate, rms_mix)
+    run_rvc_cli(in_wav, out_wav, model_rel, index_rel if index_rate > 0.0 else "", pitch, protect, index_rate, rms_mix)
 
 
 def _run_rvc_chunked(
@@ -334,7 +333,7 @@ def _run_rvc_chunked(
         shutil.rmtree(chunk_dir, ignore_errors=True)
 
 
-def _parse_my_pitch(raw_spec: str, audio_for_f0: Path, default_val: int = -6, target_hz: float = 125.0) -> int:
+def _parse_my_pitch(raw_spec: str, audio_for_f0: Path, default_val: int = 0, target_hz: float = 136.0) -> int:
     s = (raw_spec or str(default_val)).strip().lower()
     if s == "auto":
         auto_pitch = default_val
@@ -351,7 +350,7 @@ def _parse_my_pitch(raw_spec: str, audio_for_f0: Path, default_val: int = -6, ta
                 print(f"   🎯 تحليل طبقة الصوت: {input_hz:.1f} Hz → الهدف {target_hz:.0f} Hz | Auto={auto_pitch:+d}", flush=True)
         except Exception as e:
             print(f"   ⚠️ تعذر التحليل التلقائي ({e}) — استخدام {default_val}", flush=True)
-        max_shift = 5 if target_hz < 160.0 else 8
+        max_shift = 2 if target_hz < 165.0 else 6
         return max(-max_shift, min(max_shift, auto_pitch))
 
     val = int(re.sub(r"[^0-9\-+]", "", s))
@@ -538,14 +537,13 @@ def _resolve_model_for_tone(tone: str) -> tuple[str, str, str, dict]:
 
 
 def _postprocess_rvc_track(raw_wav: Path, dry_out: Path, tempo_fast: float):
+    tempo_prefix = f"atempo={tempo_fast:.6f}," if abs(tempo_fast - 1.0) > 0.001 else ""
     clarity_chain = (
-        f"atempo={tempo_fast:.6f},"
-        "highpass=f=75,lowpass=f=14500,afftdn=nf=-30,"
-        "equalizer=f=240:t=q:w=1.5:g=-3.0,"
-        "equalizer=f=1500:t=q:w=1.5:g=2.0,"
-        "equalizer=f=3200:t=q:w=1.3:g=4.5,"
-        "equalizer=f=5500:t=q:w=1.2:g=3.0,"
-        "acompressor=threshold=0.089:ratio=3:attack=15:release=200,"
+        f"{tempo_prefix}"
+        "highpass=f=70,lowpass=f=15000,"
+        "equalizer=f=240:t=q:w=1.5:g=-2.0,"
+        "equalizer=f=2800:t=q:w=1.3:g=2.5,"
+        "equalizer=f=5000:t=q:w=1.2:g=2.0,"
         "loudnorm=I=-16:TP=-1.5:LRA=11,alimiter=limit=0.95"
     )
     subprocess.run(
@@ -558,7 +556,7 @@ def _postprocess_rvc_track(raw_wav: Path, dry_out: Path, tempo_fast: float):
 
 
 def _sync_tempo_filter(orig_dur: float, track_dur: float) -> str:
-    if orig_dur > 0 and track_dur > 0 and abs(track_dur - orig_dur) > 0.01:
+    if orig_dur > 0 and track_dur > 0 and abs(track_dur - orig_dur) > 0.015:
         sync_tempo = track_dur / orig_dur
         if 0.90 <= sync_tempo <= 1.10:
             return f"atempo={sync_tempo:.6f},"
@@ -568,14 +566,14 @@ def _sync_tempo_filter(orig_dur: float, track_dur: float) -> str:
 def convert_ayah_with_clean(
     in_48k: Path,
     out_wav: Path,
-    pitch_spec: str = "-6",
+    pitch_spec: str = "0",
     malak_pitch_spec: str = "6",
     model_filename: str = "clean.pth",
     model_rel: str = "assets/weights/clean.pth",
     index_rel: str | None = None,
-    target_hz: float = 125.0,
-    index_rate: float = 0.80,
-    protect: float = 0.38,
+    target_hz: float = 136.0,
+    index_rate: float = 0.00,
+    protect: float = 0.50,
     echo_af: str | None = None,
 ):
     model_w = RVC_DIR / model_rel
@@ -598,7 +596,7 @@ def convert_ayah_with_clean(
     subprocess.run(
         [
             "ffmpeg", "-y", "-i", str(in_48k),
-            "-af", "areverse,silenceremove=start_periods=1:start_duration=0:start_threshold=-46dB,areverse",
+            "-af", "areverse,silenceremove=start_periods=1:start_duration=0:start_threshold=-48dB,areverse",
             "-ar", str(TARGET_SR), "-ac", "1", "-c:a", "pcm_s16le", str(trimmed_in),
         ],
         check=True, capture_output=True,
@@ -607,7 +605,9 @@ def convert_ayah_with_clean(
 
     tempo_slow = RVC_TEMPO_SLOW
     tempo_fast = 1.0 / tempo_slow
-    pre_af = f"highpass=f=60,lowpass=f=15500,afftdn=nr=2:nf=-50,atempo={tempo_slow:.4f}"
+    pre_af = "highpass=f=65,lowpass=f=15500"
+    if abs(tempo_slow - 1.0) > 0.001:
+        pre_af += f",atempo={tempo_slow:.4f}"
     subprocess.run(
         [
             "ffmpeg", "-y", "-i", str(src_for_rvc), "-af", pre_af,
@@ -622,29 +622,29 @@ def convert_ayah_with_clean(
     if malak_info is not None and MALAK_VOICE_RATIO > 0:
         print(
             f"   🎙️ تحويل المقطع (الأصلي={int(ORIG_VOICE_RATIO*100)}% "
-            f"+ {model_filename}={int(CLEAN_VOICE_RATIO*100)}% [pitch={clean_pitch}] "
-            f"+ ملك={int(MALAK_VOICE_RATIO*100)}% [pitch={malak_pitch}])...",
+            f"+ {model_filename}={int(CLEAN_VOICE_RATIO*100)}% [pitch={clean_pitch:+d} | idx={index_rate} | prot={protect}] "
+            f"+ ملك={int(MALAK_VOICE_RATIO*100)}% [pitch={malak_pitch:+d}])...",
             flush=True,
         )
     else:
         eff_orig = max(0.0, round(1.0 - CLEAN_VOICE_RATIO, 4))
         print(
             f"   🎙️ تحويل المقطع ببصمة {model_filename} (الأصلي={int(eff_orig*100)}% "
-            f"+ البصمة={int(CLEAN_VOICE_RATIO*100)}% [pitch={clean_pitch:+d} | idx={index_rate}])...",
+            f"+ البصمة={int(CLEAN_VOICE_RATIO*100)}% [pitch={clean_pitch:+d} | idx={index_rate} | prot={protect}])...",
             flush=True,
         )
 
     _run_rvc_chunked(
         pre_cleaned, clean_raw,
         model_filename, model_rel, index_rel,
-        clean_pitch, protect, index_rate, 0.25,
+        clean_pitch, protect, index_rate, 0.10,
     )
     _postprocess_rvc_track(clean_raw, dry_clean, tempo_fast)
 
     subprocess.run(
         [
             "ffmpeg", "-y", "-i", str(src_for_rvc),
-            "-af", "highpass=f=60,lowpass=f=15500,loudnorm=I=-16:TP=-1.5:LRA=11,alimiter=limit=0.95",
+            "-af", "highpass=f=65,lowpass=f=15500,loudnorm=I=-16:TP=-1.5:LRA=11,alimiter=limit=0.95",
             "-ar", str(TARGET_SR), "-ac", "1", "-c:a", "pcm_s16le", str(orig_clean),
         ],
         check=True, capture_output=True,
@@ -657,7 +657,7 @@ def convert_ayah_with_clean(
         _run_rvc_chunked(
             pre_cleaned, malak_raw,
             m_fname, m_rel, m_idx,
-            malak_pitch, 0.38, 0.75, 0.25,
+            malak_pitch, 0.50, 0.00, 0.10,
         )
         _postprocess_rvc_track(malak_raw, dry_malak, tempo_fast)
         malak_align = _sync_tempo_filter(orig_dur, get_dur(dry_malak))
