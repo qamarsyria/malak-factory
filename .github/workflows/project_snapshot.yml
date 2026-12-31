@@ -1,0 +1,221 @@
+name: 📦 قارئ المشروع التفصيلي (Project Snapshot)
+
+on:
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: 'نطاق القراءة'
+        required: true
+        default: 'all_code'
+        type: choice
+        options:
+          - all_code
+          - daily_stack
+          - workflows_only
+          - custom_files
+      custom_files:
+        description: 'ملفات محددة مفصولة بفاصلة (عند اختيار custom_files)'
+        required: false
+        default: ''
+        type: string
+      include_state:
+        description: 'تضمين ملفات state/*.json (بدون أسرار)'
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: "📦 بناء التقرير التفصيلي للمشروع"
+        env:
+          SCOPE: ${{ github.event.inputs.scope || 'all_code' }}
+          CUSTOM_FILES: ${{ github.event.inputs.custom_files || '' }}
+          INCLUDE_STATE: ${{ github.event.inputs.include_state }}
+          GITHUB_REPO: ${{ github.repository }}
+        run: |
+          python3 - << 'PY'
+          import ast
+          import datetime
+          import os
+          import re
+          import subprocess
+          from pathlib import Path
+
+          SCOPE = os.environ.get("SCOPE", "all_code").strip()
+          CUSTOM_RAW = os.environ.get("CUSTOM_FILES", "").strip()
+          INC_STATE = os.environ.get("INCLUDE_STATE", "false").lower() == "true"
+          REPO = os.environ.get("GITHUB_REPO", "")
+
+          SKIP_DIRS = {
+              ".git", "__pycache__", ".venv", "venv", "rvc", "rvc_models_cache",
+              "node_modules", "videos", "out", "data/libraries", "data/daily/generated",
+          }
+          CODE_EXTS = {".py", ".yml", ".yaml", ".sh", ".json", ".md", ".txt"}
+          SECRET_LIKE = re.compile(r"(?:\.env|secret|token|key|cred|cookies)", re.I)
+
+          def is_skipped(p: Path) -> bool:
+              parts = p.as_posix()
+              for sd in SKIP_DIRS:
+                  if parts == sd or parts.startswith(sd + "/"):
+                      return True
+              if p.suffix.lower() not in CODE_EXTS:
+                  return True
+              if p.suffix.lower() == ".json" and not INC_STATE and parts.startswith("state/"):
+                  return True
+              if SECRET_LIKE.search(p.name) and p.suffix.lower() not in (".py", ".yml", ".yaml"):
+                  return True
+              try:
+                  if p.stat().st_size > 250_000:
+                      return True
+              except Exception:
+                  return True
+              return False
+
+          all_files = sorted(
+              p for p in Path(".").rglob("*")
+              if p.is_file() and not is_skipped(p.relative_to("."))
+          )
+
+          # خريطة الدوال ومتغيرات البيئة لكل ملف بايثون
+          py_map = []
+          for p in all_files:
+              rel = p.relative_to(".")
+              if rel.suffix != ".py":
+                  continue
+              txt = p.read_text(encoding="utf-8", errors="ignore")
+              lines_cnt = len(txt.splitlines())
+              envs = sorted(set(re.findall(r'os\.(?:getenv|environ\.get)\(\s*["\']([A-Z0-9_]+)["\']', txt)))
+              funcs = []
+              try:
+                  tree = ast.parse(txt)
+                  for node in tree.body:
+                      if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                          funcs.append(f"{node.name}()")
+                      elif isinstance(node, ast.ClassDef):
+                          funcs.append(f"class {node.name}")
+              except Exception:
+                  funcs = re.findall(r"^def\s+([a-zA-Z0-9_]+)\(", txt, re.M)
+              py_map.append(f"- {rel.as_posix()} ({lines_cnt} سطر) | دوال: {', '.join(funcs[:18]) or '-'}" + (f" | ENV: {', '.join(envs[:15])}" if envs else ""))
+
+          # خريطة الـ Workflows
+          wf_map = []
+          for p in all_files:
+              rel = p.relative_to(".")
+              if rel.as_posix().startswith(".github/workflows/"):
+                  txt = p.read_text(encoding="utf-8", errors="ignore")
+                  crons = re.findall(r"cron:\s*['\"]([^'\"]+)['\"]", txt)
+                  py_refs = sorted(set(re.findall(r"scripts/[a-zA-Z0-9_]+\.py", txt)))
+                  wf_map.append(f"- {rel.name} | cron={crons or ['manual']} | scripts={py_refs}")
+
+          # تحديد الملفات المطلوب تضمين نصها الكامل
+          selected: list[Path] = []
+          rel_map = {p.relative_to(".").as_posix(): p.relative_to(".") for p in all_files}
+
+          if SCOPE == "custom_files" and CUSTOM_RAW:
+              for raw in re.split(r"[,\s]+", CUSTOM_RAW):
+                  raw = raw.strip().lstrip("./")
+                  if raw in rel_map:
+                      selected.append(rel_map[raw])
+          elif SCOPE == "workflows_only":
+              selected = [p.relative_to(".") for p in all_files if p.relative_to(".").as_posix().startswith(".github/workflows/")]
+          elif SCOPE == "daily_stack":
+              seeds = {".github/workflows/daily.yml", "scripts/generate_daily.py", "scripts/story_audio.py", "scripts/story_video.py"}
+              queue = [s for s in seeds if s in rel_map]
+              seen = set()
+              while queue:
+                  cur = queue.pop(0)
+                  if cur in seen:
+                      continue
+                  seen.add(cur)
+                  selected.append(rel_map[cur])
+                  txt = Path(cur).read_text(encoding="utf-8", errors="ignore")
+                  for ref in re.findall(r"scripts/[a-zA-Z0-9_]+\.py", txt):
+                      if ref in rel_map and ref not in seen:
+                          queue.append(ref)
+                  for mod in re.findall(r"^\s*(?:from|import)\s+([a-zA-Z0-9_]+)", txt, re.M):
+                      for cand in (f"scripts/{mod}.py", f"{mod}.py"):
+                          if cand in rel_map and cand not in seen:
+                              queue.append(cand)
+              selected.sort(key=lambda x: x.as_posix())
+          else:
+              selected = [p.relative_to(".") for p in all_files if p.relative_to(".").suffix in (".py", ".yml", ".yaml", ".sh")]
+
+          # آخر 10 تعديلات Git
+          try:
+              git_log = subprocess.check_output(["git", "log", "-n", "10", "--oneline"], text=True).strip()
+          except Exception:
+              git_log = ""
+
+          now_str = datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC")
+          out_lines = [
+              f"============================================================",
+              f"PROJECT SNAPSHOT: {REPO} | SCOPE={SCOPE} | {now_str}",
+              f"============================================================",
+              "",
+              "## 1. LAST 10 COMMITS",
+              git_log or "(none)",
+              "",
+              "## 2. WORKFLOWS MAP",
+              *(wf_map or ["(none)"]),
+              "",
+              "## 3. PYTHON SCRIPTS MAP",
+              *(py_map or ["(none)"]),
+              "",
+              "## 4. DIRECTORY TREE (TEXT/CODE FILES)",
+              *[f"- {p.relative_to('.').as_posix()} ({p.stat().st_size} B)" for p in all_files],
+              "",
+              f"## 5. FULL SOURCE CODE ({len(selected)} FILES)",
+              "",
+          ]
+
+          for sp in selected:
+              content = sp.read_text(encoding="utf-8", errors="replace")
+              out_lines.append(f"--- START OF FILE {sp.as_posix()} ---")
+              out_lines.append(content.rstrip())
+              out_lines.append(f"--- END OF FILE {sp.as_posix()} ---")
+              out_lines.append("")
+
+          snap_path = Path("/tmp/project_snapshot.txt")
+          snap_path.write_text("\n".join(out_lines), encoding="utf-8")
+          kb = snap_path.stat().st_size / 1024.0
+          print(f"✅ تم إنشاء لقطة المشروع: {snap_path} ({kb:.1f} KB | {len(selected)} ملف)", flush=True)
+
+          summary_p = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_p:
+              with open(summary_p, "a", encoding="utf-8") as sf:
+                  sf.write(f"### 📦 Project Snapshot (`{SCOPE}`)\n")
+                  sf.write(f"- الملفات المضمّنة: **{len(selected)}** | الحجم: **{kb:.1f} KB**\n\n")
+                  sf.write("```text\n" + "\n".join(wf_map + [""] + py_map) + "\n```\n")
+          PY
+
+      - name: "📤 إرسال الملف لتلجرام"
+        if: always()
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SCOPE: ${{ github.event.inputs.scope || 'all_code' }}
+        run: |
+          [ -z "$BOT_TOKEN" ] || [ -z "$CHAT_ID" ] && echo "ℹ️ لا توجد مفاتيح تلجرام — تخطي الإرسال." && exit 0
+          [ ! -s /tmp/project_snapshot.txt ] && echo "❌ الملف غير موجود" && exit 1
+          CAP=$(printf "📦 [قارئ المشروع]\nالنطاق: %s\nالتاريخ: %s" "$SCOPE" "$(date +'%Y-%m-%d %H:%M')")
+          curl --retry 3 -sS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendDocument" \
+            -F "chat_id=${CHAT_ID}" \
+            -F "document=@/tmp/project_snapshot.txt" \
+            -F "caption=${CAP}" > /dev/null
+          echo "✅ تم إرسال ملف project_snapshot.txt إلى تلجرام."
+
+      - name: "💾 رفع Artifact للتحميل المباشر"
+        uses: actions/upload-artifact@v4
+        with:
+          name: project-snapshot-${{ github.event.inputs.scope || 'all_code' }}
+          path: /tmp/project_snapshot.txt
+          retention-days: 3
