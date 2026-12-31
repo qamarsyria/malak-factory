@@ -38,13 +38,13 @@ jobs:
             rvc-v5-231006-
             daily-rvc-v5-
 
-      - name: "📦 تثبيت سريع للمكتبات (بلا تعليق pip)"
+      - name: "📦 تثبيت سريع للمكتبات"
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
           pip install -q "pip<24.1" "setuptools<70" wheel
           pip install -q torch==2.5.0 torchaudio==2.5.0 --index-url https://download.pytorch.org/whl/cpu
           pip install -q "numpy==1.26.4" requests scipy librosa==0.10.2 soundfile faiss-cpu==1.7.3 \
-            praat-parselmouth ffmpeg-python python-dotenv "omegaconf==2.0.6" "hydra-core==1.0.7" \
+            praat-parselmouth pyworld torchcrepe ffmpeg-python python-dotenv "omegaconf==2.0.6" "hydra-core==1.0.7" \
             bitarray regex tqdm sacrebleu cython
           pip install -q --no-deps fairseq==0.12.2
 
