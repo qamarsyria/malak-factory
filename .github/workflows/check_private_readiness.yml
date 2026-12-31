@@ -1,0 +1,253 @@
+name: 🔍 فحص جاهزية قفل المستودع (Private Audit)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  audit:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: "🔍 تشغيل الفحص الشامل"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_PAT: ${{ secrets.GH_PAT }}
+          GITHUB_REPO: ${{ github.repository }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python3 - << 'PY'
+          import datetime
+          import json
+          import os
+          import re
+          import urllib.error
+          import urllib.request
+          from collections import defaultdict
+          from pathlib import Path
+
+          REPO = os.environ["GITHUB_REPO"]
+          GH_TOK = os.environ.get("GITHUB_TOKEN", "").strip()
+          GH_PAT = os.environ.get("GH_PAT", "").strip()
+          TG_TOK = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+          TG_CID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+
+          PRIVATE_MONTHLY_LIMIT = 2000.0
+
+          def api_get(url: str, token: str):
+              req = urllib.request.Request(
+                  url,
+                  headers={
+                      "Authorization": f"Bearer {token}",
+                      "Accept": "application/vnd.github+json",
+                      "User-Agent": "PrivateReadinessAudit/1.0",
+                  },
+              )
+              with urllib.request.urlopen(req, timeout=20) as resp:
+                  return json.loads(resp.read().decode("utf-8")), dict(resp.headers)
+
+          def parse_iso(ts: str) -> datetime.datetime:
+              return datetime.datetime.fromisoformat(ts.replace("Z", "+00:00"))
+
+          # 1) فحص حالة المستودع وصلاحيات GH_PAT
+          repo_info, _ = api_get(f"https://api.github.com/repos/{REPO}", GH_TOK)
+          is_private_now = bool(repo_info.get("private", False))
+
+          pat_status = "❌ غير مضاف (secrets.GH_PAT فارغ)"
+          pat_ok = False
+          if GH_PAT:
+              try:
+                  u_info, u_hdrs = api_get("https://api.github.com/user", GH_PAT)
+                  scopes = u_hdrs.get("X-OAuth-Scopes") or u_hdrs.get("x-oauth-scopes") or ""
+                  r_pat, _ = api_get(f"https://api.github.com/repos/{REPO}", GH_PAT)
+                  perms = r_pat.get("permissions") or {}
+                  has_push = bool(perms.get("push") or perms.get("admin"))
+                  if "repo" in scopes:
+                      pat_status = f"✅ سليم (Classic PAT بصلاحية repo كاملة — push={has_push})"
+                      pat_ok = has_push
+                  elif has_push:
+                      pat_status = "✅ سليم (Fine-grained PAT بصلاحية push — تأكد أيضاً من صلاحية Actions: Read & Write)"
+                      pat_ok = True
+                  else:
+                      pat_status = f"⚠️ التوكن يعمل لكن بلا صلاحية كتابة (permissions={perms})"
+              except urllib.error.HTTPError as e:
+                  pat_status = f"❌ التوكن معطوب أو منتهي (HTTP {e.code})"
+              except Exception as e:
+                  pat_status = f"⚠️ تعذر فحص التوكن ({str(e)[:60]})"
+
+          # 2) فحص الكاش
+          cache_mb = 0.0
+          cache_cnt = 0
+          try:
+              c_info, _ = api_get(f"https://api.github.com/repos/{REPO}/actions/cache/usage", GH_TOK)
+              cache_mb = float(c_info.get("active_caches_size_in_bytes", 0)) / (1024 * 1024)
+              cache_cnt = int(c_info.get("active_caches_count", 0))
+          except Exception:
+              pass
+
+          # 3) جمع تشغيلات آخر 30 يوم
+          now_utc = datetime.datetime.now(datetime.timezone.utc)
+          cutoff = now_utc - datetime.timedelta(days=30)
+          runs_30d = []
+          for page in (1, 2, 3):
+              try:
+                  data, _ = api_get(f"https://api.github.com/repos/{REPO}/actions/runs?per_page=100&page={page}", GH_TOK)
+                  batch = data.get("workflow_runs") or []
+                  if not batch:
+                      break
+                  stop = False
+                  for r in batch:
+                      c_dt = parse_iso(r["created_at"])
+                      if c_dt < cutoff:
+                          stop = True
+                          break
+                      runs_30d.append(r)
+                  if stop:
+                      break
+              except Exception:
+                  break
+
+          wf_stats = defaultdict(lambda: {"sched_mins": 0.0, "sched_cnt": 0, "manual_mins": 0.0, "manual_cnt": 0, "durs": []})
+          timing_calls = 0
+          for r in runs_30d:
+              if r.get("status") != "completed":
+                  continue
+              wf_key = r.get("path") or r.get("name") or "unknown"
+              if wf_key.endswith("check_private_readiness.yml"):
+                  continue
+              dur_min = 0.0
+              if timing_calls < 30:
+                  try:
+                      t_info, _ = api_get(f"https://api.github.com/repos/{REPO}/actions/runs/{r['id']}/timing", GH_TOK)
+                      timing_calls += 1
+                      bill_ms = ((t_info.get("billable") or {}).get("UBUNTU") or {}).get("total_ms")
+                      if isinstance(bill_ms, (int, float)) and bill_ms > 0:
+                          dur_min = bill_ms / 60000.0
+                      elif isinstance(t_info.get("run_duration_ms"), (int, float)):
+                          dur_min = t_info["run_duration_ms"] / 60000.0
+                  except Exception:
+                      pass
+              if dur_min <= 0.0:
+                  try:
+                      st = parse_iso(r.get("run_started_at") or r["created_at"])
+                      en = parse_iso(r["updated_at"])
+                      dur_min = max(0.0, (en - st).total_seconds() / 60.0)
+                  except Exception:
+                      dur_min = 0.0
+
+              if dur_min <= 0.0:
+                  continue
+              wf_stats[wf_key]["durs"].append(dur_min)
+              if r.get("event") == "schedule":
+                  wf_stats[wf_key]["sched_mins"] += dur_min
+                  wf_stats[wf_key]["sched_cnt"] += 1
+              else:
+                  wf_stats[wf_key]["manual_mins"] += dur_min
+                  wf_stats[wf_key]["manual_cnt"] += 1
+
+          total_sched_30d = sum(v["sched_mins"] for v in wf_stats.values())
+          total_manual_30d = sum(v["manual_mins"] for v in wf_stats.values())
+          total_all_30d = total_sched_30d + total_manual_30d
+
+          # 4) فحص الروابط الداخلية التي ستتعطل عند القفل (بدون توكن)
+          broken_refs = []
+          repo_low = REPO.lower()
+          for folder in (".github/workflows", "scripts"):
+              base = Path(folder)
+              if not base.exists():
+                  continue
+              for fpath in sorted(base.rglob("*")):
+                  if not fpath.is_file() or fpath.suffix.lower() not in (".yml", ".yaml", ".py", ".sh"):
+                      continue
+                  if fpath.name == "check_private_readiness.yml":
+                      continue
+                  lines = fpath.read_text(encoding="utf-8", errors="ignore").splitlines()
+                  for ln_no, line in enumerate(lines, 1):
+                      low = line.lower()
+                      if repo_low in low and any(u in low for u in ("github.com/", "raw.githubusercontent.com/")):
+                          # تجاهل سطر git push و UA_HEADER
+                          if "ua_header" in low or "git push" in low or "x-access-token" in low or "gh release" in low:
+                              continue
+                          ctx = "\n".join(lines[max(0, ln_no - 3):min(len(lines), ln_no + 2)]).lower()
+                          if any(auth in ctx for auth in ("gh_token", "github_token", "gh_pat", "authorization", "bearer")):
+                              continue
+                          broken_refs.append(f"{fpath}:{ln_no} -> {line.strip()[:110]}")
+
+          # 5) التقرير والقرار
+          sched_pct = (total_sched_30d / PRIVATE_MONTHLY_LIMIT) * 100.0
+          spare_for_manual = max(0.0, PRIVATE_MONTHLY_LIMIT - total_sched_30d)
+
+          issues = []
+          if not pat_ok:
+              issues.append("إصلاح صلاحيات GH_PAT ليملك وصول كامل للمستودع الخاص.")
+          if broken_refs:
+              issues.append(f"تعديل {len(broken_refs)} رابط تحميل مباشر من المستودع ليستخدم GH_TOKEN / gh release download.")
+          if total_sched_30d > 1750:
+              issues.append(f"استهلاك التشغيل التلقائي ({total_sched_30d:.0f} دقيقة) قريب جداً من أو يتجاوز سقف 2000 دقيقة للمجاني.")
+
+          if total_sched_30d > PRIVATE_MONTHLY_LIMIT:
+              verdict = "❌ لا تقفل المستودع على الخطة المجانية — التشغيل التلقائي وحده يتجاوز 2000 دقيقة/شهر!"
+          elif issues:
+              verdict = "⚠️ تقدر تقفله فقط بعد إصلاح النقاط التالية:"
+          else:
+              verdict = "✅ المستودع جاهز 100% للتحويل إلى Private بأمان!"
+
+          wf_lines = []
+          for wf_k, st in sorted(wf_stats.items(), key=lambda kv: -(kv[1]["sched_mins"] + kv[1]["manual_mins"])):
+              avg_d = sum(st["durs"]) / max(1, len(st["durs"]))
+              wf_lines.append(
+                  f"- {Path(wf_k).name}: تلقائي={st['sched_mins']:.1f}د ({st['sched_cnt']}×) | "
+                  f"يدوي={st['manual_mins']:.1f}د ({st['manual_cnt']}×) | متوسط={avg_d:.1f}د/تشغيلة"
+              )
+
+          report_lines = [
+              f"🔍 تقرير جاهزية قفل المستودع ({REPO})",
+              f"• الحالة الحالية: {'🔒 Private' if is_private_now else '🌐 Public'}",
+              f"• فحص GH_PAT: {pat_status}",
+              f"• حجم الكاش الحالي: {cache_mb:.1f} MB / 10,240 MB ({cache_cnt} كاش)",
+              "",
+              "⏱️ استهلاك الدقائق آخر 30 يوم:",
+              f"• التشغيل التلقائي فقط (schedule): {total_sched_30d:.1f} / 2000 دقيقة ({sched_pct:.1f}%)",
+              f"• التجارب اليدوية: {total_manual_30d:.1f} دقيقة",
+              f"• الإجمالي الفعلي آخر 30 يوم: {total_all_30d:.1f} دقيقة",
+              f"• المتبقي شهرياً للتجارب لو قفلته الآن: ~{spare_for_manual:.0f} دقيقة",
+              "",
+              "📊 تفصيل كل Workflow:",
+              *(wf_lines or ["- لا توجد تشغيلات مكتملة في آخر 30 يوم"]),
+              "",
+              f"🔗 روابط داخلية ستتعطل بعد القفل ({len(broken_refs)}):",
+              *( [f"- {x}" for x in broken_refs[:12]] or ["- لا يوجد ✅"] ),
+              "",
+              f"🏁 القرار النهائي: {verdict}",
+          ]
+          if issues:
+              report_lines.append("📝 المطلوب:")
+              for iss in issues:
+                  report_lines.append(f"  - {iss}")
+
+          report = "\n".join(report_lines)
+          print(report, flush=True)
+
+          summary_p = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_p:
+              with open(summary_p, "a", encoding="utf-8") as sf:
+                  sf.write("```text\n" + report + "\n```\n")
+
+          if TG_TOK and TG_CID:
+              try:
+                  payload = json.dumps({"chat_id": TG_CID, "text": report[:3900], "disable_web_page_preview": True}).encode("utf-8")
+                  req = urllib.request.Request(
+                      f"https://api.telegram.org/bot{TG_TOK}/sendMessage",
+                      data=payload,
+                      headers={"Content-Type": "application/json"},
+                  )
+                  urllib.request.urlopen(req, timeout=15)
+              except Exception as e:
+                  print(f"⚠️ تعذر الإرسال لتلجرام: {e}")
+          PY
