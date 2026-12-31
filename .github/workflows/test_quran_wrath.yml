@@ -1,4 +1,4 @@
-name: "🕌 ريل قرآني مهيب (تجربة البصمات الثلاث g_charon / g_algieba / g_orus)"
+name: "🕌 ريل قرآني مهيب (تجربة البصمات الثلاث + نظام الكاش)"
 
 on:
   schedule:
@@ -16,6 +16,27 @@ on:
           - algieba
           - orus
           - auto
+      rvc_pitch:
+        description: "موازنة الطبقة (auto يقرّب نبرة القارئ للبصمة بحد ±3 لحماية التجويد)"
+        required: true
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - "0"
+          - "-2"
+          - "-3"
+          - "1"
+      rvc_index_rate:
+        description: "قوة بروز جرس البصمة (0.28 متوازن وواضح، 0.15 خفيف، 0.40 قوي)"
+        required: true
+        default: "0.28"
+        type: choice
+        options:
+          - "0.28"
+          - "0.20"
+          - "0.38"
+          - "0.10"
       reciter:
         description: "القارئ الأساسي (auto يختاره Gemini حسب الآيات)"
         required: true
@@ -29,7 +50,7 @@ on:
           - abdulbasit
           - qatami
       preset:
-        description: "نوع المشاهد (auto للتنويع التلقائي بين العذاب وسير الأنبياء والمطمئنة)"
+        description: "نوع المشاهد (auto للتنويع التلقائي)"
         required: true
         default: "auto"
         type: choice
@@ -87,6 +108,7 @@ concurrency:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   build_daily_quran_reel:
@@ -139,6 +161,17 @@ jobs:
               f.write(f"should_run={'true' if should_run else 'false'}\n")
           PY
 
+      - name: "♻️ استرجاع كاش العمل غير المكتمل (إن وجد)"
+        if: steps.check_schedule.outputs.should_run == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            .quran_work_cache
+            daily_quran_reel_*.mp4
+          key: quran-reel-work-${{ github.run_id }}
+          restore-keys: |
+            quran-reel-work-
+
       - name: "🐍 إعداد Python"
         if: steps.check_schedule.outputs.should_run == 'true'
         uses: actions/setup-python@v5
@@ -160,6 +193,14 @@ jobs:
           done
           fc-cache -f
 
+      - name: "♻️ استرجاع كاش محرك RVC والبصمات"
+        if: steps.check_schedule.outputs.should_run == 'true'
+        id: rvc_cache
+        uses: actions/cache@v4
+        with:
+          path: rvc
+          key: rvc-v5-gemini-v1
+
       - name: "🎙️ تجهيز محرك RVC والبصمات الثلاث (v5.0-gemini-rvc)"
         if: steps.check_schedule.outputs.should_run == 'true'
         env:
@@ -169,67 +210,69 @@ jobs:
           pip install -q scipy librosa==0.10.2 soundfile transformers==4.39.3 onnxruntime av praat-parselmouth faiss-cpu==1.7.3 pyworld torchcrepe omegaconf ffmpeg-python
           pip install -q fairseq==0.12.2 || echo "⚠️ fairseq skipped"
 
-          rm -rf rvc
-          git clone --depth 1 https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI.git rvc
-          cd rvc
-          grep -rl "torch.load(" --include="*.py" . | xargs -r sed -i 's/torch\.load(\([^)]*\)map_location="cpu")/torch.load(\1map_location="cpu", weights_only=False)/g'
-          mkdir -p assets/hubert_base assets/rmvpe assets/weights assets/pretrained_v2
-          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base/config.json -O assets/hubert_base/config.json
-          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base/preprocessor_config.json -O assets/hubert_base/preprocessor_config.json
-          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base/pytorch_model.bin -O assets/hubert_base/pytorch_model.bin
-          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/rmvpe.pt -O assets/rmvpe/rmvpe.pt
-          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/pretrained_v2/f0G48k.pth -O assets/pretrained_v2/f0G48k.pth
-          wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/pretrained_v2/f0D48k.pth -O assets/pretrained_v2/f0D48k.pth
-          cd ..
+          if [ ! -s "rvc/assets/weights/g_charon.pth" ] || [ ! -s "rvc/assets/weights/g_algieba.pth" ] || [ ! -s "rvc/assets/weights/g_orus.pth" ]; then
+            rm -rf rvc
+            git clone --depth 1 https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI.git rvc
+            cd rvc
+            grep -rl "torch.load(" --include="*.py" . | xargs -r sed -i 's/torch\.load(\([^)]*\)map_location="cpu")/torch.load(\1map_location="cpu", weights_only=False)/g'
+            mkdir -p assets/hubert_base assets/rmvpe assets/weights assets/pretrained_v2
+            wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base/config.json -O assets/hubert_base/config.json
+            wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base/preprocessor_config.json -O assets/hubert_base/preprocessor_config.json
+            wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base/pytorch_model.bin -O assets/hubert_base/pytorch_model.bin
+            wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/rmvpe.pt -O assets/rmvpe/rmvpe.pt
+            wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/pretrained_v2/f0G48k.pth -O assets/pretrained_v2/f0G48k.pth
+            wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/pretrained_v2/f0D48k.pth -O assets/pretrained_v2/f0D48k.pth
+            cd ..
 
-          python - <<'EOF'
-          import os, requests
-          from pathlib import Path
+            python - <<'EOF'
+            import os, requests
+            from pathlib import Path
 
-          repo = os.getenv("GITHUB_REPOSITORY", "qamarsyria/malak-factory")
-          token = os.getenv("GITHUB_TOKEN", "")
-          headers = {"Accept": "application/vnd.github+json"}
-          if token:
-              headers["Authorization"] = f"Bearer {token}"
+            repo = os.getenv("GITHUB_REPOSITORY", "qamarsyria/malak-factory")
+            token = os.getenv("GITHUB_TOKEN", "")
+            headers = {"Accept": "application/vnd.github+json"}
+            if token:
+                headers["Authorization"] = f"Bearer {token}"
 
-          targets = {}
-          for v in ("charon", "algieba", "orus"):
-              targets[f"g_{v}.pth"] = Path(f"rvc/assets/weights/g_{v}.pth")
-              targets[f"g_{v}.index"] = Path(f"rvc/g_{v}.index")
+            targets = {}
+            for v in ("charon", "algieba", "orus"):
+                targets[f"g_{v}.pth"] = Path(f"rvc/assets/weights/g_{v}.pth")
+                targets[f"g_{v}.index"] = Path(f"rvc/g_{v}.index")
 
-          # محاولة السحب المباشر من إصدار v5.0-gemini-rvc عبر GitHub API (يعمل للخاص والعام)
-          rel_url = f"https://api.github.com/repos/{repo}/releases/tags/v5.0-gemini-rvc"
-          r = requests.get(rel_url, headers=headers, timeout=30)
-          releases = [r.json()] if r.status_code == 200 else []
-          if not releases:
-              r_all = requests.get(f"https://api.github.com/repos/{repo}/releases", headers=headers, timeout=30)
-              if r_all.status_code == 200:
-                  releases = r_all.json()
+            rel_url = f"https://api.github.com/repos/{repo}/releases/tags/v5.0-gemini-rvc"
+            r = requests.get(rel_url, headers=headers, timeout=30)
+            releases = [r.json()] if r.status_code == 200 else []
+            if not releases:
+                r_all = requests.get(f"https://api.github.com/repos/{repo}/releases", headers=headers, timeout=30)
+                if r_all.status_code == 200:
+                    releases = r_all.json()
 
-          for rel in releases:
-              for asset in rel.get("assets", []):
-                  name = asset.get("name", "").strip()
-                  url = asset.get("url")
-                  if name in targets and url and not targets[name].exists():
-                      dl = requests.get(url, headers={**headers, "Accept": "application/octet-stream"}, timeout=180)
-                      if dl.status_code == 200 and len(dl.content) > 1000:
-                          targets[name].write_bytes(dl.content)
-                          print(f"✅ تم تحميل {name} ({len(dl.content) // 1024} KB)")
+            for rel in releases:
+                for asset in rel.get("assets", []):
+                    name = asset.get("name", "").strip()
+                    url = asset.get("url")
+                    if name in targets and url and not targets[name].exists():
+                        dl = requests.get(url, headers={**headers, "Accept": "application/octet-stream"}, timeout=180)
+                        if dl.status_code == 200 and len(dl.content) > 1000:
+                            targets[name].write_bytes(dl.content)
+                            print(f"✅ تم تحميل {name} ({len(dl.content) // 1024} KB)")
 
-          # فحص احتياطي عبر التحميل المباشر إذا لزم
-          for name, dst in targets.items():
-              if not dst.exists() or dst.stat().st_size < 1000:
-                  direct = f"https://github.com/{repo}/releases/download/v5.0-gemini-rvc/{name}"
-                  dl = requests.get(direct, headers={"Authorization": f"Bearer {token}"} if token else {}, timeout=180)
-                  if dl.status_code == 200 and len(dl.content) > 1000:
-                      dst.write_bytes(dl.content)
-                      print(f"✅ تم تحميل {name} عبر الرابط المباشر")
+            for name, dst in targets.items():
+                if not dst.exists() or dst.stat().st_size < 1000:
+                    direct = f"https://github.com/{repo}/releases/download/v5.0-gemini-rvc/{name}"
+                    dl = requests.get(direct, headers={"Authorization": f"Bearer {token}"} if token else {}, timeout=180)
+                    if dl.status_code == 200 and len(dl.content) > 1000:
+                        dst.write_bytes(dl.content)
+                        print(f"✅ تم تحميل {name} عبر الرابط المباشر")
 
-          ready_pths = [v for v in ("charon", "algieba", "orus") if Path(f"rvc/assets/weights/g_{v}.pth").exists()]
-          print(f"📦 البصمات الجاهزة: {ready_pths}")
-          if not ready_pths:
-              raise SystemExit("❌ فشل تحميل البصمات الثلاث من v5.0-gemini-rvc")
-          EOF
+            ready_pths = [v for v in ("charon", "algieba", "orus") if Path(f"rvc/assets/weights/g_{v}.pth").exists()]
+            print(f"📦 البصمات الجاهزة: {ready_pths}")
+            if not ready_pths:
+                raise SystemExit("❌ فشل تحميل البصمات الثلاث من v5.0-gemini-rvc")
+            EOF
+          else
+            echo "⚡ تم استخدام مجلد rvc والبصمات من الكاش مباشرة."
+          fi
 
       - name: "🎨🎙️ تفسير الآيات + رسم الشرائح + تطبيق البصمة + الإرسال لتلجرام"
         if: steps.check_schedule.outputs.should_run == 'true'
@@ -248,12 +291,13 @@ jobs:
           FREESOUND_API_KEY: ${{ secrets.FREESOUND_API_KEY }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           HF_HARD_TIMEOUT_SEC: "105"
+          QURAN_USE_WORK_CACHE: "1"
           RVC_VOICE: ${{ inputs.rvc_voice || 'charon' }}
-          RVC_MY_PITCH: "0"
-          RVC_INDEX_RATE: "0.00"
+          RVC_MY_PITCH: ${{ inputs.rvc_pitch || 'auto' }}
+          RVC_INDEX_RATE: ${{ inputs.rvc_index_rate || '0.28' }}
           RVC_PROTECT: "0.50"
-          RVC_RMS_MIX: "0.10"
-          RVC_MOSQUE_REVERB: "0.26"
+          RVC_RMS_MIX: "0.18"
+          RVC_MOSQUE_REVERB: "0.24"
           OMP_NUM_THREADS: "4"
           MKL_NUM_THREADS: "4"
           OPENBLAS_NUM_THREADS: "4"
@@ -355,10 +399,32 @@ jobs:
           path: "daily_quran_reel_*.mp4"
           if-no-files-found: ignore
 
+      - name: "💾 حفظ كاش العمل مؤقتاً عند الفشل للاستكمال لاحقاً"
+        if: failure() && steps.check_schedule.outputs.should_run == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            .quran_work_cache
+            daily_quran_reel_*.mp4
+          key: quran-reel-work-${{ github.run_id }}
+
+      - name: "🧹 حذف كاش العمل بعد نجاح الرفع لتلجرام"
+        if: success() && steps.check_schedule.outputs.should_run == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
+          GITHUB_REPO: ${{ github.repository }}
+        run: |
+          rm -rf .quran_work_cache daily_quran_reel_*.mp4
+          for cid in $(gh cache list --repo "$GITHUB_REPO" --key "quran-reel-work-" --json id -q '.[].id' 2>/dev/null); do
+            gh cache delete "$cid" --repo "$GITHUB_REPO" 2>/dev/null || true
+          done
+          echo "🧹 تم تنظيف كاش العمل بعد النجاح."
+
       - name: "💾 حفظ سجل التدوير وفهرس البنك"
         if: steps.check_schedule.outputs.should_run == 'true'
         run: |
-          rm -rf rvc
+          rm -rf rvc .quran_work_cache
           git config --global http.version HTTP/1.1
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
