@@ -4,7 +4,7 @@ scripts/fx_8d.py
 ================
 محرك العمق ثلاثي الأبعاد 3D المجاني 100% (يعمل على CPU):
 - يستخدم Depth Anything V2 Small (ONNX) لفصل المشهد إلى 3 طبقات عمق + Inpainting.
-- للخلفيات والقصص: حركة كاميرا 3D حقيقية واضحة وسينمائية (Parallax واضح + Zoom + Rack Focus + يراعات/جزيئات نور + أشعة شمس) لمنع مظهر الصور الثابتة تماماً.
+- للخلفيات والقصص: حركة كاميرا 3D مستمرة وناعمة حتى آخر فريم (بدون تباطؤ أو توقف في آخر ثانيتين) + يراعات/جزيئات نور + أشعة شمس.
 - للدفاتر الصوفية (is_notebook=True): يحفظ حدة النص 100% بدون أشعة أو دوران أو جزيئات لتقليل حجم الفيديو لأدنى حد ممكن.
 """
 
@@ -464,31 +464,31 @@ def render_8d_animation_clip(
     try:
         for f in range(n_frames):
             t = f / max(1, n_frames - 1)
-            ease = 0.30 * t + 0.70 * (0.5 - 0.5 * math.cos(math.pi * t))
+            # حركة مستمرة حتى آخر فريم بدون تباطؤ وتجمّد في النهاية
+            ease = 0.85 * t + 0.15 * (0.5 - 0.5 * math.cos(math.pi * t))
 
-            # حركة كاميرا 3D حقيقية واضحة للأمام بدون تدوير مفاجئ
             if move in ("dolly_out", "orbit_out"):
                 z_base = 1.0 + 0.115 * (1.0 - ease)
-                cam_x = -0.024 * math.sin(math.pi * t) * pw
+                cam_x = -0.024 * (ease - 0.5) * pw
                 cam_y = 0.016 * (ease - 0.5) * ph
             elif move in ("truck_left", "orbit_left"):
                 z_base = 1.0 + 0.070 * ease
                 cam_x = 0.036 * (ease - 0.5) * pw
-                cam_y = -0.008 * math.sin(math.pi * t) * ph
+                cam_y = -0.010 * (ease - 0.5) * ph
             elif move in ("truck_right", "orbit_right"):
                 z_base = 1.0 + 0.070 * ease
                 cam_x = -0.036 * (ease - 0.5) * pw
-                cam_y = 0.008 * math.sin(math.pi * t) * ph
+                cam_y = 0.010 * (ease - 0.5) * ph
             elif move == "tilt_up":
                 z_base = 1.0 + 0.080 * ease
-                cam_x = 0.012 * math.sin(math.pi * t) * pw
+                cam_x = 0.014 * (ease - 0.5) * pw
                 cam_y = 0.034 * (0.5 - ease) * ph
             else:
                 z_base = 1.0 + 0.115 * ease
-                cam_x = 0.024 * math.sin(math.pi * t) * pw
+                cam_x = 0.024 * (ease - 0.5) * pw
                 cam_y = 0.018 * (0.5 - ease) * ph
 
-            focus_z = 0.72 - 0.30 * (0.5 - 0.5 * math.cos(math.pi * t))
+            focus_z = 0.72 - 0.30 * ease
             bg_dof = min(0.45, abs(focus_z - 0.18) * 0.75)
             mid_dof = min(0.32, abs(focus_z - 0.50) * 0.65)
             fg_dof = min(0.35, abs(focus_z - 0.84) * 0.70)
