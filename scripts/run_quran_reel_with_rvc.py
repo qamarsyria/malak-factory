@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""scripts/run_quran_reel_with_rvc.py
-- إزالة تداخل الطور (80/20) والبوست القاسي (2800/5000Hz) المسبّبين للبحة، مع filter_radius=5 لتنعيم النبرة.
-- حصر التدوير التلقائي في القراء ذوي الطبقة الدافئة المتوافقة مع البصمة (abdulbasit / muaiqly / qatami) عند pitch=0.
-- يحافظ على ط ع ر هـ 100% + تلاشي حريري 0.22ث + صدى جامع نقي.
+"""scripts/run_quran_reel_with_rvc.py — تطبيق إعداد A4 الفائز حرفياً:
+- g_orus (أو algieba/charon) بنسبة 70% / 30% مع محاذاة زمنية دقيقة (Cross-Correlation 0ms) وتساوي RMS.
+- pitch=0 + index_rate=0.00 + protect=0.50 + rms_mix=0.10 + filter_radius=3.
+- بدون loudnorm مزدوج أو صدى 55ms — تلاشي حريري 0.20ث + وقفة 0.55ث.
 """
 import inspect
 import json
@@ -20,8 +20,7 @@ sys.path.insert(0, str(_REPO_ROOT / "scripts"))
 
 import daily_quran_reel as dqr
 
-# حصر التدوير التلقائي في القراء ذوي الطبقة المتوازنة مع البصمة (بدون السديس الحاد جداً عند pitch=0)
-dqr.RECITER_ROTATION_ORDER = ["abdulbasit", "muaiqly", "qatami"]
+dqr.RECITER_ROTATION_ORDER = ["muaiqly", "abdulbasit", "qatami"]
 dqr.AYAH_SCENE_PROFILES["apocalypse_sky"]["fallback_themes"] = ["hellfire", "earthquake", "thunder", "wind"]
 dqr.AYAH_SCENE_PROFILES["cosmos"]["fallback_themes"] = ["stories", "apocalypse_sky"]
 dqr.SFX_FALLBACK_CHAIN["hellfire"] = ["volcano"]
@@ -114,7 +113,7 @@ def _patched_match_istiadha(isti_wav: Path, first_ayah_wav: Path, force_pitch_ma
             tmp_m = isti_wav.with_suffix(".matched.wav")
             _patched_run(
                 ["ffmpeg", "-y", "-loglevel", "error", "-i", str(isti_wav),
-                 "-af", f"volume={gain_db:.2f}dB,aresample=44100", str(tmp_m)],
+                 "-af", f"volume={gain_db:.2f}dB,aresample=48000", str(tmp_m)],
                 30,
             )
             if tmp_m.exists() and tmp_m.stat().st_size > 10000:
@@ -128,8 +127,8 @@ def _patched_match_istiadha(isti_wav: Path, first_ayah_wav: Path, force_pitch_ma
 def _trim_gentle_edges(in_audio: Path, out_wav: Path):
     _patched_run(
         ["ffmpeg", "-y", "-loglevel", "error", "-i", str(in_audio),
-         "-af", "silenceremove=start_periods=1:start_duration=0.01:start_threshold=-65dB,areverse,silenceremove=start_periods=1:start_duration=0.02:start_threshold=-72dB,areverse,aresample=44100",
-         "-ac", "1", "-c:a", "pcm_s16le", str(out_wav)],
+         "-af", "silenceremove=start_periods=1:start_duration=0.01:start_threshold=-65dB,areverse,silenceremove=start_periods=1:start_duration=0.02:start_threshold=-72dB,areverse,highpass=f=65,lowpass=f=15000",
+         "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(out_wav)],
         60,
     )
 
@@ -173,8 +172,8 @@ def _patched_prepare_ayahs(surah: int, start_ay: int, max_end: int, rec_k: str, 
             fd_i = min(0.20, max(0.08, id_dur * 0.08))
             _patched_run(
                 ["ffmpeg", "-y", "-loglevel", "error", "-i", str(isti_dry),
-                 "-af", f"afade=t=in:st=0:d=0.035:curve=qsin,afade=t=out:st={max(0.0, id_dur - fd_i):.3f}:d={fd_i:.3f}:curve=qsin,apad=pad_dur=0.55",
-                 str(isti_s)],
+                 "-af", f"afade=t=in:st=0:d=0.025:curve=qsin,afade=t=out:st={max(0.0, id_dur - fd_i):.3f}:d={fd_i:.3f}:curve=qsin,apad=pad_dur=0.55",
+                 "-ar", "44100", str(isti_s)],
                 30,
             )
             isti_wav.unlink(missing_ok=True)
@@ -235,11 +234,11 @@ def _patched_prepare_ayahs(surah: int, start_ay: int, max_end: int, rec_k: str, 
             mp3.unlink(missing_ok=True)
             break
 
-        fd_out = min(0.22, max(0.08, speech_dur * 0.08))
+        fd_out = min(0.20, max(0.08, speech_dur * 0.08))
         _patched_run(
             ["ffmpeg", "-y", "-loglevel", "error", "-i", str(dry_wc),
-             "-af", f"afade=t=in:st=0:d=0.035:curve=qsin,afade=t=out:st={max(0.0, speech_dur - fd_out):.3f}:d={fd_out:.3f}:curve=qsin,apad=pad_dur=0.55",
-             str(ws)],
+             "-af", f"afade=t=in:st=0:d=0.025:curve=qsin,afade=t=out:st={max(0.0, speech_dur - fd_out):.3f}:d={fd_out:.3f}:curve=qsin,apad=pad_dur=0.55",
+             "-ar", "44100", str(ws)],
             30,
         )
         wc.unlink(missing_ok=True)
@@ -357,16 +356,16 @@ def _get_cli_preset() -> str:
 
 
 def _resolve_gemini_voice(rvc_dir: Path) -> tuple[str, str, str, str]:
-    req = os.getenv("RVC_VOICE", "algieba").strip().lower().removeprefix("g_")
+    req = os.getenv("RVC_VOICE", "orus").strip().lower().removeprefix("g_")
     if req not in ("charon", "algieba", "orus"):
         preset = _get_cli_preset()
         if preset in _PRESET_TO_VOICE:
             req = _PRESET_TO_VOICE[preset]
         else:
             run_num = int(os.getenv("GITHUB_RUN_NUMBER", "0") or 0)
-            req = ("algieba", "orus", "charon")[run_num % 3]
+            req = ("orus", "algieba", "charon")[run_num % 3]
 
-    order = [req] + [v for v in ("algieba", "orus", "charon") if v != req]
+    order = [req] + [v for v in ("orus", "algieba", "charon") if v != req]
     for v in order:
         model_fname = f"g_{v}.pth"
         model_rel = f"assets/weights/{model_fname}"
@@ -471,7 +470,7 @@ def _run_rvc_inprocess(
         "file_index": idx_abs,
         "file_index2": idx_abs,
         "index_rate": float(index_rate),
-        "filter_radius": 5,
+        "filter_radius": 3,
         "resample_sr": 0,
         "tgt_sr": 0,
         "rms_mix_rate": float(rms_mix),
@@ -546,30 +545,70 @@ def _run_rvc_for_segment_audio(
         _ORIG_RMTREE(chunk_dir, ignore_errors=True)
 
 
-def _sync_tempo_filter(orig_dur: float, track_dur: float) -> str:
-    if orig_dur > 0 and track_dur > 0 and abs(track_dur - orig_dur) > 0.015:
-        sync_tempo = track_dur / orig_dur
-        if 0.90 <= sync_tempo <= 1.10:
-            return f"atempo={sync_tempo:.6f},"
-    return ""
+def _align_and_match_rms(orig_w: Path, rvc_w: Path, aligned_rvc_out: Path, matched_orig_out: Path):
+    """نفس دالة A4 الفائزة: محاذاة عينة-لعينة عبر Cross-Correlation (0ms) + تساوي شدة RMS."""
+    import numpy as np
+    import soundfile as sf
+    from scipy import signal
+
+    rvc_48 = rvc_w.with_suffix(".48k.wav")
+    _patched_run(
+        ["ffmpeg", "-y", "-loglevel", "error", "-i", str(rvc_w),
+         "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(rvc_48)],
+        40,
+    )
+    x_o, _ = sf.read(str(orig_w), dtype="float32")
+    x_r, _ = sf.read(str(rvc_48), dtype="float32")
+    rvc_48.unlink(missing_ok=True)
+
+    if len(x_r) > 0 and abs(len(x_r) - len(x_o)) > 100:
+        idx = np.linspace(0, len(x_r) - 1, len(x_o))
+        x_r = np.interp(idx, np.arange(len(x_r)), x_r).astype(np.float32)
+
+    n_cmp = min(len(x_o), len(x_r), 48000 * 4)
+    if n_cmp > 480:
+        eo = np.abs(x_o[:n_cmp])
+        er = np.abs(x_r[:n_cmp])
+        corr = signal.correlate(er - er.mean(), eo - eo.mean(), mode="full")
+        lag = int(np.argmax(corr) - (n_cmp - 1))
+        lag = max(-2400, min(2400, lag))
+        if lag > 0:
+            x_r = np.pad(x_r[lag:], (0, lag))
+        elif lag < 0:
+            x_r = np.pad(x_r, (-lag, 0))[:len(x_o)]
+    else:
+        lag = 0
+
+    n_min = min(len(x_o), len(x_r))
+    x_r = x_r[:n_min]
+    x_o = x_o[:n_min]
+
+    rms_o = float(np.sqrt(np.mean(x_o ** 2)) + 1e-8)
+    rms_r = float(np.sqrt(np.mean(x_r ** 2)) + 1e-8)
+    gain = rms_r / rms_o
+    x_o_matched = np.clip(x_o * gain, -0.98, 0.98)
+    print(f"   🎛️ محاذاة A4: lag={lag} ({lag/48.0:.1f}ms) | RMS gain={gain:.2f}x", flush=True)
+
+    sf.write(str(aligned_rvc_out), x_r, 48000)
+    sf.write(str(matched_orig_out), x_o_matched, 48000)
 
 
 def _convert_segs_individually(segs: list[dict]):
-    """صوت صافي 100% بلا تداخل طور ولا رفع ترددات البحة (filter_radius=5 + pitch=0 + idx=0.00 + prot=0.50)."""
+    """تطبيق إعداد A4 الفائز على كل آية منفردة (بدون loudnorm داخلي ولا صدى 55ms)."""
     rvc_dir = _REPO_ROOT / "rvc"
     voice_key, model_fname, _, index_rel = _resolve_gemini_voice(rvc_dir)
     if not model_fname:
         raise RuntimeError(f"❌ لم يتم العثور على أي من البصمات الثلاث في {rvc_dir / 'assets/weights'}")
 
-    rvc_ratio = max(0.0, min(1.0, float(os.getenv("RVC_CLEAN_RATIO", "1.00"))))
+    rvc_ratio = max(0.0, min(1.0, float(os.getenv("RVC_CLEAN_RATIO", "0.70"))))
     orig_ratio = round(1.0 - rvc_ratio, 4)
     index_rate = max(0.0, min(1.0, float(os.getenv("RVC_INDEX_RATE", "0.00"))))
     protect = max(0.0, min(0.50, float(os.getenv("RVC_PROTECT", "0.50"))))
-    rms_mix = max(0.0, min(1.0, float(os.getenv("RVC_RMS_MIX", "0.22"))))
+    rms_mix = max(0.0, min(1.0, float(os.getenv("RVC_RMS_MIX", "0.10"))))
     chosen_pitch = max(-12, min(12, int(os.getenv("RVC_MY_PITCH", "0"))))
 
     print(
-        f"🎙️✨ تطبيق البصمة الصافية ({model_fname} | ratio={int(rvc_ratio*100)}%/{int(orig_ratio*100)}% | pitch={chosen_pitch:+d} | idx={index_rate:.2f} | prot={protect:.2f} | rms={rms_mix:.2f})...",
+        f"🎙️✨ تطبيق إعداد A4 ({model_fname} | ratio={int(rvc_ratio*100)}/{int(orig_ratio*100)} | pitch={chosen_pitch:+d} | idx={index_rate:.2f} | prot={protect:.2f} | rms={rms_mix:.2f})...",
         flush=True,
     )
 
@@ -578,7 +617,7 @@ def _convert_segs_individually(segs: list[dict]):
         dry_src = Path(seg.get("dry_wav") or wav_p)
         if not dry_src.exists() or dry_src.stat().st_size < 10000:
             continue
-        rvc_marker = wav_p.with_suffix(f".rvc_{voice_key}_p{chosen_pitch}_r{int(rvc_ratio*100)}.done")
+        rvc_marker = wav_p.with_suffix(f".rvc_a4_{voice_key}_r{int(rvc_ratio*100)}.done")
         if rvc_marker.exists() and wav_p.exists():
             print(f"   ♻️ تخطي آية {seg['ayah']} (محوّلة مسبقاً في الكاش)", flush=True)
             continue
@@ -591,14 +630,13 @@ def _convert_segs_individually(segs: list[dict]):
         tmp_dir = Path(tempfile.mkdtemp(prefix="seg_rvc_"))
         try:
             pre_48k = tmp_dir / "pre_48k.wav"
-            orig_norm = tmp_dir / "orig_norm.wav"
             raw_rvc = tmp_dir / "raw_rvc.wav"
-            rvc_dry = tmp_dir / "rvc_dry.wav"
+            al_rvc = tmp_dir / "al_rvc.wav"
+            ma_orig = tmp_dir / "ma_orig.wav"
             final_seg = tmp_dir / "final_seg.wav"
 
             _patched_run(
                 ["ffmpeg", "-y", "-loglevel", "error", "-i", str(dry_src),
-                 "-af", "highpass=f=65,lowpass=f=15000",
                  "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(pre_48k)],
                 40,
             )
@@ -609,49 +647,28 @@ def _convert_segs_individually(segs: list[dict]):
                 chosen_pitch, protect, index_rate, rms_mix,
             )
 
-            # تنعيم لطيف يزيل البحة/الخشخشة (تخفيف 3400Hz وسقف 12500Hz بدل التضخيم الحاد)
-            rvc_smooth_af = (
-                "highpass=f=75,lowpass=f=12500,"
-                "equalizer=f=240:t=q:w=1.4:g=-1.5,"
-                "equalizer=f=3400:t=q:w=1.2:g=-1.5,"
-                "loudnorm=I=-16:TP=-1.5:LRA=11,alimiter=limit=0.95"
-            )
-            _patched_run(
-                ["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_rvc),
-                 "-af", rvc_smooth_af, "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(rvc_dry)],
-                60,
-            )
-
-            rvc_dur = dqr._get_dur(rvc_dry)
-            align = _sync_tempo_filter(speech_dur, rvc_dur)
-            eff_dur = speech_dur if align else rvc_dur
-            fd_out = min(0.22, max(0.08, eff_dur * 0.08))
+            _align_and_match_rms(pre_48k, raw_rvc, al_rvc, ma_orig)
+            eff_dur = dqr._get_dur(al_rvc)
+            fd_out = min(0.20, max(0.08, eff_dur * 0.08))
             fade_st = max(0.0, eff_dur - fd_out)
 
             if orig_ratio > 0.005:
-                _patched_run(
-                    ["ffmpeg", "-y", "-loglevel", "error", "-i", str(pre_48k),
-                     "-af", "highpass=f=65,lowpass=f=13000,loudnorm=I=-16:TP=-1.5:LRA=11,alimiter=limit=0.95",
-                     "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(orig_norm)],
-                    40,
-                )
                 fc_mix = (
-                    f"[0:a]aresample=48000[orig];"
-                    f"[1:a]{align}aresample=48000[rvc_tr];"
-                    f"[orig][rvc_tr]amix=inputs=2:duration=first:weights={orig_ratio:.3f} {rvc_ratio:.3f}:normalize=0,"
-                    f"alimiter=limit=0.95,"
+                    f"[0:a]aresample=48000[o];[1:a]aresample=48000[r];"
+                    f"[o][r]amix=inputs=2:duration=first:weights={orig_ratio:.2f} {rvc_ratio:.2f}:normalize=0,"
+                    f"highpass=f=70,lowpass=f=14500,"
                     f"afade=t=in:st=0:d=0.025:curve=qsin,afade=t=out:st={fade_st:.3f}:d={fd_out:.3f}:curve=qsin,"
                     f"apad,atrim=0:{orig_seg_dur:.3f},aresample=44100[out]"
                 )
                 _patched_run(
-                    ["ffmpeg", "-y", "-loglevel", "error", "-i", str(orig_norm), "-i", str(rvc_dry),
+                    ["ffmpeg", "-y", "-loglevel", "error", "-i", str(ma_orig), "-i", str(al_rvc),
                      "-filter_complex", fc_mix, "-map", "[out]", "-ac", "1", "-c:a", "pcm_s16le", str(final_seg)],
                     60,
                 )
             else:
                 _patched_run(
-                    ["ffmpeg", "-y", "-loglevel", "error", "-i", str(rvc_dry),
-                     "-af", f"{align}afade=t=in:st=0:d=0.025:curve=qsin,afade=t=out:st={fade_st:.3f}:d={fd_out:.3f}:curve=qsin,apad,atrim=0:{orig_seg_dur:.3f},aresample=44100",
+                    ["ffmpeg", "-y", "-loglevel", "error", "-i", str(al_rvc),
+                     "-af", f"highpass=f=70,lowpass=f=14500,afade=t=in:st=0:d=0.025:curve=qsin,afade=t=out:st={fade_st:.3f}:d={fd_out:.3f}:curve=qsin,apad,atrim=0:{orig_seg_dur:.3f},aresample=44100",
                      "-ac", "1", "-c:a", "pcm_s16le", str(final_seg)],
                     60,
                 )
@@ -662,24 +679,25 @@ def _convert_segs_individually(segs: list[dict]):
             wav_p.unlink(missing_ok=True)
             final_seg.rename(wav_p)
             rvc_marker.write_text("1", encoding="utf-8")
-            print(f"   ✅🎙️ تم تحويل آية {seg['ayah']} ببصمة {model_fname} ({orig_seg_dur:.2f}ث)", flush=True)
+            print(f"   ✅🎙️ تم تحويل آية {seg['ayah']} بإعداد A4 ({model_fname} | {orig_seg_dur:.2f}ث)", flush=True)
         finally:
             _ORIG_RMTREE(tmp_dir, ignore_errors=True)
 
 
 def _apply_spatial_mosque_to_rec(rec_wav: Path):
-    if not rec_wav.exists() or rec_wav.stat().st_size < 10000:
+    """نترك صوت A4 نقياً كما هو إذا كانت RVC_MOSQUE_REVERB=0 (ولا نضيف صدى 55ms أبداً)."""
+    mosque_reverb = max(0.0, min(0.25, float(os.getenv("RVC_MOSQUE_REVERB", "0.00"))))
+    if mosque_reverb <= 0.01 or not rec_wav.exists() or rec_wav.stat().st_size < 10000:
         return
     orig_dur = dqr._get_dur(rec_wav)
-    mosque_reverb = max(0.0, min(0.30, float(os.getenv("RVC_MOSQUE_REVERB", "0.14"))))
     tmp_dir = Path(tempfile.mkdtemp(prefix="spatial_rvc_"))
     try:
         final_44k = tmp_dir / "final_44k.wav"
         fc_spatial = (
             "[0:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=mono,asplit=3[c_in][rl_in][rr_in];"
             "[c_in]aformat=channel_layouts=stereo[dry_center];"
-            "[rl_in]aformat=channel_layouts=mono,highpass=f=200,lowpass=f=2800,aecho=0.80:0.78:55|125|220|350:0.35|0.24|0.15|0.08,aformat=channel_layouts=mono[rev_l];"
-            "[rr_in]aformat=channel_layouts=mono,highpass=f=200,lowpass=f=2800,aecho=0.80:0.78:64|142|245|385:0.35|0.24|0.15|0.08,aformat=channel_layouts=mono[rev_r];"
+            "[rl_in]aformat=channel_layouts=mono,highpass=f=220,lowpass=f=2600,aecho=0.90:0.90:110|240:0.12|0.06,aformat=channel_layouts=mono[rev_l];"
+            "[rr_in]aformat=channel_layouts=mono,highpass=f=220,lowpass=f=2600,aecho=0.90:0.90:125|265:0.12|0.06,aformat=channel_layouts=mono[rev_r];"
             "[rev_l][rev_r]join=inputs=2:channel_layout=stereo[rev_mosque];"
             f"[dry_center][rev_mosque]amix=inputs=2:duration=first:weights=1.0 {mosque_reverb:.2f}:normalize=0,"
             f"alimiter=limit=0.95,apad,atrim=0:{orig_dur:.3f},aresample=44100,aformat=channel_layouts=stereo[out]"
@@ -692,7 +710,6 @@ def _apply_spatial_mosque_to_rec(rec_wav: Path):
         if final_44k.exists() and final_44k.stat().st_size > 20000:
             rec_wav.unlink(missing_ok=True)
             final_44k.rename(rec_wav)
-            print(f"✅ تم إضافة صدى الجامع النقي بسلاسة ({dqr._get_dur(rec_wav):.2f}ث)", flush=True)
     finally:
         _ORIG_RMTREE(tmp_dir, ignore_errors=True)
 
