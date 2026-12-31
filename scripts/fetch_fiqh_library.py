@@ -1,20 +1,25 @@
+import csv
 import gzip
 import json
+import random
 import re
 import sys
+import tempfile
 from pathlib import Path
 import requests
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 OUTPUT_DIR = _REPO_ROOT / "data" / "libraries"
-OUTPUT_FILE = OUTPUT_DIR / "adhkar-library.json.gz"
+OUTPUT_FILE = OUTPUT_DIR / "fiqh-library.json.gz"
 
+BINBAZ_CSV_URL = "https://huggingface.co/datasets/ZenoAbderrahim/binbaz_fatwas_rag/resolve/main/binbaz_clean.csv"
 
-def normalize_key(text: str) -> str:
-    t = re.sub(r"[\u064B-\u065F\u0670\u0640]", "", text or "")
-    t = t.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا").replace("ٱ", "ا").replace("ى", "ي").replace("ة", "ه")
-    t = re.sub(r"[^\u0621-\u064A]", "", t)
-    return t[:75]
+SCHOLAR_AR = {
+    "ibn baz": "الشيخ ابن باز",
+    "ibn uthaymeen": "الشيخ ابن عثيمين",
+    "saleh al-fawzan": "الشيخ صالح الفوزان",
+    "al-lajnah ad-daimah": "اللجنة الدائمة للإفتاء",
+}
 
 
 def clean_str(text: str) -> str:
@@ -23,170 +28,72 @@ def clean_str(text: str) -> str:
     return re.sub(r"\s+", " ", str(text)).strip()
 
 
-def strip_repeat_words(text: str) -> str:
-    """يزيل عبارات التكرار من نهاية نص الذكر (مثل: ثلاث مرات، أربع مرات، مئة مرة) مع حفظ التشكيل."""
-    def _plain(s: str) -> str:
-        s = re.sub(r"[\u064B-\u065F\u0670\u0640]", "", s)
-        return s.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا").replace("ى", "ي").replace("ة", "ه")
+def fetch_binbaz_csv(limit: int = 4000) -> list[dict]:
+    print("⬇️ جاري تحميل موسوعة فتاوى الفقه الموثقة (فتاوى ابن باز)...", flush=True)
+    csv.field_size_limit(10_000_000)
+    tmp_csv = Path(tempfile.gettempdir()) / "binbaz_clean_tmp.csv"
 
-    words = clean_str(text).split()
-    num_words = {
-        "واحد", "واحده", "مرتين", "اثنتين", "ثلاث", "ثلاثا", "ثلاثه",
-        "اربع", "اربعه", "خمس", "خمسه", "ست", "سته", "سبع", "سبعه",
-        "ثمان", "ثماني", "تسع", "تسعه", "عشر", "عشره", "مائه", "مئه", "الف",
-    }
-    unit_words = {"مره", "مرات"}
-
-    while words:
-        tail1 = re.sub(r"[^\w\u0621-\u064A0-9٠-٩]", "", _plain(words[-1]))
-        if tail1 in unit_words and len(words) >= 2:
-            tail2 = re.sub(r"[^\w\u0621-\u064A0-9٠-٩]", "", _plain(words[-2]))
-            if tail2 in num_words or tail2.isdigit():
-                words = words[:-2]
-                if words and re.sub(r"[^\w\u0621-\u064A]", "", _plain(words[-1])) in {"يقال", "تقال", "تكرر", "يكرر", "مره"}:
-                    words.pop()
-                continue
-        if tail1 == "مرتين":
-            words.pop()
-            continue
-        break
-
-    cleaned = " ".join(words).strip(" ()[]،؛:.")
-    return (cleaned + ".") if cleaned else ""
-
-
-def fetch_json(url: str):
     try:
-        r = requests.get(url, timeout=25)
-        if r.status_code == 200:
-            return r.json()
+        with requests.get(BINBAZ_CSV_URL, stream=True, timeout=(15, 120)) as r:
+            r.raise_for_status()
+            with open(tmp_csv, "wb") as f:
+                for chunk in r.iter_content(chunk_size=65536):
+                    if chunk:
+                        f.write(chunk)
     except Exception as e:
-        print(f"   ⚠️ تعذر الجلب من {url}: {e}")
-    return None
+        print(f"   ⚠️ تعذر تحميل ملف الفتاوى من HuggingFace: {e}", flush=True)
+        return []
 
+    rows: list[dict] = []
+    try:
+        with open(tmp_csv, "r", encoding="utf-8", errors="replace", newline="") as f:
+            reader = csv.DictReader(f)
+            for idx, row in enumerate(reader):
+                q = clean_str(row.get("question") or row.get("title") or "")
+                a = clean_str(row.get("answer") or "")
+                if len(q) < 12 or len(a) < 50 or len(a) > 4500:
+                    continue
+                if not re.search(r"[\u0621-\u064A]", q) or not re.search(r"[\u0621-\u064A]", a):
+                    continue
 
-def _classify_hisn_slot(cat: str, text: str) -> list[str]:
-    if "الصباح والمساء" in cat:
-        if "أمسينا" in text and "أصبحنا" not in text:
-            return ["masaa"]
-        if "أصبحنا" in text and "أمسينا" not in text:
-            return ["sabah"]
-        return ["sabah", "masaa"]
-    if any(k in cat for k in ("النوم", "تقلب ليلا", "الفزع", "الرؤيا")):
-        return ["sleep"]
-    if "الاستيقاظ" in cat:
-        return ["sabah"]
-    if any(k in cat for k in ("المسجد", "الآذان", "الأذان", "الوضوء", "الصلاة", "الركوع", "السجود", "التشهد", "الاستفتاح", "الاستخارة", "الوتر", "السلام")):
-        return ["salah"]
-    return ["daily_life"]
+                src_raw = clean_str(row.get("source") or "Ibn Baz")
+                scholar_name = SCHOLAR_AR.get(src_raw.lower(), "الشيخ ابن باز")
+                is_binbaz = "baz" in src_raw.lower()
+                fid = clean_str(row.get("fatwa_id") or str(idx + 1))
+                prefix = "binbaz" if is_binbaz else "salaf"
+
+                rows.append({
+                    "id": f"{prefix}-{fid}",
+                    "question": q,
+                    "answer": a,
+                    "title": clean_str(row.get("title") or ""),
+                    "scholar": scholar_name,
+                    "source": "الموقع الرسمي لسماحة الشيخ ابن باز" if is_binbaz else scholar_name,
+                    "url": clean_str(row.get("links") or ""),
+                    "type": "fiqh",
+                })
+    finally:
+        tmp_csv.unlink(missing_ok=True)
+
+    if len(rows) > limit:
+        random.Random(42).shuffle(rows)
+        rows = rows[:limit]
+    return rows
 
 
 def main():
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    print("⬇️ جاري تحميل مكتبة الأذكار الشاملة مع الروابط الصوتية (132 باباً من حصن المسلم)...")
+    items = fetch_binbaz_csv(limit=4000)
 
-    collected: list[dict] = []
-    index_by_key: dict[tuple[str, str], int] = {}
-
-    def add_or_enrich(
-        slot: str,
-        text: str,
-        repeat,
-        bless: str,
-        reference: str,
-        category_label: str,
-        audio_url: str = "",
-        audio_fb: str = "",
-    ):
-        text = strip_repeat_words(text)
-        if len(text) < 15:
-            return
-        k = (slot, normalize_key(text))
-        if not k[1]:
-            return
-        try:
-            rep_num = int(str(repeat).strip()) if str(repeat).strip().isdigit() else 1
-        except Exception:
-            rep_num = 1
-        rep_num = max(1, rep_num)
-
-        if k in index_by_key:
-            ex = collected[index_by_key[k]]
-            if not ex.get("audio_url") and audio_url:
-                ex["audio_url"] = audio_url
-            if not ex.get("audio_fallback_url") and audio_fb:
-                ex["audio_fallback_url"] = audio_fb
-            if not ex.get("bless") and bless:
-                ex["bless"] = clean_str(bless)
-            if ex.get("repeat", 1) == 1 and rep_num > 1:
-                ex["repeat"] = rep_num
-            return
-
-        index_by_key[k] = len(collected)
-        collected.append({
-            "id": f"adhkar-{slot}-{len(collected)+1:04d}",
-            "slot": slot,
-            "category": clean_str(category_label) or slot,
-            "text": text,
-            "repeat": rep_num,
-            "bless": clean_str(bless),
-            "reference": clean_str(reference) or "حصن المسلم",
-            "audio_url": audio_url,
-            "audio_fallback_url": audio_fb,
-            "type": "adhkar",
-        })
-
-    hisn_data = fetch_json("https://raw.githubusercontent.com/rn0x/Adhkar-json/main/adhkar.json")
-    if isinstance(hisn_data, list):
-        for section in hisn_data:
-            cat = clean_str(section.get("category", ""))
-            for sub in (section.get("array") or []):
-                txt = sub.get("text", "")
-                aud_rel = clean_str(sub.get("audio", ""))
-                fname = clean_str(sub.get("filename", ""))
-                aud_url = f"https://raw.githubusercontent.com/rn0x/Adhkar-json/main/{aud_rel.lstrip('/')}" if aud_rel else ""
-                aud_fb = f"https://www.hisnmuslim.com/audio/ar/{fname}.mp3" if fname else ""
-                for slot in _classify_hisn_slot(cat, txt):
-                    add_or_enrich(slot, txt, sub.get("count", 1), "", f"حصن المسلم — {cat}", cat, aud_url, aud_fb)
-
-    sabah_data = fetch_json("https://raw.githubusercontent.com/ahegazy/muslimKit/master/docs/json/azkar_sabah.json")
-    if isinstance(sabah_data, dict):
-        for item in sabah_data.get("content", []):
-            add_or_enrich("sabah", item.get("zekr", ""), item.get("repeat", 1), item.get("bless", ""), "حصن المسلم — أذكار الصباح", "أذكار الصباح")
-
-    massa_data = fetch_json("https://raw.githubusercontent.com/ahegazy/muslimKit/master/docs/json/azkar_massa.json")
-    if isinstance(massa_data, dict):
-        for item in massa_data.get("content", []):
-            add_or_enrich("masaa", item.get("zekr", ""), item.get("repeat", 1), item.get("bless", ""), "حصن المسلم — أذكار المساء", "أذكار المساء")
-
-    azkar_db = fetch_json("https://raw.githubusercontent.com/osamayy/azkar-db/master/azkar.json")
-    if isinstance(azkar_db, list):
-        for item in azkar_db:
-            cat = clean_str(item.get("category", ""))
-            zekr = item.get("zekr", "")
-            desc = item.get("description", "")
-            cnt = item.get("count", 1)
-            ref = item.get("reference", "")
-            if "الصباح" in cat:
-                add_or_enrich("sabah", zekr, cnt, desc, ref, "أذكار الصباح")
-            elif "المساء" in cat:
-                add_or_enrich("masaa", zekr, cnt, desc, ref, "أذكار المساء")
-            elif "النوم" in cat and "استيقاظ" not in cat:
-                add_or_enrich("sleep", zekr, cnt, desc, ref, "أذكار قبل النوم")
-
-    counts = {s: sum(1 for x in collected if x["slot"] == s) for s in ("sabah", "masaa", "sleep", "salah", "daily_life")}
-    with_audio = sum(1 for x in collected if x.get("audio_url"))
-    print(f"📝 تم تجميع {len(collected)} ذكر (بصوت بشري جاهز={with_audio}): {counts}")
-
-    if not collected or counts["sleep"] == 0:
-        print("❌ لم يتم جمع أذكار كافية.")
+    if not items:
+        print("❌ فشل تحميل مكتبة الفقه — لا توجد بيانات صالحة.", flush=True)
         sys.exit(1)
 
     with gzip.open(OUTPUT_FILE, "wt", encoding="utf-8") as f:
-        json.dump(collected, f, ensure_ascii=False)
+        json.dump(items, f, ensure_ascii=False)
 
     size_mb = OUTPUT_FILE.stat().st_size / (1024 * 1024)
-    print(f"✅ تم حفظ مكتبة الأذكار الضخمة: {OUTPUT_FILE} ({size_mb:.2f} MB)")
+    print(f"✅ تم حفظ {len(items)} فتوى فقهية موثقة في: {OUTPUT_FILE} ({size_mb:.2f} MB)", flush=True)
 
 
 if __name__ == "__main__":
