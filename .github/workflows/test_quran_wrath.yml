@@ -17,24 +17,23 @@ on:
           - charon
           - auto
       rvc_ratio:
-        description: "نسبة البصمة (0.80 نفس اليوميات بالضبط، 1.00 بصمة فقط)"
+        description: "نسبة البصمة (1.00 صافية بدون تداخل بحة، 0.80 دمج مع الأصلي)"
         required: true
-        default: "0.80"
+        default: "1.00"
         type: choice
         options:
-          - "0.80"
-          - "0.90"
           - "1.00"
+          - "0.80"
       reciter:
-        description: "القارئ الأساسي (auto للتدوير أو اختر قارئاً)"
+        description: "القارئ الأساسي (abdulbasit/muaiqly/qatami طبقتهم دافئة مطابقة للبصمة)"
         required: true
-        default: "auto"
+        default: "abdulbasit"
         type: choice
         options:
-          - auto
           - abdulbasit
           - muaiqly
           - qatami
+          - auto
           - dussary
           - sudais
       preset:
@@ -87,7 +86,6 @@ on:
         default: "0"
 
 env:
-  # موقوف مؤقتاً أثناء تجربة البصمات الثلاث (يرسل لتلجرام فقط) — حوّله إلى "true" عند اعتماد النشر العام
   AUTO_PUBLISH: "false"
 
 concurrency:
@@ -315,11 +313,11 @@ jobs:
           QURAN_USE_WORK_CACHE: "1"
           TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD: "1"
           RVC_VOICE: ${{ inputs.rvc_voice || 'algieba' }}
-          RVC_CLEAN_RATIO: ${{ inputs.rvc_ratio || '0.80' }}
+          RVC_CLEAN_RATIO: ${{ inputs.rvc_ratio || '1.00' }}
           RVC_MY_PITCH: "0"
           RVC_INDEX_RATE: "0.00"
           RVC_PROTECT: "0.50"
-          RVC_RMS_MIX: "0.10"
+          RVC_RMS_MIX: "0.22"
           RVC_MOSQUE_REVERB: "0.14"
           OMP_NUM_THREADS: "2"
           MKL_NUM_THREADS: "2"
@@ -357,7 +355,7 @@ jobs:
           fi
           python -u scripts/run_quran_reel_with_rvc.py \
             --preset "${{ inputs.preset || 'auto' }}" \
-            --reciter "${{ inputs.reciter || 'auto' }}" \
+            --reciter "${{ inputs.reciter || 'abdulbasit' }}" \
             --surah "${{ inputs.surah || '0' }}" \
             --start-ayah "${{ inputs.start_ayah || '0' }}" \
             --sfx-vol "${{ inputs.sfx_vol || '0.08' }}" \
