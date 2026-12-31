@@ -2,8 +2,8 @@
   "version": 11,
   "total_clips": 140,
   "gemini_custom_count": 8,
-  "existing_in_telegram": 25,
-  "pending_count": 122,
+  "existing_in_telegram": 26,
+  "pending_count": 121,
   "pending_tags": [
     "world_desert_oasis",
     "world_desert_sunrise",
@@ -15,7 +15,6 @@
     "world_lantern_courtyard",
     "world_fruit_orchard",
     "world_golden_wheat",
-    "world_rainy_mist",
     "world_calm_river",
     "world_volcano_canyon",
     "fx_butterflies_glass",
