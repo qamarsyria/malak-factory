@@ -7,35 +7,25 @@ on:
   workflow_dispatch:
     inputs:
       rvc_voice:
-        description: "بصمة الصوت (charon هي المعتمدة)"
+        description: "بصمة الصوت (orus هي المعتمدة R4)"
         required: true
-        default: "charon"
+        default: "orus"
         type: choice
         options:
-          - charon
           - orus
           - algieba
+          - charon
           - auto
-      rvc_ratio:
-        description: "نسبة البصمة (0.80 مع محاذاة 0ms)"
-        required: true
-        default: "0.80"
-        type: choice
-        options:
-          - "0.80"
-          - "0.75"
-          - "0.70"
       reciter:
-        description: "القارئ الأساسي (muaiqly أو auto)"
+        description: "القارئ الرسمي (auto يدوّر بين الدوسري والقطامي)"
         required: true
-        default: "muaiqly"
+        default: "auto"
         type: choice
         options:
-          - muaiqly
-          - abdulbasit
-          - qatami
           - auto
           - dussary
+          - qatami
+          - abdulbasit
           - sudais
       preset:
         description: "نوع المشاهد (auto للتنويع التلقائي)"
@@ -63,7 +53,7 @@ on:
         required: false
         default: "0.08"
       include_hawqala:
-        description: "إنتاج نسخة الحوقلة (المعيقلي) أيضاً — موقفة مؤقتاً افتراضياً"
+        description: "إنتاج نسخة الحوقلة أيضاً — موقفة مؤقتاً افتراضياً"
         required: false
         default: false
         type: boolean
@@ -294,7 +284,7 @@ jobs:
               raise SystemExit("❌ فشل تحميل البصمات الثلاث من v5.0-gemini-rvc")
           EOF
 
-      - name: "🎨🎙️ تفسير الآيات + رسم الشرائح + تطبيق charon + العلامة المائية + تلجرام"
+      - name: "🎨🎙️ تفسير الآيات + رسم الشرائح + تطبيق بصمة R4 + العلامة المائية + تلجرام"
         if: steps.check_schedule.outputs.should_run == 'true'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -314,12 +304,12 @@ jobs:
           QURAN_USE_WORK_CACHE: "1"
           ENABLE_MOVING_WATERMARK: "1"
           TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD: "1"
-          RVC_VOICE: ${{ inputs.rvc_voice || 'charon' }}
-          RVC_CLEAN_RATIO: ${{ inputs.rvc_ratio || '0.80' }}
-          RVC_MY_PITCH: "0"
-          RVC_INDEX_RATE: "0.00"
-          RVC_PROTECT: "0.50"
-          RVC_RMS_MIX: "0.10"
+          RVC_VOICE: ${{ inputs.rvc_voice || 'orus' }}
+          RVC_MY_PITCH: "-3"
+          RVC_INDEX_RATE: "0.20"
+          RVC_PROTECT: "0.15"
+          RVC_RMS_MIX: "0.45"
+          RVC_POST_TEMPO: "1.05"
           RVC_MOSQUE_REVERB: "0.08"
           OMP_NUM_THREADS: "2"
           MKL_NUM_THREADS: "2"
@@ -357,7 +347,7 @@ jobs:
           fi
           python -u scripts/run_quran_reel_with_rvc.py \
             --preset "${{ inputs.preset || 'auto' }}" \
-            --reciter "${{ inputs.reciter || 'muaiqly' }}" \
+            --reciter "${{ inputs.reciter || 'auto' }}" \
             --surah "${{ inputs.surah || '0' }}" \
             --start-ayah "${{ inputs.start_ayah || '0' }}" \
             --sfx-vol "${{ inputs.sfx_vol || '0.08' }}" \
