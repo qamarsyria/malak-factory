@@ -1,4 +1,4 @@
-name: "🕌 ريل قرآني مهيب (إعداد A4 الفائز: g_orus + محاذاة 0ms)"
+name: "🕌 ريل قرآني مهيب (نشر تلقائي كل 62 ساعة بذروة سوريا)"
 
 on:
   schedule:
@@ -7,27 +7,26 @@ on:
   workflow_dispatch:
     inputs:
       rvc_voice:
-        description: "بصمة الصوت (orus هي الفائزة A4)"
+        description: "بصمة الصوت (charon هي المعتمدة)"
         required: true
-        default: "orus"
+        default: "charon"
         type: choice
         options:
+          - charon
           - orus
           - algieba
-          - charon
           - auto
       rvc_ratio:
-        description: "نسبة البصمة (0.70 هي إعداد A4 الفائز)"
+        description: "نسبة البصمة (0.80 مع محاذاة 0ms)"
         required: true
-        default: "0.70"
+        default: "0.80"
         type: choice
         options:
-          - "0.70"
-          - "0.65"
-          - "0.75"
           - "0.80"
+          - "0.75"
+          - "0.70"
       reciter:
-        description: "القارئ الأساسي (muaiqly هو قارئ A4 الفائز)"
+        description: "القارئ الأساسي (muaiqly أو auto)"
         required: true
         default: "muaiqly"
         type: choice
@@ -74,9 +73,9 @@ on:
         default: false
         type: boolean
       save_state:
-        description: "حفظ تقدم الآيات وسجل الـ 62 ساعة (اتركه معطلاً أثناء التجارب)"
+        description: "حفظ تقدم الآيات وسجل الـ 62 ساعة"
         required: false
-        default: false
+        default: true
         type: boolean
       surah:
         description: "رقم سورة مخصص (اختياري — اتركه 0 للاختيار التلقائي)"
@@ -88,7 +87,7 @@ on:
         default: "0"
 
 env:
-  AUTO_PUBLISH: "false"
+  AUTO_PUBLISH: "true"
 
 concurrency:
   group: daily-quran-reel
@@ -295,7 +294,7 @@ jobs:
               raise SystemExit("❌ فشل تحميل البصمات الثلاث من v5.0-gemini-rvc")
           EOF
 
-      - name: "🎨🎙️ تفسير الآيات + رسم الشرائح + تطبيق إعداد A4 + الإرسال لتلجرام"
+      - name: "🎨🎙️ تفسير الآيات + رسم الشرائح + تطبيق charon + العلامة المائية + تلجرام"
         if: steps.check_schedule.outputs.should_run == 'true'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -313,14 +312,15 @@ jobs:
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           HF_HARD_TIMEOUT_SEC: "105"
           QURAN_USE_WORK_CACHE: "1"
+          ENABLE_MOVING_WATERMARK: "1"
           TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD: "1"
-          RVC_VOICE: ${{ inputs.rvc_voice || 'orus' }}
-          RVC_CLEAN_RATIO: ${{ inputs.rvc_ratio || '0.70' }}
+          RVC_VOICE: ${{ inputs.rvc_voice || 'charon' }}
+          RVC_CLEAN_RATIO: ${{ inputs.rvc_ratio || '0.80' }}
           RVC_MY_PITCH: "0"
           RVC_INDEX_RATE: "0.00"
           RVC_PROTECT: "0.50"
           RVC_RMS_MIX: "0.10"
-          RVC_MOSQUE_REVERB: "0.00"
+          RVC_MOSQUE_REVERB: "0.08"
           OMP_NUM_THREADS: "2"
           MKL_NUM_THREADS: "2"
         run: |
@@ -365,7 +365,7 @@ jobs:
             $EXTRA_FLAGS \
             --out-prefix "daily_quran_reel"
 
-      - name: "📺 نشر على يوتيوب Shorts (موقوف أثناء التجربة)"
+      - name: "📺 نشر على يوتيوب Shorts (بهاشتاغات ذكية)"
         if: steps.check_schedule.outputs.should_run == 'true' && env.AUTO_PUBLISH == 'true'
         continue-on-error: true
         env:
@@ -378,7 +378,7 @@ jobs:
         run: |
           python -u scripts/youtube_publisher.py --video "daily_quran_reel_malak.mp4" --privacy "public"
 
-      - name: "📣 نشر على (فيسبوك + إنستغرام + تيك توك) (موقوف أثناء التجربة)"
+      - name: "📣 نشر على (فيسبوك + إنستغرام + تيك توك) (بهاشتاغات ذكية مخصصة لكل منصة)"
         if: steps.check_schedule.outputs.should_run == 'true' && env.AUTO_PUBLISH == 'true'
         continue-on-error: true
         env:
