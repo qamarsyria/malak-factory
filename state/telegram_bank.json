@@ -117,6 +117,16 @@
         "md5": "bdcbcbc8c2767ea64c43f614f11cb594",
         "keywords_ar": "ممر غابي مضيء، يراعات ذهبية، ناعم، نور الهدى والسكينة",
         "prompt_en": "A magical winding path covered in soft glowing emerald moss leading deep into a serene Avatar forest. Thousands of warm golden fireflies drift upward like particles of divine light, illuminated by gentle sunbeams breaking through radiant misty tree arches."
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBWJrN8CDdsrZrD1IOAQw7_s5c61NJAACpiEAAmNMuFH51pvPZeUG4j0E",
+        "msg_id": 1378,
+        "duration": 5.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:32585",
+        "audio_profile": "water_spring",
+        "md5": "de45ae4384faf7e6f74166259d900783"
       }
     ],
     "islamic_okhdood_trench": [
