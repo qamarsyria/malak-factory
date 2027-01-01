@@ -1,4 +1,4 @@
-name: "🎧 اختبار g_orus على سورة ق 19-21 (علاج العين والمد)"
+name: "🎧 تلبيس g_orus حرف حرف (علاج الكاف في ذَٰلِكَ يَوْمُ الْوَعِيدِ)"
 
 on:
   workflow_dispatch:
@@ -18,13 +18,13 @@ on:
         default: "50"
         type: string
       ayahs:
-        description: "الآيات (19-21 = وجاءت سكرة الموت إلى سائق وشهيد)"
+        description: "الآيات"
         required: true
         default: "19-21"
         type: string
 
 jobs:
-  diag_orus_qaf:
+  diag_orus_char_by_char:
     runs-on: ubuntu-22.04
     timeout-minutes: 25
     steps:
@@ -128,7 +128,7 @@ jobs:
                       print(f"✅ direct {nm}")
           PY_DL
 
-      - name: "🧪 توليد O1..O5 على ق 19-21 وإرسالها لتلجرام"
+      - name: "🧪 توليد P1..P4 (تلبيس حرف حرف) وإرسالها لتلجرام"
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -141,7 +141,10 @@ jobs:
           python -u - <<'PY_TEST'
           import inspect, os, subprocess, sys
           from pathlib import Path
+          import numpy as np
           import requests, soundfile as sf
+          from scipy import signal
+          from scipy.ndimage import gaussian_filter1d, maximum_filter1d
 
           RVC_DIR = Path("rvc").resolve()
           WORK = Path("diag_work")
@@ -211,13 +214,93 @@ jobs:
               os.chdir(orig_cwd)
               sf.write(str(out_wav.resolve()), opt[1], int(opt[0]))
 
-          # (id, pitch, rms_mix, index_rate, mix_mode, post_tempo, title)
+          SR = 48000
+          SOS_LO = signal.butter(4, 650.0, btype="lowpass", fs=SR, output="sos")
+          SOS_HI = signal.butter(4, 1100.0, btype="highpass", fs=SR, output="sos")
+          SOS_CONS = signal.butter(4, 900.0, btype="highpass", fs=SR, output="sos")
+          SOS_AIR = signal.butter(4, 4200.0, btype="highpass", fs=SR, output="sos")
+
+          def blend_char_by_char(orig_w: Path, rvc_eq_w: Path, out_w: Path):
+              """
+              تلبيس حرف-بحرف:
+              - في الحروف المجهرة والمدود (m ≈ 0): بصمة g_orus كاملة.
+              - في انفجارات الحروف المهموسة/الشديدة مثل ك/ت/س/ق (m ≈ 1): يفتح نافذة 15-30ms
+                لتمرير شكل المخرج (>900Hz بدون تردد حنجرة القارئ) بنسبة 72%.
+              """
+              x_o, _ = sf.read(str(orig_w), dtype="float32")
+              x_r, _ = sf.read(str(rvc_eq_w), dtype="float32")
+              n = len(x_o)
+
+              # مطابقة الطول بأطراف صامتة فقط (بدون np.interp)
+              if len(x_r) < n:
+                  x_r = np.pad(x_r, (0, n - len(x_r)))
+              elif len(x_r) > n:
+                  x_r = x_r[:n]
+
+              # محاذاة غلاف الطاقة بدقة ±30ms (بدون المساس بالطور)
+              hop = 240  # 5ms
+              win = 480  # 10ms
+              n_fr = max(1, (n - win) // hop + 1)
+              eo = np.array([np.sqrt(np.mean(x_o[i*hop : i*hop+win]**2) + 1e-10) for i in range(n_fr)])
+              er = np.array([np.sqrt(np.mean(x_r[i*hop : i*hop+win]**2) + 1e-10) for i in range(n_fr)])
+              if n_fr > 20:
+                  c = signal.correlate(er - er.mean(), eo - eo.mean(), mode="full")
+                  mid = n_fr - 1
+                  max_shift = 6  # ±30ms
+                  sub = c[mid - max_shift : mid + max_shift + 1]
+                  lag_fr = int(np.argmax(sub) - max_shift)
+                  lag_s = lag_fr * hop
+                  if lag_s > 0:
+                      x_r = np.pad(x_r[lag_s:], (0, lag_s))[:n]
+                  elif lag_s < 0:
+                      x_r = np.pad(x_r, (-lag_s, 0))[:n]
+
+              # كشف لحظات انفجار الحروف (ك، ت، ط، ق، س، ش، ص، ف، ث، هـ) من الأصل بدون تأخير طور
+              x_lo = signal.sosfiltfilt(SOS_LO, x_o)
+              x_hi = signal.sosfiltfilt(SOS_HI, x_o)
+              x_cons = signal.sosfiltfilt(SOS_CONS, x_o)
+              x_air = signal.sosfiltfilt(SOS_AIR, x_o)
+
+              e_lo = np.array([np.sqrt(np.mean(x_lo[i*hop : i*hop+win]**2) + 1e-10) for i in range(n_fr)])
+              e_hi = np.array([np.sqrt(np.mean(x_hi[i*hop : i*hop+win]**2) + 1e-10) for i in range(n_fr)])
+              zcr = np.array([np.mean(np.abs(np.diff(np.signbit(x_o[i*hop : i*hop+win])))) for i in range(n_fr)])
+
+              pk_hi = float(np.percentile(e_hi, 98)) + 1e-6
+              is_burst = (
+                  ((e_hi > 1.15 * e_lo) & (e_hi > 0.012 * pk_hi))
+                  | ((zcr > 0.13) & (e_hi > 0.015 * pk_hi))
+              ).astype(np.float32)
+
+              # توسيع طفيف (±5ms) وتنعيم الانتقالات حتى لا يحدث أي قطع
+              m_fr = maximum_filter1d(is_burst, size=3)
+              m_fr = gaussian_filter1d(m_fr, sigma=1.8)
+              m_fr = np.clip(m_fr, 0.0, 1.0)
+
+              # مطابقة شدة طاقة المخرج لشدة RVC
+              rms_r = float(np.sqrt(np.mean(x_r**2)) + 1e-8)
+              rms_o = float(np.sqrt(np.mean(x_o**2)) + 1e-8)
+              gain = min(1.5, max(0.65, rms_r / rms_o))
+              x_cons *= gain
+              x_air *= gain
+
+              fr_centers = np.arange(n_fr) * hop + (win * 0.5)
+              m_samp = np.interp(np.arange(n), fr_centers, m_fr).astype(np.float32)
+
+              x_mix = (
+                  x_r * (1.0 - 0.68 * m_samp)
+                  + x_cons * (0.72 * m_samp)
+                  + x_air * (0.08 * (1.0 - m_samp))
+              )
+              x_mix = np.clip(x_mix, -0.98, 0.98).astype(np.float32)
+              pct = float(np.mean(m_samp > 0.35) * 100.0)
+              print(f"   🔤 حماية مخارج الحروف: {pct:.1f}% من إطارات الآية", flush=True)
+              sf.write(str(out_w), x_mix, SR)
+
           CASES = [
-              ("O1_orus_no2800_mix20",  0, 0.55, 0.00, "full20", 1.00, "O1: orus (pitch=0 | rms=0.55 | بدون 2800Hz | 80/20)"),
-              ("O2_orus_hi15_pure",     0, 0.55, 0.00, "hi15",   1.00, "O2: orus (pitch=0 | rms=0.55 | 85% orus + 15% >3800Hz)"),
-              ("O3_orus_idx25_hi15",    0, 0.55, 0.25, "hi15",   1.00, "O3: orus (pitch=0 | rms=0.55 | index=0.25 | >3800Hz)"),
-              ("O4_orus_m2_hi15",      -2, 0.55, 0.00, "hi15",   1.00, "O4: orus (pitch=-2 | rms=0.55 | >3800Hz — تخفيف قمم المد)"),
-              ("O5_orus_m3_idx20_105", -3, 0.55, 0.20, "hi15",   1.05, "O5: orus (pitch=-3 | rms=0.55 | idx=0.20 | 1.05x بعد RVC)"),
+              ("P1_orus_char_O3_p0",   0, 0.55, 0.25, 1.00, "P1: جرس O3 (pitch=0 | idx=0.25) + تلبيس حرف حرف"),
+              ("P2_orus_char_m1",     -1, 0.55, 0.25, 1.00, "P2: توازن (pitch=-1 | idx=0.25) + تلبيس حرف حرف"),
+              ("P3_orus_char_m2",     -2, 0.55, 0.20, 1.00, "P3: عميق (pitch=-2 | idx=0.20) + تلبيس حرف حرف"),
+              ("P4_orus_char_O5_m3",  -3, 0.55, 0.20, 1.05, "P4: تلاوة O5 (pitch=-3 | idx=0.20 | 1.05x بعد RVC) + حرف حرف"),
           ]
 
           tok = os.environ["TELEGRAM_BOT_TOKEN"].strip()
@@ -239,20 +322,28 @@ jobs:
                   ], check=True)
                   base_wavs.append((ay, pre_w))
 
-              for cname, pitch, rms_mix, idx_rate, mix_mode, post_tempo, title in CASES:
+              for cname, pitch, rms_mix, idx_rate, post_tempo, title in CASES:
                   segs = []
                   for ay, orig_w in base_wavs:
                       raw_rvc = WORK / f"{rec_folder}_{cname}_{ay}_raw.wav"
                       eq_rvc = WORK / f"{rec_folder}_{cname}_{ay}_eq.wav"
+                      mix_w = WORK / f"{rec_folder}_{cname}_{ay}_mix.wav"
                       fin_w = WORK / f"{rec_folder}_{cname}_{ay}_fin.wav"
 
                       convert_rvc(pitch, rms_mix, idx_rate, orig_w, raw_rvc)
 
-                      # إزالة تعزيز 2800Hz (الذي يلوّن المد كأنه ياء) + دعم خفيف للحروف >4200Hz والـ ع ~720Hz
+                      orig_dur = get_dur(orig_w)
+                      raw_dur = get_dur(raw_rvc)
+                      sync_f = ""
+                      if orig_dur > 0 and raw_dur > 0 and abs(raw_dur - orig_dur) > 0.015:
+                          st_ratio = raw_dur / orig_dur
+                          if 0.90 <= st_ratio <= 1.10:
+                              sync_f = f"atempo={st_ratio:.6f},"
+
                       subprocess.run([
                           "ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_rvc),
                           "-af", (
-                              "highpass=f=70,lowpass=f=15000,"
+                              f"{sync_f}highpass=f=70,lowpass=f=15000,"
                               "equalizer=f=220:t=q:w=1.4:g=-1.5,"
                               "equalizer=f=720:t=q:w=1.2:g=1.2,"
                               "equalizer=f=4200:t=q:w=1.3:g=1.5,"
@@ -261,35 +352,12 @@ jobs:
                           "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(eq_rvc)
                       ], check=True)
 
-                      orig_dur = get_dur(orig_w)
-                      rvc_dur = get_dur(eq_rvc)
-                      sync_f = ""
-                      if orig_dur > 0 and rvc_dur > 0 and abs(rvc_dur - orig_dur) > 0.015:
-                          st_ratio = rvc_dur / orig_dur
-                          if 0.90 <= st_ratio <= 1.10:
-                              sync_f = f"atempo={st_ratio:.6f},"
+                      blend_char_by_char(orig_w, eq_rvc, mix_w)
 
-                      tempo_post_f = f",atempo={post_tempo:.3f}" if abs(post_tempo - 1.0) > 0.005 else ""
-                      if mix_mode == "hi15":
-                          fc = (
-                              f"[0:a]highpass=f=3800,lowpass=f=14500,aresample=48000[orig_hi];"
-                              f"[1:a]{sync_f}aresample=48000[rvc];"
-                              f"[orig_hi][rvc]amix=inputs=2:duration=first:weights=0.15 0.85:normalize=0,"
-                              f"alimiter=limit=0.95{tempo_post_f},"
-                              f"afade=t=in:st=0:d=0.020,apad=pad_dur=0.38[out]"
-                          )
-                      else:
-                          fc = (
-                              f"[0:a]aresample=48000[orig];"
-                              f"[1:a]{sync_f}aresample=48000[rvc];"
-                              f"[orig][rvc]amix=inputs=2:duration=first:weights=0.20 0.80:normalize=0,"
-                              f"alimiter=limit=0.95{tempo_post_f},"
-                              f"afade=t=in:st=0:d=0.020,apad=pad_dur=0.38[out]"
-                          )
+                      tempo_post_f = f"atempo={post_tempo:.3f}," if abs(post_tempo - 1.0) > 0.005 else ""
                       subprocess.run([
-                          "ffmpeg", "-y", "-loglevel", "error",
-                          "-i", str(orig_w), "-i", str(eq_rvc),
-                          "-filter_complex", fc, "-map", "[out]",
+                          "ffmpeg", "-y", "-loglevel", "error", "-i", str(mix_w),
+                          "-af", f"{tempo_post_f}afade=t=in:st=0:d=0.020,apad=pad_dur=0.38",
                           "-ar", "44100", "-ac", "1", "-c:a", "pcm_s16le", str(fin_w)
                       ], check=True)
                       segs.append(fin_w)
