@@ -27,7 +27,8 @@
     "anbiya_21_68",
     "waqiah_56_41",
     "qasas_28_78",
-    "kahf_18_94"
+    "kahf_18_94",
+    "mursalat_77_29"
   ],
   "used_passages_hawqala": [
     "fil_105_1",
@@ -77,13 +78,13 @@
     "BAACAgQAAyEGAAMBWIzFhwACBM1rLktxvvWfgm5Um9sUgWD7P0LqDgACNiAAAmlscFEomc3hqBj31D0E",
     "BAACAgQAAyEGAAMBWIzFhwACBM5rLkt7WcGlwYdGr5ypGlB0IJEwbgACOCAAAmlscFF0_yu6_CqLPD0E",
     "BAACAgQAAyEGAAMBWIzFhwACBMxrLktd1yfziY--gE2_HEo4rQkhZQACNSAAAmlscFGtK9ufOhjLhT0E",
-    "BAACAgQAAyEGAAMBWIzFhwACBHVrLD9ndMzLfmQ4iaidgHNM-3lXBQACUSQAApqZYFGBvD5-G1L5Zz0E",
-    "BAACAgQAAyEGAAMBWIzFhwACBIprLXxWYHaDxKoPueDNgfS5G64cPwACMyQAAmlsaFHm3t-NuMVasz0E",
     "BAACAgQAAyEGAAMBWIzFhwACBM9rLkvoNp7-96wJ1vuz74dJvHtdUQACOiAAAmlscFGzKurlvd6OOD0E",
-    "BAACAgQAAyEGAAMBWIzFhwACBN9rLmd4zfH8tYESEfw_WN500mQAAV8AAncgAAJpbHBRu3DNCt3vSCA9BA"
+    "BAACAgQAAyEGAAMBWIzFhwACBN9rLmd4zfH8tYESEfw_WN500mQAAV8AAncgAAJpbHBRu3DNCt3vSCA9BA",
+    "BAACAgQAAyEGAAMBWIzFhwACBJFrLX78eC0gKejUnBCKtiS-rEIizgACQiQAAmlsaFHr32AKMtbIoD0E",
+    "BAACAgQAAyEGAAMBWIzFhwACBU9rN173n6gBoFCU4kDLEWRD4LPDcwAC-yAAAmNMuFF_2CNbtuiaNj0E",
+    "BAACAgQAAyEGAAMBWIzFhwACBUhrNuhyBvRr_ZXjeZAnt0cr9ZJPrQACzCAAAmNMuFEVWLFgAyhe8T0E"
   ],
   "used_hashes": [
-    "b79e0d4ba1487d122a0bbaa9d17da29b",
     "f8cf35d93a3cf81113daa6a84c46199a",
     "0bbddc56036ccaca0e4786d04455adde",
     "0bd0baaaab9270a7767e08dc2148b992",
@@ -130,7 +131,8 @@
     "e456eff9f0fb708083d1dded34444421",
     "00f39c63a8b0a1ad312b3996a3b184e3",
     "7166213a3c9e3805321d13f34025310c",
-    "d2302ea3942da51b53f312f334f4378f"
+    "d2302ea3942da51b53f312f334f4378f",
+    "a93b6283f139287bc77a8a7e34589850"
   ],
   "history": [
     {
@@ -684,6 +686,16 @@
       "reciter": "abdulbasit",
       "clips_count": 7,
       "duration": 55.4
+    },
+    {
+      "date": "2027-01-01 09:05",
+      "variant": "malak",
+      "passage_id": "mursalat_77_29",
+      "surah": 77,
+      "ayahs": "29-40",
+      "reciter": "muaiqly",
+      "clips_count": 11,
+      "duration": 57.1
     }
   ]
 }
