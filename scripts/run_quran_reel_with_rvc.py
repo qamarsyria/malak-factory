@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""scripts/run_quran_reel_with_rvc.py — تطبيق إعداد A4 الفائز حرفياً:
-- g_orus (أو algieba/charon) بنسبة 70% / 30% مع محاذاة زمنية دقيقة (Cross-Correlation 0ms) وتساوي RMS.
-- pitch=0 + index_rate=0.00 + protect=0.50 + rms_mix=0.10 + filter_radius=3.
-- بدون loudnorm مزدوج أو صدى 55ms — تلاشي حريري 0.20ث + وقفة 0.55ث.
-"""
+"""scripts/run_quran_reel_with_rvc.py — إعداد A4 الفائز (g_charon 80/20 + محاذاة 0ms) مع تنعيم كامل لبدايات ونهايات الآيات."""
 import inspect
 import json
 import os
@@ -125,9 +121,10 @@ def _patched_match_istiadha(isti_wav: Path, first_ayah_wav: Path, force_pitch_ma
 
 
 def _trim_gentle_edges(in_audio: Path, out_wav: Path):
+    """قص لطيف للغاية (-68dB بداية و -72dB نهاية) يحافظ على نفس أول حرف وآخر مد."""
     _patched_run(
         ["ffmpeg", "-y", "-loglevel", "error", "-i", str(in_audio),
-         "-af", "silenceremove=start_periods=1:start_duration=0.01:start_threshold=-65dB,areverse,silenceremove=start_periods=1:start_duration=0.02:start_threshold=-72dB,areverse,highpass=f=65,lowpass=f=15000",
+         "-af", "silenceremove=start_periods=1:start_duration=0.01:start_threshold=-68dB,areverse,silenceremove=start_periods=1:start_duration=0.02:start_threshold=-72dB,areverse,highpass=f=65,lowpass=f=15000",
          "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(out_wav)],
         60,
     )
@@ -156,9 +153,9 @@ def _patched_prepare_ayahs(surah: int, start_ay: int, max_end: int, rec_k: str, 
     isti_dry = work_dir / f"{tag}_isti_dry.wav"
     isti_wav = work_dir / f"{tag}_isti.wav"
     isti_s = work_dir / f"{tag}_isti_s.wav"
-    if isti_wav.exists() and isti_dry.exists() and isti_wav.stat().st_size > 20000 and isti_wav.with_suffix(".isti_ok").exists():
+    if isti_wav.exists() and isti_dry.exists() and isti_wav.stat().st_size > 20000 and isti_wav.with_suffix(".isti_s2_ok").exists():
         seg_d = dqr._get_dur(isti_wav)
-        segs.append({"ayah": 0, "is_istiadha": True, "raw_text": dqr.ISTIADHA_TEXT_AR, "start": 0.0, "end": max(1.0, seg_d - 0.35), "dur": seg_d, "wav": isti_wav, "dry_wav": isti_dry, "theme": "cosmos"})
+        segs.append({"ayah": 0, "is_istiadha": True, "raw_text": dqr.ISTIADHA_TEXT_AR, "start": 0.0, "end": max(1.0, seg_d - 0.25), "dur": seg_d, "wav": isti_wav, "dry_wav": isti_dry, "theme": "cosmos"})
         cur_t += seg_d
         print(f"   ♻️ [{tag}] استرجاع الاستعاذة من الكاش ({seg_d:.2f}ث)", flush=True)
     else:
@@ -169,18 +166,19 @@ def _patched_prepare_ayahs(surah: int, start_ay: int, max_end: int, rec_k: str, 
             if first_wc.exists():
                 _patched_match_istiadha(isti_dry, first_wc, force_pitch_match=False)
             id_dur = dqr._get_dur(isti_dry)
-            fd_i = min(0.20, max(0.08, id_dur * 0.08))
+            fd_i = min(0.26, max(0.10, id_dur * 0.09))
+            fade_st_i = max(0.0, (id_dur + 0.07) - fd_i)
             _patched_run(
                 ["ffmpeg", "-y", "-loglevel", "error", "-i", str(isti_dry),
-                 "-af", f"afade=t=in:st=0:d=0.025:curve=qsin,afade=t=out:st={max(0.0, id_dur - fd_i):.3f}:d={fd_i:.3f}:curve=qsin,apad=pad_dur=0.55",
+                 "-af", f"adelay=70,afade=t=in:st=0:d=0.085:curve=hsin,afade=t=out:st={fade_st_i:.3f}:d={fd_i:.3f}:curve=hsin,apad=pad_dur=0.36",
                  "-ar", "44100", str(isti_s)],
                 30,
             )
             isti_wav.unlink(missing_ok=True)
             isti_s.rename(isti_wav)
-            isti_wav.with_suffix(".isti_ok").write_text("1", encoding="utf-8")
+            isti_wav.with_suffix(".isti_s2_ok").write_text("1", encoding="utf-8")
             seg_d = dqr._get_dur(isti_wav)
-            segs.append({"ayah": 0, "is_istiadha": True, "raw_text": dqr.ISTIADHA_TEXT_AR, "start": 0.0, "end": id_dur + 0.22, "dur": seg_d, "wav": isti_wav, "dry_wav": isti_dry, "theme": "cosmos"})
+            segs.append({"ayah": 0, "is_istiadha": True, "raw_text": dqr.ISTIADHA_TEXT_AR, "start": 0.0, "end": id_dur + 0.18, "dur": seg_d, "wav": isti_wav, "dry_wav": isti_dry, "theme": "cosmos"})
             cur_t += seg_d
             print(f"   🤲 [{tag}] استعاذة {'موحدة صافية' if is_unified else 'القارئ'} ({id_dur:.1f}ث)", flush=True)
         else:
@@ -198,7 +196,7 @@ def _patched_prepare_ayahs(surah: int, start_ay: int, max_end: int, rec_k: str, 
         dry_wc = work_dir / f"{tag}_{surah}_{ay}_dry.wav"
         wc = work_dir / f"{tag}_{surah}_{ay}.wav"
         ws = work_dir / f"{tag}_{surah}_{ay}_s.wav"
-        done_marker = wc.with_suffix(".ayah_ok")
+        done_marker = wc.with_suffix(".ayah_s2_ok")
 
         if wc.exists() and dry_wc.exists() and wc.stat().st_size > 20000 and done_marker.exists():
             seg_dur = dqr._get_dur(wc)
@@ -206,7 +204,7 @@ def _patched_prepare_ayahs(surah: int, start_ay: int, max_end: int, rec_k: str, 
             if not forced_ayah_nums and ayah_only_count > 0 and cur_t >= min_acc and ((cur_t + seg_dur) > max_cap or abs(tdur - cur_t) <= abs(tdur - (cur_t + seg_dur))):
                 break
             txt = dqr._fetch_ayah_text(surah, ay)
-            segs.append({"ayah": ay, "is_istiadha": False, "raw_text": txt, "start": cur_t, "end": cur_t + speech_dur + 0.30, "dur": seg_dur, "wav": wc, "dry_wav": dry_wc, "theme": dqr._classify_theme(txt, def_th)})
+            segs.append({"ayah": ay, "is_istiadha": False, "raw_text": txt, "start": cur_t, "end": cur_t + speech_dur + 0.25, "dur": seg_dur, "wav": wc, "dry_wav": dry_wc, "theme": dqr._classify_theme(txt, def_th)})
             cur_t += seg_dur
             ayah_only_count += 1
             print(f"   ♻️ [{tag}] الآية {surah}:{ay} من الكاش ({seg_dur:.2f}ث)", flush=True)
@@ -229,15 +227,16 @@ def _patched_prepare_ayahs(surah: int, start_ay: int, max_end: int, rec_k: str, 
 
         _trim_gentle_edges(mp3, dry_wc)
         speech_dur = dqr._get_dur(dry_wc)
-        if not forced_ayah_nums and ayah_only_count > 0 and cur_t >= min_acc and ((cur_t + speech_dur + 0.55) > max_cap or abs(tdur - cur_t) <= abs(tdur - (cur_t + speech_dur + 0.55))):
+        if not forced_ayah_nums and ayah_only_count > 0 and cur_t >= min_acc and ((cur_t + speech_dur + 0.43) > max_cap or abs(tdur - cur_t) <= abs(tdur - (cur_t + speech_dur + 0.43))):
             dry_wc.unlink(missing_ok=True)
             mp3.unlink(missing_ok=True)
             break
 
-        fd_out = min(0.20, max(0.08, speech_dur * 0.08))
+        fd_out = min(0.26, max(0.10, speech_dur * 0.09))
+        fade_st = max(0.0, (speech_dur + 0.07) - fd_out)
         _patched_run(
             ["ffmpeg", "-y", "-loglevel", "error", "-i", str(dry_wc),
-             "-af", f"afade=t=in:st=0:d=0.025:curve=qsin,afade=t=out:st={max(0.0, speech_dur - fd_out):.3f}:d={fd_out:.3f}:curve=qsin,apad=pad_dur=0.55",
+             "-af", f"adelay=70,afade=t=in:st=0:d=0.085:curve=hsin,afade=t=out:st={fade_st:.3f}:d={fd_out:.3f}:curve=hsin,apad=pad_dur=0.36",
              "-ar", "44100", str(ws)],
             30,
         )
@@ -246,7 +245,7 @@ def _patched_prepare_ayahs(surah: int, start_ay: int, max_end: int, rec_k: str, 
         done_marker.write_text("1", encoding="utf-8")
         seg_dur = dqr._get_dur(wc)
         txt = dqr._fetch_ayah_text(surah, ay)
-        segs.append({"ayah": ay, "is_istiadha": False, "raw_text": txt, "start": cur_t, "end": cur_t + speech_dur + 0.30, "dur": seg_dur, "wav": wc, "dry_wav": dry_wc, "theme": dqr._classify_theme(txt, def_th)})
+        segs.append({"ayah": ay, "is_istiadha": False, "raw_text": txt, "start": cur_t, "end": cur_t + speech_dur + 0.25, "dur": seg_dur, "wav": wc, "dry_wav": dry_wc, "theme": dqr._classify_theme(txt, def_th)})
         cur_t += seg_dur
         ayah_only_count += 1
         print(f"   📖 [{tag}] الآية {surah}:{ay} (تلاوة={speech_dur:.2f}ث | مع وقفة={seg_dur:.2f}ث)", flush=True)
@@ -356,16 +355,16 @@ def _get_cli_preset() -> str:
 
 
 def _resolve_gemini_voice(rvc_dir: Path) -> tuple[str, str, str, str]:
-    req = os.getenv("RVC_VOICE", "orus").strip().lower().removeprefix("g_")
+    req = os.getenv("RVC_VOICE", "charon").strip().lower().removeprefix("g_")
     if req not in ("charon", "algieba", "orus"):
         preset = _get_cli_preset()
         if preset in _PRESET_TO_VOICE:
             req = _PRESET_TO_VOICE[preset]
         else:
             run_num = int(os.getenv("GITHUB_RUN_NUMBER", "0") or 0)
-            req = ("orus", "algieba", "charon")[run_num % 3]
+            req = ("charon", "orus", "algieba")[run_num % 3]
 
-    order = [req] + [v for v in ("orus", "algieba", "charon") if v != req]
+    order = [req] + [v for v in ("charon", "orus", "algieba") if v != req]
     for v in order:
         model_fname = f"g_{v}.pth"
         model_rel = f"assets/weights/{model_fname}"
@@ -546,7 +545,6 @@ def _run_rvc_for_segment_audio(
 
 
 def _align_and_match_rms(orig_w: Path, rvc_w: Path, aligned_rvc_out: Path, matched_orig_out: Path):
-    """نفس دالة A4 الفائزة: محاذاة عينة-لعينة عبر Cross-Correlation (0ms) + تساوي شدة RMS."""
     import numpy as np
     import soundfile as sf
     from scipy import signal
@@ -594,13 +592,12 @@ def _align_and_match_rms(orig_w: Path, rvc_w: Path, aligned_rvc_out: Path, match
 
 
 def _convert_segs_individually(segs: list[dict]):
-    """تطبيق إعداد A4 الفائز على كل آية منفردة (بدون loudnorm داخلي ولا صدى 55ms)."""
     rvc_dir = _REPO_ROOT / "rvc"
     voice_key, model_fname, _, index_rel = _resolve_gemini_voice(rvc_dir)
     if not model_fname:
         raise RuntimeError(f"❌ لم يتم العثور على أي من البصمات الثلاث في {rvc_dir / 'assets/weights'}")
 
-    rvc_ratio = max(0.0, min(1.0, float(os.getenv("RVC_CLEAN_RATIO", "0.70"))))
+    rvc_ratio = max(0.0, min(1.0, float(os.getenv("RVC_CLEAN_RATIO", "0.80"))))
     orig_ratio = round(1.0 - rvc_ratio, 4)
     index_rate = max(0.0, min(1.0, float(os.getenv("RVC_INDEX_RATE", "0.00"))))
     protect = max(0.0, min(0.50, float(os.getenv("RVC_PROTECT", "0.50"))))
@@ -608,7 +605,7 @@ def _convert_segs_individually(segs: list[dict]):
     chosen_pitch = max(-12, min(12, int(os.getenv("RVC_MY_PITCH", "0"))))
 
     print(
-        f"🎙️✨ تطبيق إعداد A4 ({model_fname} | ratio={int(rvc_ratio*100)}/{int(orig_ratio*100)} | pitch={chosen_pitch:+d} | idx={index_rate:.2f} | prot={protect:.2f} | rms={rms_mix:.2f})...",
+        f"🎙️✨ تطبيق A4 المنعّم ({model_fname} | ratio={int(rvc_ratio*100)}/{int(orig_ratio*100)} | pitch={chosen_pitch:+d})...",
         flush=True,
     )
 
@@ -617,7 +614,7 @@ def _convert_segs_individually(segs: list[dict]):
         dry_src = Path(seg.get("dry_wav") or wav_p)
         if not dry_src.exists() or dry_src.stat().st_size < 10000:
             continue
-        rvc_marker = wav_p.with_suffix(f".rvc_a4_{voice_key}_r{int(rvc_ratio*100)}.done")
+        rvc_marker = wav_p.with_suffix(f".rvc_s2_{voice_key}_r{int(rvc_ratio*100)}.done")
         if rvc_marker.exists() and wav_p.exists():
             print(f"   ♻️ تخطي آية {seg['ayah']} (محوّلة مسبقاً في الكاش)", flush=True)
             continue
@@ -649,15 +646,15 @@ def _convert_segs_individually(segs: list[dict]):
 
             _align_and_match_rms(pre_48k, raw_rvc, al_rvc, ma_orig)
             eff_dur = dqr._get_dur(al_rvc)
-            fd_out = min(0.20, max(0.08, eff_dur * 0.08))
-            fade_st = max(0.0, eff_dur - fd_out)
+            fd_out = min(0.26, max(0.10, eff_dur * 0.09))
+            fade_st = max(0.0, (eff_dur + 0.07) - fd_out)
 
             if orig_ratio > 0.005:
                 fc_mix = (
                     f"[0:a]aresample=48000[o];[1:a]aresample=48000[r];"
                     f"[o][r]amix=inputs=2:duration=first:weights={orig_ratio:.2f} {rvc_ratio:.2f}:normalize=0,"
-                    f"highpass=f=70,lowpass=f=14500,"
-                    f"afade=t=in:st=0:d=0.025:curve=qsin,afade=t=out:st={fade_st:.3f}:d={fd_out:.3f}:curve=qsin,"
+                    f"highpass=f=70,lowpass=f=14500,adelay=70,"
+                    f"afade=t=in:st=0:d=0.085:curve=hsin,afade=t=out:st={fade_st:.3f}:d={fd_out:.3f}:curve=hsin,"
                     f"apad,atrim=0:{orig_seg_dur:.3f},aresample=44100[out]"
                 )
                 _patched_run(
@@ -668,7 +665,7 @@ def _convert_segs_individually(segs: list[dict]):
             else:
                 _patched_run(
                     ["ffmpeg", "-y", "-loglevel", "error", "-i", str(al_rvc),
-                     "-af", f"highpass=f=70,lowpass=f=14500,afade=t=in:st=0:d=0.025:curve=qsin,afade=t=out:st={fade_st:.3f}:d={fd_out:.3f}:curve=qsin,apad,atrim=0:{orig_seg_dur:.3f},aresample=44100",
+                     "-af", f"highpass=f=70,lowpass=f=14500,adelay=70,afade=t=in:st=0:d=0.085:curve=hsin,afade=t=out:st={fade_st:.3f}:d={fd_out:.3f}:curve=hsin,apad,atrim=0:{orig_seg_dur:.3f},aresample=44100",
                      "-ac", "1", "-c:a", "pcm_s16le", str(final_seg)],
                     60,
                 )
@@ -679,14 +676,14 @@ def _convert_segs_individually(segs: list[dict]):
             wav_p.unlink(missing_ok=True)
             final_seg.rename(wav_p)
             rvc_marker.write_text("1", encoding="utf-8")
-            print(f"   ✅🎙️ تم تحويل آية {seg['ayah']} بإعداد A4 ({model_fname} | {orig_seg_dur:.2f}ث)", flush=True)
+            print(f"   ✅🎙️ تم تحويل آية {seg['ayah']} بتنعيم كامل ({model_fname} | {orig_seg_dur:.2f}ث)", flush=True)
         finally:
             _ORIG_RMTREE(tmp_dir, ignore_errors=True)
 
 
 def _apply_spatial_mosque_to_rec(rec_wav: Path):
-    """نترك صوت A4 نقياً كما هو إذا كانت RVC_MOSQUE_REVERB=0 (ولا نضيف صدى 55ms أبداً)."""
-    mosque_reverb = max(0.0, min(0.25, float(os.getenv("RVC_MOSQUE_REVERB", "0.00"))))
+    """ذيل قاعة دافئ بعيد المدى (150|310|500ms بنسبة 0.08) يربط وقفة 0.36ث بسلاسة تامة بلا بحة معدنية."""
+    mosque_reverb = max(0.0, min(0.20, float(os.getenv("RVC_MOSQUE_REVERB", "0.08"))))
     if mosque_reverb <= 0.01 or not rec_wav.exists() or rec_wav.stat().st_size < 10000:
         return
     orig_dur = dqr._get_dur(rec_wav)
@@ -696,8 +693,8 @@ def _apply_spatial_mosque_to_rec(rec_wav: Path):
         fc_spatial = (
             "[0:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=mono,asplit=3[c_in][rl_in][rr_in];"
             "[c_in]aformat=channel_layouts=stereo[dry_center];"
-            "[rl_in]aformat=channel_layouts=mono,highpass=f=220,lowpass=f=2600,aecho=0.90:0.90:110|240:0.12|0.06,aformat=channel_layouts=mono[rev_l];"
-            "[rr_in]aformat=channel_layouts=mono,highpass=f=220,lowpass=f=2600,aecho=0.90:0.90:125|265:0.12|0.06,aformat=channel_layouts=mono[rev_r];"
+            "[rl_in]aformat=channel_layouts=mono,highpass=f=220,lowpass=f=2400,aecho=0.90:0.90:150|310|500:0.45|0.25|0.12,aformat=channel_layouts=mono[rev_l];"
+            "[rr_in]aformat=channel_layouts=mono,highpass=f=220,lowpass=f=2400,aecho=0.90:0.90:175|345|540:0.45|0.25|0.12,aformat=channel_layouts=mono[rev_r];"
             "[rev_l][rev_r]join=inputs=2:channel_layout=stereo[rev_mosque];"
             f"[dry_center][rev_mosque]amix=inputs=2:duration=first:weights=1.0 {mosque_reverb:.2f}:normalize=0,"
             f"alimiter=limit=0.95,apad,atrim=0:{orig_dur:.3f},aresample=44100,aformat=channel_layouts=stereo[out]"
@@ -710,6 +707,7 @@ def _apply_spatial_mosque_to_rec(rec_wav: Path):
         if final_44k.exists() and final_44k.stat().st_size > 20000:
             rec_wav.unlink(missing_ok=True)
             final_44k.rename(rec_wav)
+            print(f"✅ تم ربط الآيات بذيل قاعة ناعم ({mosque_reverb:.2f})", flush=True)
     finally:
         _ORIG_RMTREE(tmp_dir, ignore_errors=True)
 
