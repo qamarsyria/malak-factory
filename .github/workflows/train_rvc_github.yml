@@ -1,10 +1,30 @@
-name: "🎧 مقارنة البصمات الجديدة على الحصري (1.15x بلا قص)"
+name: "🎧 اختبار g_orus على سورة ق 19-21 (علاج العين والمد)"
 
 on:
   workflow_dispatch:
+    inputs:
+      reciter:
+        description: "القارئ للتجربة"
+        required: true
+        default: "Yasser_Ad-Dussary_128kbps"
+        type: choice
+        options:
+          - Yasser_Ad-Dussary_128kbps
+          - Nasser_Alqatami_128kbps
+          - both
+      surah:
+        description: "رقم السورة (50 = سورة ق)"
+        required: true
+        default: "50"
+        type: string
+      ayahs:
+        description: "الآيات (19-21 = وجاءت سكرة الموت إلى سائق وشهيد)"
+        required: true
+        default: "19-21"
+        type: string
 
 jobs:
-  diag_new_voices:
+  diag_orus_qaf:
     runs-on: ubuntu-22.04
     timeout-minutes: 25
     steps:
@@ -39,7 +59,7 @@ jobs:
             bitarray regex tqdm sacrebleu cython
           pip install -q --no-deps fairseq==0.12.2
 
-      - name: "🎙️ تجهيز RVC (2.2.231006) وكل البصمات والـ index"
+      - name: "🎙️ تجهيز RVC (2.2.231006) وبصمة g_orus + index"
         env:
           GITHUB_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
         run: |
@@ -87,94 +107,68 @@ jobs:
               headers["Authorization"] = f"Bearer {token}"
 
           targets = {
-              "v5.0-gemini-rvc": {
-                  "g_algieba.pth": Path("rvc/assets/weights/g_algieba.pth"),
-                  "g_algieba.index": Path("rvc/g_algieba.index"),
-                  "g_orus.pth": Path("rvc/assets/weights/g_orus.pth"),
-                  "g_orus.index": Path("rvc/g_orus.index"),
-                  "g_charon.pth": Path("rvc/assets/weights/g_charon.pth"),
-                  "g_charon.index": Path("rvc/g_charon.index"),
-              },
-              "v4.0-clean": {
-                  "my_clean_voice.pth": Path("rvc/assets/weights/clean.pth"),
-                  "added_my_clean_voice.index": Path("rvc/clean.index"),
-              },
+              "g_orus.pth": Path("rvc/assets/weights/g_orus.pth"),
+              "g_orus.index": Path("rvc/g_orus.index"),
           }
-          for tag, files in targets.items():
-              r = requests.get(f"https://api.github.com/repos/{repo}/releases/tags/{tag}", headers=headers, timeout=30)
-              if r.status_code == 200:
-                  for asset in r.json().get("assets", []):
-                      nm = asset.get("name", "")
-                      dst = files.get(nm)
-                      if dst is None and tag == "v4.0-clean":
-                          if nm.endswith(".pth"): dst = Path("rvc/assets/weights/clean.pth")
-                          elif nm.endswith(".index"): dst = Path("rvc/clean.index")
-                      if dst is not None and (not dst.exists() or dst.stat().st_size < 1000):
-                          dl = requests.get(asset["url"], headers={**headers, "Accept": "application/octet-stream"}, timeout=180)
-                          if dl.status_code == 200 and len(dl.content) > 1000:
-                              dst.write_bytes(dl.content)
-                              print(f"✅ {tag}/{nm}")
-              for nm, dst in files.items():
-                  if not dst.exists() or dst.stat().st_size < 1000:
-                      dl = requests.get(f"https://github.com/{repo}/releases/download/{tag}/{nm}", headers={"Authorization": f"Bearer {token}"} if token else {}, timeout=180)
+          r = requests.get(f"https://api.github.com/repos/{repo}/releases/tags/v5.0-gemini-rvc", headers=headers, timeout=30)
+          if r.status_code == 200:
+              for asset in r.json().get("assets", []):
+                  nm = asset.get("name", "")
+                  dst = targets.get(nm)
+                  if dst is not None and (not dst.exists() or dst.stat().st_size < 1000):
+                      dl = requests.get(asset["url"], headers={**headers, "Accept": "application/octet-stream"}, timeout=180)
                       if dl.status_code == 200 and len(dl.content) > 1000:
                           dst.write_bytes(dl.content)
-                          print(f"✅ direct {tag}/{nm}")
+                          print(f"✅ {nm}")
+          for nm, dst in targets.items():
+              if not dst.exists() or dst.stat().st_size < 1000:
+                  dl = requests.get(f"https://github.com/{repo}/releases/download/v5.0-gemini-rvc/{nm}", headers={"Authorization": f"Bearer {token}"} if token else {}, timeout=180)
+                  if dl.status_code == 200 and len(dl.content) > 1000:
+                      dst.write_bytes(dl.content)
+                      print(f"✅ direct {nm}")
           PY_DL
 
-      - name: "🧪 توليد V1..V4 وإرسالها لتلجرام"
+      - name: "🧪 توليد O1..O5 على ق 19-21 وإرسالها لتلجرام"
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TELEGRAM_REPORT_CHAT_ID: ${{ secrets.TELEGRAM_REPORT_CHAT_ID }}
           TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD: "1"
+          TEST_RECITER: ${{ inputs.reciter || 'Yasser_Ad-Dussary_128kbps' }}
+          TEST_SURAH: ${{ inputs.surah || '50' }}
+          TEST_AYAHS: ${{ inputs.ayahs || '19-21' }}
         run: |
           python -u - <<'PY_TEST'
           import inspect, os, subprocess, sys
           from pathlib import Path
-          import numpy as np
-          import parselmouth
           import requests, soundfile as sf
-          from scipy import signal
 
           RVC_DIR = Path("rvc").resolve()
           WORK = Path("diag_work")
           WORK.mkdir(exist_ok=True)
 
+          surah = int((os.getenv("TEST_SURAH", "50") or "50").strip())
+          ayah_spec = (os.getenv("TEST_AYAHS", "19-21") or "19-21").strip()
+          if "-" in ayah_spec:
+              a1, a2 = [int(x.strip()) for x in ayah_spec.split("-", 1)]
+              ayah_list = list(range(min(a1, a2), max(a1, a2) + 1))
+          else:
+              ayah_list = [int(x.strip()) for x in ayah_spec.split(",") if x.strip().isdigit()]
+
+          rec_in = os.getenv("TEST_RECITER", "Yasser_Ad-Dussary_128kbps").strip()
+          reciters = (
+              [("Yasser_Ad-Dussary_128kbps", "الدوسري"), ("Nasser_Alqatami_128kbps", "القطامي")]
+              if rec_in == "both"
+              else [(rec_in, "الدوسري" if "Dussary" in rec_in else "القطامي")]
+          )
+
           def get_dur(p: Path) -> float:
-              out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(p)], capture_output=True, text=True).stdout
+              out = subprocess.run(
+                  ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                   "-of", "default=noprint_wrappers=1:nokey=1", str(p)],
+                  capture_output=True, text=True,
+              ).stdout
               return float(out.strip() or 1.0)
-
-          # تحميل الحصري (الواقعة 10-13) مرة واحدة بدون silenceremove
-          raw_base = []
-          for ay in (10, 11, 12, 13):
-              mp3 = WORK / f"0560{ay}.mp3"
-              wav = WORK / f"0560{ay}_115.wav"
-              r = requests.get(f"https://everyayah.com/data/Husary_128kbps/0560{ay}.mp3", timeout=20)
-              r.raise_for_status()
-              mp3.write_bytes(r.content)
-              subprocess.run([
-                  "ffmpeg", "-y", "-loglevel", "error", "-i", str(mp3),
-                  "-af", "atempo=1.150,highpass=f=65,lowpass=f=15000",
-                  "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(wav)
-              ], check=True)
-              raw_base.append((ay, wav))
-
-          def shift_wavs(semitones: float, tag: str):
-              out = []
-              for ay, base_w in raw_base:
-                  dst = WORK / f"{tag}_{ay}.wav"
-                  tmp = WORK / f"{tag}_{ay}_pm.wav"
-                  snd = parselmouth.Sound(str(base_w))
-                  manip = parselmouth.praat.call(snd, "To Manipulation", 0.01, 75, 400)
-                  pt = parselmouth.praat.call(manip, "Extract pitch tier")
-                  parselmouth.praat.call(pt, "Multiply frequencies", snd.xmin, snd.xmax, 2.0 ** (semitones / 12.0))
-                  parselmouth.praat.call([pt, manip], "Replace pitch tier")
-                  sh = parselmouth.praat.call(manip, "Get resynthesis (overlap-add)")
-                  sh.save(str(tmp), "WAV")
-                  subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(tmp), "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(dst)], check=True)
-                  out.append((ay, dst))
-              return out
 
           os.environ["weight_root"] = str(RVC_DIR / "assets" / "weights")
           os.environ["index_root"] = str(RVC_DIR)
@@ -187,25 +181,29 @@ jobs:
           from configs.config import Config
           from infer.modules.vc.modules import VC
           cfg = Config()
+          vc = VC(cfg)
+          vc.get_vc("g_orus.pth")
           os.chdir(orig_cwd)
 
-          vc_cache = {}
-          def convert_rvc(model_fname: str, idx_fname: str, idx_rate: float, in_wav: Path, out_wav: Path):
-              if model_fname not in vc_cache:
-                  os.chdir(str(RVC_DIR))
-                  vc = VC(cfg)
-                  vc.get_vc(model_fname)
-                  os.chdir(orig_cwd)
-                  vc_cache[model_fname] = vc
-              vc = vc_cache[model_fname]
-              idx_abs = str((RVC_DIR / idx_fname).resolve()) if (idx_fname and idx_rate > 0.0 and (RVC_DIR / idx_fname).exists()) else ""
+          def convert_rvc(pitch: int, rms_mix: float, idx_rate: float, in_wav: Path, out_wav: Path):
+              idx_abs = str((RVC_DIR / "g_orus.index").resolve()) if (idx_rate > 0.0 and (RVC_DIR / "g_orus.index").exists()) else ""
               sig = inspect.signature(vc.vc_single)
               vals = {
-                  "sid": 0, "input_audio_path": str(in_wav.resolve()), "input_audio": str(in_wav.resolve()),
-                  "f0_up_key": 0, "pitch": 0, "f0_file": None, "f0_method": "rmvpe",
-                  "file_index": idx_abs, "file_index2": idx_abs, "index_rate": float(idx_rate if idx_abs else 0.0),
-                  "filter_radius": 3, "resample_sr": 0, "tgt_sr": 0,
-                  "rms_mix_rate": 0.12, "protect": 0.50,
+                  "sid": 0,
+                  "input_audio_path": str(in_wav.resolve()),
+                  "input_audio": str(in_wav.resolve()),
+                  "f0_up_key": int(pitch),
+                  "pitch": int(pitch),
+                  "f0_file": None,
+                  "f0_method": "rmvpe",
+                  "file_index": idx_abs,
+                  "file_index2": idx_abs,
+                  "index_rate": float(idx_rate if idx_abs else 0.0),
+                  "filter_radius": 3,
+                  "resample_sr": 0,
+                  "tgt_sr": 0,
+                  "rms_mix_rate": float(rms_mix),
+                  "protect": 0.50,
               }
               kw = {k: vals[k] for k in sig.parameters if k in vals}
               os.chdir(str(RVC_DIR))
@@ -213,78 +211,105 @@ jobs:
               os.chdir(orig_cwd)
               sf.write(str(out_wav.resolve()), opt[1], int(opt[0]))
 
-          def align_and_match(orig_w: Path, rvc_w: Path, al_rvc: Path, ma_orig: Path):
-              rvc_48 = rvc_w.with_suffix(".48k.wav")
-              subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(rvc_w), "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(rvc_48)], check=True)
-              x_o, _ = sf.read(str(orig_w), dtype="float32")
-              x_r, _ = sf.read(str(rvc_48), dtype="float32")
-              if abs(len(x_r) - len(x_o)) > 100:
-                  idx = np.linspace(0, len(x_r) - 1, len(x_o))
-                  x_r = np.interp(idx, np.arange(len(x_r)), x_r).astype(np.float32)
-              n_cmp = min(len(x_o), len(x_r), 48000 * 4)
-              corr = signal.correlate(np.abs(x_r[:n_cmp]) - np.abs(x_r[:n_cmp]).mean(), np.abs(x_o[:n_cmp]) - np.abs(x_o[:n_cmp]).mean(), mode="full")
-              lag = max(-2400, min(2400, int(np.argmax(corr) - (n_cmp - 1))))
-              if lag > 0: x_r = np.pad(x_r[lag:], (0, lag))
-              elif lag < 0: x_r = np.pad(x_r, (-lag, 0))[:len(x_o)]
-              n_min = min(len(x_o), len(x_r))
-              x_r, x_o = x_r[:n_min], x_o[:n_min]
-              gain = (float(np.sqrt(np.mean(x_r**2))) + 1e-8) / (float(np.sqrt(np.mean(x_o**2))) + 1e-8)
-              sf.write(str(al_rvc), x_r, 48000)
-              sf.write(str(ma_orig), np.clip(x_o * gain, -0.98, 0.98), 48000)
-
+          # (id, pitch, rms_mix, index_rate, mix_mode, post_tempo, title)
           CASES = [
-              ("V1_clean_v4_100", "clean.pth",     "clean.index",     0.35, +2.5, 1.00, "V1: v4.0-clean العربي (1.15x و +2.5 طبقة | idx=0.35)"),
-              ("V2_algieba_85",   "g_algieba.pth", "g_algieba.index", 0.18, +2.0, 0.85, "V2: g_algieba (1.15x و +2.0 طبقة | idx=0.18)"),
-              ("V3_orus_85",      "g_orus.pth",    "g_orus.index",    0.18, +1.5, 0.85, "V3: g_orus (1.15x و +1.5 طبقة | idx=0.18)"),
-              ("V4_charon_100",   "g_charon.pth",  "g_charon.index",  0.15, -2.5, 1.00, "V4: g_charon عميق جداً (1.15x و -2.5 طبقة | idx=0.15)"),
+              ("O1_orus_no2800_mix20",  0, 0.55, 0.00, "full20", 1.00, "O1: orus (pitch=0 | rms=0.55 | بدون 2800Hz | 80/20)"),
+              ("O2_orus_hi15_pure",     0, 0.55, 0.00, "hi15",   1.00, "O2: orus (pitch=0 | rms=0.55 | 85% orus + 15% >3800Hz)"),
+              ("O3_orus_idx25_hi15",    0, 0.55, 0.25, "hi15",   1.00, "O3: orus (pitch=0 | rms=0.55 | index=0.25 | >3800Hz)"),
+              ("O4_orus_m2_hi15",      -2, 0.55, 0.00, "hi15",   1.00, "O4: orus (pitch=-2 | rms=0.55 | >3800Hz — تخفيف قمم المد)"),
+              ("O5_orus_m3_idx20_105", -3, 0.55, 0.20, "hi15",   1.05, "O5: orus (pitch=-3 | rms=0.55 | idx=0.20 | 1.05x بعد RVC)"),
           ]
 
           tok = os.environ["TELEGRAM_BOT_TOKEN"].strip()
           cid = (os.getenv("TELEGRAM_CHAT_ID") or os.getenv("TELEGRAM_REPORT_CHAT_ID") or "").strip()
 
-          for cname, mfile, ifile, irate, semi, ratio, title in CASES:
-              if not (RVC_DIR / "assets" / "weights" / mfile).exists():
-                  print(f"⚠️ تخطي {cname}: {mfile} غير موجود")
-                  continue
-              shifted_items = shift_wavs(semi, cname)
-              segs = []
-              for ay, orig_w in shifted_items:
-                  raw_o = WORK / f"{cname}_{ay}_rvc.wav"
-                  al_r = WORK / f"{cname}_{ay}_al.wav"
-                  ma_o = WORK / f"{cname}_{ay}_ma.wav"
-                  fin_o = WORK / f"{cname}_{ay}_fin.wav"
-                  convert_rvc(mfile, ifile, irate, orig_w, raw_o)
-                  align_and_match(orig_w, raw_o, al_r, ma_o)
-                  eff = get_dur(al_r)
-                  fade_st = max(0.0, (eff + 0.035) - 0.025)
-                  if ratio < 0.99:
-                      fc = (
-                          f"[0:a]highpass=f=3600,lowpass=f=14000[o_hi];"
-                          f"[1:a]highpass=f=70,lowpass=f=14500[r];"
-                          f"[o_hi][r]amix=inputs=2:duration=first:weights=0.18 {ratio:.2f}:normalize=0,"
-                          f"adelay=35,afade=t=in:st=0:d=0.035:curve=hsin,afade=t=out:st={fade_st:.3f}:d=0.025:curve=hsin,apad=pad_dur=0.35[out]"
+          for rec_folder, rec_ar in reciters:
+              base_wavs = []
+              for ay in ayah_list:
+                  mp3 = WORK / f"{rec_folder}_{surah:03d}{ay:03d}.mp3"
+                  pre_w = WORK / f"{rec_folder}_{surah:03d}{ay:03d}_pre.wav"
+                  url = f"https://everyayah.com/data/{rec_folder}/{surah:03d}{ay:03d}.mp3"
+                  r = requests.get(url, timeout=25)
+                  r.raise_for_status()
+                  mp3.write_bytes(r.content)
+                  subprocess.run([
+                      "ffmpeg", "-y", "-loglevel", "error", "-i", str(mp3),
+                      "-af", "areverse,silenceremove=start_periods=1:start_duration=0.15:start_threshold=-55dB,areverse,highpass=f=65,lowpass=f=15500,loudnorm=I=-16:TP=-1.5:LRA=11,alimiter=limit=0.95",
+                      "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(pre_w)
+                  ], check=True)
+                  base_wavs.append((ay, pre_w))
+
+              for cname, pitch, rms_mix, idx_rate, mix_mode, post_tempo, title in CASES:
+                  segs = []
+                  for ay, orig_w in base_wavs:
+                      raw_rvc = WORK / f"{rec_folder}_{cname}_{ay}_raw.wav"
+                      eq_rvc = WORK / f"{rec_folder}_{cname}_{ay}_eq.wav"
+                      fin_w = WORK / f"{rec_folder}_{cname}_{ay}_fin.wav"
+
+                      convert_rvc(pitch, rms_mix, idx_rate, orig_w, raw_rvc)
+
+                      # إزالة تعزيز 2800Hz (الذي يلوّن المد كأنه ياء) + دعم خفيف للحروف >4200Hz والـ ع ~720Hz
+                      subprocess.run([
+                          "ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_rvc),
+                          "-af", (
+                              "highpass=f=70,lowpass=f=15000,"
+                              "equalizer=f=220:t=q:w=1.4:g=-1.5,"
+                              "equalizer=f=720:t=q:w=1.2:g=1.2,"
+                              "equalizer=f=4200:t=q:w=1.3:g=1.5,"
+                              "loudnorm=I=-16:TP=-1.5:LRA=11,alimiter=limit=0.95"
+                          ),
+                          "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(eq_rvc)
+                      ], check=True)
+
+                      orig_dur = get_dur(orig_w)
+                      rvc_dur = get_dur(eq_rvc)
+                      sync_f = ""
+                      if orig_dur > 0 and rvc_dur > 0 and abs(rvc_dur - orig_dur) > 0.015:
+                          st_ratio = rvc_dur / orig_dur
+                          if 0.90 <= st_ratio <= 1.10:
+                              sync_f = f"atempo={st_ratio:.6f},"
+
+                      tempo_post_f = f",atempo={post_tempo:.3f}" if abs(post_tempo - 1.0) > 0.005 else ""
+                      if mix_mode == "hi15":
+                          fc = (
+                              f"[0:a]highpass=f=3800,lowpass=f=14500,aresample=48000[orig_hi];"
+                              f"[1:a]{sync_f}aresample=48000[rvc];"
+                              f"[orig_hi][rvc]amix=inputs=2:duration=first:weights=0.15 0.85:normalize=0,"
+                              f"alimiter=limit=0.95{tempo_post_f},"
+                              f"afade=t=in:st=0:d=0.020,apad=pad_dur=0.38[out]"
+                          )
+                      else:
+                          fc = (
+                              f"[0:a]aresample=48000[orig];"
+                              f"[1:a]{sync_f}aresample=48000[rvc];"
+                              f"[orig][rvc]amix=inputs=2:duration=first:weights=0.20 0.80:normalize=0,"
+                              f"alimiter=limit=0.95{tempo_post_f},"
+                              f"afade=t=in:st=0:d=0.020,apad=pad_dur=0.38[out]"
+                          )
+                      subprocess.run([
+                          "ffmpeg", "-y", "-loglevel", "error",
+                          "-i", str(orig_w), "-i", str(eq_rvc),
+                          "-filter_complex", fc, "-map", "[out]",
+                          "-ar", "44100", "-ac", "1", "-c:a", "pcm_s16le", str(fin_w)
+                      ], check=True)
+                      segs.append(fin_w)
+
+                  cat = WORK / f"{rec_folder}_{cname}_cat.txt"
+                  cat.write_text("\n".join(f"file '{x.resolve()}'" for x in segs), encoding="utf-8")
+                  out_mp3 = WORK / f"{rec_folder}_{cname}.mp3"
+                  subprocess.run([
+                      "ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(cat),
+                      "-af", "aecho=0.90:0.90:80|160:0.12|0.05,loudnorm=I=-15:TP=-1.5:LRA=10",
+                      "-c:a", "libmp3lame", "-b:a", "128k", str(out_mp3)
+                  ], check=True)
+
+                  full_title = f"[{rec_ar}] {title}"
+                  with open(out_mp3, "rb") as af:
+                      resp = requests.post(
+                          f"https://api.telegram.org/bot{tok}/sendAudio",
+                          data={"chat_id": cid, "title": full_title, "caption": f"🎙️ سورة ق ({ayah_spec}) — {full_title}"},
+                          files={"audio": (out_mp3.name, af, "audio/mpeg")},
+                          timeout=60,
                       )
-                      subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(ma_o), "-i", str(al_r), "-filter_complex", fc, "-map", "[out]", "-ar", "44100", "-ac", "1", "-c:a", "pcm_s16le", str(fin_o)], check=True)
-                  else:
-                      af = f"highpass=f=70,lowpass=f=14500,adelay=35,afade=t=in:st=0:d=0.035:curve=hsin,afade=t=out:st={fade_st:.3f}:d=0.025:curve=hsin,apad=pad_dur=0.35"
-                      subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(al_r), "-af", af, "-ar", "44100", "-ac", "1", "-c:a", "pcm_s16le", str(fin_o)], check=True)
-                  segs.append(fin_o)
-
-              cat = WORK / f"{cname}_cat.txt"
-              cat.write_text("\n".join(f"file '{x.resolve()}'" for x in segs), encoding="utf-8")
-              out_mp3 = WORK / f"{cname}.mp3"
-              subprocess.run([
-                  "ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(cat),
-                  "-af", "aecho=0.90:0.90:150|310:0.06|0.03,loudnorm=I=-16:TP=-1.5:LRA=11",
-                  "-c:a", "libmp3lame", "-b:a", "128k", str(out_mp3)
-              ], check=True)
-
-              with open(out_mp3, "rb") as af:
-                  requests.post(
-                      f"https://api.telegram.org/bot{tok}/sendAudio",
-                      data={"chat_id": cid, "title": title, "caption": f"🎙️ {title}"},
-                      files={"audio": (f"{cname}.mp3", af, "audio/mpeg")},
-                      timeout=60,
-                  )
-              print(f"📤 أُرسل {cname}")
+                  print(f"📤 {rec_ar} | {cname}: {resp.status_code}", flush=True)
           PY_TEST
