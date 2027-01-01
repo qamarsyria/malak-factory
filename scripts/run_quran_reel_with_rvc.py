@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """scripts/run_quran_reel_with_rvc.py
-- إعداد A4 الفائز (g_charon 80/20 + محاذاة 0ms) كافتراضي.
-- تنعيم كامل لبدايات ونهايات الآيات (70ms دخول + 85ms fade-in + 0.26s fade-out + 0.36s وقفة + ذيل قاعة ناعم 0.08).
-- علامة مائية شفافة متحركة (مَلَاكُ المَعْرِفَةِ) + بيانات حقوق الإنتاج داخل نفس تمريرة المونتاج.
+- إعداد A4 الفائز (g_charon 80/20 + محاذاة 0ms) مع حماية 100% لأول وآخر حرف في كل آية.
+- منع قص الحرف الأخير: fade-in=45ms داخل هامش الأمان 45ms، وfade-out=35ms في آخر الذيل فقط (بدل 260ms).
+- علامة مائية شفافة متحركة (مَلَاكُ المَعْرِفَةِ) + بيانات حقوق الإنتاج.
 """
 import inspect
 import json
@@ -127,9 +127,10 @@ def _patched_match_istiadha(isti_wav: Path, first_ayah_wav: Path, force_pitch_ma
 
 
 def _trim_gentle_edges(in_audio: Path, out_wav: Path):
+    """إزالة الصمت الميت الطويل فقط (-76dB لمدة >0.18ث) مع إبقاء ذيل النطق والهمسة الأخيرة 100%."""
     _patched_run(
         ["ffmpeg", "-y", "-loglevel", "error", "-i", str(in_audio),
-         "-af", "silenceremove=start_periods=1:start_duration=0.01:start_threshold=-68dB,areverse,silenceremove=start_periods=1:start_duration=0.02:start_threshold=-72dB,areverse,highpass=f=65,lowpass=f=15000",
+         "-af", "silenceremove=start_periods=1:start_duration=0.08:start_threshold=-74dB,areverse,silenceremove=start_periods=1:start_duration=0.18:start_threshold=-76dB,areverse,highpass=f=65,lowpass=f=15000",
          "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(out_wav)],
         60,
     )
@@ -158,7 +159,7 @@ def _patched_prepare_ayahs(surah: int, start_ay: int, max_end: int, rec_k: str, 
     isti_dry = work_dir / f"{tag}_isti_dry.wav"
     isti_wav = work_dir / f"{tag}_isti.wav"
     isti_s = work_dir / f"{tag}_isti_s.wav"
-    if isti_wav.exists() and isti_dry.exists() and isti_wav.stat().st_size > 20000 and isti_wav.with_suffix(".isti_s2_ok").exists():
+    if isti_wav.exists() and isti_dry.exists() and isti_wav.stat().st_size > 20000 and isti_wav.with_suffix(".isti_s3_ok").exists():
         seg_d = dqr._get_dur(isti_wav)
         segs.append({"ayah": 0, "is_istiadha": True, "raw_text": dqr.ISTIADHA_TEXT_AR, "start": 0.0, "end": max(1.0, seg_d - 0.25), "dur": seg_d, "wav": isti_wav, "dry_wav": isti_dry, "theme": "cosmos"})
         cur_t += seg_d
@@ -171,19 +172,19 @@ def _patched_prepare_ayahs(surah: int, start_ay: int, max_end: int, rec_k: str, 
             if first_wc.exists():
                 _patched_match_istiadha(isti_dry, first_wc, force_pitch_match=False)
             id_dur = dqr._get_dur(isti_dry)
-            fd_i = min(0.26, max(0.10, id_dur * 0.09))
-            fade_st_i = max(0.0, (id_dur + 0.07) - fd_i)
+            fd_i = 0.035
+            fade_st_i = max(0.0, (id_dur + 0.045) - fd_i)
             _patched_run(
                 ["ffmpeg", "-y", "-loglevel", "error", "-i", str(isti_dry),
-                 "-af", f"adelay=70,afade=t=in:st=0:d=0.085:curve=hsin,afade=t=out:st={fade_st_i:.3f}:d={fd_i:.3f}:curve=hsin,apad=pad_dur=0.36",
+                 "-af", f"adelay=45,afade=t=in:st=0:d=0.045:curve=hsin,afade=t=out:st={fade_st_i:.3f}:d={fd_i:.3f}:curve=hsin,apad=pad_dur=0.38",
                  "-ar", "44100", str(isti_s)],
                 30,
             )
             isti_wav.unlink(missing_ok=True)
             isti_s.rename(isti_wav)
-            isti_wav.with_suffix(".isti_s2_ok").write_text("1", encoding="utf-8")
+            isti_wav.with_suffix(".isti_s3_ok").write_text("1", encoding="utf-8")
             seg_d = dqr._get_dur(isti_wav)
-            segs.append({"ayah": 0, "is_istiadha": True, "raw_text": dqr.ISTIADHA_TEXT_AR, "start": 0.0, "end": id_dur + 0.18, "dur": seg_d, "wav": isti_wav, "dry_wav": isti_dry, "theme": "cosmos"})
+            segs.append({"ayah": 0, "is_istiadha": True, "raw_text": dqr.ISTIADHA_TEXT_AR, "start": 0.0, "end": id_dur + 0.20, "dur": seg_d, "wav": isti_wav, "dry_wav": isti_dry, "theme": "cosmos"})
             cur_t += seg_d
             print(f"   🤲 [{tag}] استعاذة {'موحدة صافية' if is_unified else 'القارئ'} ({id_dur:.1f}ث)", flush=True)
         else:
@@ -201,7 +202,7 @@ def _patched_prepare_ayahs(surah: int, start_ay: int, max_end: int, rec_k: str, 
         dry_wc = work_dir / f"{tag}_{surah}_{ay}_dry.wav"
         wc = work_dir / f"{tag}_{surah}_{ay}.wav"
         ws = work_dir / f"{tag}_{surah}_{ay}_s.wav"
-        done_marker = wc.with_suffix(".ayah_s2_ok")
+        done_marker = wc.with_suffix(".ayah_s3_ok")
 
         if wc.exists() and dry_wc.exists() and wc.stat().st_size > 20000 and done_marker.exists():
             seg_dur = dqr._get_dur(wc)
@@ -237,11 +238,11 @@ def _patched_prepare_ayahs(surah: int, start_ay: int, max_end: int, rec_k: str, 
             mp3.unlink(missing_ok=True)
             break
 
-        fd_out = min(0.26, max(0.10, speech_dur * 0.09))
-        fade_st = max(0.0, (speech_dur + 0.07) - fd_out)
+        fd_out = 0.035
+        fade_st = max(0.0, (speech_dur + 0.045) - fd_out)
         _patched_run(
             ["ffmpeg", "-y", "-loglevel", "error", "-i", str(dry_wc),
-             "-af", f"adelay=70,afade=t=in:st=0:d=0.085:curve=hsin,afade=t=out:st={fade_st:.3f}:d={fd_out:.3f}:curve=hsin,apad=pad_dur=0.36",
+             "-af", f"adelay=45,afade=t=in:st=0:d=0.045:curve=hsin,afade=t=out:st={fade_st:.3f}:d={fd_out:.3f}:curve=hsin,apad=pad_dur=0.38",
              "-ar", "44100", str(ws)],
             30,
         )
@@ -261,7 +262,6 @@ def _patched_prepare_ayahs(surah: int, start_ay: int, max_end: int, rec_k: str, 
 
 
 def _make_moving_watermark_png(out_png: Path) -> bool:
-    """نفس العلامة المائية المتحركة الشفافة في story_video.py (ذهبية 24% مع ظل خفيف)."""
     try:
         from PIL import Image, ImageFilter
         raw_p = out_png.with_suffix(".wmraw.png")
@@ -314,7 +314,6 @@ def _patched_run(cmd: list[str], timeout: int = 60):
     if not _HAS_FPS_MODE and "-fps_mode" in fixed_cmd:
         fixed_cmd = ["-vsync" if x == "-fps_mode" else x for x in fixed_cmd]
 
-    # حقن العلامة المائية المتحركة + بيانات الحقوق في نفس تمريرة الرندر النهائي
     wm_tmp: Path | None = None
     if _ENABLE_MOVING_WM and "-filter_complex" in fixed_cmd and "[vout]" in fixed_cmd:
         try:
@@ -691,7 +690,7 @@ def _convert_segs_individually(segs: list[dict]):
     chosen_pitch = max(-12, min(12, int(os.getenv("RVC_MY_PITCH", "0"))))
 
     print(
-        f"🎙️✨ تطبيق A4 المنعّم ({model_fname} | ratio={int(rvc_ratio*100)}/{int(orig_ratio*100)} | pitch={chosen_pitch:+d})...",
+        f"🎙️✨ تطبيق A4 وحماية الحرف الأخير ({model_fname} | ratio={int(rvc_ratio*100)}/{int(orig_ratio*100)} | pitch={chosen_pitch:+d})...",
         flush=True,
     )
 
@@ -700,7 +699,7 @@ def _convert_segs_individually(segs: list[dict]):
         dry_src = Path(seg.get("dry_wav") or wav_p)
         if not dry_src.exists() or dry_src.stat().st_size < 10000:
             continue
-        rvc_marker = wav_p.with_suffix(f".rvc_s2_{voice_key}_r{int(rvc_ratio*100)}.done")
+        rvc_marker = wav_p.with_suffix(f".rvc_s3_{voice_key}_r{int(rvc_ratio*100)}.done")
         if rvc_marker.exists() and wav_p.exists():
             print(f"   ♻️ تخطي آية {seg['ayah']} (محوّلة مسبقاً في الكاش)", flush=True)
             continue
@@ -732,15 +731,16 @@ def _convert_segs_individually(segs: list[dict]):
 
             _align_and_match_rms(pre_48k, raw_rvc, al_rvc, ma_orig)
             eff_dur = dqr._get_dur(al_rvc)
-            fd_out = min(0.26, max(0.10, eff_dur * 0.09))
-            fade_st = max(0.0, (eff_dur + 0.07) - fd_out)
+            # تلاشي أمان 35ms فقط في نهاية الذيل حتى لا يُقتطع آخر حرف أبداً
+            fd_out = 0.035
+            fade_st = max(0.0, (eff_dur + 0.045) - fd_out)
 
             if orig_ratio > 0.005:
                 fc_mix = (
                     f"[0:a]aresample=48000[o];[1:a]aresample=48000[r];"
                     f"[o][r]amix=inputs=2:duration=first:weights={orig_ratio:.2f} {rvc_ratio:.2f}:normalize=0,"
-                    f"highpass=f=70,lowpass=f=14500,adelay=70,"
-                    f"afade=t=in:st=0:d=0.085:curve=hsin,afade=t=out:st={fade_st:.3f}:d={fd_out:.3f}:curve=hsin,"
+                    f"highpass=f=70,lowpass=f=14500,adelay=45,"
+                    f"afade=t=in:st=0:d=0.045:curve=hsin,afade=t=out:st={fade_st:.3f}:d={fd_out:.3f}:curve=hsin,"
                     f"apad,atrim=0:{orig_seg_dur:.3f},aresample=44100[out]"
                 )
                 _patched_run(
@@ -751,7 +751,7 @@ def _convert_segs_individually(segs: list[dict]):
             else:
                 _patched_run(
                     ["ffmpeg", "-y", "-loglevel", "error", "-i", str(al_rvc),
-                     "-af", f"highpass=f=70,lowpass=f=14500,adelay=70,afade=t=in:st=0:d=0.085:curve=hsin,afade=t=out:st={fade_st:.3f}:d={fd_out:.3f}:curve=hsin,apad,atrim=0:{orig_seg_dur:.3f},aresample=44100",
+                     "-af", f"highpass=f=70,lowpass=f=14500,adelay=45,afade=t=in:st=0:d=0.045:curve=hsin,afade=t=out:st={fade_st:.3f}:d={fd_out:.3f}:curve=hsin,apad,atrim=0:{orig_seg_dur:.3f},aresample=44100",
                      "-ac", "1", "-c:a", "pcm_s16le", str(final_seg)],
                     60,
                 )
@@ -762,7 +762,7 @@ def _convert_segs_individually(segs: list[dict]):
             wav_p.unlink(missing_ok=True)
             final_seg.rename(wav_p)
             rvc_marker.write_text("1", encoding="utf-8")
-            print(f"   ✅🎙️ تم تحويل آية {seg['ayah']} بتنعيم كامل ({model_fname} | {orig_seg_dur:.2f}ث)", flush=True)
+            print(f"   ✅🎙️ تم تحويل آية {seg['ayah']} كاملة الحروف ({model_fname} | {orig_seg_dur:.2f}ث)", flush=True)
         finally:
             _ORIG_RMTREE(tmp_dir, ignore_errors=True)
 
