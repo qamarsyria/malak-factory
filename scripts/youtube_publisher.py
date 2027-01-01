@@ -1,10 +1,12 @@
 import argparse
 import json
 import os
-import re
 import sys
 from pathlib import Path
 import requests
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import smart_seo
 
 LICENSE_FOOTER = (
     "♻️ يُسمح بمشاركة المقطع لنشر الخير مجاناً بشرط بقاء اسم وشعار قناة «ملاك المعرفة»، "
@@ -43,13 +45,6 @@ def get_surah_name_ar(surah_num: int) -> str:
     return f"سورة رقم {surah_num}"
 
 
-def _to_hashtag(text: str) -> str:
-    cleaned = re.sub(r"[\u064B-\u065F\u0670\u06D6-\u06ED]", "", text or "").strip()
-    cleaned = re.sub(r"\s+", "_", cleaned)
-    cleaned = re.sub(r"[^\w\u0600-\u06FF_]", "", cleaned)
-    return f"#{cleaned}" if cleaned else ""
-
-
 def build_metadata(meta_path: Path | None = None) -> tuple[str, str, list[str]]:
     if meta_path and meta_path.exists():
         try:
@@ -57,18 +52,12 @@ def build_metadata(meta_path: Path | None = None) -> tuple[str, str, list[str]]:
             raw_title = str(data.get("title") or "مقطع إيماني").strip()
             story_id = str(data.get("story_id") or "").strip()
             dur = float(data.get("total_duration") or 0)
-            is_short = dur <= 175.0
-            suffix = " | ملاك المعرفة #Shorts" if is_short else " | ملاك المعرفة"
-            title = f"{raw_title[:100 - len(suffix)]}{suffix}"
-            desc = (
-                f"🕌 {raw_title}\n"
-                "📺 القناة الرسمية: ملاك المعرفة\n\n"
-                "﴿وَنُنَزِّلُ مِنَ الْقُرْآنِ مَا هُوَ شِفَاءٌ وَرَحْمَةٌ لِّلْمُؤْمِنِينَ﴾\n\n"
-                f"{LICENSE_FOOTER}\n\n"
-                "#ملاك_المعرفة #اسلاميات #قرآن #حديث #أذكار #فقه #Shorts"
+            return smart_seo.build_youtube_seo(
+                story_id=story_id,
+                raw_title=raw_title,
+                is_short=(dur <= 175.0),
+                license_footer=LICENSE_FOOTER,
             )
-            tags = ["ملاك المعرفة", "اسلاميات", "قرآن", "حديث", "فقه", "أذكار", story_id or "daily", "Shorts"]
-            return title[:100], desc[:4900], [t for t in tags if t]
         except Exception:
             pass
 
@@ -86,46 +75,21 @@ def build_metadata(meta_path: Path | None = None) -> tuple[str, str, list[str]]:
 
     if malak_info and malak_info.get("surah"):
         surah_ar = get_surah_name_ar(int(malak_info["surah"]))
-        ayahs = malak_info.get("ayahs", "")
-
-        base_title = f"تلاوة خاشعة من {surah_ar} ({ayahs}) | ملاك المعرفة"
-        suffix = " #Shorts #قرآن"
-        title = f"{base_title[:100 - len(suffix)]}{suffix}"
-
-        surah_ht = _to_hashtag(surah_ar)
-        hashtags_line = " ".join(
-            dict.fromkeys(
-                h for h in [
-                    "#Shorts", "#قرآن", "#قرآن_كريم", "#تلاوة_خاشعة",
-                    "#تلاوات_خاشعة", "#تلاوة_مهيبة", surah_ht,
-                    "#ملاك_المعرفة", "#اسلاميات", "#تدبر", "#آيات",
-                ] if h
-            )
+        ayahs = str(malak_info.get("ayahs") or "")
+        passage_id = str(malak_info.get("passage_id") or "")
+        return smart_seo.build_youtube_seo(
+            surah_ar=surah_ar,
+            ayahs=ayahs,
+            passage_id=passage_id,
+            is_short=True,
+            license_footer=LICENSE_FOOTER,
         )
 
-        desc = (
-            f"📖 {surah_ar} (الآيات {ayahs})\n"
-            "🕌 قناة ملاك المعرفة\n\n"
-            "﴿وَنُنَزِّلُ مِنَ الْقُرْآنِ مَا هُوَ شِفَاءٌ وَرَحْمَةٌ لِّلْمُؤْمِنِينَ﴾\n\n"
-            f"{LICENSE_FOOTER}\n\n"
-            f"{hashtags_line}"
-        )
-        tags = [
-            "قرآن", "قرآن كريم", "تلاوة خاشعة", "تلاوات خاشعة",
-            "تلاوة مهيبة", surah_ar, "ملاك المعرفة", "اسلاميات",
-            "تدبر", "Shorts", "YouTube Shorts", "Quran", "Quran Recitation",
-        ]
-    else:
-        title = "تلاوة قرآنية خاشعة ومهيبة | ملاك المعرفة #Shorts #قرآن"
-        desc = (
-            "🕌 قناة ملاك المعرفة\n"
-            "﴿وَنُنَزِّلُ مِنَ الْقُرْآنِ مَا هُوَ شِفَاءٌ وَرَحْمَةٌ لِّلْمُؤْمِنِينَ﴾\n\n"
-            f"{LICENSE_FOOTER}\n\n"
-            "#Shorts #قرآن #قرآن_كريم #تلاوة_خاشعة #تلاوات_خاشعة #ملاك_المعرفة #اسلاميات #تدبر"
-        )
-        tags = ["قرآن", "قرآن كريم", "تلاوة خاشعة", "ملاك المعرفة", "اسلاميات", "Shorts", "YouTube Shorts", "Quran"]
-
-    return title[:100], desc[:4900], tags
+    return smart_seo.build_youtube_seo(
+        surah_ar="القرآن الكريم",
+        is_short=True,
+        license_footer=LICENSE_FOOTER,
+    )
 
 
 def get_access_token() -> str:
@@ -161,6 +125,7 @@ def upload_to_youtube(video_path: Path, meta_path: Path | None = None, privacy: 
 
     print(f"📺 جاري رفع {video_path.name} ({file_size / (1024*1024):.1f} MB) إلى يوتيوب...")
     print(f"   📝 العنوان: {title}")
+    print(f"   🏷️ كلمات البحث ({len(tags)}): {', '.join(tags[:6])}...")
 
     init_resp = requests.post(
         "https://www.googleapis.com/upload/youtube/v3/videos",
