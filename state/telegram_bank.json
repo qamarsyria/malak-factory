@@ -686,6 +686,16 @@
         "md5": "a20b4cfbd0ed037e7e5c34ee97026b3a",
         "keywords_ar": "بحيرة زمردية هادئة انعكاس النجوم",
         "prompt_en": "Photorealistic vertical 9:16 cinematic shot of a serene glassy mountain lake reflecting a vibrant northern lights ribbon and glowing aquatic plants, evoking deep spiritual reflection."
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBWBrN4hh5M-taTcCtWd2XIrcO_vkyAACMiEAAmNMuFFuZ9aXSUL7Fz0E",
+        "msg_id": 1376,
+        "duration": 6.0,
+        "source": "hf:linoyts/wan2-2-i2v-rCM",
+        "origin": "ai_drawn",
+        "md5": "562992f37f8e16a2b107709872c98201",
+        "keywords_ar": "أفق شروق ذهبي وغابة مضيئة",
+        "prompt_en": "A radiant horizon where a soft golden sunrise meets a lush glowing forest, sending brilliant beams of light across a pristine awakening natural world, Avatar style, photorealistic 9:16"
       }
     ],
     "islamic_musa_twelve_springs": [
@@ -1149,6 +1159,31 @@
         "md5": "28b5ff82e969505e4de44b629943bcb9",
         "keywords_ar": "شروق سحري، أفق الغابة المضيئة، ضياء ذهبي، سكينة",
         "prompt_en": "A majestic high-angle view looking over a bioluminescent Avatar forest canopy at radiant dawn. Golden shafts of light pierce soft morning mists, revealing glowing crystal streams and lush vibrant foliage radiating peace."
+      }
+    ],
+    "avatar_crystal_canopy_twilight": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBV9rN4fUDn2OFRimo0DjKKIpengqbQACMSEAAmNMuFHqgzagLKj5qz0E",
+        "msg_id": 1375,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "md5": "189acae813d770d067aab96b2857bfda",
+        "keywords_ar": "قمم الأشجار البلورية المتوهجة، سماء مرصعة بالنجوم، ضياء ذهبي، طمأنينة",
+        "prompt_en": "Vertical 9:16 photorealistic Avatar-inspired low-angle wide vista looking upward through the towering glowing crystal canopy of three ancient majestic trees above an emerald forest clearing, translucent leaves shimmering softly with golden and emerald light ag"
+      }
+    ],
+    "avatar_emerald_stream_reflection": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBWFrN4iOilBpJCfZfayWbQABeG8rrxUAAjMhAAJjTLhR3wmy9ZPdrkM9BA",
+        "msg_id": 1377,
+        "duration": 10.0,
+        "source": "stock:pixabay_hd",
+        "origin": "stock",
+        "stock_id": "pixabay:57400",
+        "md5": "140c42fca6971334d1106be32c98edc5",
+        "keywords_ar": "انعكاس الأشجار المضيئة، مياه زمردية صافية، يراعات ذهبية، ضباب ناعم",
+        "prompt_en": "Vertical 9:16 photorealistic Avatar-style close cinematic view over the glassy surface of a serene emerald forest stream, luminous crystal tree silhouettes reflected in the calm water alongside drifting golden fireflies and soft bioluminescent lotus-like moss "
       }
     ]
   },

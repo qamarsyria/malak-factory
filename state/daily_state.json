@@ -1,8 +1,8 @@
 {
-  "run_count": 39,
-  "adhkar_slot_idx": 3,
-  "adhkar_vis_idx": 8,
-  "last_cta_idx": 4,
+  "run_count": 40,
+  "adhkar_slot_idx": 4,
+  "adhkar_vis_idx": 12,
+  "last_cta_idx": 19,
   "used_ids": {
     "fiqh": [
       "binbaz-17232",
@@ -51,7 +51,9 @@
       "adhkar-masaa-0025",
       "adhkar-masaa-0021",
       "adhkar-sleep-0129",
-      "adhkar-sleep-0056"
+      "adhkar-sleep-0056",
+      "adhkar-salah-0174",
+      "adhkar-salah-0090"
     ],
     "dua": [
       "dua-faraj-karb",
