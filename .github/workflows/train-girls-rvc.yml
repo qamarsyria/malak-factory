@@ -1,102 +1,373 @@
-name: "👧🎙️ توليد وتدريب أصوات البنات الطفولية + alnilam"
+name: "🎧 اختبار g_orus الصافي وبوابة f0==0 الصارمة (ق 19-21)"
 
 on:
   workflow_dispatch:
-
-permissions:
-  contents: write
+    inputs:
+      reciter:
+        description: "القارئ للتجربة"
+        required: true
+        default: "Yasser_Ad-Dussary_128kbps"
+        type: choice
+        options:
+          - Yasser_Ad-Dussary_128kbps
+          - Nasser_Alqatami_128kbps
+          - both
+      surah:
+        description: "رقم السورة (50 = سورة ق)"
+        required: true
+        default: "50"
+        type: string
+      ayahs:
+        description: "الآيات"
+        required: true
+        default: "19-21"
+        type: string
 
 jobs:
-  prepare_datasets:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - name: "📥 سحب المستودع"
-        uses: actions/checkout@v4
-
-      - name: "🐍 إعداد Python 3.10"
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.10"
-
-      - name: "🎙️ توليد عينات البنات (leda, achernar, laomedeia) + alnilam"
-        env:
-          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-        run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
-          pip install -q requests
-          python -u scripts/gh_build_girls_rvc_datasets.py
-
-      - name: "📦 تجهيز Release ورفع datasets.zip"
-        env:
-          GH_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
-          GITHUB_REPO: ${{ github.repository }}
-        run: |
-          gh release view temp-rvc-ds --repo "$GITHUB_REPO" || \
-            gh release create temp-rvc-ds --repo "$GITHUB_REPO" --title "Temp RVC Datasets" --notes "Temporary training wavs"
-          gh release upload temp-rvc-ds datasets.zip --repo "$GITHUB_REPO" --clobber
-          gh release view v5.0-gemini-rvc --repo "$GITHUB_REPO" || \
-            gh release create v5.0-gemini-rvc --repo "$GITHUB_REPO" --title "Gemini RVC Voices v5.0" --notes "Studio Gemini RVC voices"
-
-  train_voice:
-    needs: prepare_datasets
+  diag_orus_fixed:
     runs-on: ubuntu-22.04
-    timeout-minutes: 350
-    strategy:
-      fail-fast: false
-      matrix:
-        voice: [alnilam, leda, achernar, laomedeia]
+    timeout-minutes: 25
     steps:
       - name: "📥 سحب المستودع"
         uses: actions/checkout@v4
 
-      - name: "🐍 إعداد Python 3.10"
+      - name: "🐍 إعداد Python"
         uses: actions/setup-python@v5
         with:
           python-version: "3.10"
 
-      - name: "📦 تثبيت مكتبات التدريب"
+      - name: "♻️ استرجاع كاش pip و RVC"
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cache/pip
+            rvc
+            rvc_models_cache
+          key: diag-cache-v3
+          restore-keys: |
+            rvc-v5-231006-
+            diag-cache-v2
+            daily-rvc-v5-
+
+      - name: "📦 تثبيت سريع للمكتبات"
         run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg git wget
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
           pip install -q "pip<24.1" "setuptools<70" wheel
-          pip install -q torch==2.5.0 torchvision==0.20.0 torchaudio==2.5.0 --index-url https://download.pytorch.org/whl/cpu
-          pip install -q "numpy==1.26.4" scipy librosa==0.10.2 soundfile "matplotlib==3.7.3" tensorboard ffmpeg-python tqdm "omegaconf<2.1" "hydra-core<1.1" faiss-cpu==1.7.3 praat-parselmouth pyworld torchcrepe tensorboardX fairseq==0.12.2
+          pip install -q torch==2.5.0 torchaudio==2.5.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q "numpy==1.26.4" requests scipy librosa==0.10.2 soundfile faiss-cpu==1.7.3 \
+            praat-parselmouth pyworld torchcrepe ffmpeg-python python-dotenv "omegaconf==2.0.6" "hydra-core==1.0.7" \
+            bitarray regex tqdm sacrebleu cython
+          pip install -q --no-deps fairseq==0.12.2
 
-      - name: "🔥 تدريب بصمة ${{ matrix.voice }}"
+      - name: "🎙️ تجهيز RVC (2.2.231006) وبصمة g_orus + index"
         env:
-          RVC_TRAIN_EPOCHS: "20"
-          RVC_MAX_JOB_MINUTES: "318"
-          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
         run: |
-          python -u scripts/gh_cpu_train_rvc.py "${{ matrix.voice }}"
+          if [ ! -s "rvc/infer/modules/vc/modules.py" ]; then
+            rm -rf rvc
+            git clone --branch 2.2.231006 --depth 1 https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI.git rvc
+            cd rvc
+            grep -rl "torch.load(" --include="*.py" . | xargs -r sed -i 's/torch\.load(\([^)]*\)map_location="cpu")/torch.load(\1map_location="cpu", weights_only=False)/g'
+            python - <<'PY_FIX'
+          from pathlib import Path
+          p = Path("infer/lib/audio.py")
+          if p.exists():
+              txt = p.read_text(encoding="utf-8", errors="ignore").replace("import av", "av = None")
+              lines = [
+                  "", "",
+                  "def load_audio(file, sr):",
+                  "    import subprocess, numpy as np",
+                  "    file = file.strip(' ').strip('\"').strip('\\n').strip('\"').strip(' ')",
+                  "    cmd = ['ffmpeg', '-nostdin', '-threads', '0', '-i', file, '-f', 'f32le', '-acodec', 'pcm_f32le', '-ac', '1', '-ar', str(int(sr)), 'pipe:1']",
+                  "    out = subprocess.run(cmd, capture_output=True, check=True).stdout",
+                  "    return np.frombuffer(out, np.float32).flatten()",
+                  "",
+              ]
+              p.write_text(txt + "\n".join(lines), encoding="utf-8")
+          PY_FIX
+            cd ..
+          fi
 
-      - name: "☁️⬆️ رفع البصمة إلى Release v5.0-gemini-rvc"
-        env:
-          GH_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
-          GITHUB_REPO: ${{ github.repository }}
-        run: |
-          for attempt in 1 2 3; do
-            if gh release upload v5.0-gemini-rvc trained_out/g_${{ matrix.voice }}.pth trained_out/g_${{ matrix.voice }}.index --repo "$GITHUB_REPO" --clobber; then
-              exit 0
-            fi
-            sleep $((attempt * 5))
-          done
-          exit 1
+          mkdir -p rvc_models_cache rvc/assets/hubert rvc/assets/rmvpe rvc/assets/weights
+          [ -s rvc_models_cache/hubert_base.pt ] || wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base.pt -O rvc_models_cache/hubert_base.pt
+          [ -s rvc_models_cache/rmvpe.pt ] || wget -q https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/rmvpe.pt -O rvc_models_cache/rmvpe.pt
+          cp -f rvc_models_cache/hubert_base.pt rvc/assets/hubert/hubert_base.pt
+          cp -f rvc_models_cache/hubert_base.pt rvc/hubert_base.pt
+          cp -f rvc_models_cache/rmvpe.pt rvc/assets/rmvpe/rmvpe.pt
+          cp -f rvc_models_cache/rmvpe.pt rvc/rmvpe.pt
 
-  finish_notify:
-    needs: train_voice
-    runs-on: ubuntu-latest
-    steps:
-      - name: "📣 إشعار تلجرام + حذف المؤقت"
+          python - <<'PY_DL'
+          import os, requests
+          from pathlib import Path
+
+          repo = os.getenv("GITHUB_REPOSITORY", "qamarsyria/malak-factory")
+          token = os.getenv("GITHUB_TOKEN", "")
+          headers = {"Accept": "application/vnd.github+json"}
+          if token:
+              headers["Authorization"] = f"Bearer {token}"
+
+          targets = {
+              "g_orus.pth": Path("rvc/assets/weights/g_orus.pth"),
+              "g_orus.index": Path("rvc/g_orus.index"),
+          }
+          r = requests.get(f"https://api.github.com/repos/{repo}/releases/tags/v5.0-gemini-rvc", headers=headers, timeout=30)
+          if r.status_code == 200:
+              for asset in r.json().get("assets", []):
+                  nm = asset.get("name", "")
+                  dst = targets.get(nm)
+                  if dst is not None and (not dst.exists() or dst.stat().st_size < 1000):
+                      dl = requests.get(asset["url"], headers={**headers, "Accept": "application/octet-stream"}, timeout=180)
+                      if dl.status_code == 200 and len(dl.content) > 1000:
+                          dst.write_bytes(dl.content)
+                          print(f"✅ {nm}")
+          for nm, dst in targets.items():
+              if not dst.exists() or dst.stat().st_size < 1000:
+                  dl = requests.get(f"https://github.com/{repo}/releases/download/v5.0-gemini-rvc/{nm}", headers={"Authorization": f"Bearer {token}"} if token else {}, timeout=180)
+                  if dl.status_code == 200 and len(dl.content) > 1000:
+                      dst.write_bytes(dl.content)
+                      print(f"✅ direct {nm}")
+          PY_DL
+
+      - name: "🧪 توليد R1..R4 وإرسالها لتلجرام"
         env:
-          GH_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
-          GITHUB_REPO: ${{ github.repository }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_REPORT_CHAT_ID: ${{ secrets.TELEGRAM_REPORT_CHAT_ID }}
+          TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD: "1"
+          TEST_RECITER: ${{ inputs.reciter || 'Yasser_Ad-Dussary_128kbps' }}
+          TEST_SURAH: ${{ inputs.surah || '50' }}
+          TEST_AYAHS: ${{ inputs.ayahs || '19-21' }}
         run: |
-          gh release delete temp-rvc-ds --repo "$GITHUB_REPO" --yes || true
-          curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
-            -d "chat_id=${TELEGRAM_CHAT_ID}" \
-            --data-urlencode "text=🎉🎙️✅ اكتمل تدريب أصوات البنات الطفولية (leda, achernar, laomedeia) + alnilam ورفعها إلى v5.0-gemini-rvc بنجاح!"
+          python -u - <<'PY_TEST'
+          import inspect, os, subprocess, sys
+          from pathlib import Path
+          import numpy as np
+          import parselmouth
+          import requests, soundfile as sf
+          from scipy import signal
+          from scipy.ndimage import gaussian_filter1d
+
+          RVC_DIR = Path("rvc").resolve()
+          WORK = Path("diag_work")
+          WORK.mkdir(exist_ok=True)
+
+          surah = int((os.getenv("TEST_SURAH", "50") or "50").strip())
+          ayah_spec = (os.getenv("TEST_AYAHS", "19-21") or "19-21").strip()
+          if "-" in ayah_spec:
+              a1, a2 = [int(x.strip()) for x in ayah_spec.split("-", 1)]
+              ayah_list = list(range(min(a1, a2), max(a1, a2) + 1))
+          else:
+              ayah_list = [int(x.strip()) for x in ayah_spec.split(",") if x.strip().isdigit()]
+
+          rec_in = os.getenv("TEST_RECITER", "Yasser_Ad-Dussary_128kbps").strip()
+          reciters = (
+              [("Yasser_Ad-Dussary_128kbps", "الدوسري"), ("Nasser_Alqatami_128kbps", "القطامي")]
+              if rec_in == "both"
+              else [(rec_in, "الدوسري" if "Dussary" in rec_in else "القطامي")]
+          )
+
+          def get_dur(p: Path) -> float:
+              out = subprocess.run(
+                  ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                   "-of", "default=noprint_wrappers=1:nokey=1", str(p)],
+                  capture_output=True, text=True,
+              ).stdout
+              return float(out.strip() or 1.0)
+
+          os.environ["weight_root"] = str(RVC_DIR / "assets" / "weights")
+          os.environ["index_root"] = str(RVC_DIR)
+          os.environ["outside_index_root"] = str(RVC_DIR)
+          os.environ["rmvpe_root"] = str(RVC_DIR / "assets" / "rmvpe")
+          sys.path.insert(0, str(RVC_DIR))
+          orig_cwd = os.getcwd()
+          os.chdir(str(RVC_DIR))
+          sys.argv = ["rvc"]
+          from configs.config import Config
+          from infer.modules.vc.modules import VC
+          cfg = Config()
+          vc = VC(cfg)
+          vc.get_vc("g_orus.pth")
+          os.chdir(orig_cwd)
+
+          def convert_rvc(pitch: int, rms_mix: float, idx_rate: float, protect: float, in_wav: Path, out_wav: Path):
+              idx_abs = str((RVC_DIR / "g_orus.index").resolve()) if (idx_rate > 0.0 and (RVC_DIR / "g_orus.index").exists()) else ""
+              sig = inspect.signature(vc.vc_single)
+              vals = {
+                  "sid": 0,
+                  "input_audio_path": str(in_wav.resolve()),
+                  "input_audio": str(in_wav.resolve()),
+                  "f0_up_key": int(pitch),
+                  "pitch": int(pitch),
+                  "f0_file": None,
+                  "f0_method": "rmvpe",
+                  "file_index": idx_abs,
+                  "file_index2": idx_abs,
+                  "index_rate": float(idx_rate if idx_abs else 0.0),
+                  "filter_radius": 3,
+                  "resample_sr": 0,
+                  "tgt_sr": 0,
+                  "rms_mix_rate": float(rms_mix),
+                  "protect": float(protect),
+              }
+              kw = {k: vals[k] for k in sig.parameters if k in vals}
+              os.chdir(str(RVC_DIR))
+              _, opt = vc.vc_single(**kw)
+              os.chdir(orig_cwd)
+              sf.write(str(out_wav.resolve()), opt[1], int(opt[0]))
+
+          SR = 48000
+          SOS_LO = signal.butter(4, [70.0, 550.0], btype="bandpass", fs=SR, output="sos")
+          SOS_HI = signal.butter(4, 1400.0, btype="highpass", fs=SR, output="sos")
+
+          def blend_strict_unvoiced(orig_w: Path, rvc_eq_w: Path, out_w: Path):
+              """
+              بوابة صارمة: تمرر >1400Hz بنسبة 45% فقط عندما تكون الأحبال الصوتية متوقفة 100% (Praat f0==0)
+              والطاقة الصدرية (<550Hz) منخفضة جداً — مستحيل يمر منه أي مد أو صراخ أو صوت مجهر.
+              """
+              x_o, _ = sf.read(str(orig_w), dtype="float32")
+              x_r, _ = sf.read(str(rvc_eq_w), dtype="float32")
+              n = len(x_o)
+
+              if len(x_r) < n:
+                  x_r = np.pad(x_r, (0, n - len(x_r)))
+              elif len(x_r) > n:
+                  x_r = x_r[:n]
+
+              hop, win = 240, 480  # 5ms / 10ms
+              n_fr = max(1, (n - win) // hop + 1)
+              eo = np.array([np.sqrt(np.mean(x_o[i*hop : i*hop+win]**2) + 1e-10) for i in range(n_fr)])
+              er = np.array([np.sqrt(np.mean(x_r[i*hop : i*hop+win]**2) + 1e-10) for i in range(n_fr)])
+              if n_fr > 20:
+                  c = signal.correlate(er - er.mean(), eo - eo.mean(), mode="full")
+                  mid, max_sh = n_fr - 1, 6
+                  lag_fr = int(np.argmax(c[mid - max_sh : mid + max_sh + 1]) - max_sh)
+                  lag_s = lag_fr * hop
+                  if lag_s > 0:
+                      x_r = np.pad(x_r[lag_s:], (0, lag_s))[:n]
+                  elif lag_s < 0:
+                      x_r = np.pad(x_r, (-lag_s, 0))[:n]
+
+              # كشف Praat الصارم للاهتزاز الصوتي (f0 == 0 يعني صمت حنجري تام)
+              snd = parselmouth.Sound(str(orig_w))
+              p_obj = snd.to_pitch(time_step=0.005, pitch_floor=75.0, pitch_ceiling=550.0)
+              p_xs = p_obj.xs()
+              p_f0 = p_obj.selected_array["frequency"]
+
+              fr_times = (np.arange(n_fr) * hop + win * 0.5) / float(SR)
+              idx_p = np.clip(np.searchsorted(p_xs, fr_times), 0, max(0, len(p_f0) - 1))
+              f0_fr = p_f0[idx_p] if len(p_f0) > 0 else np.ones(n_fr)
+
+              x_lo = signal.sosfiltfilt(SOS_LO, x_o)
+              x_hi = signal.sosfiltfilt(SOS_HI, x_o)
+              e_lo = np.array([np.sqrt(np.mean(x_lo[i*hop : i*hop+win]**2) + 1e-10) for i in range(n_fr)])
+              e_hi = np.array([np.sqrt(np.mean(x_hi[i*hop : i*hop+win]**2) + 1e-10) for i in range(n_fr)])
+
+              voiced_lo = e_lo[f0_fr > 0.0]
+              med_lo = float(np.median(voiced_lo)) if len(voiced_lo) > 5 else (float(np.median(e_lo)) + 1e-6)
+              pk_hi = float(np.percentile(e_hi, 98)) + 1e-6
+
+              # الشرط الثلاثي: f0==0 + اختفاء طاقة الصدر + وجود انفجار هواء
+              strict_unvoiced = (
+                  (f0_fr == 0.0)
+                  & (e_lo < 0.20 * med_lo)
+                  & (e_hi > 0.015 * pk_hi)
+              ).astype(np.float32)
+
+              m_fr = np.clip(gaussian_filter1d(strict_unvoiced, sigma=1.0), 0.0, 1.0)
+              m_samp = np.interp(np.arange(n), np.arange(n_fr) * hop + win * 0.5, m_fr).astype(np.float32)
+
+              # أثناء أي صوت مجهر m_samp=0 تماماً -> 100% RVC فقط!
+              x_mix = x_r * (1.0 - 0.45 * m_samp) + x_hi * (0.45 * m_samp)
+              x_mix = np.clip(x_mix, -0.98, 0.98).astype(np.float32)
+              pct = float(np.mean(m_samp > 0.30) * 100.0)
+              print(f"   🔤 بوابة غير المجهر فقط (f0==0): {pct:.1f}% من الآية", flush=True)
+              sf.write(str(out_w), x_mix, SR)
+
+          # (id, pitch, rms_mix, index_rate, protect, mode, post_tempo, title)
+          CASES = [
+              ("R1_orus_100pct_p0",     0, 0.45, 0.25, 0.15, "pure",    1.00, "R1: 100% g_orus صافي (pitch=0 | idx=0.25 | prot=0.15)"),
+              ("R2_orus_100pct_m3_105",-3, 0.45, 0.20, 0.15, "pure",    1.05, "R2: 100% g_orus صافي (pitch=-3 | idx=0.20 | prot=0.15 | 1.05x)"),
+              ("R3_orus_gate_p0",       0, 0.45, 0.25, 0.15, "f0_gate", 1.00, "R3: جرس O3 + بوابة f0==0 الصارمة فقط (>1400Hz)"),
+              ("R4_orus_gate_m3_105",  -3, 0.45, 0.20, 0.15, "f0_gate", 1.05, "R4: تلاوة O5 + بوابة f0==0 الصارمة فقط (>1400Hz)"),
+          ]
+
+          tok = os.environ["TELEGRAM_BOT_TOKEN"].strip()
+          cid = (os.getenv("TELEGRAM_CHAT_ID") or os.getenv("TELEGRAM_REPORT_CHAT_ID") or "").strip()
+
+          for rec_folder, rec_ar in reciters:
+              base_wavs = []
+              for ay in ayah_list:
+                  mp3 = WORK / f"{rec_folder}_{surah:03d}{ay:03d}.mp3"
+                  pre_w = WORK / f"{rec_folder}_{surah:03d}{ay:03d}_pre.wav"
+                  url = f"https://everyayah.com/data/{rec_folder}/{surah:03d}{ay:03d}.mp3"
+                  r = requests.get(url, timeout=25)
+                  r.raise_for_status()
+                  mp3.write_bytes(r.content)
+                  subprocess.run([
+                      "ffmpeg", "-y", "-loglevel", "error", "-i", str(mp3),
+                      "-af", "areverse,silenceremove=start_periods=1:start_duration=0.15:start_threshold=-55dB,areverse,highpass=f=65,lowpass=f=15500,loudnorm=I=-16:TP=-1.5:LRA=11,alimiter=limit=0.95",
+                      "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(pre_w)
+                  ], check=True)
+                  base_wavs.append((ay, pre_w))
+
+              for cname, pitch, rms_mix, idx_rate, protect, mode, post_tempo, title in CASES:
+                  segs = []
+                  for ay, orig_w in base_wavs:
+                      raw_rvc = WORK / f"{rec_folder}_{cname}_{ay}_raw.wav"
+                      eq_rvc = WORK / f"{rec_folder}_{cname}_{ay}_eq.wav"
+                      mix_w = WORK / f"{rec_folder}_{cname}_{ay}_mix.wav"
+                      fin_w = WORK / f"{rec_folder}_{cname}_{ay}_fin.wav"
+
+                      convert_rvc(pitch, rms_mix, idx_rate, protect, orig_w, raw_rvc)
+
+                      orig_dur = get_dur(orig_w)
+                      raw_dur = get_dur(raw_rvc)
+                      sync_f = ""
+                      if orig_dur > 0 and raw_dur > 0 and abs(raw_dur - orig_dur) > 0.015:
+                          st_ratio = raw_dur / orig_dur
+                          if 0.90 <= st_ratio <= 1.10:
+                              sync_f = f"atempo={st_ratio:.6f},"
+
+                      # EQ ناعم بدون رفع 2800Hz وبدون رفع 4200Hz
+                      subprocess.run([
+                          "ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_rvc),
+                          "-af", (
+                              f"{sync_f}highpass=f=70,lowpass=f=14500,"
+                              "equalizer=f=220:t=q:w=1.4:g=-1.5,"
+                              "loudnorm=I=-16:TP=-1.5:LRA=11,alimiter=limit=0.95"
+                          ),
+                          "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(eq_rvc)
+                      ], check=True)
+
+                      if mode == "f0_gate":
+                          blend_strict_unvoiced(orig_w, eq_rvc, mix_w)
+                      else:
+                          mix_w = eq_rvc
+
+                      tempo_post_f = f"atempo={post_tempo:.3f}," if abs(post_tempo - 1.0) > 0.005 else ""
+                      subprocess.run([
+                          "ffmpeg", "-y", "-loglevel", "error", "-i", str(mix_w),
+                          "-af", f"{tempo_post_f}afade=t=in:st=0:d=0.020,apad=pad_dur=0.38",
+                          "-ar", "44100", "-ac", "1", "-c:a", "pcm_s16le", str(fin_w)
+                      ], check=True)
+                      segs.append(fin_w)
+
+                  cat = WORK / f"{rec_folder}_{cname}_cat.txt"
+                  cat.write_text("\n".join(f"file '{x.resolve()}'" for x in segs), encoding="utf-8")
+                  out_mp3 = WORK / f"{rec_folder}_{cname}.mp3"
+                  subprocess.run([
+                      "ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(cat),
+                      "-af", "aecho=0.90:0.90:80|160:0.12|0.05,loudnorm=I=-15:TP=-1.5:LRA=10",
+                      "-c:a", "libmp3lame", "-b:a", "128k", str(out_mp3)
+                  ], check=True)
+
+                  full_title = f"[{rec_ar}] {title}"
+                  with open(out_mp3, "rb") as af:
+                      resp = requests.post(
+                          f"https://api.telegram.org/bot{tok}/sendAudio",
+                          data={"chat_id": cid, "title": full_title, "caption": f"🎙️ سورة ق ({ayah_spec}) — {full_title}"},
+                          files={"audio": (out_mp3.name, af, "audio/mpeg")},
+                          timeout=60,
+                      )
+                  print(f"📤 {rec_ar} | {cname}: {resp.status_code}", flush=True)
+          PY_TEST
