@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """scripts/run_quran_reel_with_rvc.py
-- إعداد A4 الفائز (g_charon 80/20 + محاذاة 0ms) مع حماية 100% لأول وآخر حرف في كل آية.
-- منع قص الحرف الأخير: fade-in=45ms داخل هامش الأمان 45ms، وfade-out=35ms في آخر الذيل فقط (بدل 260ms).
+- القارئ الافتراضي: الحصري (C4 الفائز) بتسريع خفيف ذكي 1.07x (إيقاع سريع ومشدود بلا بطء وبلا حظر إنستغرام).
+- معادلة A4/C4: g_charon 80/20 + محاذاة 0ms + RMS + حماية أول وآخر حرف (fade-in 45ms / fade-out 35ms).
 - علامة مائية شفافة متحركة (مَلَاكُ المَعْرِفَةِ) + بيانات حقوق الإنتاج.
 """
 import inspect
@@ -20,7 +20,16 @@ sys.path.insert(0, str(_REPO_ROOT / "scripts"))
 
 import daily_quran_reel as dqr
 
-dqr.RECITER_ROTATION_ORDER = ["muaiqly", "abdulbasit", "qatami"]
+# إضافة الشيخ الحصري (C4 الفائز بمخارج قوية وبلا حظر حقوق إنستغرام)
+dqr.RECITERS["husary"] = {
+    "name_ar": "محمود خليل الحصري",
+    "voice_style": "للتجويد المتقن والمخارج الصافية والهيبة والخشوع",
+    "folders": ["Husary_128kbps", "Husary_64kbps"],
+    "quran_com_id": 6,
+    "alquran_cloud": "ar.husary",
+    "mp3quran_001": "https://server13.mp3quran.net/husr/001.mp3",
+}
+dqr.RECITER_ROTATION_ORDER = ["husary", "abdulbasit", "qatami"]
 dqr.AYAH_SCENE_PROFILES["apocalypse_sky"]["fallback_themes"] = ["hellfire", "earthquake", "thunder", "wind"]
 dqr.AYAH_SCENE_PROFILES["cosmos"]["fallback_themes"] = ["stories", "apocalypse_sky"]
 dqr.SFX_FALLBACK_CHAIN["hellfire"] = ["volcano"]
@@ -66,6 +75,20 @@ _INPROC_RVC = {
 }
 
 
+def _resolve_reciter_tempo(rec_k: str) -> float:
+    raw = os.getenv("QURAN_TEMPO", "auto").strip().lower()
+    if raw != "auto":
+        try:
+            return max(0.85, min(1.20, float(raw)))
+        except Exception:
+            pass
+    if rec_k == "husary":
+        return 1.07
+    if rec_k == "abdulbasit":
+        return 1.05
+    return 1.03
+
+
 def _patched_passes_spectral_audit(path: Path, sfx_profile: str = "") -> bool:
     mean_db, max_db = dqr._measure_audio_stats(path, "anull", 15)
     mid_db = dqr._measure_band_db(path, "highpass=f=120,lowpass=f=2600", 15)
@@ -94,7 +117,7 @@ def _patched_dl_istiadha(rec_k: str, rec_cfg: dict, out_mp3: Path, gemini):
     ok, is_uni = _ORIG_DL_ISTIADHA(rec_k, rec_cfg, out_mp3, gemini)
     if ok:
         return True, is_uni
-    for fb_folder in ("Husary_128kbps", "Alafasy_128kbps", "Minshawi_Murattal_128kbps", "MaherAlMuaiqly128kbps"):
+    for fb_folder in ("Husary_128kbps", "Abdul_Basit_Murattal_192kbps", "Minshawi_Murattal_128kbps"):
         u = f"https://everyayah.com/data/{fb_folder}/audhubillah.mp3"
         if dqr._dl_file(u, out_mp3, 18, 4000, 1_500_000):
             try:
@@ -126,11 +149,11 @@ def _patched_match_istiadha(isti_wav: Path, first_ayah_wav: Path, force_pitch_ma
         pass
 
 
-def _trim_gentle_edges(in_audio: Path, out_wav: Path):
-    """إزالة الصمت الميت الطويل فقط (-76dB لمدة >0.18ث) مع إبقاء ذيل النطق والهمسة الأخيرة 100%."""
+def _trim_gentle_edges(in_audio: Path, out_wav: Path, tempo: float = 1.0):
+    tempo_f = f"atempo={tempo:.3f}," if abs(tempo - 1.0) > 0.005 else ""
     _patched_run(
         ["ffmpeg", "-y", "-loglevel", "error", "-i", str(in_audio),
-         "-af", "silenceremove=start_periods=1:start_duration=0.08:start_threshold=-74dB,areverse,silenceremove=start_periods=1:start_duration=0.18:start_threshold=-76dB,areverse,highpass=f=65,lowpass=f=15000",
+         "-af", f"silenceremove=start_periods=1:start_duration=0.08:start_threshold=-74dB,areverse,silenceremove=start_periods=1:start_duration=0.18:start_threshold=-76dB,areverse,{tempo_f}highpass=f=65,lowpass=f=15000",
          "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(out_wav)],
         60,
     )
@@ -152,14 +175,15 @@ def _patched_prepare_ayahs(surah: int, start_ay: int, max_end: int, rec_k: str, 
                 if fb != urec and dqr._dl_ayah_audio(surah, first_ay, dqr.RECITERS[fb], first_mp3):
                     urec, rcfg = fb, dqr.RECITERS[fb]
                     break
+    tempo_val = _resolve_reciter_tempo(urec)
     if first_mp3.exists():
-        _trim_gentle_edges(first_mp3, first_wc)
+        _trim_gentle_edges(first_mp3, first_wc, tempo=tempo_val)
 
     isti_mp3 = work_dir / f"{tag}_isti.mp3"
     isti_dry = work_dir / f"{tag}_isti_dry.wav"
     isti_wav = work_dir / f"{tag}_isti.wav"
     isti_s = work_dir / f"{tag}_isti_s.wav"
-    if isti_wav.exists() and isti_dry.exists() and isti_wav.stat().st_size > 20000 and isti_wav.with_suffix(".isti_s3_ok").exists():
+    if isti_wav.exists() and isti_dry.exists() and isti_wav.stat().st_size > 20000 and isti_wav.with_suffix(f".isti_s4_{urec}.ok").exists():
         seg_d = dqr._get_dur(isti_wav)
         segs.append({"ayah": 0, "is_istiadha": True, "raw_text": dqr.ISTIADHA_TEXT_AR, "start": 0.0, "end": max(1.0, seg_d - 0.25), "dur": seg_d, "wav": isti_wav, "dry_wav": isti_dry, "theme": "cosmos"})
         cur_t += seg_d
@@ -167,7 +191,7 @@ def _patched_prepare_ayahs(surah: int, start_ay: int, max_end: int, rec_k: str, 
     else:
         got_isti, is_unified = _patched_dl_istiadha(urec, rcfg, isti_mp3, gemini)
         if got_isti:
-            _trim_gentle_edges(isti_mp3, isti_dry)
+            _trim_gentle_edges(isti_mp3, isti_dry, tempo=tempo_val)
             dqr._trim_istiadha_only(isti_dry)
             if first_wc.exists():
                 _patched_match_istiadha(isti_dry, first_wc, force_pitch_match=False)
@@ -182,11 +206,11 @@ def _patched_prepare_ayahs(surah: int, start_ay: int, max_end: int, rec_k: str, 
             )
             isti_wav.unlink(missing_ok=True)
             isti_s.rename(isti_wav)
-            isti_wav.with_suffix(".isti_s3_ok").write_text("1", encoding="utf-8")
+            isti_wav.with_suffix(f".isti_s4_{urec}.ok").write_text("1", encoding="utf-8")
             seg_d = dqr._get_dur(isti_wav)
             segs.append({"ayah": 0, "is_istiadha": True, "raw_text": dqr.ISTIADHA_TEXT_AR, "start": 0.0, "end": id_dur + 0.20, "dur": seg_d, "wav": isti_wav, "dry_wav": isti_dry, "theme": "cosmos"})
             cur_t += seg_d
-            print(f"   🤲 [{tag}] استعاذة {'موحدة صافية' if is_unified else 'القارئ'} ({id_dur:.1f}ث)", flush=True)
+            print(f"   🤲 [{tag}] استعاذة {'موحدة صافية' if is_unified else urec} (سرعة {tempo_val:.2f}x | {id_dur:.1f}ث)", flush=True)
         else:
             sil_dur = 2.0
             _patched_run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"anullsrc=r=44100:cl=mono:d={sil_dur:.1f}", str(isti_wav)], 20)
@@ -202,7 +226,7 @@ def _patched_prepare_ayahs(surah: int, start_ay: int, max_end: int, rec_k: str, 
         dry_wc = work_dir / f"{tag}_{surah}_{ay}_dry.wav"
         wc = work_dir / f"{tag}_{surah}_{ay}.wav"
         ws = work_dir / f"{tag}_{surah}_{ay}_s.wav"
-        done_marker = wc.with_suffix(".ayah_s3_ok")
+        done_marker = wc.with_suffix(f".ayah_s4_{urec}.ok")
 
         if wc.exists() and dry_wc.exists() and wc.stat().st_size > 20000 and done_marker.exists():
             seg_dur = dqr._get_dur(wc)
@@ -225,13 +249,14 @@ def _patched_prepare_ayahs(surah: int, start_ay: int, max_end: int, rec_k: str, 
             for fb in dqr.RECITER_ROTATION_ORDER:
                 if fb != urec and dqr._dl_ayah_audio(surah, ay, dqr.RECITERS[fb], mp3):
                     urec, rcfg, ok = fb, dqr.RECITERS[fb], True
+                    tempo_val = _resolve_reciter_tempo(urec)
                     break
         if not ok:
             if ayah_only_count > 0:
                 break
             raise RuntimeError(f"تعذر تحميل تلاوة {urec} للآية {surah}:{ay}")
 
-        _trim_gentle_edges(mp3, dry_wc)
+        _trim_gentle_edges(mp3, dry_wc, tempo=tempo_val)
         speech_dur = dqr._get_dur(dry_wc)
         if not forced_ayah_nums and ayah_only_count > 0 and cur_t >= min_acc and ((cur_t + speech_dur + 0.43) > max_cap or abs(tdur - cur_t) <= abs(tdur - (cur_t + speech_dur + 0.43))):
             dry_wc.unlink(missing_ok=True)
@@ -254,7 +279,7 @@ def _patched_prepare_ayahs(surah: int, start_ay: int, max_end: int, rec_k: str, 
         segs.append({"ayah": ay, "is_istiadha": False, "raw_text": txt, "start": cur_t, "end": cur_t + speech_dur + 0.25, "dur": seg_dur, "wav": wc, "dry_wav": dry_wc, "theme": dqr._classify_theme(txt, def_th)})
         cur_t += seg_dur
         ayah_only_count += 1
-        print(f"   📖 [{tag}] الآية {surah}:{ay} (تلاوة={speech_dur:.2f}ث | مع وقفة={seg_dur:.2f}ث)", flush=True)
+        print(f"   📖 [{tag}] الآية {surah}:{ay} (تلاوة {tempo_val:.2f}x={speech_dur:.2f}ث | مع وقفة={seg_dur:.2f}ث)", flush=True)
         if not forced_ayah_nums and cur_t >= tdur - 4.0 and ay >= max_end:
             break
 
@@ -670,13 +695,13 @@ def _align_and_match_rms(orig_w: Path, rvc_w: Path, aligned_rvc_out: Path, match
     rms_r = float(np.sqrt(np.mean(x_r ** 2)) + 1e-8)
     gain = rms_r / rms_o
     x_o_matched = np.clip(x_o * gain, -0.98, 0.98)
-    print(f"   🎛️ محاذاة A4: lag={lag} ({lag/48.0:.1f}ms) | RMS gain={gain:.2f}x", flush=True)
+    print(f"   🎛️ محاذاة C4: lag={lag} ({lag/48.0:.1f}ms) | RMS gain={gain:.2f}x", flush=True)
 
     sf.write(str(aligned_rvc_out), x_r, 48000)
     sf.write(str(matched_orig_out), x_o_matched, 48000)
 
 
-def _convert_segs_individually(segs: list[dict]):
+def _convert_segs_individually(segs: list[dict], reciter_key: str):
     rvc_dir = _REPO_ROOT / "rvc"
     voice_key, model_fname, _, index_rel = _resolve_gemini_voice(rvc_dir)
     if not model_fname:
@@ -690,7 +715,7 @@ def _convert_segs_individually(segs: list[dict]):
     chosen_pitch = max(-12, min(12, int(os.getenv("RVC_MY_PITCH", "0"))))
 
     print(
-        f"🎙️✨ تطبيق A4 وحماية الحرف الأخير ({model_fname} | ratio={int(rvc_ratio*100)}/{int(orig_ratio*100)} | pitch={chosen_pitch:+d})...",
+        f"🎙️✨ تطبيق C4 ({reciter_key} -> {model_fname} | ratio={int(rvc_ratio*100)}/{int(orig_ratio*100)} | pitch={chosen_pitch:+d})...",
         flush=True,
     )
 
@@ -699,7 +724,7 @@ def _convert_segs_individually(segs: list[dict]):
         dry_src = Path(seg.get("dry_wav") or wav_p)
         if not dry_src.exists() or dry_src.stat().st_size < 10000:
             continue
-        rvc_marker = wav_p.with_suffix(f".rvc_s3_{voice_key}_r{int(rvc_ratio*100)}.done")
+        rvc_marker = wav_p.with_suffix(f".rvc_s4_{reciter_key}_{voice_key}_r{int(rvc_ratio*100)}.done")
         if rvc_marker.exists() and wav_p.exists():
             print(f"   ♻️ تخطي آية {seg['ayah']} (محوّلة مسبقاً في الكاش)", flush=True)
             continue
@@ -731,7 +756,6 @@ def _convert_segs_individually(segs: list[dict]):
 
             _align_and_match_rms(pre_48k, raw_rvc, al_rvc, ma_orig)
             eff_dur = dqr._get_dur(al_rvc)
-            # تلاشي أمان 35ms فقط في نهاية الذيل حتى لا يُقتطع آخر حرف أبداً
             fd_out = 0.035
             fade_st = max(0.0, (eff_dur + 0.045) - fd_out)
 
@@ -798,7 +822,7 @@ def _apply_spatial_mosque_to_rec(rec_wav: Path):
 
 
 def _patched_render_reel(bmode: str, blbl: str, surah: int, s_name: str, start_ay: int, end_ay: int, final_rec: str, segs: list[dict], timeline: list[dict], total_dur: float, ayah_segs: list[dict], passage_id: str, args, work_dir: Path, out_mp4: Path, sfx_cache: dict, gemini):
-    _convert_segs_individually(segs)
+    _convert_segs_individually(segs, final_rec)
     return _ORIG_RENDER_REEL(bmode, blbl, surah, s_name, start_ay, end_ay, final_rec, segs, timeline, total_dur, ayah_segs, passage_id, args, work_dir, out_mp4, sfx_cache, gemini)
 
 
