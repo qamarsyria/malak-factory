@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""scripts/run_quran_reel_with_rvc.py — إعداد A4 الفائز (g_charon 80/20 + محاذاة 0ms) مع تنعيم كامل لبدايات ونهايات الآيات."""
+"""scripts/run_quran_reel_with_rvc.py
+- إعداد A4 الفائز (g_charon 80/20 + محاذاة 0ms) كافتراضي.
+- تنعيم كامل لبدايات ونهايات الآيات (70ms دخول + 85ms fade-in + 0.26s fade-out + 0.36s وقفة + ذيل قاعة ناعم 0.08).
+- علامة مائية شفافة متحركة (مَلَاكُ المَعْرِفَةِ) + بيانات حقوق الإنتاج داخل نفس تمريرة المونتاج.
+"""
 import inspect
 import json
 import os
@@ -34,6 +38,8 @@ _ORIG_RMTREE = shutil.rmtree
 _WORK_CACHE_DIR = _REPO_ROOT / ".quran_work_cache"
 _FIXED_WORK_DIR = _WORK_CACHE_DIR / "work"
 _USE_WORK_CACHE = os.getenv("QURAN_USE_WORK_CACHE", "1").strip() == "1"
+_ENABLE_MOVING_WM = os.getenv("ENABLE_MOVING_WATERMARK", "1").strip() == "1"
+_CHANNEL_BRAND_WM = "مَلَاكُ المَعْرِفَةِ"
 
 _PRESET_TO_VOICE = {
     "hellfire": "charon",
@@ -121,7 +127,6 @@ def _patched_match_istiadha(isti_wav: Path, first_ayah_wav: Path, force_pitch_ma
 
 
 def _trim_gentle_edges(in_audio: Path, out_wav: Path):
-    """قص لطيف للغاية (-68dB بداية و -72dB نهاية) يحافظ على نفس أول حرف وآخر مد."""
     _patched_run(
         ["ffmpeg", "-y", "-loglevel", "error", "-i", str(in_audio),
          "-af", "silenceremove=start_periods=1:start_duration=0.01:start_threshold=-68dB,areverse,silenceremove=start_periods=1:start_duration=0.02:start_threshold=-72dB,areverse,highpass=f=65,lowpass=f=15000",
@@ -255,6 +260,44 @@ def _patched_prepare_ayahs(surah: int, start_ay: int, max_end: int, rec_k: str, 
     return segs, urec
 
 
+def _make_moving_watermark_png(out_png: Path) -> bool:
+    """نفس العلامة المائية المتحركة الشفافة في story_video.py (ذهبية 24% مع ظل خفيف)."""
+    try:
+        from PIL import Image, ImageFilter
+        raw_p = out_png.with_suffix(".wmraw.png")
+        if not dqr._render_pango(_CHANNEL_BRAND_WM, "Amiri Bold 25", 420, 340, raw_p, 16):
+            return False
+        m = Image.open(raw_p).convert("RGBA")
+        raw_p.unlink(missing_ok=True)
+        pad = 8
+        cw, ch = m.width + pad * 2, m.height + pad * 2
+        a = m.split()[3]
+        gold = Image.merge(
+            "RGBA",
+            (
+                a.point(lambda _: 240),
+                a.point(lambda _: 212),
+                a.point(lambda _: 130),
+                a,
+            ),
+        )
+        zero = Image.new("L", (cw, ch), 0)
+        full_a = Image.new("L", (cw, ch), 0)
+        full_a.paste(a, (pad, pad))
+        outline_a = full_a.filter(ImageFilter.MaxFilter(3))
+        sh_a = outline_a.filter(ImageFilter.GaussianBlur(2))
+        canvas = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+        canvas.alpha_composite(Image.merge("RGBA", (zero, zero, zero, sh_a)), dest=(0, 2))
+        canvas.alpha_composite(Image.merge("RGBA", (zero, zero, zero, outline_a)))
+        canvas.alpha_composite(gold, dest=(pad, pad))
+        canvas.putalpha(canvas.getchannel("A").point(lambda v: int(v * 0.24)))
+        canvas.save(out_png, "PNG")
+        return out_png.exists()
+    except Exception as e:
+        print(f"⚠️ تعذر توليد العلامة المائية المتحركة: {e}", flush=True)
+        return False
+
+
 def _ffmpeg_supports_fps_mode() -> bool:
     try:
         out = subprocess.run(["ffmpeg", "-h", "full"], capture_output=True, text=True, timeout=10).stdout
@@ -270,6 +313,46 @@ def _patched_run(cmd: list[str], timeout: int = 60):
     fixed_cmd = list(cmd)
     if not _HAS_FPS_MODE and "-fps_mode" in fixed_cmd:
         fixed_cmd = ["-vsync" if x == "-fps_mode" else x for x in fixed_cmd]
+
+    # حقن العلامة المائية المتحركة + بيانات الحقوق في نفس تمريرة الرندر النهائي
+    wm_tmp: Path | None = None
+    if _ENABLE_MOVING_WM and "-filter_complex" in fixed_cmd and "[vout]" in fixed_cmd:
+        try:
+            fc_idx = fixed_cmd.index("-filter_complex")
+            fc_str = fixed_cmd[fc_idx + 1]
+            if "[vout]" in fc_str:
+                out_mp4_p = Path(fixed_cmd[-1])
+                wm_tmp = out_mp4_p.with_suffix(".moving_wm.png")
+                if _make_moving_watermark_png(wm_tmp):
+                    wm_in_idx = sum(1 for x in fixed_cmd[:fc_idx] if x == "-i")
+                    t_indices = [i for i, x in enumerate(fixed_cmd) if x == "-t" and i + 1 < len(fixed_cmd)]
+                    dur_str = fixed_cmd[t_indices[-1] + 1] if t_indices else "60.0"
+
+                    pos = fc_str.rfind("[vout]")
+                    fc_new = (
+                        fc_str[:pos]
+                        + "[vpre_wm]"
+                        + fc_str[pos + len("[vout]"):]
+                        + f";[vpre_wm][{wm_in_idx}:v]overlay=x='(W-w)/2+110*sin(t*0.25)':y='H*0.19+24*cos(t*0.20)':shortest=1,format=yuv420p[vout]"
+                    )
+                    fixed_cmd[fc_idx + 1] = fc_new
+                    fixed_cmd = (
+                        fixed_cmd[:fc_idx]
+                        + ["-loop", "1", "-t", dur_str, "-i", str(wm_tmp)]
+                        + fixed_cmd[fc_idx:]
+                    )
+                    if "-movflags" in fixed_cmd:
+                        mf_i = fixed_cmd.index("-movflags")
+                        meta_flags = [
+                            "-metadata", f"title={_CHANNEL_BRAND_WM}",
+                            "-metadata", "artist=Malak Al-Marifah",
+                            "-metadata", "copyright=© Malak Al-Marifah — Share freely for Dawah with attribution; commercial reuse or Content ID claiming prohibited.",
+                        ]
+                        fixed_cmd = fixed_cmd[:mf_i] + meta_flags + fixed_cmd[mf_i:]
+                    print("💧✨ تفعيل العلامة المائية المتحركة (مَلَاكُ المَعْرِفَةِ) + بيانات الحقوق.", flush=True)
+        except Exception as e:
+            print(f"⚠️ تعذر حقن العلامة المائية ({e})", flush=True)
+
     try:
         return _ORIG_RUN(fixed_cmd, timeout=timeout)
     except subprocess.CalledProcessError as e:
@@ -277,6 +360,9 @@ def _patched_run(cmd: list[str], timeout: int = 60):
         if err_txt:
             print(f"❌ [FFmpeg Error] {err_txt[-900:]}", flush=True)
         raise
+    finally:
+        if wm_tmp is not None:
+            wm_tmp.unlink(missing_ok=True)
 
 
 def _make_starry_fallback_mp4(out_mp4: Path, dur: float = 4.5) -> Path:
@@ -682,7 +768,6 @@ def _convert_segs_individually(segs: list[dict]):
 
 
 def _apply_spatial_mosque_to_rec(rec_wav: Path):
-    """ذيل قاعة دافئ بعيد المدى (150|310|500ms بنسبة 0.08) يربط وقفة 0.36ث بسلاسة تامة بلا بحة معدنية."""
     mosque_reverb = max(0.0, min(0.20, float(os.getenv("RVC_MOSQUE_REVERB", "0.08"))))
     if mosque_reverb <= 0.01 or not rec_wav.exists() or rec_wav.stat().st_size < 10000:
         return
