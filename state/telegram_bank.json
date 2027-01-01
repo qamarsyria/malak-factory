@@ -107,6 +107,16 @@
         "stock_id": "pixabay:221180",
         "audio_profile": "water_spring",
         "md5": "103d47e1f3f7879858f92e51d88d040e"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBVhrN3OCGNv3cvxtiNol8WAwhAVrAAMeIQACY0y4UQYgiFkpcw3KPQQ",
+        "msg_id": 1368,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "md5": "bdcbcbc8c2767ea64c43f614f11cb594",
+        "keywords_ar": "ممر غابي مضيء، يراعات ذهبية، ناعم، نور الهدى والسكينة",
+        "prompt_en": "A magical winding path covered in soft glowing emerald moss leading deep into a serene Avatar forest. Thousands of warm golden fireflies drift upward like particles of divine light, illuminated by gentle sunbeams breaking through radiant misty tree arches."
       }
     ],
     "islamic_okhdood_trench": [
@@ -1117,6 +1127,18 @@
         "stock_id": "pixabay:270672",
         "audio_profile": "rain",
         "md5": "f0fea53392618f4345452df4f2564d90"
+      }
+    ],
+    "avatar_radiant_horizon_path": [
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBVlrN3RPwZy5F4HGLNsi_l7T48OOEwACIiEAAmNMuFFf0WlZ0DVh5j0E",
+        "msg_id": 1369,
+        "duration": 6.0,
+        "source": "hf:linoyts/wan2-2-i2v-rCM",
+        "origin": "ai_drawn",
+        "md5": "28b5ff82e969505e4de44b629943bcb9",
+        "keywords_ar": "شروق سحري، أفق الغابة المضيئة، ضياء ذهبي، سكينة",
+        "prompt_en": "A majestic high-angle view looking over a bioluminescent Avatar forest canopy at radiant dawn. Golden shafts of light pierce soft morning mists, revealing glowing crystal streams and lush vibrant foliage radiating peace."
       }
     ]
   },
