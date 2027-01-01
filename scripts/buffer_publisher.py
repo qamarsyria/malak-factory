@@ -2,22 +2,16 @@ import argparse
 import base64
 import json
 import os
-import re
 import sys
 import time
 from pathlib import Path
 import requests
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import smart_seo
+
 BUFFER_GRAPHQL_URL = "https://api.buffer.com"
 BUFFER_UPLOAD_URL = "https://uploads.buffer.com/uploads"
-
-HASHTAGS_BY_STORY = {
-    "daily_fiqh": "#فقه #فتاوى #سؤال_وجواب #أحكام_شرعية #اسلاميات #ملاك_المعرفة #ريلز",
-    "daily_hadith": "#حديث #حديث_شريف #شرح_حديث #السنة_النبوية #اسلاميات #ملاك_المعرفة #ريلز",
-    "daily_quran": "#قرآن #قرآن_كريم #آية_وحكاية #التفسير_الميسر #تلاوة #ملاك_المعرفة #ريلز",
-    "daily_adhkar": "#أذكار #أذكار_الصباح #أذكار_المساء #حصن_المسلم #اسلاميات #ملاك_المعرفة #ريلز",
-    "daily_dua": "#دعاء #أدعية #ادعية_مستجابة #اسلاميات #ملاك_المعرفة #ريلز",
-}
 
 LICENSE_FOOTER = (
     "♻️ يُسمح بمشاركة المقطع لنشر الخير مجاناً بشرط بقاء اسم وشعار القناة، "
@@ -109,13 +103,6 @@ def upload_video_to_buffer(api_key: str, org_id: str, video_path: Path) -> str:
     return asset_id
 
 
-def _to_hashtag(text: str) -> str:
-    cleaned = re.sub(r"[\u064B-\u065F\u0670\u06D6-\u06ED]", "", text or "").strip()
-    cleaned = re.sub(r"\s+", "_", cleaned)
-    cleaned = re.sub(r"[^\w\u0600-\u06FF_]", "", cleaned)
-    return f"#{cleaned}" if cleaned else ""
-
-
 def _surah_name_ar(surah_num: int) -> str:
     try:
         r = requests.get(f"https://api.alquran.cloud/v1/surah/{surah_num}", timeout=10)
@@ -128,22 +115,16 @@ def _surah_name_ar(surah_num: int) -> str:
     return f"سورة رقم {surah_num}"
 
 
-def build_caption(meta_path: Path | None) -> str:
+def build_platform_captions(meta_path: Path | None) -> dict[str, str]:
     if meta_path and meta_path.exists():
         try:
             data = json.loads(meta_path.read_text(encoding="utf-8"))
             title = str(data.get("title") or "مقطع إيماني").strip()
             story_id = str(data.get("story_id") or "").strip()
-            hashtags = HASHTAGS_BY_STORY.get(
-                story_id,
-                "#إسلاميات #ملاك_المعرفة #قرآن #تذكير #ريلز",
-            )
-            return (
-                f"🕌 {title}\n\n"
-                "﴿وَنُنَزِّلُ مِنَ الْقُرْآنِ مَا هُوَ شِفَاءٌ وَرَحْمَةٌ لِّلْمُؤْمِنِينَ﴾\n"
-                "ملاك المعرفة 🤍\n\n"
-                f"{LICENSE_FOOTER}\n\n"
-                f"{hashtags}"
+            return smart_seo.build_buffer_captions(
+                story_id=story_id,
+                raw_title=title,
+                license_footer=LICENSE_FOOTER,
             )
         except Exception:
             pass
@@ -155,34 +136,24 @@ def build_caption(meta_path: Path | None) -> str:
             for item in reversed(st.get("history") or []):
                 if isinstance(item, dict) and item.get("variant") == "malak" and item.get("surah"):
                     surah_ar = _surah_name_ar(int(item["surah"]))
-                    ayahs = item.get("ayahs", "")
-                    s_ht = _to_hashtag(surah_ar)
-                    tags = " ".join(
-                        dict.fromkeys(
-                            t for t in [
-                                "#قرآن", "#قرآن_كريم", "#تلاوة_خاشعة", "#تلاوات_خاشعة",
-                                s_ht, "#ملاك_المعرفة", "#اسلاميات", "#تدبر", "#ريلز"
-                            ] if t
-                        )
-                    )
-                    return (
-                        f"📖 {surah_ar} (الآيات {ayahs})\n"
-                        "🕌 ملاك المعرفة\n\n"
-                        "﴿وَنُنَزِّلُ مِنَ الْقُرْآنِ مَا هُوَ شِفَاءٌ وَرَحْمَةٌ لِّلْمُؤْمِنِينَ﴾\n\n"
-                        f"{LICENSE_FOOTER}\n\n"
-                        f"{tags}"
+                    ayahs = str(item.get("ayahs") or "")
+                    passage_id = str(item.get("passage_id") or "")
+                    return smart_seo.build_buffer_captions(
+                        surah_ar=surah_ar,
+                        ayahs=ayahs,
+                        passage_id=passage_id,
+                        license_footer=LICENSE_FOOTER,
                     )
         except Exception:
             pass
 
-    return (
-        "📖 تلاوة قرآنية خاشعة ومهيبة | ملاك المعرفة 🤍\n\n"
-        f"{LICENSE_FOOTER}\n\n"
-        "#قرآن #قرآن_كريم #تلاوة_خاشعة #ملاك_المعرفة #اسلاميات #ريلز"
+    return smart_seo.build_buffer_captions(
+        surah_ar="القرآن الكريم",
+        license_footer=LICENSE_FOOTER,
     )
 
 
-def publish_to_channel(api_key: str, ch: dict, asset_id: str, caption: str) -> tuple[bool, str]:
+def publish_to_channel(api_key: str, ch: dict, asset_id: str, captions: dict[str, str]) -> tuple[bool, str]:
     service = str(ch.get("service") or "").lower()
     ch_type = str(ch.get("type") or "").lower()
     ch_id = ch["id"]
@@ -191,6 +162,7 @@ def publish_to_channel(api_key: str, ch: dict, asset_id: str, caption: str) -> t
     if service not in ("facebook", "instagram", "tiktok"):
         return False, f"تم تخطي {ch_name} ({service})"
 
+    caption = captions.get(service) or captions.get("default") or ""
     sched_type = "notification" if (service == "instagram" and ch_type == "profile") else "automatic"
     meta_block = ""
     if service == "facebook":
@@ -240,7 +212,8 @@ def main():
         raise FileNotFoundError(f"ملف الفيديو غير موجود: {video_path}")
 
     meta_path = Path(args.meta) if args.meta else None
-    caption = build_caption(meta_path)
+    captions = build_platform_captions(meta_path)
+    print(f"🏷️ إنستغرام (5 هاشتاغات):\n{captions.get('instagram', '')[-180:]}", flush=True)
 
     org_id, channels = get_org_and_channels(api_key)
     target_channels = [c for c in channels if str(c.get("service") or "").lower() in ("facebook", "instagram", "tiktok")]
@@ -253,7 +226,7 @@ def main():
     results = []
     any_ok = False
     for ch in target_channels:
-        ok, msg = publish_to_channel(api_key, ch, asset_id, caption)
+        ok, msg = publish_to_channel(api_key, ch, asset_id, captions)
         print(msg, flush=True)
         results.append(msg)
         if ok:
