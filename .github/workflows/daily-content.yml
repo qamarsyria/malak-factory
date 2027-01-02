@@ -2,7 +2,7 @@ name: 📅 اليوميات (Daily Content)
 
 on:
   schedule:
-    # يعمل الساعة 01:30 ظهراً بتوقيت دمشق (10:30 UTC) — ويفحص فارق 62 ساعة + 24 ساعة عن ريل القرآن
+    # يعمل الساعة 01:30 ظهراً بتوقيت دمشق (10:30 UTC) — يتناوب يوماً بعد يوم مع ريل القرآن
     - cron: '30 10 * * *'
   workflow_dispatch:
     inputs:
@@ -19,16 +19,21 @@ on:
           - adhkar
           - dua
       test_rvc_voice:
-        description: 'بصمة RVC (تلقائي حسب النبرة أو بصمة محددة)'
+        description: 'بصمة RVC للقرآن (orus هي المعتمدة R4)'
         required: false
-        default: 'auto_by_tone'
+        default: 'orus'
         type: choice
         options:
-          - auto_by_tone
-          - charon
-          - algieba
           - orus
+          - algieba
+          - charon
+          - auto_by_tone
           - off
+      skip_publish:
+        description: 'تخطي النشر على يوتيوب ومواقع التواصل (للتجربة على تلجرام فقط)'
+        required: false
+        default: false
+        type: boolean
       clear_work_cache:
         description: 'تجاهل كاش الحلقة غير المكتملة والبدء من الصفر'
         required: false
@@ -36,8 +41,7 @@ on:
         type: boolean
 
 env:
-  # متوقف مؤقتاً للتجربة على تلجرام فقط كما طلبت
-  AUTO_PUBLISH: "false"
+  AUTO_PUBLISH: "true"
 
 jobs:
   produce:
@@ -56,7 +60,7 @@ jobs:
         with:
           token: ${{ secrets.GH_PAT }}
 
-      - name: "⏱️ فحص الجدولة (كل 62 ساعة + فارق 24 ساعة عن ريل القرآن)"
+      - name: "⏱️ فحص الجدولة (كل 62 ساعة + فارق 24 ساعة عن القرآن والقصص)"
         id: check_schedule
         run: |
           python - << 'PY'
@@ -97,14 +101,39 @@ jobs:
                           if isinstance(item, dict) and item.get("variant") == "malak" and item.get("date"):
                               last_q = datetime.datetime.strptime(item["date"], "%Y-%m-%d %H:%M")
                               elapsed_q = (now_dt - last_q).total_seconds() / 3600.0
-                              if elapsed_q < 23.5:
-                                  print(f"⏳ ريل القرآن نُشر قبل {elapsed_q:.1f} ساعة فقط (المطلوب فارق 24 ساعة) — تخطي اليوم.")
+                              if elapsed_q < 21.0:
+                                  print(f"⏳ ريل القرآن نُشر قبل {elapsed_q:.1f} ساعة فقط — تخطي اليوم.")
                                   should_run = False
                               else:
-                                  print(f"✅ فارق {elapsed_q:.1f} ساعة عن ريل القرآن (≥ 24 ساعة).")
+                                  print(f"✅ فارق {elapsed_q:.1f} ساعة عن ريل القرآن.")
                               break
                   except Exception as e:
                       print(f"⚠️ تعذر قراءة quran_daily_state.json: {e}")
+
+          if should_run:
+              story_dts = []
+              gp = Path("state/global.json")
+              if gp.exists():
+                  try:
+                      gd = json.loads(gp.read_text(encoding="utf-8"))
+                      if int(gd.get("total_episodes_published") or 0) > 0 and gd.get("last_updated"):
+                          story_dts.append(datetime.datetime.fromisoformat(gd["last_updated"].replace("Z", "+00:00")).replace(tzinfo=None))
+                  except Exception:
+                      pass
+              for sp in Path("data/stories").glob("*/state.json"):
+                  try:
+                      sd = json.loads(sp.read_text(encoding="utf-8"))
+                      if int(sd.get("total_episodes_generated") or 0) > 0 and sd.get("last_generated"):
+                          story_dts.append(datetime.datetime.fromisoformat(sd["last_generated"].replace("Z", "+00:00")).replace(tzinfo=None))
+                  except Exception:
+                      pass
+              if story_dts:
+                  elapsed_s = (now_dt - max(story_dts)).total_seconds() / 3600.0
+                  if elapsed_s < 23.0:
+                      print(f"⏳ آخر حلقة قصص كانت قبل {elapsed_s:.1f} ساعة فقط (< 24 ساعة) — تخطي اليوم.")
+                      should_run = False
+                  else:
+                      print(f"✅ فارق {elapsed_s:.1f} ساعة عن آخر حلقة قصص (≥ 24 ساعة).")
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
               f.write(f"should_run={'true' if should_run else 'false'}\n")
@@ -160,7 +189,7 @@ jobs:
           python -u scripts/fetch_ayah_library.py
           python -u scripts/fetch_adhkar_library.py
 
-      - name: "🎙️ تجهيز محرك RVC وبصمات v5.0 (charon + algieba + orus)"
+      - name: "🎙️ تجهيز محرك RVC وبصمات v5.0 (orus + algieba + charon)"
         if: steps.check_schedule.outputs.should_run == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
@@ -177,15 +206,12 @@ jobs:
           from pathlib import Path
           p = Path("infer/lib/audio.py")
           if p.exists():
-              txt = p.read_text(encoding="utf-8", errors="ignore")
-              txt = txt.replace("import av", "av = None")
-              txt = txt.replace('av.open(i, "rb")', 'av.open(i, "r")').replace('av.open(o, "wb"', 'av.open(o, "w"')
+              txt = p.read_text(encoding="utf-8", errors="ignore").replace("import av", "av = None")
               lines = [
-                  "",
-                  "",
+                  "", "",
                   "def load_audio(file, sr):",
                   "    import subprocess, numpy as np",
-                  "    file = clean_path(file) if 'clean_path' in globals() else file.strip(' ').strip('\"').strip('\\n').strip('\"').strip(' ')",
+                  "    file = file.strip(' ').strip('\"').strip('\\n').strip('\"').strip(' ')",
                   "    cmd = ['ffmpeg', '-nostdin', '-threads', '0', '-i', file, '-f', 'f32le', '-acodec', 'pcm_f32le', '-ac', '1', '-ar', str(int(sr)), 'pipe:1']",
                   "    out = subprocess.run(cmd, capture_output=True, check=True).stdout",
                   "    return np.frombuffer(out, np.float32).flatten()",
@@ -204,19 +230,43 @@ jobs:
           cp -f rvc_models_cache/rmvpe.pt rvc/assets/rmvpe/rmvpe.pt
           cp -f rvc_models_cache/rmvpe.pt rvc/rmvpe.pt
 
+          python - <<'PY_DL'
+          import os, requests
+          from pathlib import Path
+
+          repo = os.getenv("GITHUB_REPOSITORY", "qamarsyria/malak-factory")
+          token = os.getenv("GITHUB_TOKEN", "")
+          headers = {"Accept": "application/vnd.github+json"}
+          if token:
+              headers["Authorization"] = f"Bearer {token}"
+
+          targets = {}
+          for v in ("charon", "algieba", "orus"):
+              targets[f"g_{v}.pth"] = Path(f"rvc_models_cache/g_{v}.pth")
+              targets[f"g_{v}.index"] = Path(f"rvc_models_cache/g_{v}.index")
+
+          r = requests.get(f"https://api.github.com/repos/{repo}/releases/tags/v5.0-gemini-rvc", headers=headers, timeout=30)
+          if r.status_code == 200:
+              for asset in r.json().get("assets", []):
+                  nm = asset.get("name", "")
+                  dst = targets.get(nm)
+                  if dst is not None and (not dst.exists() or dst.stat().st_size < 1000):
+                      dl = requests.get(asset["url"], headers={**headers, "Accept": "application/octet-stream"}, timeout=180)
+                      if dl.status_code == 200 and len(dl.content) > 1000:
+                          dst.write_bytes(dl.content)
+          for nm, dst in targets.items():
+              if not dst.exists() or dst.stat().st_size < 1000:
+                  dl = requests.get(f"https://github.com/{repo}/releases/download/v5.0-gemini-rvc/{nm}", headers={"Authorization": f"Bearer {token}"} if token else {}, timeout=180)
+                  if dl.status_code == 200 and len(dl.content) > 1000:
+                      dst.write_bytes(dl.content)
+          PY_DL
+
           for v in charon algieba orus; do
-            if [ ! -s "rvc_models_cache/g_${v}.pth" ]; then
-              echo "⬇️ تحميل بصمة g_${v} من v5.0-gemini-rvc..."
-              wget --tries=3 --timeout=30 -q "https://github.com/qamarsyria/malak-factory/releases/download/v5.0-gemini-rvc/g_${v}.pth" -O "rvc_models_cache/g_${v}.pth" || rm -f "rvc_models_cache/g_${v}.pth"
-            fi
-            if [ ! -s "rvc_models_cache/g_${v}.index" ]; then
-              wget --tries=3 --timeout=30 -q "https://github.com/qamarsyria/malak-factory/releases/download/v5.0-gemini-rvc/g_${v}.index" -O "rvc_models_cache/g_${v}.index" || rm -f "rvc_models_cache/g_${v}.index"
-            fi
             [ -s "rvc_models_cache/g_${v}.pth" ] && cp -f "rvc_models_cache/g_${v}.pth" "rvc/assets/weights/g_${v}.pth"
             [ -s "rvc_models_cache/g_${v}.index" ] && cp -f "rvc_models_cache/g_${v}.index" "rvc/g_${v}.index"
           done
-          cp -f rvc/assets/weights/g_algieba.pth rvc/assets/weights/clean.pth 2>/dev/null || true
-          cp -f rvc/g_algieba.index rvc/clean.index 2>/dev/null || true
+          cp -f rvc/assets/weights/g_orus.pth rvc/assets/weights/clean.pth 2>/dev/null || true
+          cp -f rvc/g_orus.index rvc/clean.index 2>/dev/null || true
           ls -lh rvc/assets/weights/
 
       - name: Generate Daily Content
@@ -255,7 +305,7 @@ jobs:
             fi
           fi
 
-      - name: Build Audio (Single Version + Timbre RVC Pitch=0)
+      - name: Build Audio (Single Version + R4 g_orus for Quran)
         id: aud
         if: steps.check_schedule.outputs.should_run == 'true' && steps.gen.outputs.EP_FILE != ''
         env:
@@ -264,12 +314,14 @@ jobs:
           ENABLE_EN_SUBTITLES: "1"
           ENABLE_ADHKAR_RVC: "0"
           TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD: "1"
-          RVC_TONE_ROUTER: "1"
-          FORCE_RVC_VOICE: ${{ github.event.inputs.test_rvc_voice || 'auto_by_tone' }}
-          RVC_CLEAN_RATIO: "0.80"
-          RVC_MALAK_RATIO: "0.00"
-          RVC_TEMPO_SLOW: "1.00"
-          RVC_MY_PITCH: "0"
+          RVC_R4_MODE: "1"
+          RVC_TONE_ROUTER: "0"
+          FORCE_RVC_VOICE: ${{ github.event.inputs.test_rvc_voice || 'orus' }}
+          RVC_MY_PITCH: "-3"
+          RVC_INDEX_RATE: "0.20"
+          RVC_PROTECT: "0.15"
+          RVC_RMS_MIX: "0.45"
+          RVC_POST_TEMPO: "1.05"
           OMP_NUM_THREADS: "2"
           MKL_NUM_THREADS: "2"
           EP_FILE: ${{ steps.gen.outputs.EP_FILE }}
@@ -286,6 +338,10 @@ jobs:
           src = src.replace("if apply_mosque_reverb(norm_24k, rvc_wav):", "if False:")
           src = src.replace("timeout: int = 75", "timeout: int = 28")
           src = src.replace("elif r.status_code in (403, 404):", "elif r.status_code in (403, 404, 503):")
+          src = src.replace(
+              "RECITER_LIST_REAL = [\n    RECITER_DOSARI,\n    RECITER_MUEAQLY,\n    RECITER_QATAMI,\n    RECITER_HUSARY,\n]",
+              "RECITER_LIST_REAL = [RECITER_DOSARI, RECITER_QATAMI]",
+          )
           sys.argv = ["scripts/story_audio.py", ep, f"out/{nm}_yt.mp3", f"out/{nm}_social.mp3", "--mode", "social"]
           exec(compile(src, "scripts/story_audio.py", "exec"), {"__name__": "__main__", "__file__": "scripts/story_audio.py"})
           PY_AUD
@@ -305,7 +361,7 @@ jobs:
           elif [ -f out/.rvc_done ] && [ "$(cat out/.rvc_done)" = "$FORCE_RVC_VOICE" ] && [ -s "out/${EP_NAME}_social.mp3" ] && [ -s "out/${EP_NAME}_social_meta.json" ]; then
             echo "♻️ تحويل RVC ($FORCE_RVC_VOICE) موجود في الكاش — تخطي إعادة التحويل!"
           else
-            echo "🎭 تغيير جرس الصوت فقط (pitch=0 | tempo=1.00 | idx=0.00 | نسبة 80% | الخيار: $FORCE_RVC_VOICE)..."
+            echo "🎭 تطبيق معادلة R4 المعتمدة (البصمة: $FORCE_RVC_VOICE | pitch=-3 | idx=0.20 | prot=0.15 | rms=0.45 | 1.05x)..."
             cp -f "out/${EP_NAME}_social_dry.mp3" "out/${EP_NAME}_social.mp3"
             cp -f "out/${EP_NAME}_social_dry_meta.json" "out/${EP_NAME}_social_meta.json"
             python -u scripts/apply_rvc_to_quran.py \
@@ -317,7 +373,7 @@ jobs:
             rm -f videos/.vid_done
           fi
 
-      - name: Build Video (Avatar AI Cinema + Bank + Live Fallback + 8D)
+      - name: Build Video (Avatar AI Cinema + Bank + Moving Watermark + 8D)
         id: vid_soc
         if: steps.check_schedule.outputs.should_run == 'true' && steps.aud.outcome == 'success'
         env:
@@ -358,11 +414,21 @@ jobs:
             echo "♻️ الفيديو جاهز مسبقاً في الكاش — تخطي إعادة الرندر!"
           else
             rm -rf /tmp/story_media_cache
-            python -u scripts/story_video.py \
-              "out/${EP_NAME}_social_meta.json" \
-              "out/${EP_NAME}_social.mp3" \
-              "videos/${EP_NAME}_social.mp4" \
-              "social"
+            PYTHONPATH=scripts python -u - <<'PY_VID'
+          import os, pathlib, sys
+          nm = os.environ["EP_NAME"]
+          src = pathlib.Path("scripts/story_video.py").read_text(encoding="utf-8")
+          src = src.replace("eof_action=repeat[vout]", "shortest=1[vout]")
+          src = src.replace('"-i", str(wm_png),', '"-loop", "1", "-i", str(wm_png),')
+          sys.argv = [
+              "scripts/story_video.py",
+              f"out/{nm}_social_meta.json",
+              f"out/{nm}_social.mp3",
+              f"videos/{nm}_social.mp4",
+              "social",
+          ]
+          exec(compile(src, "scripts/story_video.py", "exec"), {"__name__": "__main__", "__file__": "scripts/story_video.py"})
+          PY_VID
             rm -rf /tmp/story_media_cache
             touch videos/.vid_done
           fi
@@ -428,13 +494,14 @@ jobs:
             -F "caption=${CAPTION}" > /dev/null
 
       - name: Publish to YouTube
-        if: steps.check_schedule.outputs.should_run == 'true' && steps.vid_soc.outcome == 'success' && env.AUTO_PUBLISH == 'true'
+        if: steps.check_schedule.outputs.should_run == 'true' && steps.vid_soc.outcome == 'success' && env.AUTO_PUBLISH == 'true' && github.event.inputs.skip_publish != true
         continue-on-error: true
         env:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID || secrets.YT_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET || secrets.YT_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN || secrets.YT_REFRESH_TOKEN }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_REPORT_CHAT_ID: ${{ secrets.TELEGRAM_REPORT_CHAT_ID }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           if [ -f scripts/youtube_publisher.py ]; then
@@ -444,11 +511,12 @@ jobs:
           fi
 
       - name: Publish to Facebook, Instagram & TikTok (Buffer)
-        if: steps.check_schedule.outputs.should_run == 'true' && steps.vid_soc.outcome == 'success' && env.AUTO_PUBLISH == 'true'
+        if: steps.check_schedule.outputs.should_run == 'true' && steps.vid_soc.outcome == 'success' && env.AUTO_PUBLISH == 'true' && github.event.inputs.skip_publish != true
         continue-on-error: true
         env:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_REPORT_CHAT_ID: ${{ secrets.TELEGRAM_REPORT_CHAT_ID }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           if [ -n "$BUFFER_API_KEY" ] && [ -f scripts/buffer_publisher.py ]; then
@@ -462,19 +530,21 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
           GITHUB_REPO: ${{ github.repository }}
+          SKIP_PUB_INPUT: ${{ github.event.inputs.skip_publish }}
         run: |
           python - << 'PY'
           import datetime, json, os
           from pathlib import Path
           is_sched = os.getenv("GITHUB_EVENT_NAME") == "schedule"
-          auto_pub = os.getenv("AUTO_PUBLISH") == "true"
+          auto_pub = os.getenv("AUTO_PUBLISH") == "true" and os.getenv("SKIP_PUB_INPUT") != "true"
           p = Path("state/daily_state.json")
           if p.exists() and (is_sched or auto_pub):
               d = json.loads(p.read_text(encoding="utf-8"))
               d["last_publish_utc"] = datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M")
               p.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
+              print("✅ تم تحديث last_publish_utc في state/daily_state.json")
           else:
-              print("ℹ️ تشغيل تجريبي يدوي (AUTO_PUBLISH=false) — لم يتم تأخير جدولة الـ 62 ساعة.")
+              print("ℹ️ تشغيل تجريبي بدون نشر — لم تتغيّر جدولة الـ 62 ساعة.")
           PY
 
           rm -rf videos out data/daily/generated data/libraries rvc
