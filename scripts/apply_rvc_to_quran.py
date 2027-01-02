@@ -1,8 +1,8 @@
 """
 apply_rvc_to_quran.py — تطبيق البصمات الصوتية على القرآن في اليوميات والقصص
-- يدعم وضع R4 المعتمد (RVC_R4_MODE=1): g_orus (pitch=-3 | idx=0.20 | prot=0.15 | rms=0.45)
+- وضع R4 المعتمد (RVC_R4_MODE=1): g_orus (pitch=-3 | idx=0.20 | prot=0.15 | rms=0.45)
   + بوابة f0==0 الصارمة (>1400Hz) + تقطيع الآيات الطويلة عند الوقفات الحقيقية فقط + تسريع 1.05x بعد RVC.
-- يحافظ على التوافق الكامل مع ورك فلو القصص عند RVC_R4_MODE=0.
+- يتعرف تلقائياً على الاستعاذة قبل القرآن ويحوّلها بنفس بصمة R4.
 """
 
 import gzip
@@ -15,7 +15,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 import wave
 from pathlib import Path
 import requests
@@ -183,7 +182,6 @@ def run_rvc_fast(in_wav: Path, out_wav: Path, model_filename: str, model_rel: st
 
 
 def _find_real_pause_cuts(in_wav: Path, total_dur: float, min_chunk: float = 12.0, max_chunk: float = 28.0) -> list[float]:
-    """فحص صوتي حقيقي للوقفات فقط (silencedetect + تحقق RMS) لمنع قص أي حرف أو مد."""
     if total_dur <= max_chunk + 4.0:
         return []
     import numpy as np
@@ -260,7 +258,6 @@ def _run_rvc_at_pauses(in_wav: Path, out_wav: Path, model_filename: str, model_r
 
 
 def _blend_strict_unvoiced(orig_w: Path, rvc_eq_w: Path, out_w: Path):
-    """بوابة R4 الصارمة (f0==0 + <550Hz منخفض) لتمرير انفجارات الكاف والتاء >1400Hz بدون تسرب أي صوت مجهر."""
     import numpy as np
     import parselmouth
     import soundfile as sf
@@ -531,9 +528,19 @@ def apply_rvc_to_episode(in_mp3: str, meta_json: str, out_mp3: str):
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
     segments = meta.get("segments", [])
 
+    def _is_isti_seg(seg_obj: dict) -> bool:
+        if seg_obj.get("is_istiadha"):
+            return True
+        ch = seg_obj.get("chunks") or []
+        return (
+            seg_obj.get("type") == "narration"
+            and len(ch) == 1
+            and "اعوذ بالله من الشيطان الرجيم" in _normalize_ar(str(ch[0].get("text", "")))
+        )
+
     has_target = any(
         s.get("type") == "quran"
-        or s.get("is_istiadha")
+        or _is_isti_seg(s)
         or (ENABLE_ADHKAR_RVC and s.get("type") == "adhkar")
         for s in segments
     )
@@ -568,7 +575,7 @@ def apply_rvc_to_episode(in_mp3: str, meta_json: str, out_mp3: str):
 
             for seg_idx, seg, chunks in seg_blocks:
                 stype = seg.get("type", "")
-                is_human_isti = bool(seg.get("is_istiadha"))
+                is_human_isti = _is_isti_seg(seg)
 
                 if TONE_ROUTER_ENABLED and ENABLE_ADHKAR_RVC and stype == "adhkar":
                     seg_dur = sum(float(c.get("duration", 0)) for c in chunks)
