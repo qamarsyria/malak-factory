@@ -2,7 +2,7 @@ name: "🕌 ريل قرآني مهيب (نشر تلقائي كل 62 ساعة ب�
 
 on:
   schedule:
-    # يعمل الساعة 01:00 ظهراً بتوقيت دمشق (10:00 UTC) — في ذروة المشاهدة (1-4 عصراً)
+    # يعمل الساعة 01:00 ظهراً بتوقيت دمشق (10:00 UTC) — يتناوب يوماً بعد يوم مع اليوميات
     - cron: "0 10 * * *"
   workflow_dispatch:
     inputs:
@@ -97,7 +97,7 @@ jobs:
       - name: "📥 سحب المستودع"
         uses: actions/checkout@v4
 
-      - name: "⏱️ فحص فاصل الـ 62 ساعة بين المنشورات"
+      - name: "⏱️ فحص فاصل الـ 62 ساعة + التناوب اليومي مع اليوميات والقصص"
         id: check_schedule
         run: |
           python - << 'PY'
@@ -110,6 +110,9 @@ jobs:
                   f.write("should_run=true\n")
               raise SystemExit(0)
 
+          now_dt = datetime.datetime.utcnow()
+          should_run = True
+
           state_p = Path("state/quran_daily_state.json")
           last_dt = None
           if state_p.exists():
@@ -120,19 +123,47 @@ jobs:
                           last_dt = datetime.datetime.strptime(item["date"], "%Y-%m-%d %H:%M")
                           break
               except Exception as e:
-                  print(f"⚠️ تعذر قراءة آخر وقت نشر: {e}")
+                  print(f"⚠️ تعذر قراءة آخر وقت نشر للقرآن: {e}")
 
-          if last_dt is None:
-              print("🆕 لا يوجد سجل نشر سابق: سيتم التنفيذ الآن.")
-              should_run = True
-          else:
-              elapsed_h = (datetime.datetime.utcnow() - last_dt).total_seconds() / 3600.0
-              if elapsed_h >= 61.5:
-                  print(f"✅ مرّ {elapsed_h:.1f} ساعة (≥ 62 ساعة): حان وقت النشر في ذروة سوريا!")
-                  should_run = True
-              else:
-                  print(f"⏳ مرّ {elapsed_h:.1f} ساعة فقط من أصل 62 ساعة (متبقي {62.0 - elapsed_h:.1f} ساعة) — تخطي.")
+          if last_dt is not None:
+              elapsed_h = (now_dt - last_dt).total_seconds() / 3600.0
+              if elapsed_h < 61.5:
+                  print(f"⏳ مرّ {elapsed_h:.1f} ساعة فقط على آخر ريل قرآن (المطلوب 62 ساعة) — تخطي.")
                   should_run = False
+              else:
+                  print(f"✅ مرّ {elapsed_h:.1f} ساعة على آخر ريل قرآن (≥ 62 ساعة).")
+
+          if should_run:
+              daily_p = Path("state/daily_state.json")
+              if daily_p.exists():
+                  try:
+                      ds = json.loads(daily_p.read_text(encoding="utf-8"))
+                      if ds.get("last_publish_utc"):
+                          last_d = datetime.datetime.strptime(ds["last_publish_utc"], "%Y-%m-%d %H:%M")
+                          elapsed_d = (now_dt - last_d).total_seconds() / 3600.0
+                          if elapsed_d < 21.0:
+                              print(f"⏳ اليوميات نُشرت قبل {elapsed_d:.1f} ساعة فقط — تخطي ريل القرآن اليوم للتناوب.")
+                              should_run = False
+                          else:
+                              print(f"✅ فارق {elapsed_d:.1f} ساعة عن آخر يوميات.")
+                  except Exception as e:
+                      print(f"⚠️ تعذر قراءة daily_state.json: {e}")
+
+          if should_run:
+              gp = Path("state/global.json")
+              if gp.exists():
+                  try:
+                      gd = json.loads(gp.read_text(encoding="utf-8"))
+                      if int(gd.get("total_episodes_published") or 0) > 0 and gd.get("last_updated"):
+                          last_story = datetime.datetime.fromisoformat(gd["last_updated"].replace("Z", "+00:00")).replace(tzinfo=None)
+                          elapsed_s = (now_dt - last_story).total_seconds() / 3600.0
+                          if elapsed_s < 23.0:
+                              print(f"⏳ آخر حلقة قصص نُشرت قبل {elapsed_s:.1f} ساعة فقط (< 24 ساعة) — تخطي.")
+                              should_run = False
+                          else:
+                              print(f"✅ فارق {elapsed_s:.1f} ساعة عن آخر حلقة قصص (≥ 24 ساعة).")
+                  except Exception as e:
+                      print(f"⚠️ تعذر قراءة global.json: {e}")
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
               f.write(f"should_run={'true' if should_run else 'false'}\n")
