@@ -925,6 +925,16 @@
         "stock_id": "pixabay:149958",
         "audio_profile": "water_spring",
         "md5": "a2955dff198ab357a256da1467272ee1"
+      },
+      {
+        "file_id": "BAACAgQAAyEGAAMBWIzFhwACBWdrONmq8m66yDkjxddiKXu8jVEh-wACZSUAAh3SyFF5kPvGrFG0kz0E",
+        "msg_id": 1383,
+        "duration": 6.0,
+        "source": "hf:zerogpu-aoti/wan2-2-fp8da-aoti-faster",
+        "origin": "ai_drawn",
+        "md5": "bea06c6dd75b122ba980b37bf70d2e69",
+        "keywords_ar": "وادي متوهج، شلالات زمردية، سماء مرصعة بالنجوم",
+        "prompt_en": "A panoramic wide shot of a peaceful glowing valley at dusk, endless emerald waterfalls cascading into turquoise streams, surrounded by soft mist and serene starry night sky in Avatar style."
       }
     ],
     "islamic_avatar_descriptive_scene": [
